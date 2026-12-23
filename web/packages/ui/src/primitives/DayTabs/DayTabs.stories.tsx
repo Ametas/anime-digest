@@ -14,5 +14,13 @@ function WeekDemo() {
 
 export const Week: StoryObj = { render: () => <WeekDemo /> };
 
+const loads = [1, 2, 3, 4, 0, 5, 2];
+function LoadDemo() {
+  const [value, setValue] = useState('1');
+  return <DayTabs aria-label="Неделя" value={value} onValueChange={setValue} days={days.map((d, i) => ({ ...d, number: String(loads[i]), note: 'поста', load: { filled: loads[i]!, total: 3, tone: loads[i]! > 4 ? 'bad' : loads[i]! > 3 ? 'warn' : 'normal' } }))}>Содержимое дня</DayTabs>;
+}
+/** Загрузка дня делениями: норма три, лишние деления добавляются и меняют цвет. */
+export const WithLoad: StoryObj = { render: () => <LoadDemo /> };
+
 /** Пока неделя не известна (часовой пояс, данные): те же карточки дней полосками. */
 export const Loading: StoryObj = { render: () => <DayTabsSkeleton /> };

@@ -21,7 +21,10 @@ func TestDigestTopics(t *testing.T) {
 		t.Run(rubric, func(t *testing.T) { checkTopics(t, rubric) })
 	}
 }
-func checkTopics(t *testing.T, rubric string) {
+
+// testRedis подключается к Redis из TEST_REDIS_URL; без него тест пропускается.
+func testRedis(t *testing.T) *redis.Client {
+	t.Helper()
 	url := os.Getenv("TEST_REDIS_URL")
 	if url == "" {
 		t.Skip("нужен TEST_REDIS_URL")
@@ -31,7 +34,12 @@ func checkTopics(t *testing.T, rubric string) {
 		t.Fatal(err)
 	}
 	cache := redis.NewClient(opts)
-	defer cache.Close()
+	t.Cleanup(func() { _ = cache.Close() })
+	return cache
+}
+
+func checkTopics(t *testing.T, rubric string) {
+	cache := testRedis(t)
 	d := digestTransport{chat: -time.Now().UnixNano(), channel: -101, cache: cache}
 	var topics, photos atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +82,7 @@ func checkTopics(t *testing.T, rubric string) {
 		var id int
 		var err error
 		if rubric != "morning" {
-			id, err = d.sendEditorial(t.Context(), tg, apiclient.EditorialTask{Id: 42, Revision: 3, Rubric: apiclient.EditorialRubric(rubric), Topic: "Проверка", State: apiclient.EditorialState(state), Markdown: md, CoverBase64: "anBlZw=="})
+			id, _, err = d.sendEditorial(t.Context(), tg, apiclient.EditorialTask{Id: 42, Revision: 3, Rubric: apiclient.EditorialRubric(rubric), Topic: "Проверка", State: apiclient.EditorialState(state), Markdown: md, CoverBase64: "anBlZw=="})
 		} else {
 			id, err = d.deliver(t.Context(), tg, apiclient.DigestTask{State: state, Author: "Ая", DateLabel: "01.03.2026", Caption: "Тест", Markdown: &md, CoverBase64: new("anBlZw==")})
 		}

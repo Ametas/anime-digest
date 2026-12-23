@@ -2,13 +2,14 @@
 
 .col { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 6px; min-width: 0; text-align: center; }
 
-.value { color: inherit; font-size: 0.75rem; font-weight: 700; }
+.value { flex: none; min-block-size: 1.2em; line-height: 1.2; color: inherit; font-size: 0.75rem; font-weight: 700; }
 
-.bar { display: block; min-height: 2px; border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--lav); opacity: 0.8; }
+/* высота — доля от места между числом и подписью: иначе самые высокие столбики сжимались бы до одинаковых */
+.bar { display: block; flex: none; block-size: calc((100% - 2.75rem) * var(--v)); min-height: 2px; border-radius: var(--r-sm) var(--r-sm) 0 0; background: var(--lav); opacity: 0.8; }
 
 .last .bar { background: var(--paper); opacity: 1; }
 
-.label { overflow: hidden; color: inherit; font-size: 0.6875rem; opacity: 0.75; text-overflow: ellipsis; white-space: nowrap; }
+.label { flex: none; overflow: hidden; color: inherit; font-size: 0.6875rem; opacity: 0.75; text-overflow: ellipsis; white-space: nowrap; }
 
 /* вход на экран: столбики вырастают снизу по очереди */
 @keyframes growY { from { transform: scaleY(0); } }

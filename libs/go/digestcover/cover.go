@@ -29,10 +29,13 @@ var portraits = map[string]struct {
 
 // Маска задаёт только альфу (общая библиотека контуров `libs/go/mascots`, её же берёт сайт). Цвет линий и фона зависит от автора.
 func Render(author, date string) ([]byte, error) {
-	return render(author, date, "", nil)
+	return render(author, 90, func(_ *image.RGBA, _ *opentype.Font, accent color.Color) ([]label, error) {
+		return []label{{"Утренний", 108, 76, 306, color.White}, {"дайджест", 108, 76, 414, accent}, {date, 38, 76, 507, color.White}}, nil
+	})
 }
 
-func render(author, date, title string, poster image.Image) ([]byte, error) {
+// render рисует общую основу: фон, логотип, контур маскота (линии гаснут левее fadeStart) и имя. Остальное добавляет content.
+func render(author string, fadeStart int, content func(*image.RGBA, *opentype.Font, color.Color) ([]label, error)) ([]byte, error) {
 	p, ok := portraits[author]
 	if !ok {
 		return nil, fmt.Errorf("unknown digest author %q", author)
@@ -50,10 +53,6 @@ func render(author, date, title string, poster image.Image) ([]byte, error) {
 		}
 	}
 	// Плавно гасим линии рядом с заголовком.
-	fadeStart := 90
-	if title != "" {
-		fadeStart = 218
-	}
 	fade := image.NewAlpha(image.Rect(0, 0, 814, 720))
 	for y := 0; y < 720; y++ {
 		for x := 0; x < 814; x++ {
@@ -74,15 +73,11 @@ func render(author, date, title string, poster image.Image) ([]byte, error) {
 		return nil, err
 	}
 	lines := []label{{"     Anime Digest", 32, 76, 93, a}, {author, 30, 76, 646, a}}
-	if title == "" {
-		lines = append(lines, label{"Утренний", 108, 76, 306, color.White}, label{"дайджест", 108, 76, 414, a}, label{date, 38, 76, 507, color.White})
-	} else {
-		extra, err := bingeLabels(canvas, face, a, title, poster)
-		if err != nil {
-			return nil, err
-		}
-		lines = append(lines, extra...)
+	extra, err := content(canvas, face, a)
+	if err != nil {
+		return nil, err
 	}
+	lines = append(lines, extra...)
 	for _, line := range lines {
 		f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: line.size, DPI: 72})
 		if err != nil {

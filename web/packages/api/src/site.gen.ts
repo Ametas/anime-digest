@@ -202,7 +202,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Активные боты экосистемы: название, описание, ссылка. */
+        /** Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет. */
         get: operations["list_bots"];
         put?: never;
         post?: never;
@@ -394,6 +394,55 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["editorial_exchange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channel/editorial/topic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editorial_topic"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channel/editorial/votes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editorial_votes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/channel/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений. */
+        post: operations["channel_sync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2090,6 +2139,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/site/channel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Последние посты канала и свежий утренний дайджест. */
+        get: operations["site_channel"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site/channel/{message_id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя. */
+        get: operations["site_digest_titles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/site/news": {
         parameters: {
             query?: never;
@@ -2099,6 +2182,40 @@ export interface paths {
         };
         /** Новости. Полный текст и слайды доступны по slug через site/stories/{slug}. */
         get: operations["site_news"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site/popular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге. */
+        get: operations["site_popular"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/site/random": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Случайные тайтлы не из дневника; каждый запрос — новые. */
+        get: operations["site_random"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2432,6 +2549,73 @@ export interface components {
             search_japanese_only: boolean;
             user_lists: boolean;
         };
+        ChannelFeed: {
+            digest?: components["schemas"]["ChannelPost"] | null;
+            /**
+             * Format: int32
+             * @description Номер для следующей страницы; пусто — постов больше нет.
+             */
+            next?: number | null;
+            posts: components["schemas"]["ChannelPost"][];
+        };
+        ChannelPost: {
+            author?: components["schemas"]["Mascot"] | null;
+            /**
+             * Format: int32
+             * @description Номер сообщения в канале.
+             */
+            id: number;
+            /** Format: date-time */
+            posted_at: string;
+            reaction?: components["schemas"]["Reaction"] | null;
+            rubric?: components["schemas"]["EditorialRubric"] | null;
+            /** @description Простой текст, абзацы разделены пустой строкой. */
+            text: string;
+            title?: string | null;
+            /** @description Тайтлы поста, которые есть в каталоге. */
+            titles: components["schemas"]["TitleBrief"][];
+            /** @description Ссылка на пост в Telegram. */
+            url: string;
+        };
+        ChannelRemoval: {
+            /** Format: int32 */
+            message_id: number;
+            /**
+             * Format: int32
+             * @description Опрос, отправленный вслед за постом.
+             */
+            poll_id?: number | null;
+        };
+        /** @description Пост, который человек написал или поправил в канале. */
+        ChannelSeen: {
+            /** @description У поста есть кнопки: проверять его нельзя, проверка бы их стёрла. */
+            buttons: boolean;
+            /** Format: int32 */
+            message_id: number;
+            /** Format: date-time */
+            posted_at: string;
+            text: string;
+        };
+        /** @description Обмен с ботом: что он узнал о канале и что ему сделать дальше. */
+        ChannelSync: {
+            /** Format: int64 */
+            channel: number;
+            /** @description Выдать следующую порцию. */
+            claim?: boolean;
+            /** @description Этих постов в канале больше нет. */
+            gone?: number[];
+            /** @description Эти посты Telegram удалить не разрешил. */
+            refused?: number[];
+            seen?: components["schemas"]["ChannelSeen"][];
+            /** @description Имя публичного канала без `@`; пустая строка — канал закрытый. */
+            username?: string | null;
+        };
+        ChannelWork: {
+            /** @description Проверить, на месте ли посты. */
+            check: number[];
+            /** @description Удалить из канала. */
+            remove: components["schemas"]["ChannelRemoval"][];
+        };
         CodeBody: {
             code: string;
         };
@@ -2557,8 +2741,13 @@ export interface components {
             channel: number;
             /** Format: int64 */
             id: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Сообщение Telegram; 0 — операция не подтверждена.
+             */
             message_id: number;
+            /** @description Telegram точно не выполнил операцию: повтор не создаст дубль. */
+            refused?: boolean;
         };
         DigestTask: {
             author: string;
@@ -2571,6 +2760,30 @@ export interface components {
             /** Format: int32 */
             message_id: number;
             state: string;
+        };
+        /** @description Тайтл дня: несколько серий одного тайтла собраны вместе. */
+        DigestTitle: {
+            /** @description Эфир уже прошёл. */
+            aired: boolean;
+            /**
+             * Format: date-time
+             * @description Время первого эфира; пусто — известен только день.
+             */
+            at?: string | null;
+            /** @description Хотя бы одна из этих серий уже есть с русской озвучкой. */
+            dub: boolean;
+            /** @description Серии этого дня по возрастанию (бывают дробными: 12.5). */
+            episodes: number[];
+            finale: boolean;
+            premiere: boolean;
+            status?: components["schemas"]["Status"] | null;
+            title: components["schemas"]["TitleBrief"];
+        };
+        DigestTitles: {
+            /** Format: date */
+            day: string;
+            /** @description В порядке эфира; тайтлы без точного времени — последними. */
+            titles: components["schemas"]["DigestTitle"][];
         };
         /** @description Скрытый тайтл в списке «Скрытое». */
         Dismissed: {
@@ -2603,6 +2816,14 @@ export interface components {
             /** Format: int64 */
             used: number;
         };
+        EditorialAccepted: {
+            accepted: boolean;
+        };
+        /** @description Опрос, который бот отправляет вслед за постом. */
+        EditorialPoll: {
+            options: string[];
+            question: string;
+        };
         EditorialReply: {
             accepted: boolean;
             task?: components["schemas"]["EditorialTask"] | null;
@@ -2615,26 +2836,71 @@ export interface components {
             channel: number;
             /** Format: int64 */
             id: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Сообщение Telegram; 0 — отправка не подтверждена.
+             */
             message_id: number;
             note: string;
+            /**
+             * Format: int32
+             * @description Сообщение с опросом, отправленное вслед за постом.
+             */
+            poll_id?: number | null;
+            /** @description Telegram точно не принял сообщение: повтор не создаст дубль. */
+            refused?: boolean;
             /** Format: int32 */
             revision: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialTask: {
+            /** @description Необязательные кнопки превью: `rewrite`, `reselect`. */
+            actions: string[];
+            /** @description Выйдет сам: кнопка «По расписанию» не нужна. */
+            auto: boolean;
             cover_base64: string;
+            /** @description Справка модератору отдельным сообщением под превью: факты с цитатами и пост коллеги, на который отвечает автор. В канал не идёт. */
+            evidence?: string | null;
             /** Format: int64 */
             id: number;
             markdown: string;
+            poll?: components["schemas"]["EditorialPoll"] | null;
+            /**
+             * Format: int32
+             * @description Пост канала, на который отвечает публикация.
+             */
+            reply_to?: number | null;
             /** Format: int32 */
             revision: number;
             rubric: components["schemas"]["EditorialRubric"];
             state: components["schemas"]["EditorialState"];
             topic: string;
+        };
+        EditorialTopicRequest: {
+            /**
+             * Format: int64
+             * @description Telegram id администратора чата модерации.
+             */
+            actor: number;
+            approve: boolean;
+            /** Format: int64 */
+            channel: number;
+            /** Format: int64 */
+            id: number;
+        };
+        EditorialVotes: {
+            /** Format: int64 */
+            channel: number;
+            /**
+             * Format: int64
+             * @description Пост «Мыслей вслух».
+             */
+            id: number;
+            /** @description Голоса по вариантам в порядке опроса. */
+            votes: number[];
         };
         Entitlements: {
             features: components["schemas"]["FeatureState"][];
@@ -3464,8 +3730,20 @@ export interface components {
             /** @description Имя сервиса по `X-Service-Token`. */
             service: string;
         };
+        PopularTitle: {
+            status?: components["schemas"]["Status"] | null;
+            title: components["schemas"]["TitleBrief"];
+            /**
+             * Format: int64
+             * @description Сколько человек отмечали серии за последние сутки; пусто — слишком мало, чтобы называть число.
+             */
+            watchers?: number | null;
+        };
         PopularTitles: {
             items: components["schemas"]["TitleBrief"][];
+        };
+        PopularToday: {
+            items: components["schemas"]["PopularTitle"][];
         };
         PreCheckoutDecision: {
             ok: boolean;
@@ -3643,6 +3921,13 @@ export interface components {
         PutWatchLink: {
             /** @description Адрес сайта или страницы; схему можно опустить. */
             url: string;
+        };
+        RandomTitles: {
+            items: components["schemas"]["TitleBrief"][];
+        };
+        Reaction: {
+            author: components["schemas"]["Mascot"];
+            text: string;
         };
         Ready: {
             database: boolean;
@@ -5469,6 +5754,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    editorial_topic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialTopicRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialAccepted"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    editorial_votes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialVotes"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialAccepted"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    channel_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelSync"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelWork"];
                 };
             };
             403: {
@@ -9526,6 +9912,75 @@ export interface operations {
             };
         };
     };
+    site_channel: {
+        parameters: {
+            query?: {
+                /** @description Посты старше этого номера (`next` предыдущей страницы). */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelFeed"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_digest_titles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Номер сообщения дайджеста */
+                message_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestTitles"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такого дайджеста в канале нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     site_news: {
         parameters: {
             query?: {
@@ -9553,6 +10008,60 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_popular: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopularToday"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    site_random: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RandomTitles"];
                 };
             };
             401: {

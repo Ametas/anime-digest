@@ -3,3 +3,5 @@
 pub use anime_llm::*;
 
 pub mod registry;
+mod rename;
+pub mod usage;

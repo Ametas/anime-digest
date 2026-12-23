@@ -48,6 +48,7 @@ func attachDigest(rt *botrun.Runtime, app *botrun.App) error {
 	// Одно событие будит обработчик всей очереди. Повтор безопасен благодаря захвату в API.
 	var client *bot.Bot
 	app.Attached = func(tg *bot.Bot) { client = tg }
+	d.attachChannel(app)
 	d.attachEditorial(app, func() *bot.Bot { return client })
 	app.Extra = append(app.Extra, botrun.Consumer{
 		Stream: config.Get("DIGEST_EVENTS_STREAM", "events.digest"), Broadcast: true,
@@ -77,11 +78,13 @@ func (d digestTransport) drain(ctx context.Context, tg *bot.Bot) error {
 		}
 		t := *reply.Task
 		id, err := d.deliver(ctx, tg, t)
+		refused := false
 		if err != nil {
-			d.log.Error("digest delivery", "id", t.Id, "state", t.State, "err", err)
+			refused = notDelivered(err)
+			d.log.Error("digest delivery", "id", t.Id, "state", t.State, "refused", refused, "err", err)
 			id = 0
 		}
-		ack, err := d.api.DigestExchange(ctx, apiclient.DigestRequest{Action: t.State, Channel: d.channel, Id: t.Id, MessageId: int32(id)})
+		ack, err := d.api.DigestExchange(ctx, apiclient.DigestRequest{Action: t.State, Channel: d.channel, Id: t.Id, MessageId: int32(id), Refused: &refused})
 		if err != nil || !ack.Accepted {
 			d.log.Error("digest acknowledgement", "id", t.Id, "message_id", id, "err", err)
 			return err
@@ -130,7 +133,7 @@ func (d digestTransport) topic(ctx context.Context, tg *bot.Bot, key, name strin
 func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.DigestTask) (int, error) {
 	id := int(t.MessageId)
 	if t.State != "testing" && (d.channel >= 0 || d.channel == d.chat) {
-		return 0, errors.New("missing digest channel")
+		return 0, fmt.Errorf("%w: missing digest channel", errNotSent)
 	}
 	switch t.State {
 	case "pinning", "unpinning", "editing":
@@ -162,7 +165,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 	}
 	data, err := digestImage(t)
 	if err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%w: %w", errNotSent, err)
 	}
 	params := &bot.SendRichMessageParams{}
 	var key string
@@ -180,7 +183,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 		key = fmt.Sprintf("announcer:topic:%d:morning:%s", d.chat, t.State)
 		thread, err := d.topic(ctx, tg, key, name)
 		if err != nil {
-			return 0, err
+			return 0, fmt.Errorf("%w: %w", errNotSent, err)
 		}
 		params.ChatID = d.chat
 		params.MessageThreadID = thread
@@ -194,9 +197,7 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 		msg, err = tg.SendRichMessage(ctx, params)
 	}
 	if err != nil {
-		if key != "" && strings.Contains(strings.ToLower(err.Error()), "message thread not found") {
-			d.cache.Del(ctx, key)
-		}
+		d.forgetTopic(ctx, key, err)
 		return 0, err
 	}
 	return msg.ID, nil

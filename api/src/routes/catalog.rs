@@ -13,7 +13,7 @@ use crate::{
     state::AppState,
 };
 
-/// Активные боты экосистемы: название, описание, ссылка.
+/// Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 #[utoipa::path(
     get,
     path = "/v1/bots",
@@ -26,7 +26,7 @@ use crate::{
     )
 )]
 pub async fn list_bots(State(state): State<AppState>) -> Result<Json<Vec<BotInfo>>, ApiError> {
-    Ok(Json(bots::list_active(&state.db).await?))
+    Ok(Json(bots::list_visible(&state.db).await?))
 }
 
 /// Бот сообщает свой Telegram username (результат getMe), чтобы остальные могли строить ссылки на него.

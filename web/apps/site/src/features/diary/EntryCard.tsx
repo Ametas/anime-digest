@@ -20,7 +20,7 @@ export const EntryCard = memo(function EntryCard({ saving, entry }: { saving: bo
   const rise = useRise();
   return (
     <li {...rise} className={styles.card}>
-      <div className={styles.cover}>
+      <div data-zoom className={styles.cover}>
         <TitleCover title={entry.title} bare />
         {watching && <div className={styles.ctl}><EntryStepper saving={saving} entry={entry} /></div>}
         <RatingBadge value={entry.rating} className={styles.rating} />

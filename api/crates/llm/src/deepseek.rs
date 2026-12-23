@@ -176,6 +176,7 @@ pub async fn chat(
     cfg: &LlmConfig,
     model: &ModelSpec,
     req: &ChatRequest,
+    deadline: Option<std::time::Instant>,
 ) -> Result<Reply, LlmError> {
     let (url, key, protocol) = match cfg.gateways.get(&model.id) {
         Some(g) => (g.endpoint.as_str(), g.key.as_str(), g.protocol),
@@ -207,7 +208,11 @@ pub async fn chat(
             Err(e)
                 if e.is_transient() && attempt + 1 < ATTEMPTS && !(timed_out && attempt >= 1) =>
             {
-                tokio::time::sleep(pause(cfg, attempt, asked)).await;
+                let wait = pause(cfg, attempt, asked);
+                if deadline.is_some_and(|d| std::time::Instant::now() + wait >= d) {
+                    return Err(e);
+                }
+                tokio::time::sleep(wait).await;
                 attempt += 1;
             }
             Err(e) => return Err(e),

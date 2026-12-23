@@ -18,7 +18,7 @@ export function WatchingBlock({ items, aside }: { items: Profile['watching']; as
           const share = shareOf(progress, total);
           return (
             <li key={title.id} className={styles.card}>
-              <div className={styles.cover}><TitleCover title={title} bare /></div>
+              <div data-zoom className={styles.cover}><TitleCover title={title} bare /></div>
               <p className={styles.cardName} title={title.name}>{title.name}</p>
               <OverlayButton aria-label={title.name} onClick={() => openTitle(title.id)} />
               <Progress value={share} aria-label={t('diary.progressOf', { name: title.name })} />

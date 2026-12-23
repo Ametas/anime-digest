@@ -52,6 +52,16 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0058_digest_preparation` | Фоновая подготовка дайджеста, версия захвата, JPEG и время сборки |
 | `0059_achievement_mascot_replies` | Реплики достижений привязаны к общим маскотам сервиса |
 | `0060_llm_connections` | Подключения моделей, зашифрованные ключи и выбор модели дайджеста |
+| `0061`–`0071` (`editorial_*`, `channel_memory`, `llm_usage`) | Рубрики канала, выпуски и их версии, темы, новости, память редакции, журнал расходов моделей. Подробности — [docs/editorial.md](../docs/editorial.md) |
+| `0072_forced_editions` | `forced` у `hub.editorial_posts` и `hub.channel_digest` — выпуск вне расписания: без одобрения, не входит в «один в день» и лимиты автосбора |
+| `0073_channel_posts` | `hub.channel_posts` — реестр постов канала: чьи, когда проверены и удалены; `hub.channels` — имя публичного канала для ссылок |
+| `0074_channel_schedule` | Время выхода рубрик и дайджеста (`publish_minute`, минуты от полуночи по Москве), дайджест без одобрения (`auto`), пауза канала (`paused_until`); рубрике можно не назначать ни одного дня |
+| `0075_topic_stock` | Запас тем рубрики: `topics_target` — сколько держать, `topics_auto` — без одобрения владельца |
+| `0076_mascot_reactions` | `reaction` у версий выпусков и дайджеста — реакция коллеги под постом; `reactions` — как часто; `channel_posts.forgotten` — маскоты не вспоминают пост |
+| `0077_reaction_verdict` | `reaction_verdict` у версий и дайджеста — почему реакция есть или нет; режим «через пост» заменён на `apt` (по делу) |
+| `0078_bot_visibility` | `hub.bots.visible` — показывать ли бота людям (сайт, бот-хаб), по умолчанию скрыт; бот `announcer` в реестре |
+| `0079_popular_today` | индекс отметок серий по времени (`diary.events`) для «Популярного сегодня» |
+| `0080_digest_alarm` | убрана метка пятиминутного таймера дайджеста `digest_settings.last_tick`: API сам спит до следующего события |
 
 ## Запуск и проверка
 
@@ -228,7 +238,7 @@ limit 10;
 1. Новая схема `<bot>` и новая миграция (`api/migrations/<версия>_<bot>.sql`, следующий номер по порядку).
 2. Все пользовательские таблицы: `user_id bigint not null references hub.users(id) on delete cascade`.
 3. Ссылки на каталог: `on delete restrict`. Внешних ключей между схемами ботов нет; обмен данными через `hub.outbox` или API.
-4. Строка в `hub.bots`, ключи в `billing.features` (`'<bot>.<фича>'`, `bot_code` = код бота), значения в `billing.plan_features`:
+4. Строка в `hub.bots` (её миграцию создаёт `make new-bot`; `visible = true` — бот для людей, иначе он скрыт), ключи в `billing.features` (`'<bot>.<фича>'`, `bot_code` = код бота), значения в `billing.plan_features`:
    всё в той же миграции (пример — `0006_seed.sql`).
 5. Новый способ входа: расширить CHECK у `hub.identities.provider` (`drop constraint identities_provider_check`, затем
    `add constraint` с новым списком).

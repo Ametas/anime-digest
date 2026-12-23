@@ -2,7 +2,45 @@
 
 .warn { margin: 0; color: var(--warn); font-size: 0.8125rem; }
 
+/* Длинный текст и группы в сетке формы — на всю ширину */
+.wide { grid-column: 1 / -1; }
+
+/* кнопка в строке таблицы: выше растянутой кнопки открытия */
+.above { position: relative; z-index: 1; }
+
+/* выбор рубрики с подписью и кнопка: равняем по нижнему краю */
+.bar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+
 .toggle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* что именно ответил поставщик: чужой текст, поэтому моноширинно и с переносом */
+.trouble { display: grid; gap: 6px; margin-top: 8px; font-size: 0.8125rem; line-height: 1.45; }
+
+.trouble p { margin: 0; }
+
+.trouble code { color: var(--muted); overflow-wrap: anywhere; }
+
+/* длинный запас прокручивается внутри блока и не раздвигает страницу; отступ справа — под полосу прокрутки */
+.topics { max-block-size: 28rem; margin: 0; padding: 0 10px 0 0; overflow-y: auto; list-style: none; scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
+
+.facts { display: grid; gap: 8px; margin: 0; padding-left: 18px; font-size: 0.8125rem; line-height: 1.45; }
+
+.facts q { display: block; color: var(--muted); }
+
+/* строка темы: раскрывающийся заголовок и кнопки решения справа, на узком экране — под ним */
+.topic { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 14px; padding: 6px 0; border-top: 1px solid var(--line); }
+
+.topic:first-child { border-top: 0; }
+
+.details { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+
+.log { max-block-size: 14rem; overflow-y: auto; }
+
+@media (max-width: 640px) {
+  .topic { grid-template-columns: minmax(0, 1fr); padding-bottom: 14px; }
+}
 
 .post { display: flex; flex-direction: column; gap: 12px; }
 

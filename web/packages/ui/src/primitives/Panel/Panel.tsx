@@ -17,7 +17,7 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLElement>, 'title'> {
 export function Panel({ title, aside, tone = 'plain', flow, className, children, ...rest }: PanelProps) {
   const rise = useRise();
   return (
-    <section {...rise} data-snow className={clsx(styles.panel, tone !== 'plain' && styles[tone], className)} {...rest}>
+    <section {...rise} data-snow data-glass={tone === 'plain' || undefined} className={clsx(styles.panel, tone !== 'plain' && styles[tone], className)} {...rest}>
       {(title || aside) && (
         <header className={styles.head}>
           {title && <h3 className={styles.title}>{title}</h3>}

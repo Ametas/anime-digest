@@ -400,6 +400,7 @@ async fn ingest(
         let saved = match line.outcome {
             Outcome::Done(reply) => {
                 let cost = reply.usage.cost(model.price).map(|c| c * discount(model));
+                llm.tagged("tags").record(model, reply.usage, cost, true);
                 match prompt::parse_compact_in(vocab, &reply.text) {
                     Ok(parsed) => {
                         runs::store(

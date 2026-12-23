@@ -8,8 +8,10 @@ pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
 pub mod channel_digest;
+pub mod channel_posts;
 pub mod csp;
 pub mod diary;
+pub mod discover;
 pub mod editorial;
 pub mod friends;
 pub mod identify;
@@ -72,10 +74,12 @@ pub fn router(state: AppState) -> Router {
     let bot_only_routes = Router::new()
         .route("/ping", get(system::ping))
         .route("/channel/digest", post(channel_digest::exchange))
+        .route("/channel/posts", post(channel_posts::sync))
         .route("/channel/editorial", post(editorial::exchange))
+        .route("/channel/editorial/topic", post(editorial::channel_topic))
+        .route("/channel/editorial/votes", post(editorial::channel_votes))
         .route("/events/test", post(system::test_event))
         .route("/me/bot-state", post(me::bot_state))
-        .route("/bots", get(catalog::list_bots))
         .route("/bots/self", put(catalog::register_self))
         .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
 
@@ -89,14 +93,22 @@ pub fn router(state: AppState) -> Router {
         .route("/me/usage/{key}", post(me::post_usage))
         .route("/me/referrals", get(me::get_referrals))
         .route("/plans", get(catalog::list_plans))
+        .route("/bots", get(catalog::list_bots))
         .route("/site/stories", get(stories::site_stories))
         .route("/site/stories/{slug}", get(stories::site_story))
         .route("/site/news", get(stories::site_news))
+        .route("/site/channel", get(channel_posts::feed))
+        .route(
+            "/site/channel/{message_id}/titles",
+            get(channel_posts::digest_titles),
+        )
         .route("/me/achievements", get(achievements::my_achievements))
         .route(
             "/achievements/art/{icon_id}/{rarity}",
             get(achievements::art),
         )
+        .route("/site/popular", get(discover::popular))
+        .route("/site/random", get(discover::random))
         .route("/site/appearance", get(site::get))
         .route("/me/diary/summary", get(diary::summary))
         .route("/me/diary/stats", get(diary::stats))
@@ -342,6 +354,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/arena", get(arena::status))
         .route("/admin/arena/stats", get(arena::stats))
         .route("/admin/arena/connections", get(llm::list).put(llm::save))
+        .route("/admin/arena/usage", get(llm::spent))
         .route("/admin/arena/digest-model", put(llm::digest))
         .route("/admin/arena/site-model", put(arena::put_site_model))
         .route(
@@ -410,8 +423,31 @@ pub fn router(state: AppState) -> Router {
             get(channel_digest::get).put(channel_digest::save),
         )
         .route("/admin/channel/digest/test", post(channel_digest::test))
+        .route(
+            "/admin/channel/digest/publish",
+            post(channel_digest::publish),
+        )
+        .route("/admin/channel/digest/update", post(channel_digest::update))
         .route("/admin/editorial", get(editorial::get).put(editorial::save))
         .route("/admin/editorial/generate", post(editorial::generate))
+        .route("/admin/editorial/note", post(editorial::note))
+        .route("/admin/editorial/history", get(editorial::history))
+        .route(
+            "/admin/editorial/schedule",
+            get(editorial::schedule).put(editorial::save_schedule),
+        )
+        .route("/admin/editorial/publish", post(editorial::publish))
+        .route(
+            "/admin/editorial/memory",
+            get(editorial::memory).post(editorial::forget),
+        )
+        .route("/admin/editorial/remove", post(editorial::remove))
+        .route("/admin/editorial/withdraw", post(editorial::withdraw))
+        .route(
+            "/admin/editorial/topics",
+            get(editorial::topics).post(editorial::more_topics),
+        )
+        .route("/admin/editorial/topics/{id}", put(editorial::topic))
         .route("/admin/csp-reports", get(csp::admin_list))
         .route(
             "/admin/users/{telegram_id}/subscriptions",

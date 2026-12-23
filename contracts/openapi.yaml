@@ -646,6 +646,37 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/usage:
+    get:
+      tags:
+      - admin
+      operationId: llm_usage
+      parameters:
+      - name: days
+        in: query
+        description: Сколько последних дней по Москве, включая сегодня.
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmUsage'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/catalog/franchise-coverage:
     get:
       tags:
@@ -1090,6 +1121,40 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/channel/digest/publish:
+    post:
+      tags:
+      - admin
+      operationId: admin_publish_digest
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DigestPublish'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestStatus'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/channel/digest/test:
     post:
       tags:
@@ -1113,6 +1178,35 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/channel/digest/update:
+    post:
+      tags:
+      - admin
+      operationId: admin_update_digest
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DigestUpdate'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
           content:
             application/json:
               schema:
@@ -1225,6 +1319,350 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/history:
+    get:
+      tags:
+      - admin
+      operationId: admin_editorial_history
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EditorialPost'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/memory:
+    get:
+      tags:
+      - admin
+      operationId: admin_mascot_memory
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MascotMemory'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      operationId: admin_mascot_forget
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MascotForget'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MascotMemory'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/note:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_note
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialNote'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/publish:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_publish
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialVersion'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/remove:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_remove
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialRemoval'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/schedule:
+    get:
+      tags:
+      - admin
+      operationId: admin_channel_schedule
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelSchedule'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    put:
+      tags:
+      - admin
+      operationId: admin_save_channel_schedule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SchedulePlan'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelSchedule'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/topics:
+    get:
+      tags:
+      - admin
+      operationId: admin_editorial_topics
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialTopics'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_topics_more
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialTopics'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/topics/{id}:
+    put:
+      tags:
+      - admin
+      operationId: admin_editorial_topic
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialTopicVerdict'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialTopics'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/editorial/withdraw:
+    post:
+      tags:
+      - admin
+      operationId: admin_editorial_withdraw
+      parameters:
+      - name: rubric
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialRubric'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialVersion'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialStatus'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
           content:
             application/json:
               schema:
@@ -2790,7 +3228,7 @@ paths:
     get:
       tags:
       - bots
-      summary: 'Активные боты экосистемы: название, описание, ссылка.'
+      summary: 'Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.'
       operationId: list_bots
       responses:
         '200':
@@ -3229,6 +3667,84 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/channel/editorial/topic:
+    post:
+      tags:
+      - bots
+      operationId: editorial_topic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialTopicRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialAccepted'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/channel/editorial/votes:
+    post:
+      tags:
+      - bots
+      operationId: editorial_votes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditorialVotes'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EditorialAccepted'
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/channel/posts:
+    post:
+      tags:
+      - bots
+      summary: Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
+      operationId: channel_sync
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChannelSync'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelWork'
         '403':
           content:
             application/json:
@@ -6765,6 +7281,68 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/site/channel:
+    get:
+      tags:
+      - site
+      summary: Последние посты канала и свежий утренний дайджест.
+      operationId: site_channel
+      parameters:
+      - name: before
+        in: query
+        description: Посты старше этого номера (`next` предыдущей страницы).
+        required: false
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChannelFeed'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/site/channel/{message_id}/titles:
+    get:
+      tags:
+      - site
+      summary: Тайтлы утреннего дайджеста с сериями дня и статусом в дневнике пользователя.
+      operationId: site_digest_titles
+      parameters:
+      - name: message_id
+        in: path
+        description: Номер сообщения дайджеста
+        required: true
+        schema:
+          type: integer
+          format: int32
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DigestTitles'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Такого дайджеста в канале нет
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/site/news:
     get:
       tags:
@@ -6796,6 +7374,46 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/site/popular:
+    get:
+      tags:
+      - site
+      summary: 'Популярное сегодня: что за сутки смотрели у нас (если зрителей достаточно), дальше — выходящее сейчас по числу зрителей в каталоге.'
+      operationId: site_popular
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PopularToday'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/site/random:
+    get:
+      tags:
+      - site
+      summary: Случайные тайтлы не из дневника; каждый запрос — новые.
+      operationId: site_random
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RandomTitles'
         '401':
           content:
             application/problem+json:
@@ -7959,6 +8577,201 @@ components:
             Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
         user_lists:
           type: boolean
+    ChannelFeed:
+      type: object
+      required:
+      - posts
+      properties:
+        digest:
+          oneOf:
+          - $ref: '#/components/schemas/ChannelPost'
+            description: Утренний дайджест за сегодня или вчера; только на первой странице.
+          - type: 'null'
+        next:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Номер для следующей страницы; пусто — постов больше нет.
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelPost'
+    ChannelPost:
+      type: object
+      required:
+      - id
+      - text
+      - posted_at
+      - url
+      - titles
+      properties:
+        author:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Чьим голосом написан; пусто — человек.
+          - type: 'null'
+        id:
+          type: integer
+          format: int32
+          description: Номер сообщения в канале.
+        posted_at:
+          type: string
+          format: date-time
+        reaction:
+          oneOf:
+          - $ref: '#/components/schemas/Reaction'
+            description: Реакция другого маскота под постом.
+          - type: 'null'
+        rubric:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialRubric'
+            description: Рубрика; пусто у дайджеста и у поста, написанного человеком.
+          - type: 'null'
+        text:
+          type: string
+          description: Простой текст, абзацы разделены пустой строкой.
+        title:
+          type:
+          - string
+          - 'null'
+        titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
+          description: Тайтлы поста, которые есть в каталоге.
+        url:
+          type: string
+          description: Ссылка на пост в Telegram.
+    ChannelRemoval:
+      type: object
+      required:
+      - message_id
+      properties:
+        message_id:
+          type: integer
+          format: int32
+        poll_id:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Опрос, отправленный вслед за постом.
+    ChannelSchedule:
+      type: object
+      required:
+      - plan
+      - outlook
+      - today
+      - day_load
+      - week_load
+      - published
+      - models
+      - authors
+      properties:
+        authors:
+          type: array
+          items:
+            type: string
+        day_load:
+          type: integer
+          format: int32
+          description: 'Сколько публикаций не утомляет подписчиков: за день и за неделю.'
+        models:
+          type: array
+          items:
+            type: string
+        outlook:
+          type: array
+          items:
+            $ref: '#/components/schemas/RubricOutlook'
+        plan:
+          $ref: '#/components/schemas/SchedulePlan'
+        published:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: Уже вышло на этой неделе по дням с понедельника, вместе с постами вне расписания.
+        today:
+          type: string
+          format: date
+          description: Сегодня по Москве.
+        week_load:
+          type: integer
+          format: int32
+    ChannelSeen:
+      type: object
+      description: Пост, который человек написал или поправил в канале.
+      required:
+      - message_id
+      - text
+      - posted_at
+      - buttons
+      properties:
+        buttons:
+          type: boolean
+          description: 'У поста есть кнопки: проверять его нельзя, проверка бы их стёрла.'
+        message_id:
+          type: integer
+          format: int32
+        posted_at:
+          type: string
+          format: date-time
+        text:
+          type: string
+      additionalProperties: false
+    ChannelSync:
+      type: object
+      description: 'Обмен с ботом: что он узнал о канале и что ему сделать дальше.'
+      required:
+      - channel
+      properties:
+        channel:
+          type: integer
+          format: int64
+        claim:
+          type: boolean
+          description: Выдать следующую порцию.
+        gone:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Этих постов в канале больше нет.
+        refused:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Эти посты Telegram удалить не разрешил.
+        seen:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelSeen'
+        username:
+          type:
+          - string
+          - 'null'
+          description: Имя публичного канала без `@`; пустая строка — канал закрытый.
+      additionalProperties: false
+    ChannelWork:
+      type: object
+      required:
+      - check
+      - remove
+      properties:
+        check:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Проверить, на месте ли посты.
+        remove:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChannelRemoval'
+          description: Удалить из канала.
     CoWatchStatus:
       type: object
       required:
@@ -8024,6 +8837,8 @@ components:
       - protocol
       - models
       - from_env
+      - key_tail
+      - prices
       properties:
         endpoint:
           type: string
@@ -8031,9 +8846,19 @@ components:
           type: boolean
         id:
           type: string
+        key_tail:
+          type: string
+          description: Последние четыре знака ключа, чтобы отличить один от другого.
         models:
           type: array
           items:
+            type: string
+        prices:
+          type: object
+          description: Цены по названию модели у поставщика.
+          additionalProperties:
+            $ref: '#/components/schemas/ModelPrice'
+          propertyNames:
             type: string
         protocol:
           type: string
@@ -8372,6 +9197,28 @@ components:
           - string
           - 'null'
       additionalProperties: false
+    DigestPlan:
+      type: object
+      required:
+      - mode
+      - publish_minute
+      properties:
+        mode:
+          $ref: '#/components/schemas/EditorialMode'
+        publish_minute:
+          type: integer
+          format: int32
+          description: Время выхода, минуты от полуночи по Москве.
+      additionalProperties: false
+    DigestPublish:
+      type: object
+      properties:
+        author:
+          type:
+          - string
+          - 'null'
+          description: Автор, если выпуск ещё не собран; пусто — маскот дня.
+      additionalProperties: false
     DigestReply:
       type: object
       required:
@@ -8402,6 +9249,10 @@ components:
         message_id:
           type: integer
           format: int32
+          description: Сообщение Telegram; 0 — операция не подтверждена.
+        refused:
+          type: boolean
+          description: 'Telegram точно не выполнил операцию: повтор не создаст дубль.'
     DigestSettings:
       type: object
       required:
@@ -8413,8 +9264,13 @@ components:
       type: object
       required:
       - enabled
+      - auto
+      - publish_minute
       - test_generated
       properties:
+        auto:
+          type: boolean
+          description: Выходит сам, если превью не отклонили.
         daily_state:
           type:
           - string
@@ -8425,6 +9281,10 @@ components:
           type:
           - string
           - 'null'
+        publish_minute:
+          type: integer
+          format: int32
+          description: Время выхода, минуты от полуночи по Москве.
         test_generated:
           type: boolean
         test_seconds:
@@ -8480,6 +9340,69 @@ components:
           - string
           - 'null'
           format: date
+    DigestTitle:
+      type: object
+      description: 'Тайтл дня: несколько серий одного тайтла собраны вместе.'
+      required:
+      - title
+      - episodes
+      - aired
+      - dub
+      - premiere
+      - finale
+      properties:
+        aired:
+          type: boolean
+          description: Эфир уже прошёл.
+        at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Время первого эфира; пусто — известен только день.
+        dub:
+          type: boolean
+          description: Хотя бы одна из этих серий уже есть с русской озвучкой.
+        episodes:
+          type: array
+          items:
+            type: number
+            format: double
+          description: 'Серии этого дня по возрастанию (бывают дробными: 12.5).'
+        finale:
+          type: boolean
+        premiere:
+          type: boolean
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи дневника; пусто — тайтла в дневнике нет.
+          - type: 'null'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    DigestTitles:
+      type: object
+      required:
+      - day
+      - titles
+      properties:
+        day:
+          type: string
+          format: date
+        titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/DigestTitle'
+          description: В порядке эфира; тайтлы без точного времени — последними.
+    DigestUpdate:
+      type: object
+      required:
+      - rewrite
+      properties:
+        rewrite:
+          type: boolean
+          description: Написать реплику заново; иначе обновляется только расписание.
+      additionalProperties: false
     Dismissed:
       type: object
       description: Скрытый тайтл в списке «Скрытое».
@@ -8566,6 +9489,24 @@ components:
         used:
           type: integer
           format: int64
+    EditorialAccepted:
+      type: object
+      required:
+      - accepted
+      properties:
+        accepted:
+          type: boolean
+    EditorialFact:
+      type: object
+      required:
+      - fact
+      - quote
+      properties:
+        fact:
+          type: string
+        quote:
+          type: string
+          description: Дословный отрывок источника, на котором держится факт.
     EditorialGenerate:
       type: object
       required:
@@ -8576,6 +9517,9 @@ components:
           - string
           - 'null'
           format: date
+        now:
+          type: boolean
+          description: 'Вне расписания: готовый выпуск уходит в канал сразу, без превью в чате модерации.'
         test:
           type: boolean
       additionalProperties: false
@@ -8584,6 +9528,57 @@ components:
       enum:
       - manual
       - moderated
+      - auto
+    EditorialNote:
+      type: object
+      required:
+      - section
+      - headline
+      - text
+      - voice
+      - test
+      properties:
+        author:
+          type:
+          - string
+          - 'null'
+        headline:
+          type: string
+        section:
+          $ref: '#/components/schemas/NoteSection'
+        source:
+          type:
+          - string
+          - 'null'
+          description: 'Первоисточник: `https://…`.'
+        test:
+          type: boolean
+        text:
+          type: string
+          description: Готовый текст с разметкой Telegram или, если `voice`, заметки с фактами.
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'Тайтл каталога: постер на обложку и ссылка на страницу.'
+        voice:
+          type: boolean
+          description: Пересказать голосом маскота выбранной в настройках моделью. Без модели выходит исходный текст.
+      additionalProperties: false
+    EditorialPoll:
+      type: object
+      description: Опрос, который бот отправляет вслед за постом.
+      required:
+      - question
+      - options
+      properties:
+        options:
+          type: array
+          items:
+            type: string
+        question:
+          type: string
     EditorialPost:
       type: object
       required:
@@ -8596,6 +9591,10 @@ components:
       - state
       - created_at
       - generated
+      - removable
+      - publishable
+      - deletable
+      - deleted
       properties:
         author:
           type: string
@@ -8607,8 +9606,21 @@ components:
         day:
           type: string
           format: date
+        deletable:
+          type: boolean
+          description: Пост есть в канале, и его можно оттуда удалить.
+        deleted:
+          type: boolean
+          description: Поста в канале больше нет.
+        elapsed:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Сколько секунд идёт подготовка; пусто — не готовится.
         generated:
           type: boolean
+          description: Текст написала модель, а не шаблон.
         id:
           type: integer
           format: int64
@@ -8617,13 +9629,59 @@ components:
           - integer
           - 'null'
           format: int32
+        model:
+          type:
+          - string
+          - 'null'
+          description: Модель, которой поручен текст; пусто — без модели или неизвестна.
+        publishable:
+          type: boolean
+          description: 'Выпуск ждёт решения: его можно опубликовать сразу.'
+        reaction:
+          oneOf:
+          - $ref: '#/components/schemas/Reaction'
+            description: Реакция другого маскота под постом.
+          - type: 'null'
+        reason:
+          type:
+          - string
+          - 'null'
+          description: 'Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`.'
+        removable:
+          type: boolean
+          description: Версию ещё можно убрать из очереди.
+        removal:
+          type:
+          - string
+          - 'null'
+          description: 'Удаление из админки: `asked` — ждёт бота, `refused` — Telegram не разрешил.'
         revision:
           type: integer
           format: int32
+        rubric:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialRubric'
+            description: 'Пусто — утренний дайджест: у него свои таблица, настройки и нумерация.'
+          - type: 'null'
         state:
           $ref: '#/components/schemas/EditorialState'
         test:
           type: boolean
+        verdict:
+          oneOf:
+          - $ref: '#/components/schemas/ReactionVerdict'
+            description: Почему реакция есть или её нет.
+          - type: 'null'
+    EditorialRemoval:
+      type: object
+      required:
+      - message_id
+      properties:
+        message_id:
+          type: integer
+          format: int32
+          description: Номер сообщения в канале.
+      additionalProperties: false
     EditorialReply:
       type: object
       required:
@@ -8660,8 +9718,18 @@ components:
         message_id:
           type: integer
           format: int32
+          description: Сообщение Telegram; 0 — отправка не подтверждена.
         note:
           type: string
+        poll_id:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Сообщение с опросом, отправленное вслед за постом.
+        refused:
+          type: boolean
+          description: 'Telegram точно не принял сообщение: повтор не создаст дубль.'
         revision:
           type: integer
           format: int32
@@ -8670,11 +9738,111 @@ components:
       type: string
       enum:
       - binge
+      - details
+      - focus
+      - hidden
+      - microscope
+      - news
+      - note
+      - recap
+      - thoughts
+      - weekend
+    EditorialSearch:
+      type: object
+      required:
+      - state
+      - found
+      - checked
+      - updated_at
+      properties:
+        checked:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditorialSearchItem'
+        current:
+          type:
+          - string
+          - 'null'
+          description: Что проверяется сейчас; пусто — темы придумывает модель.
+        found:
+          type: integer
+          format: int32
+          description: Сколько тем добавлено.
+        source_error:
+          type:
+          - string
+          - 'null'
+          description: Ошибка источника, если поиск остановил он.
+        state:
+          $ref: '#/components/schemas/EditorialSearchState'
+        trouble:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialSearchTrouble'
+            description: Сбой модели; бывает и у удачного поиска, если пропущена одна статья.
+          - type: 'null'
+        updated_at:
+          type: string
+          format: date-time
+    EditorialSearchItem:
+      type: object
+      required:
+      - name
+      - verdict
+      properties:
+        name:
+          type: string
+        verdict:
+          $ref: '#/components/schemas/EditorialSearchVerdict'
+    EditorialSearchState:
+      type: string
+      enum:
+      - queued
+      - running
+      - done
+      - model
+      - source
+      - stopped
+    EditorialSearchStep:
+      type: string
+      description: На чём споткнулся поиск.
+      enum:
+      - ideas
+      - reading
+      - choosing
+    EditorialSearchTrouble:
+      type: object
+      description: Какая модель, на каком шаге и почему не ответила.
+      required:
+      - step
+      - model
+      - cause
+      - detail
+      properties:
+        cause:
+          $ref: '#/components/schemas/Silence'
+        detail:
+          type: string
+          description: Ошибка поставщика, как она пришла, без ключа.
+        model:
+          type: string
+        step:
+          $ref: '#/components/schemas/EditorialSearchStep'
+    EditorialSearchVerdict:
+      type: string
+      enum:
+      - found
+      - no_text
+      - few_facts
+      - dull
+      - known
+      - unread
     EditorialSettings:
       type: object
       required:
       - mode
       - prompt
+      - weekdays
+      - publish_minute
       properties:
         author:
           type:
@@ -8688,6 +9856,21 @@ components:
           - 'null'
         prompt:
           type: string
+        publish_minute:
+          type: integer
+          format: int32
+          description: Время выхода, минуты от полуночи по Москве.
+        reader:
+          type:
+          - string
+          - 'null'
+          description: Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост.
+        weekdays:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье; пусто — по расписанию не выходит.'
       additionalProperties: false
     EditorialState:
       type: string
@@ -8712,8 +9895,7 @@ components:
       type: object
       required:
       - rubric
-      - collect_hour
-      - publish_hour
+      - collect_minute
       - settings
       - authors
       - models
@@ -8723,10 +9905,10 @@ components:
           type: array
           items:
             type: string
-        collect_hour:
+        collect_minute:
           type: integer
           format: int32
-          minimum: 0
+          description: С какой минуты дня по Москве автосбор ищет материал.
         models:
           type: array
           items:
@@ -8735,10 +9917,6 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/EditorialPost'
-        publish_hour:
-          type: integer
-          format: int32
-          minimum: 0
         rubric:
           $ref: '#/components/schemas/EditorialRubric'
         settings:
@@ -8751,16 +9929,42 @@ components:
       - state
       - rubric
       - topic
+      - actions
+      - auto
       - markdown
       - cover_base64
       properties:
+        actions:
+          type: array
+          items:
+            type: string
+          description: 'Необязательные кнопки превью: `rewrite`, `reselect`.'
+        auto:
+          type: boolean
+          description: 'Выйдет сам: кнопка «По расписанию» не нужна.'
         cover_base64:
           type: string
+        evidence:
+          type:
+          - string
+          - 'null'
+          description: 'Справка модератору отдельным сообщением под превью: факты с цитатами и пост коллеги, на который отвечает автор. В канал не идёт.'
         id:
           type: integer
           format: int64
         markdown:
           type: string
+        poll:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialPoll'
+            description: Опрос отдельным сообщением вслед за постом.
+          - type: 'null'
+        reply_to:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Пост канала, на который отвечает публикация.
         revision:
           type: integer
           format: int32
@@ -8770,6 +9974,126 @@ components:
           $ref: '#/components/schemas/EditorialState'
         topic:
           type: string
+    EditorialTopic:
+      type: object
+      required:
+      - id
+      - rubric
+      - question
+      - angle
+      - options
+      - state
+      - facts
+      properties:
+        angle:
+          type: string
+          description: 'О чём рассуждать: угол зрения для маскота.'
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditorialFact'
+          description: Факты с цитатами; у «Мыслей вслух» их нет.
+        id:
+          type: integer
+          format: int64
+        options:
+          type: array
+          items:
+            type: string
+        question:
+          type: string
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
+        source:
+          type:
+          - string
+          - 'null'
+          description: Статья, из которой взяты факты.
+        state:
+          type: string
+          description: '`proposed` — ждёт решения, `approved` — ждёт своего дня.'
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+    EditorialTopicRequest:
+      type: object
+      required:
+      - channel
+      - id
+      - approve
+      - actor
+      properties:
+        actor:
+          type: integer
+          format: int64
+          description: Telegram id администратора чата модерации.
+        approve:
+          type: boolean
+        channel:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+      additionalProperties: false
+    EditorialTopicVerdict:
+      type: object
+      required:
+      - approve
+      properties:
+        approve:
+          type: boolean
+      additionalProperties: false
+    EditorialTopics:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/EditorialTopic'
+        search:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialSearch'
+            description: 'Последний поиск тем: идёт, закончился или сорвался.'
+          - type: 'null'
+    EditorialVersion:
+      type: object
+      required:
+      - id
+      - revision
+      properties:
+        id:
+          type: integer
+          format: int64
+        revision:
+          type: integer
+          format: int32
+      additionalProperties: false
+    EditorialVotes:
+      type: object
+      required:
+      - channel
+      - id
+      - votes
+      properties:
+        channel:
+          type: integer
+          format: int64
+        id:
+          type: integer
+          format: int64
+          description: Пост «Мыслей вслух».
+        votes:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: Голоса по вариантам в порядке опроса.
+      additionalProperties: false
     Entitlements:
       type: object
       required:
@@ -10277,6 +11601,112 @@ components:
           type: boolean
           description: Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все.
       additionalProperties: false
+    LlmDay:
+      type: object
+      required:
+      - day
+      - spend
+      properties:
+        day:
+          type: string
+          format: date
+        spend:
+          $ref: '#/components/schemas/LlmSpend'
+    LlmModelSpend:
+      type: object
+      required:
+      - connection
+      - key_tail
+      - model
+      - spend
+      properties:
+        connection:
+          type: string
+        key_tail:
+          type: string
+          description: Последние знаки ключа; пусто — расход посчитан до появления учёта по ключам.
+        model:
+          type: string
+        spend:
+          $ref: '#/components/schemas/LlmSpend'
+    LlmPurposeSpend:
+      type: object
+      required:
+      - purpose
+      - spend
+      properties:
+        purpose:
+          type: string
+          description: '`arena`, `site`, `channel` или `tags`.'
+        spend:
+          $ref: '#/components/schemas/LlmSpend'
+    LlmSpend:
+      type: object
+      required:
+      - requests
+      - failures
+      - input
+      - output
+      - cache_read
+      - cache_write
+      - cost
+      - unpriced
+      properties:
+        cache_read:
+          type: integer
+          format: int64
+        cache_write:
+          type: integer
+          format: int64
+        cost:
+          type: number
+          format: double
+          description: Доллары. Включает оценку по нынешней цене для запросов, сделанных до её указания.
+        failures:
+          type: integer
+          format: int64
+          description: 'Запросы без ответа: ошибка или истёкшее ожидание.'
+        input:
+          type: integer
+          format: int64
+        output:
+          type: integer
+          format: int64
+        requests:
+          type: integer
+          format: int64
+        unpriced:
+          type: integer
+          format: int64
+          description: 'Запросы, стоимость которых неизвестна: у модели нет цены.'
+    LlmUsage:
+      type: object
+      required:
+      - days
+      - total
+      - by_day
+      - models
+      - purposes
+      properties:
+        by_day:
+          type: array
+          items:
+            $ref: '#/components/schemas/LlmDay'
+          description: Все дни периода подряд, включая пустые.
+        days:
+          type: integer
+          format: int32
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/LlmModelSpend'
+          description: 'По подключению, ключу и модели: дорогие первыми.'
+        purposes:
+          type: array
+          items:
+            $ref: '#/components/schemas/LlmPurposeSpend'
+        total:
+          $ref: '#/components/schemas/LlmSpend'
     ManualCards:
       type: object
       required:
@@ -10358,6 +11788,79 @@ components:
       - rei
       - yuki
       - kai
+    MascotForget:
+      type: object
+      required:
+      - message_id
+      - forgotten
+      properties:
+        forgotten:
+          type: boolean
+          description: '`false` — вспомнить снова.'
+        message_id:
+          type: integer
+          format: int32
+          description: Номер сообщения в канале.
+      additionalProperties: false
+    MascotMemory:
+      type: object
+      description: 'Что маскоты помнят сейчас: для экрана в админке.'
+      required:
+      - days
+      - answers
+      - answers_limit
+      - posts
+      - mascots
+      properties:
+        answers:
+          type: integer
+          format: int64
+          description: 'Ответов коллегам за эти дни: сделано и сколько можно.'
+        answers_limit:
+          type: integer
+          format: int64
+        days:
+          type: integer
+          format: int32
+          description: Сколько дней пост остаётся на слуху.
+        mascots:
+          type: array
+          items:
+            $ref: '#/components/schemas/MascotRecall'
+        posts:
+          type: array
+          items:
+            $ref: '#/components/schemas/RememberedPost'
+    MascotRecall:
+      type: object
+      description: Что маскот получит в запросе, если будет писать следующий пост.
+      required:
+      - mascot
+      - remarks
+      - reactions
+      - size
+      properties:
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+        next:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Пост коллеги, на который он может ответить; пусто — отвечать не на что или рано.
+        reactions:
+          type: array
+          items:
+            type: string
+        remarks:
+          type: array
+          items:
+            type: string
+          description: 'Свои последние реплики и реакции: их просят не повторять.'
+        size:
+          type: integer
+          format: int32
+          description: Сколько знаков память добавит к запросу.
     MatchedTag:
       type: object
       description: 'Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам.'
@@ -10383,6 +11886,26 @@ components:
           type: string
         title:
           type: string
+    ModelPrice:
+      type: object
+      description: Цена модели, доллары за миллион токенов.
+      required:
+      - input
+      - output
+      properties:
+        cache_read:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Вход из кэша; не указана — считаем по цене входа.
+        input:
+          type: number
+          format: double
+        output:
+          type: number
+          format: double
+      additionalProperties: false
     MonthPoint:
       type: object
       description: 'Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника.'
@@ -10442,6 +11965,14 @@ components:
           type: integer
           format: int64
           description: Сколько имён записано (чужие, известные и пустые пропускаются).
+    NoteSection:
+      type: string
+      description: 'Раздел: заголовок обложки.'
+      enum:
+      - details
+      - microscope
+      - news
+      - other
     NotifySettings:
       type: object
       description: Настройки времени уведомления пользователя.
@@ -11113,6 +12644,24 @@ components:
         service:
           type: string
           description: Имя сервиса по `X-Service-Token`.
+    PopularTitle:
+      type: object
+      required:
+      - title
+      properties:
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус записи дневника; пусто — тайтла в дневнике нет.
+          - type: 'null'
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+        watchers:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Сколько человек отмечали серии за последние сутки; пусто — слишком мало, чтобы называть число.
     PopularTitles:
       type: object
       required:
@@ -11122,6 +12671,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TitleBrief'
+    PopularToday:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PopularTitle'
     PreCheckoutDecision:
       type: object
       required:
@@ -11532,6 +13090,17 @@ components:
         models:
           type: array
           items:
+            type: string
+        previous:
+          type:
+          - string
+          - 'null'
+          description: Прежнее имя, если подключение переименовали.
+        prices:
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/ModelPrice'
+          propertyNames:
             type: string
         protocol:
           type: string
@@ -11960,6 +13529,56 @@ components:
           - integer
           - 'null'
           format: int32
+    RandomTitles:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/TitleBrief'
+    Reaction:
+      type: object
+      required:
+      - author
+      - text
+      properties:
+        author:
+          $ref: '#/components/schemas/Mascot'
+        text:
+          type: string
+    ReactionVerdict:
+      type: object
+      description: 'Решение редактора: уместна ли реакция. В канал не идёт.'
+      required:
+      - score
+      - needed
+      - why
+      properties:
+        needed:
+          type: integer
+          format: int32
+          description: С какой оценки реакция выходит.
+        score:
+          type: integer
+          format: int32
+          description: От 1 (лучше промолчать) до 5 (промолчать было бы странно).
+        who:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Кому есть что сказать; пусто — никому.
+          - type: 'null'
+        why:
+          type: string
+          description: За что зацепиться или почему лучше промолчать.
+    Reactions:
+      type: string
+      description: Как часто под постами появляются реакции.
+      enum:
+      - never
+      - apt
+      - always
     Ready:
       type: object
       required:
@@ -12166,6 +13785,42 @@ components:
           type: string
           description: Telegram username бота без @ (результат getMe).
       additionalProperties: false
+    RememberedPost:
+      type: object
+      required:
+      - message_id
+      - author
+      - topic
+      - day
+      - text
+      - forgotten
+      properties:
+        answered_by:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: 'Кто уже ответил на пост: второй раз на него не отвечают.'
+          - type: 'null'
+        author:
+          $ref: '#/components/schemas/Mascot'
+        day:
+          type: string
+          format: date
+        forgotten:
+          type: boolean
+          description: 'Забыт вручную: в канале стоит, но маскоты о нём не вспоминают.'
+        message_id:
+          type: integer
+          format: int32
+        reaction:
+          oneOf:
+          - $ref: '#/components/schemas/Reaction'
+          - type: 'null'
+        text:
+          type: string
+          description: Столько текста и увидит коллега.
+        topic:
+          type: string
+          description: Название рубрики.
     Replies:
       type: object
       description: |-
@@ -12216,6 +13871,89 @@ components:
           type: boolean
         plan:
           type: string
+    RubricOutlook:
+      type: object
+      description: Что полезно знать о рубрике, планируя неделю.
+      required:
+      - rubric
+      - needs_model
+      - standard_weekdays
+      - standard_minute
+      properties:
+        needs_model:
+          type: boolean
+          description: 'Без модели выпуск не соберётся: запасного текста нет.'
+        proposed:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Предложенные темы, которые ждут решения владельца.
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
+        search:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialSearchState'
+            description: Чем занят или чем кончился последний поиск тем.
+          - type: 'null'
+        standard_minute:
+          type: integer
+          format: int32
+        standard_weekdays:
+          type: array
+          items:
+            type: integer
+            format: int32
+        stock:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Одобренных тем в запасе; пусто — рубрике темы не нужны.
+        today:
+          oneOf:
+          - $ref: '#/components/schemas/EditorialState'
+            description: Состояние сегодняшнего выпуска.
+          - type: 'null'
+    RubricPlan:
+      type: object
+      required:
+      - rubric
+      - mode
+      - weekdays
+      - publish_minute
+      - topics_target
+      - topics_auto
+      properties:
+        author:
+          type:
+          - string
+          - 'null'
+        mode:
+          $ref: '#/components/schemas/EditorialMode'
+        model:
+          type:
+          - string
+          - 'null'
+        publish_minute:
+          type: integer
+          format: int32
+        rubric:
+          $ref: '#/components/schemas/EditorialRubric'
+        topics_auto:
+          type: boolean
+          description: Темы идут в запас без одобрения владельца.
+        topics_target:
+          type: integer
+          format: int32
+          description: Сколько тем держать в запасе; у рубрик без тем не действует.
+        weekdays:
+          type: array
+          items:
+            type: integer
+            format: int32
+          description: 'Дни выхода по ISO: 1 — понедельник; пусто — в неделе рубрики нет.'
+      additionalProperties: false
     RuleView:
       type: object
       required:
@@ -12371,6 +14109,29 @@ components:
       enum:
       - air_jp
       - dub_ru
+    SchedulePlan:
+      type: object
+      required:
+      - digest
+      - reactions
+      - rubrics
+      properties:
+        digest:
+          $ref: '#/components/schemas/DigestPlan'
+        paused_until:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: 'Пауза всего канала до этого дня включительно: новые выпуски не собираются.'
+        reactions:
+          $ref: '#/components/schemas/Reactions'
+          description: Реакции других маскотов под постами.
+        rubrics:
+          type: array
+          items:
+            $ref: '#/components/schemas/RubricPlan'
+      additionalProperties: false
     SearchItem:
       type: object
       required:
@@ -12617,6 +14378,14 @@ components:
           - string
           - 'null'
           format: date-time
+    Silence:
+      type: string
+      description: Почему нет ответа модели.
+      enum:
+      - missing
+      - slow
+      - exhausted
+      - failed
     SimilarTitles:
       type: object
       required:

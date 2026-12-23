@@ -10,7 +10,6 @@ pub mod catalog;
 pub mod cleanup;
 pub mod config;
 pub mod deletion;
-pub mod digest;
 pub mod dub;
 pub mod expire;
 pub mod franchise_flags;
@@ -251,7 +250,6 @@ pub async fn run(
 
     tokio::join!(
         j.publish_outbox(redis),
-        digest::run(db, j.shutdown.clone()),
         j.every("vibix", Duration::from_secs(5), &stats.catalog, || vibix
             .tick(db)),
         j.every(
@@ -308,6 +306,12 @@ pub async fn run(
             cfg.catalog_details_interval,
             &stats.catalog,
             || j.with_sources(catalog::sync_dub_history(db, registry))
+        ),
+        j.every(
+            "editorial_news",
+            Duration::from_secs(1800),
+            uncounted,
+            || j.with_sources(catalog::sync_news(db, registry))
         ),
         j.every(
             "catalog_refresh",

@@ -5,26 +5,8 @@ import { TitleCover, useOpenTitle } from '../diary';
 import { CardActions } from './CardActions';
 import { useDismiss, useRestore } from './hooks';
 import type { Recommendation } from './model';
+import { useWhy } from './useWhy';
 import styles from './Recommendations.module.css';
-
-/** Фраза «почему подходит»: из фактов API (совпавшие жанры и теги, продолжение чего), а не из текста модели. */
-function useWhy() {
-  const { t, i18n } = useTranslation('site');
-  const list = new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' });
-  return (r: Recommendation): string | null => {
-    if (r.tag === 'sequel' && r.after) return t(r.in_progress ? 'recommendations.why.sequelWatching' : 'recommendations.why.sequel', { name: r.after.name });
-    const parts = [
-      r.watched_with ? t('recommendations.why.watchedWith', { name: r.watched_with }) : null,
-      r.similar_to.length > 0 ? t('recommendations.why.similar', { titles: list.format(r.similar_to) }) : null,
-      r.matched_genres.length > 0 ? t('recommendations.why.genres', { genres: list.format(r.matched_genres) }) : null,
-      // у тега-уровня подпись корзины («Фансервис: высокий») собираем здесь, как и все тексты
-      r.matched_tags.length > 0 ? t('recommendations.why.tags', { tags: list.format(r.matched_tags.map((m) => (m.bucket ? t(`recommendations.tags.${m.bucket}`, { tag: m.ru }) : m.ru))) }) : null,
-    ].filter(Boolean);
-    if (parts.length > 0) return parts.join(' ');
-    if ((r.title.score ?? 0) >= 7.5) return t('recommendations.why.score', { score: r.title.score?.toFixed(1) });
-    return null;
-  };
-}
 
 /** Одна карточка выдачи, как в ответе чата: номер, обложка, название (открывает шторку), оригинал и год, сюжет, «почему подходит», «В дневник». Одна и для бесплатного подбора, и для будущих ответов ИИ. */
 export function RecommendationCard({ rec, index, best }: { rec: Recommendation; index: number; best: boolean }) {
@@ -34,7 +16,7 @@ export function RecommendationCard({ rec, index, best }: { rec: Recommendation; 
   const restore = useRestore();
   const [hidden, setHidden] = useState(false);
   const { openTitle } = useOpenTitle();
-  const why = useWhy()(rec);
+  const why = useWhy().full(rec);
   const { title } = rec;
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
   const meta = [title.name_orig !== title.name ? title.name_orig : null, [kind, title.year].filter(Boolean).join(' · ')].filter(Boolean).join(' — ');

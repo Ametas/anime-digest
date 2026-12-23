@@ -76,7 +76,7 @@ export function Select({ label, hideLabel, options, value, onValueChange, disabl
   };
 
   return (
-    <div className={clsx(styles.field, className)}>
+    <div data-field={hideLabel ? undefined : ''} className={clsx(styles.field, className)}>
       <span id={labelId} className={hideLabel ? styles.sr : styles.label}>{label}</span>
       <Popover.Root open={open} onOpenChange={(next) => (next ? show() : setOpen(false))}>
         <Popover.Trigger asChild>

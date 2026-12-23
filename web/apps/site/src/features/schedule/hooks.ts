@@ -7,7 +7,7 @@ import { type IsoDay, todayIn } from './model';
 export function useSchedule(from: IsoDay, to: IsoDay) {
   return useQuery({
     queryKey: ['schedule', from, to],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/schedule', { params: { query: { from, to } } })).data!,
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/schedule', { params: { query: { from, to } }, signal })).data!,
     staleTime: 60_000,
   });
 }

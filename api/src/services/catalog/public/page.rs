@@ -7,7 +7,7 @@
 
 use std::fmt::Write;
 
-use super::super::{card::TitleCard, similar::SimilarTitles};
+use super::super::{card::TitleCard, excerpt, similar::SimilarTitles};
 use crate::services::diary::groups::FranchiseView;
 
 /// Разделитель частей `<head>` и тела; Caddy делит ответ по нему.
@@ -54,19 +54,6 @@ fn kind_word(kind: Option<&str>) -> &'static str {
     }
 }
 
-/// Короткое описание без переносов, обрезанное по слову.
-fn summary(text: &str) -> String {
-    let flat: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if flat.chars().count() <= META_CHARS {
-        return flat;
-    }
-    let cut: String = flat.chars().take(META_CHARS).collect();
-    match cut.rfind(' ') {
-        Some(i) => format!("{}…", &cut[..i]),
-        None => format!("{cut}…"),
-    }
-}
-
 fn head(card: &TitleCard) -> String {
     let t = &card.title;
     let year = t.year.map(|y| format!(" ({y})")).unwrap_or_default();
@@ -83,7 +70,7 @@ fn head(card: &TitleCard) -> String {
     let description = t
         .description
         .as_deref()
-        .map(summary)
+        .map(|d| excerpt::cut(d, META_CHARS))
         .unwrap_or_else(|| title.clone());
     let mut h = String::new();
     let _ = write!(h, "<title>{}</title>", esc(&title));
@@ -198,7 +185,7 @@ pub fn render(
 
 #[cfg(test)]
 mod tests {
-    use super::{esc, path, summary};
+    use super::{esc, path};
 
     #[test]
     fn data_cannot_become_markup_or_a_caddy_template() {
@@ -213,11 +200,7 @@ mod tests {
     }
 
     #[test]
-    fn summary_is_one_line_cut_on_a_word() {
-        let long = "слово ".repeat(60);
-        let s = summary(&long);
-        assert!(s.chars().count() <= 161 && s.ends_with('…') && !s.contains("  "));
-        assert_eq!(summary("коротко\nи ясно"), "коротко и ясно");
+    fn the_page_path_drops_an_empty_slug() {
         assert_eq!(path(5, ""), "/anime/5");
         assert_eq!(path(5, "steins-gate"), "/anime/5-steins-gate");
     }

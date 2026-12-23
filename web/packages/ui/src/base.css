@@ -41,6 +41,25 @@ html[data-fest='1'] [data-snow]::after {
     radial-gradient(circle at 14px 1px, var(--snow) 6.5px, #0000 7.1px) 5px 0 / 37px 100% repeat-x;
 }
 
+/* стекло: блок отмечает себя `data-glass`, рамка и отступы остаются его собственными. Размытие — только там, где есть мышь: на телефоне оно
+   пересчитывалось бы на каждый кадр снега под блоком. Просят меньше прозрачности — подложка сплошная. */
+[data-glass] { background: var(--glass); box-shadow: var(--glass-edge); }
+
+@media (hover: hover) {
+  [data-glass] { backdrop-filter: var(--glass-blur); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  [data-glass] { background: var(--s1); backdrop-filter: none; }
+}
+
+/* обложка карточки (`data-zoom`, прямой потомок карточки) увеличивается, когда наведена или в фокусе вся карточка */
+[data-zoom] { transition: transform var(--dur) var(--out); }
+
+@media (hover: hover) {
+  :hover > [data-zoom], :focus-within > [data-zoom] { transform: scale(1.05); }
+}
+
 /* вход на экран: блоки с `data-rise` выезжают по очереди (см. `useRise`); `data-enter` у html держится 1.6 с после смены экрана */
 @keyframes rise { from { opacity: 0; transform: translateY(22px); } }
 
@@ -60,7 +79,7 @@ html[data-enter] [data-rise] { animation-delay: min(120ms, calc(var(--i, 0) * 20
  */
 [data-row] { position: relative; isolation: isolate; }
 
-[data-row]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--r-md); background: var(--s1); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+[data-row]::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: var(--row-radius, var(--r-md)); background: var(--row-hover, var(--s1)); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
 
 [data-row] > *, [data-row] > :has([data-row-link]) > :not([data-row-link]), [data-row-label] { transition: transform var(--dur) var(--out); }
 
@@ -69,9 +88,9 @@ html[data-enter] [data-rise] { animation-delay: min(120ms, calc(var(--i, 0) * 20
 
   [data-row]:hover > :not(:last-child, [data-row-fixed], :has([data-row-link])),
   [data-row]:hover > :has([data-row-link]) > :not([data-row-link]),
-  [data-row]:hover [data-row-label] { transform: translateX(12px); }
+  [data-row]:hover [data-row-label] { transform: translateX(var(--row-shift, 12px)); }
 
-  [data-row]:hover > :last-child:not(:has([data-row-link])) { transform: translateX(-12px); }
+  [data-row]:hover > :last-child:not(:has([data-row-link])) { transform: translateX(calc(var(--row-shift, 12px) * -1)); }
 
   /* Сдвинутые по наведению блоки лежат в порядке разметки ВЫШЕ растяжки кнопки-строки (transform ставит блок в слой позиционированных) и перехватывали бы клик
      по тексту: пропускаем клик сквозь них к растяжке. Кнопки и поля внутри остаются кликабельными. */

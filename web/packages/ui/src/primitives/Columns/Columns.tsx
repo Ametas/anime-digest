@@ -5,6 +5,8 @@ export interface ColumnItem {
   key: string;
   label: ReactNode;
   value: number;
+  /** Подпись значения над столбиком; по умолчанию само число. */
+  valueLabel?: ReactNode;
 }
 
 export interface ColumnsProps extends Omit<HTMLAttributes<HTMLUListElement>, 'children'> {
@@ -20,8 +22,8 @@ export function Columns({ items, highlightLast, className, ...rest }: ColumnsPro
     <ul data-appear className={className ? `${styles.columns} ${className}` : styles.columns} {...rest}>
       {items.map((i, n) => (
         <li key={i.key} style={{ '--k': n } as React.CSSProperties} className={highlightLast && n === items.length - 1 ? `${styles.col} ${styles.last}` : styles.col}>
-          <span className={styles.value}>{i.value}</span>
-          <span className={styles.bar} aria-hidden="true" style={{ blockSize: top > 0 ? `${Math.max(2, Math.round((i.value / top) * 100))}%` : '2%' }} />
+          <span className={styles.value}>{i.valueLabel ?? i.value}</span>
+          <span className={styles.bar} aria-hidden="true" style={{ '--v': top > 0 ? Math.max(0.02, Math.round((i.value / top) * 100) / 100) : 0.02 } as React.CSSProperties} />
           <span className={styles.label}>{i.label}</span>
         </li>
       ))}

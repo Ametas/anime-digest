@@ -1200,9 +1200,14 @@ async fn migrations_are_idempotent(_: PgPoolOptions, opts: PgConnectOptions) {
         }
     }
     assert_eq!(
-        scalar_i64(&pool, "select count(*) from hub.bots").await,
-        3,
-        "diary, hub и moderation"
+        scalar_i64(
+            &pool,
+            "select count(*) from hub.bots where visible = (code in ('diary', 'hub'))
+             and code in ('diary', 'hub', 'moderation', 'announcer')"
+        )
+        .await,
+        4,
+        "служебные боты скрыты, остальные видны"
     );
     assert_eq!(
         scalar_i64(&pool, "select count(*) from billing.plans").await,
@@ -1227,8 +1232,12 @@ async fn migrations_are_idempotent(_: PgPoolOptions, opts: PgConnectOptions) {
 
 #[sqlx::test]
 async fn sqlx_rerun_on_migrated_database_is_a_noop(pool: PgPool) {
+    let bots = scalar_i64(&pool, "select count(*) from hub.bots").await;
     MIGRATOR.run(&pool).await.unwrap();
-    assert_eq!(scalar_i64(&pool, "select count(*) from hub.bots").await, 3);
+    assert_eq!(
+        scalar_i64(&pool, "select count(*) from hub.bots").await,
+        bots
+    );
 }
 
 #[sqlx::test]
@@ -1888,6 +1897,7 @@ async fn morning_digest_separates_episodes_and_keeps_tests_private(pool: PgPool)
         channel: -123,
         id,
         message_id: 7,
+        refused: false,
     };
     assert!(
         exchange(&pool, req("poll", 0))
@@ -1956,6 +1966,7 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
                 channel: -123,
                 id,
                 message_id: 42,
+                refused: false,
             },
             format!("2020-03-02T{clock}:00+03:00").parse().unwrap(),
         )
@@ -1997,35 +2008,4 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
     assert_ne!(edit.caption, review.caption);
     assert!(review.cover_base64.is_some());
     assert_eq!(edit.cover_base64, review.cover_base64);
-}
-
-#[sqlx::test]
-async fn digest_clock_wakes_once_per_slot_and_manual_test_wakes_immediately(pool: PgPool) {
-    use anime_api::{
-        jobs::digest,
-        services::channel_digest::{DigestTest, enqueue},
-    };
-    assert!(!digest::tick(&pool).await.unwrap());
-    enqueue(
-        &pool,
-        "test",
-        DigestTest {
-            day: None,
-            author: None,
-        },
-    )
-    .await
-    .unwrap();
-    let count = "select count(*) from hub.outbox where topic='digest.ready'";
-    assert_eq!(scalar_i64(&pool, count).await, 0);
-    let (first, second) = tokio::join!(digest::tick(&pool), digest::tick(&pool));
-    assert_ne!(first.unwrap(), second.unwrap());
-    assert_eq!(scalar_i64(&pool, count).await, 0);
-    exec(&pool,"update hub.channel_digest set state='preparing', started_at=now()-interval '3 minutes', revision=1").await;
-    crate::common::prepare_digest(&pool).await;
-    assert_eq!(scalar_i64(&pool, count).await, 1);
-    assert_eq!(
-        scalar_i64(&pool, "select revision from hub.channel_digest").await,
-        2
-    );
 }

@@ -1,0 +1,17 @@
+/* у строки свой отступ для подсветки по наведению, поэтому список на столько же шире карточки */
+.list { display: grid; gap: 4px 12px; margin: 0 -6px; padding: 0; list-style: none; }
+
+/* вся строка открывает тайтл: кнопка-название растянута на неё, действие лежит выше. Подсветка и сдвиг по наведению — общие для строк (`data-row`) */
+.row { --row-radius: var(--r-sm); --row-shift: 6px; --row-hover: color-mix(in srgb, var(--accent) 20%, transparent); position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px; }
+
+.cover { flex: 0 0 40px; }
+
+/* названию остаётся не меньше 9rem: не влезает действие — оно переносится под него */
+.text { flex: 1 1 9rem; min-width: 0; padding-right: 8px; }
+
+.name { display: block; min-width: 0; text-align: left; font-size: 0.8125rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+
+/* пояснение не длиннее двух строк: целиком — во всплывающей подсказке */
+.meta { display: -webkit-box; overflow: hidden; margin: 2px 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+.action { position: relative; z-index: 1; display: flex; margin-left: auto; }

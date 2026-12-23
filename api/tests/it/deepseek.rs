@@ -142,6 +142,11 @@ async fn a_service_that_never_recovers_gives_a_transient_error_after_the_attempt
 
 #[sqlx::test]
 async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
+    // реакции проверяет `channel_reactions.rs`
+    sqlx::query("update hub.digest_settings set reactions='never'")
+        .execute(&pool)
+        .await
+        .unwrap();
     use anime_api::services::channel_digest::{
         DigestRequest, DigestTest, enqueue, exchange, prepare_one, status,
     };
@@ -163,6 +168,7 @@ async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
         id: 0,
         channel: 0,
         message_id: 0,
+        refused: false,
     };
     let work = prepare_one(&pool, &client, common::COVER);
     let probe = async {
@@ -241,4 +247,27 @@ async fn deepseek_messages_uses_the_gateway_auth_and_reads_only_text() {
         assert_eq!(body["model"], model.model);
         assert!(body.get("output_config").is_none());
     }
+}
+
+/// Вызывающий с коротким сроком получает настоящую ошибку перегрузки, а не «не успела»: пауза до следующей попытки уже не поместилась бы.
+#[tokio::test]
+async fn an_impatient_caller_sees_the_overload_instead_of_a_timeout() {
+    let mock = Mock::start().await;
+    mock.on(
+        "POST /v1/chat/completions",
+        vec![Reply {
+            retry_after: Some(30),
+            ..Reply::status(429)
+        }],
+    );
+    let (llm, model) = llm(&mock);
+    let started = std::time::Instant::now();
+    let err = llm
+        .within(std::time::Duration::from_secs(5))
+        .chat(&model, &request())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("429"), "{err}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(3));
+    assert_eq!(mock.seen().len(), 1);
 }

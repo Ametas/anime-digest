@@ -54,7 +54,7 @@ make e2e
 | `make down` / `make reset` | остановить / остановить и удалить тома |
 | `make logs s=api` | логи сервиса (без `s` — всех) |
 | `make gen` | `openapi.yaml` из Rust → Go-клиент в `libs/go/apiclient` |
-| `make new-bot name=xxx` | новый бот из шаблона |
+| `make new-bot name=xxx [visible=yes] [title="Название"]` | новый бот из шаблона; `visible=yes` — показывать на сайте и в боте-хабе, иначе скрыт |
 | `make test-event bot=xxx` | тестовое событие в Redis Stream для бота |
 | `make e2e` | сквозная проверка поднятого стека |
 | `make test-db` | тесты схемы БД (временный Postgres в Docker или свой `DATABASE_URL`) |
@@ -327,7 +327,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 ## Добавить бота
 
 ```bash
-make new-bot name=reminders   # строчные латинские буквы и цифры
+make new-bot name=reminders visible=yes title="Напоминания"   # name: строчные латинские буквы и цифры; без visible=yes бот скрыт
 ```
 
 Скрипт копирует `bots/_template`, подключает модуль в `go.work`, добавляет сервис `bot-reminders`
@@ -390,7 +390,8 @@ docker compose up -d --build api bot-reminders
 | `NOTIFY_INTERVAL_SECS`, `NOTIFY_BATCH`, `NOTIFY_SYNC_PERIOD_HOURS`, `FRIENDS_INTERVAL_SECS`, `FRIENDS_BATCH` | worker | уведомления о выходе серий и о дружбе: интервал, размер пачки, период сбора расписания |
 | `BOT_<NAME>_TOKEN` | `bot-<name>` | токен Telegram-бота |
 | `SERVICE_TOKEN_<NAME>` | api и `bot-<name>` | токен бота для `X-Service-Token` |
-| `SITE_ADDRESS` | proxy | адрес сайта для Caddy |
+| `SITE_ADDRESS` | proxy, api | адрес сайта для Caddy; домен из него — для ссылок в постах канала |
+| `SITE_PUBLIC_URL` | api | публичный адрес сайта (`https://…`), если `SITE_ADDRESS` — порт за внешним прокси |
 | `BOT_HUB_TOKEN` | `bot-hub` и api | токен бота хаба; API проверяет им подпись виджета входа на сайте и спрашивает у Telegram имя бота (`getMe`) |
 | `TELEGRAM_API_URL` | api | адрес Bot API для `getMe` (пусто — `https://api.telegram.org`); нужен тестам и стендам |
 | `WEB_DEV_LOGIN_TELEGRAM_ID` | api (только dev-compose) | включает `POST /v1/auth/dev-login` для локальной разработки интерфейса; в проде пусто |

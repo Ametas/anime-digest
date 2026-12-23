@@ -1,0 +1,43 @@
+.feed { display: flex; flex-direction: column; align-items: stretch; gap: 16px; min-width: 0; }
+
+.feed > button { align-self: flex-start; }
+
+.post { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); }
+
+/* карточка целиком — кнопка: подсвечивается рамкой, ссылки и кнопки внутри лежат выше накладки */
+.opens { position: relative; transition: border-color var(--dur); }
+
+.opens:hover, .opens:focus-within { border-color: var(--bd3); }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; color: var(--muted); font-size: 0.75rem; }
+
+.title { margin: 0; font-size: 1.0625rem; line-height: 1.35; overflow-wrap: anywhere; }
+
+/* абзацы и списки поста приходят простым текстом с переносами */
+.text { max-width: 75ch; margin: 0; font-size: 0.875rem; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-line; }
+
+/* реакция другого маскота: полоса слева, подпись справа, как цитата в канале */
+.quote { max-width: 75ch; margin: 0; padding: 8px 14px; border-left: 3px solid var(--accent); border-radius: var(--r-sm); background: color-mix(in srgb, var(--accent) 10%, transparent); font-size: 0.8125rem; line-height: 1.5; }
+
+.quote blockquote { margin: 0; }
+
+.quote figcaption { display: flex; justify-content: flex-end; margin-top: 4px; }
+
+.titles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); }
+
+.issue { display: flex; flex-direction: column; gap: 24px; }
+
+/* у шторки край жёсткий: подсветка строки не должна выходить за него */
+.issue ul { margin: 0; }
+
+.issue h3 { margin: 0 0 8px; font-size: 1rem; }
+
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+
+.opens .foot > :is(a, button) { position: relative; z-index: 2; }
+
+.hint { display: inline-flex; align-items: center; gap: 2px; color: var(--fg); font-size: 0.8125rem; font-weight: 700; }
+
+.link { color: var(--accent); font-size: 0.8125rem; }

@@ -439,3 +439,18 @@ mod tests {
         }
     }
 }
+
+/// Запись новостного раздела источника, привязанная к аниме.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewsItem {
+    pub id: i64,
+    pub title: String,
+    /// Текст без разметки источника.
+    pub body: String,
+    pub tags: Vec<String>,
+    /// Id аниме в пространстве источника.
+    pub anime_id: String,
+    pub comments: i32,
+    pub url: String,
+    pub at: DateTime<Utc>,
+}

@@ -7,6 +7,10 @@ export function useFormat() {
   const lng = i18n.language;
   return useMemo(() => ({
     number: (n: number) => new Intl.NumberFormat(lng).format(n),
+    /** Большое число коротко: «6,1 млн». */
+    compact: (n: number) => new Intl.NumberFormat(lng, { notation: 'compact', maximumFractionDigits: 1 }).format(n),
+    /** «04.12» из календарного дня: подписи узких столбиков. */
+    dayNumeric: (isoDay: string) => new Intl.DateTimeFormat(lng, { day: '2-digit', month: '2-digit', timeZone: 'UTC' }).format(new Date(`${isoDay}T00:00:00Z`)),
     date: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d)),
     yearInZone: (d: Date | string, timeZone: string) => Number(new Intl.DateTimeFormat("en", { year: "numeric", timeZone }).format(new Date(d))),
     dateTime: (d: Date | string | number) => new Intl.DateTimeFormat(lng, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d)),

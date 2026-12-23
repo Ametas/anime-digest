@@ -51,6 +51,8 @@ type App struct {
 	Extra []Consumer
 	// Background — фоновые задачи, живущие вместе с ботом (получают клиент и контекст остановки).
 	Background []func(ctx context.Context, tg *bot.Bot)
+	// Unlisted — служебный бот: людям его не показываем, поэтому в реестре хаба его нет и регистрироваться он не пытается.
+	Unlisted bool
 	// OnUsername получает username бота после getMe (для ссылок «открыть бота»).
 	OnUsername func(username string)
 	// StartInfo — дополнительные поля строки «bot started».
@@ -149,13 +151,15 @@ func Run(ctx context.Context, cfg Common, log *slog.Logger, build func(rt *Runti
 	for _, c := range consumers {
 		g.Go(func() error { return c.Run(gctx) })
 	}
-	g.Go(func() error {
-		registerSelf(gctx, log, tg, registerStep, func(ctx context.Context, username string) error {
-			_, err := api.RegisterSelf(ctx, username)
-			return err
-		}, app.OnUsername)
-		return nil
-	})
+	if !app.Unlisted {
+		g.Go(func() error {
+			registerSelf(gctx, log, tg, registerStep, func(ctx context.Context, username string) error {
+				_, err := api.RegisterSelf(ctx, username)
+				return err
+			}, app.OnUsername)
+			return nil
+		})
+	}
 	for _, f := range app.Background {
 		g.Go(func() error { f(gctx, tg); return nil })
 	}

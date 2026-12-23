@@ -279,6 +279,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["llm_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/catalog/franchise-coverage": {
         parameters: {
             query?: never;
@@ -503,6 +519,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/channel/digest/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_publish_digest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/channel/digest/test": {
         parameters: {
             query?: never;
@@ -513,6 +545,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["admin_test_digest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/channel/digest/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_update_digest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -562,6 +610,150 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["admin_editorial_generate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_editorial_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_mascot_memory"];
+        put?: never;
+        post: operations["admin_mascot_forget"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_note"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/remove": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_remove"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_channel_schedule"];
+        put: operations["admin_save_channel_schedule"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/topics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["admin_editorial_topics"];
+        put?: never;
+        post: operations["admin_editorial_topics_more"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/topics/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["admin_editorial_topic"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/editorial/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_editorial_withdraw"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1496,6 +1688,26 @@ export interface components {
             search_japanese_only: boolean;
             user_lists: boolean;
         };
+        ChannelSchedule: {
+            authors: string[];
+            /**
+             * Format: int32
+             * @description Сколько публикаций не утомляет подписчиков: за день и за неделю.
+             */
+            day_load: number;
+            models: string[];
+            outlook: components["schemas"]["RubricOutlook"][];
+            plan: components["schemas"]["SchedulePlan"];
+            /** @description Уже вышло на этой неделе по дням с понедельника, вместе с постами вне расписания. */
+            published: number[];
+            /**
+             * Format: date
+             * @description Сегодня по Москве.
+             */
+            today: string;
+            /** Format: int32 */
+            week_load: number;
+        };
         CoWatchStatus: {
             /** Format: int64 */
             failed: number;
@@ -1536,7 +1748,13 @@ export interface components {
             endpoint: string;
             from_env: boolean;
             id: string;
+            /** @description Последние четыре знака ключа, чтобы отличить один от другого. */
+            key_tail: string;
             models: string[];
+            /** @description Цены по названию модели у поставщика. */
+            prices: {
+                [key: string]: components["schemas"]["ModelPrice"];
+            };
             protocol: string;
         };
         Connections: {
@@ -1613,13 +1831,32 @@ export interface components {
         DigestModel: {
             model?: string | null;
         };
+        DigestPlan: {
+            mode: components["schemas"]["EditorialMode"];
+            /**
+             * Format: int32
+             * @description Время выхода, минуты от полуночи по Москве.
+             */
+            publish_minute: number;
+        };
+        DigestPublish: {
+            /** @description Автор, если выпуск ещё не собран; пусто — маскот дня. */
+            author?: string | null;
+        };
         DigestSettings: {
             enabled: boolean;
         };
         DigestStatus: {
+            /** @description Выходит сам, если превью не отклонили. */
+            auto: boolean;
             daily_state?: string | null;
             enabled: boolean;
             preview?: string | null;
+            /**
+             * Format: int32
+             * @description Время выхода, минуты от полуночи по Москве.
+             */
+            publish_minute: number;
             test_generated: boolean;
             /** Format: int32 */
             test_seconds?: number | null;
@@ -1629,6 +1866,10 @@ export interface components {
             author?: string | null;
             /** Format: date */
             day?: string | null;
+        };
+        DigestUpdate: {
+            /** @description Написать реплику заново; иначе обновляется только расписание. */
+            rewrite: boolean;
         };
         /** @description Результат роспуска франшизы. */
         DissolveResult: {
@@ -1645,13 +1886,37 @@ export interface components {
              */
             titles: number;
         };
+        EditorialFact: {
+            fact: string;
+            /** @description Дословный отрывок источника, на котором держится факт. */
+            quote: string;
+        };
         EditorialGenerate: {
             /** Format: date */
             day?: string | null;
+            /** @description Вне расписания: готовый выпуск уходит в канал сразу, без превью в чате модерации. */
+            now?: boolean;
             test: boolean;
         };
         /** @enum {string} */
-        EditorialMode: "manual" | "moderated";
+        EditorialMode: "manual" | "moderated" | "auto";
+        EditorialNote: {
+            author?: string | null;
+            headline: string;
+            section: components["schemas"]["NoteSection"];
+            /** @description Первоисточник: `https://…`. */
+            source?: string | null;
+            test: boolean;
+            /** @description Готовый текст с разметкой Telegram или, если `voice`, заметки с фактами. */
+            text: string;
+            /**
+             * Format: int64
+             * @description Тайтл каталога: постер на обложку и ссылка на страницу.
+             */
+            title_id?: number | null;
+            /** @description Пересказать голосом маскота выбранной в настройках моделью. Без модели выходит исходный текст. */
+            voice: boolean;
+        };
         EditorialPost: {
             author: string;
             caption: string;
@@ -1659,36 +1924,143 @@ export interface components {
             created_at: string;
             /** Format: date */
             day: string;
+            /** @description Пост есть в канале, и его можно оттуда удалить. */
+            deletable: boolean;
+            /** @description Поста в канале больше нет. */
+            deleted: boolean;
+            /**
+             * Format: int32
+             * @description Сколько секунд идёт подготовка; пусто — не готовится.
+             */
+            elapsed?: number | null;
+            /** @description Текст написала модель, а не шаблон. */
             generated: boolean;
             /** Format: int64 */
             id: number;
             /** Format: int32 */
             message_id?: number | null;
+            /** @description Модель, которой поручен текст; пусто — без модели или неизвестна. */
+            model?: string | null;
+            /** @description Выпуск ждёт решения: его можно опубликовать сразу. */
+            publishable: boolean;
+            reaction?: components["schemas"]["Reaction"] | null;
+            /** @description Почему версия не вышла: `preparation`, `delivery`, `facts`, `unconfirmed`, `expired`, `voice`, `withdrawn`. */
+            reason?: string | null;
+            /** @description Версию ещё можно убрать из очереди. */
+            removable: boolean;
+            /** @description Удаление из админки: `asked` — ждёт бота, `refused` — Telegram не разрешил. */
+            removal?: string | null;
             /** Format: int32 */
             revision: number;
+            rubric?: components["schemas"]["EditorialRubric"] | null;
             state: components["schemas"]["EditorialState"];
             test: boolean;
+            verdict?: components["schemas"]["ReactionVerdict"] | null;
+        };
+        EditorialRemoval: {
+            /**
+             * Format: int32
+             * @description Номер сообщения в канале.
+             */
+            message_id: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialSearch: {
+            checked: components["schemas"]["EditorialSearchItem"][];
+            /** @description Что проверяется сейчас; пусто — темы придумывает модель. */
+            current?: string | null;
+            /**
+             * Format: int32
+             * @description Сколько тем добавлено.
+             */
+            found: number;
+            /** @description Ошибка источника, если поиск остановил он. */
+            source_error?: string | null;
+            state: components["schemas"]["EditorialSearchState"];
+            trouble?: components["schemas"]["EditorialSearchTrouble"] | null;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        EditorialSearchItem: {
+            name: string;
+            verdict: components["schemas"]["EditorialSearchVerdict"];
+        };
+        /** @enum {string} */
+        EditorialSearchState: "queued" | "running" | "done" | "model" | "source" | "stopped";
+        /**
+         * @description На чём споткнулся поиск.
+         * @enum {string}
+         */
+        EditorialSearchStep: "ideas" | "reading" | "choosing";
+        /** @description Какая модель, на каком шаге и почему не ответила. */
+        EditorialSearchTrouble: {
+            cause: components["schemas"]["Silence"];
+            /** @description Ошибка поставщика, как она пришла, без ключа. */
+            detail: string;
+            model: string;
+            step: components["schemas"]["EditorialSearchStep"];
+        };
+        /** @enum {string} */
+        EditorialSearchVerdict: "found" | "no_text" | "few_facts" | "dull" | "known" | "unread";
         EditorialSettings: {
             author?: string | null;
             mode: components["schemas"]["EditorialMode"];
             model?: string | null;
             prompt: string;
+            /**
+             * Format: int32
+             * @description Время выхода, минуты от полуночи по Москве.
+             */
+            publish_minute: number;
+            /** @description Модель, которая читает источники и выписывает факты; пусто — та же, что пишет пост. */
+            reader?: string | null;
+            /** @description Дни автосбора по ISO: 1 — понедельник, 7 — воскресенье; пусто — по расписанию не выходит. */
+            weekdays: number[];
         };
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialStatus: {
             authors: string[];
-            /** Format: int32 */
-            collect_hour: number;
+            /**
+             * Format: int32
+             * @description С какой минуты дня по Москве автосбор ищет материал.
+             */
+            collect_minute: number;
             models: string[];
             posts: components["schemas"]["EditorialPost"][];
-            /** Format: int32 */
-            publish_hour: number;
             rubric: components["schemas"]["EditorialRubric"];
             settings: components["schemas"]["EditorialSettings"];
+        };
+        EditorialTopic: {
+            /** @description О чём рассуждать: угол зрения для маскота. */
+            angle: string;
+            /** @description Факты с цитатами; у «Мыслей вслух» их нет. */
+            facts: components["schemas"]["EditorialFact"][];
+            /** Format: int64 */
+            id: number;
+            options: string[];
+            question: string;
+            rubric: components["schemas"]["EditorialRubric"];
+            /** @description Статья, из которой взяты факты. */
+            source?: string | null;
+            /** @description `proposed` — ждёт решения, `approved` — ждёт своего дня. */
+            state: string;
+            /** Format: int64 */
+            title_id?: number | null;
+        };
+        EditorialTopicVerdict: {
+            approve: boolean;
+        };
+        EditorialTopics: {
+            items: components["schemas"]["EditorialTopic"][];
+            search?: components["schemas"]["EditorialSearch"] | null;
+        };
+        EditorialVersion: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int32 */
+            revision: number;
         };
         /** @description Причина ошибки тайтлов прогона и сколько тайтлов она задела. */
         ErrorReason: {
@@ -1950,6 +2322,60 @@ export interface components {
              */
             width: number;
         };
+        LlmDay: {
+            /** Format: date */
+            day: string;
+            spend: components["schemas"]["LlmSpend"];
+        };
+        LlmModelSpend: {
+            connection: string;
+            /** @description Последние знаки ключа; пусто — расход посчитан до появления учёта по ключам. */
+            key_tail: string;
+            model: string;
+            spend: components["schemas"]["LlmSpend"];
+        };
+        LlmPurposeSpend: {
+            /** @description `arena`, `site`, `channel` или `tags`. */
+            purpose: string;
+            spend: components["schemas"]["LlmSpend"];
+        };
+        LlmSpend: {
+            /** Format: int64 */
+            cache_read: number;
+            /** Format: int64 */
+            cache_write: number;
+            /**
+             * Format: double
+             * @description Доллары. Включает оценку по нынешней цене для запросов, сделанных до её указания.
+             */
+            cost: number;
+            /**
+             * Format: int64
+             * @description Запросы без ответа: ошибка или истёкшее ожидание.
+             */
+            failures: number;
+            /** Format: int64 */
+            input: number;
+            /** Format: int64 */
+            output: number;
+            /** Format: int64 */
+            requests: number;
+            /**
+             * Format: int64
+             * @description Запросы, стоимость которых неизвестна: у модели нет цены.
+             */
+            unpriced: number;
+        };
+        LlmUsage: {
+            /** @description Все дни периода подряд, включая пустые. */
+            by_day: components["schemas"]["LlmDay"][];
+            /** Format: int32 */
+            days: number;
+            /** @description По подключению, ключу и модели: дорогие первыми. */
+            models: components["schemas"]["LlmModelSpend"][];
+            purposes: components["schemas"]["LlmPurposeSpend"][];
+            total: components["schemas"]["LlmSpend"];
+        };
         ManualCards: {
             /**
              * Format: int64
@@ -2005,9 +2431,64 @@ export interface components {
          * @enum {string}
          */
         Mascot: "aya" | "rei" | "yuki" | "kai";
+        MascotForget: {
+            /** @description `false` — вспомнить снова. */
+            forgotten: boolean;
+            /**
+             * Format: int32
+             * @description Номер сообщения в канале.
+             */
+            message_id: number;
+        };
+        /** @description Что маскоты помнят сейчас: для экрана в админке. */
+        MascotMemory: {
+            /**
+             * Format: int64
+             * @description Ответов коллегам за эти дни: сделано и сколько можно.
+             */
+            answers: number;
+            /** Format: int64 */
+            answers_limit: number;
+            /**
+             * Format: int32
+             * @description Сколько дней пост остаётся на слуху.
+             */
+            days: number;
+            mascots: components["schemas"]["MascotRecall"][];
+            posts: components["schemas"]["RememberedPost"][];
+        };
+        /** @description Что маскот получит в запросе, если будет писать следующий пост. */
+        MascotRecall: {
+            mascot: components["schemas"]["Mascot"];
+            /**
+             * Format: int32
+             * @description Пост коллеги, на который он может ответить; пусто — отвечать не на что или рано.
+             */
+            next?: number | null;
+            reactions: string[];
+            /** @description Свои последние реплики и реакции: их просят не повторять. */
+            remarks: string[];
+            /**
+             * Format: int32
+             * @description Сколько знаков память добавит к запросу.
+             */
+            size: number;
+        };
         MissingNote: {
             missing: string;
             title: string;
+        };
+        /** @description Цена модели, доллары за миллион токенов. */
+        ModelPrice: {
+            /**
+             * Format: double
+             * @description Вход из кэша; не указана — считаем по цене входа.
+             */
+            cache_read?: number | null;
+            /** Format: double */
+            input: number;
+            /** Format: double */
+            output: number;
         };
         NamedFranchise: {
             /** Format: int64 */
@@ -2019,6 +2500,11 @@ export interface components {
             id: string;
             name?: string | null;
         };
+        /**
+         * @description Раздел: заголовок обложки.
+         * @enum {string}
+         */
+        NoteSection: "details" | "microscope" | "news" | "other";
         Overview: {
             money: components["schemas"]["OverviewMoney"];
             /** Format: int64 */
@@ -2321,6 +2807,11 @@ export interface components {
             endpoint: string;
             id: string;
             models: string[];
+            /** @description Прежнее имя, если подключение переименовали. */
+            previous?: string | null;
+            prices?: {
+                [key: string]: components["schemas"]["ModelPrice"];
+            };
             protocol: string;
             remove?: boolean;
         };
@@ -2439,9 +2930,49 @@ export interface components {
             /** Format: int32 */
             year?: number | null;
         };
+        Reaction: {
+            author: components["schemas"]["Mascot"];
+            text: string;
+        };
+        /** @description Решение редактора: уместна ли реакция. В канал не идёт. */
+        ReactionVerdict: {
+            /**
+             * Format: int32
+             * @description С какой оценки реакция выходит.
+             */
+            needed: number;
+            /**
+             * Format: int32
+             * @description От 1 (лучше промолчать) до 5 (промолчать было бы странно).
+             */
+            score: number;
+            who?: components["schemas"]["Mascot"] | null;
+            /** @description За что зацепиться или почему лучше промолчать. */
+            why: string;
+        };
+        /**
+         * @description Как часто под постами появляются реакции.
+         * @enum {string}
+         */
+        Reactions: "never" | "apt" | "always";
         ReasonBody: {
             /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */
             reason: string;
+        };
+        RememberedPost: {
+            answered_by?: components["schemas"]["Mascot"] | null;
+            author: components["schemas"]["Mascot"];
+            /** Format: date */
+            day: string;
+            /** @description Забыт вручную: в канале стоит, но маскоты о нём не вспоминают. */
+            forgotten: boolean;
+            /** Format: int32 */
+            message_id: number;
+            reaction?: components["schemas"]["Reaction"] | null;
+            /** @description Столько текста и увидит коллега. */
+            text: string;
+            /** @description Название рубрики. */
+            topic: string;
         };
         /**
          * @description Реплики маскотов при получении награды (ключи — маскоты из `anime_mascots`). Каждая необязательна: нет своей у маскота дня — остаётся
@@ -2460,6 +2991,44 @@ export interface components {
              *     (`editUserStarSubscription`) или вернуть платёж, иначе следующее продление выдаст доступ заново.
              */
             telegram_cancel_required: boolean;
+        };
+        /** @description Что полезно знать о рубрике, планируя неделю. */
+        RubricOutlook: {
+            /** @description Без модели выпуск не соберётся: запасного текста нет. */
+            needs_model: boolean;
+            /**
+             * Format: int64
+             * @description Предложенные темы, которые ждут решения владельца.
+             */
+            proposed?: number | null;
+            rubric: components["schemas"]["EditorialRubric"];
+            search?: components["schemas"]["EditorialSearchState"] | null;
+            /** Format: int32 */
+            standard_minute: number;
+            standard_weekdays: number[];
+            /**
+             * Format: int64
+             * @description Одобренных тем в запасе; пусто — рубрике темы не нужны.
+             */
+            stock?: number | null;
+            today?: components["schemas"]["EditorialState"] | null;
+        };
+        RubricPlan: {
+            author?: string | null;
+            mode: components["schemas"]["EditorialMode"];
+            model?: string | null;
+            /** Format: int32 */
+            publish_minute: number;
+            rubric: components["schemas"]["EditorialRubric"];
+            /** @description Темы идут в запас без одобрения владельца. */
+            topics_auto: boolean;
+            /**
+             * Format: int32
+             * @description Сколько тем держать в запасе; у рубрик без тем не действует.
+             */
+            topics_target: number;
+            /** @description Дни выхода по ISO: 1 — понедельник; пусто — в неделе рубрики нет. */
+            weekdays: number[];
         };
         RuleView: {
             /** @description Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`). */
@@ -2495,6 +3064,17 @@ export interface components {
             /** @description Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия. */
             titles: components["schemas"]["NamedTitle"][];
         };
+        SchedulePlan: {
+            digest: components["schemas"]["DigestPlan"];
+            /**
+             * Format: date
+             * @description Пауза всего канала до этого дня включительно: новые выпуски не собираются.
+             */
+            paused_until?: string | null;
+            /** @description Реакции других маскотов под постами. */
+            reactions: components["schemas"]["Reactions"];
+            rubrics: components["schemas"]["RubricPlan"][];
+        };
         SecretDetails: {
             condition: string;
             replies?: components["schemas"]["Replies"] | null;
@@ -2505,6 +3085,11 @@ export interface components {
             /** @description Обязательная причина для аудита, 1..200 символов. */
             reason: string;
         };
+        /**
+         * @description Почему нет ответа модели.
+         * @enum {string}
+         */
+        Silence: "missing" | "slow" | "exhausted" | "failed";
         /** @enum {string} */
         SlideLayout: "cover" | "text" | "highlight" | "achievements";
         StartBatch: {
@@ -3597,6 +4182,44 @@ export interface operations {
             };
         };
     };
+    llm_usage: {
+        parameters: {
+            query: {
+                /** @description Сколько последних дней по Москве, включая сегодня. */
+                days: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LlmUsage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_franchise_coverage: {
         parameters: {
             query?: never;
@@ -4161,6 +4784,53 @@ export interface operations {
             };
         };
     };
+    admin_publish_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestPublish"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     admin_test_digest: {
         parameters: {
             query?: never;
@@ -4191,6 +4861,45 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_update_digest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DigestUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DigestStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4329,6 +5038,444 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_history: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialPost"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_mascot_memory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotMemory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_mascot_forget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MascotForget"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MascotMemory"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_note: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialNote"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_publish: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialVersion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_remove: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialRemoval"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_channel_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSchedule"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_save_channel_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePlan"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChannelSchedule"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_topics: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialTopics"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_topics_more: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialTopics"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_topic: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialTopicVerdict"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialTopics"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_editorial_withdraw: {
+        parameters: {
+            query?: {
+                rubric?: components["schemas"]["EditorialRubric"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditorialVersion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

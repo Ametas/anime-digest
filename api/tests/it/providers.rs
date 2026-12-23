@@ -79,7 +79,12 @@ fn config(mock: &Mock, enabled: &str, extra: &[(&str, &str)]) -> ProvidersConfig
         .unwrap()
 }
 
-async fn registry(mock: &Mock, enabled: &str, extra: &[(&str, &str)], prefix: &str) -> Registry {
+pub async fn registry(
+    mock: &Mock,
+    enabled: &str,
+    extra: &[(&str, &str)],
+    prefix: &str,
+) -> Registry {
     Registry::build(config(mock, enabled, extra), redis().await, prefix).unwrap()
 }
 
@@ -1653,6 +1658,7 @@ async fn dub_history_fills_only_missing_episodes_and_unlocks_editorial(db: sqlx:
         EditorialGenerate {
             test: false,
             day: None,
+            now: false,
         },
         Some(-123),
     )

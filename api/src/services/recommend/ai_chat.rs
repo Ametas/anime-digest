@@ -174,7 +174,7 @@ pub async fn ask(db: &PgPool, llm: &Llm, user_id: i64, req: &AiAsk) -> Result<Ai
         max_tokens: llm.config().max_output_tokens,
         effort: None,
     };
-    let reply = match llm.chat(model, &chat).await {
+    let reply = match llm.tagged("site").chat(model, &chat).await {
         Ok(r) => r,
         Err(e) => {
             // модель не ответила — ход не засчитываем

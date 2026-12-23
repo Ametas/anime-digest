@@ -4,7 +4,12 @@
 use super::Episode;
 use crate::{
     error::ApiError,
-    services::llm::{ChatRequest, Llm, Provider, Role, Turn},
+    services::{
+        channel_memory::Echo,
+        channel_reaction::Reaction,
+        channel_voice::{self, Ask, Memory, escape},
+        llm::{Llm, ModelSpec, Provider, registry},
+    },
 };
 use anime_mascots::{
     Mascot,
@@ -12,18 +17,6 @@ use anime_mascots::{
 };
 use chrono::{Datelike, NaiveDate};
 use sqlx::PgPool;
-
-// Внутри ячейки пользовательский текст не должен создавать ссылки, блоки или новые столбцы.
-pub(crate) fn escape(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.split_whitespace().collect::<Vec<_>>().join(" ").chars() {
-        if r#"\|*_~`[]()<>!$=#^"#.contains(c) {
-            out.push('\\')
-        }
-        out.push(c);
-    }
-    out
-}
 
 /// Автор выпуска по имени (в базе хранится имя): проверено при постановке в очередь.
 fn mascot(by: &str) -> Mascot {
@@ -40,7 +33,13 @@ pub(super) struct Edition {
     pub markdown: String,
 }
 
-pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<&str>) -> Edition {
+pub(super) fn render(
+    day: NaiveDate,
+    by: &str,
+    rows: &[Episode],
+    remark: Option<&str>,
+    reaction: Option<&Reaction>,
+) -> Edition {
     let m = mascot(by);
     let v = voice(m);
     let greeting = greeting(day, v);
@@ -132,21 +131,19 @@ pub(super) fn render(day: NaiveDate, by: &str, rows: &[Episode], remark: Option<
         markdown.push_str(&format!("\n\n{note}"));
         plain.push_str(&format!("\n\n{note}"))
     }
-    // подпись — таблица из одной шапки с эмодзи и именем автора, без строк
-    markdown.push_str(&format!("\n\n| {} {by} |\n|:---|", m.icon()));
-    plain.push_str(&format!("\n\n{} {by}", m.icon()));
+    let (sign, table) = channel_voice::signature(m);
+    markdown.push_str(&format!("\n\n{table}"));
+    plain.push_str(&format!("\n\n{sign}"));
+    if let Some(r) = reaction {
+        markdown.push_str(&format!("\n\n{}", r.markdown()));
+    }
     Edition { plain, markdown }
 }
 
-/// Общие правила реплики: одни на всех авторов и важнее образа. Цифры запрещены, потому что ответ с цифрами отбрасывается проверкой
-/// (модель не должна путать счётчики), названия и события — потому что модель их не знает и начнёт выдумывать.
-const RULES: &str = "Ты пишешь одну реплику в утренний выпуск телеграм-канала об аниме. Реплика стоит сразу после твоего приветствия \
-и перед таблицами расписания: это твой личный комментарий к сегодняшнему дню, в твоём характере и твоими словами. Одно-два коротких \
-предложения, до двухсот символов, по-русски. Опирайся на сводку дня из сообщения: сколько серий, есть ли финалы и премьеры, какой день \
-недели. Количества называй словами или не называй вовсе, цифрами не пиши. Не повторяй приветствие, не здоровайся, не подписывайся. \
-Не называй тайтлы, студии и персонажей, не выдумывай события и новости, без спойлеров. Без ссылок, хэштегов, эмодзи и разметки. \
-Избегай дежурных оборотов вроде «отличный повод», «не пропустите», «запасайтесь попкорном» и не начинай с «Сегодня». Не повторяй мысль \
-и обороты своих прошлых реплик.";
+/// Место реплики в выпуске. Общие правила — в `channel_voice::RULES`.
+const TASK: &str = "Ты пишешь одну реплику в утренний выпуск телеграм-канала об аниме. Реплика стоит сразу после твоего приветствия \
+и перед таблицами расписания: это твой личный комментарий к сегодняшнему дню. Опирайся на сводку дня из сообщения: сколько серий, \
+есть ли финалы и премьеры, какой день недели. Не повторяй приветствие.";
 
 const WEEKDAYS: [&str; 7] = [
     "понедельник",
@@ -158,8 +155,8 @@ const WEEKDAYS: [&str; 7] = [
     "воскресенье",
 ];
 
-/// Запрос к модели: образ автора и общие правила — системной частью, сводка дня и прошлые реплики — сообщением.
-fn remark_request(day: NaiveDate, v: &Voice, rows: &[Episode], recent: &[String]) -> ChatRequest {
+/// Сводка дня для модели: счётчики и уже выбранное приветствие, без названий.
+fn summary(day: NaiveDate, v: &Voice, rows: &[Episode]) -> String {
     let count = |f: fn(&Episode) -> bool| rows.iter().filter(|r| f(r)).count();
     let mut facts = format!(
         "Сегодня {}. Твоё приветствие уже стоит перед репликой: «{}».\nСводка дня: всего серий {}; с русской озвучкой {}; уже вышли в Японии {}; ещё ожидаются {}; финалов {}; премьер {}.",
@@ -175,76 +172,49 @@ fn remark_request(day: NaiveDate, v: &Voice, rows: &[Episode], recent: &[String]
     if rows.is_empty() {
         facts.push_str("\nСерий в расписании сегодня нет.");
     }
-    if !recent.is_empty() {
-        facts.push_str("\nТвои прошлые реплики (не повторяй их):");
-        for r in recent {
-            facts.push_str(&format!("\n— {r}"));
-        }
-    }
-    facts.push_str("\nНапиши реплику.");
-    ChatRequest {
-        system: vec![v.persona.to_owned(), RULES.to_owned()],
-        turns: vec![Turn {
-            role: Role::User,
-            text: facts,
-        }],
-        max_tokens: 256,
-        effort: None,
-    }
+    facts
 }
 
-pub(super) async fn personalize(
-    db: &PgPool,
-    llm: &Llm,
-    id: i64,
-    day: NaiveDate,
-    by: &str,
-    rows: &[Episode],
-) -> Result<Option<String>, ApiError> {
-    let Ok(llm) = crate::services::llm::registry::load(db, llm).await else {
-        tracing::warn!(
-            id,
-            "digest: model configuration unavailable, using template"
-        );
+/// Модель дайджеста: выбранная в настройках или первая у подключения deepseek.
+pub(super) async fn model(db: &PgPool, llm: &Llm) -> Result<Option<(Llm, ModelSpec)>, ApiError> {
+    let Ok(llm) = registry::load(db, llm).await else {
+        tracing::warn!("digest: model configuration unavailable, using template");
         return Ok(None);
     };
     let cfg = llm.config();
-    let Some(model) = (match &crate::services::llm::registry::selected(db).await? {
+    let model = match &registry::selected(db).await? {
         Some(id) => cfg.model(id),
         None => cfg
             .models
             .iter()
             .find(|m| m.provider == Provider::Deepseek && m.id.starts_with("deepseek:")),
-    }) else {
-        return Ok(None);
-    };
-    let recent: Vec<String> = sqlx::query_scalar(
-        "select remark from hub.channel_digest
-            where author=$2 and remark is not null and id<$1 order by id desc limit 3",
-    )
-    .bind(id)
-    .bind(by)
-    .fetch_all(db)
-    .await?;
-    let request = remark_request(day, voice(mascot(by)), rows, &recent);
-    let Ok(Ok(reply)) = tokio::time::timeout(
-        std::time::Duration::from_secs(60),
-        llm.chat(model, &request),
-    )
-    .await
-    else {
-        tracing::warn!(id, "digest: model unavailable, using template");
-        return Ok(None);
-    };
-    let text = reply.text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if !(8..=220).contains(&text.chars().count())
-        || text.contains(['@', '/', '|', '<', '>'])
-        || text.contains("://")
-        || text.contains(char::is_numeric)
-    {
-        return Ok(None);
     }
-    Ok(Some(text))
+    .cloned();
+    Ok(model.map(|m| (llm, m)))
+}
+
+pub(super) async fn personalize(
+    db: &PgPool,
+    (llm, model): &(Llm, ModelSpec),
+    day: NaiveDate,
+    by: &str,
+    rows: &[Episode],
+    echo: Option<&Echo>,
+) -> Result<Option<String>, ApiError> {
+    let author = mascot(by);
+    let ask = Ask {
+        author,
+        task: TASK,
+        wishes: "",
+        facts: summary(day, voice(author), rows),
+        recent: &channel_voice::recent(db, author).await?,
+        memory: Memory {
+            echo,
+            today: day,
+            colleague: None,
+        },
+    };
+    Ok(ask.remark(llm, model).await)
 }
 
 #[cfg(test)]
@@ -254,6 +224,8 @@ mod tests {
     fn rich_tables_are_chronological_without_headings_and_escape_names() {
         let day = "2026-12-19".parse().unwrap();
         let episode = |dub, aired, time: &str| Episode {
+            title_id: 1,
+            at: None,
             name: "Тайтл | *ссылка*\n# тест".into(),
             episode: 5.,
             dub,
@@ -269,7 +241,7 @@ mod tests {
         ];
         for m in Mascot::ALL {
             let v = voice(m);
-            let md = render(day, m.name(), &rows, Some("Тестовая реплика")).markdown;
+            let md = render(day, m.name(), &rows, Some("Тестовая реплика"), None).markdown;
             // под обложкой приветствие и реплика абзацами, черта, расписание; подпись маскота — последней, только шапка таблицы
             let head = format!(
                 "![](tg://photo?id=cover)\n\n{}\n\nТестовая реплика\n\n---\n\n**",
@@ -293,9 +265,11 @@ mod tests {
     }
 
     #[test]
-    fn remark_request_carries_the_persona_and_a_wordy_summary_without_titles() {
+    fn the_day_summary_has_counts_and_the_greeting_but_no_titles() {
         let day: NaiveDate = "2026-12-19".parse().unwrap();
         let ep = |dub, aired, finale, episode| Episode {
+            title_id: 1,
+            at: None,
             name: "Секретный тайтл".into(),
             episode,
             dub,
@@ -310,13 +284,10 @@ mod tests {
         ];
         for m in Mascot::ALL {
             let v = voice(m);
-            let req = remark_request(day, v, &rows, &["Старая реплика".into()]);
-            assert_eq!(req.system, vec![v.persona.to_owned(), RULES.to_owned()]);
-            let text = &req.turns[0].text;
+            let text = summary(day, v, &rows);
             assert!(text.contains("Сегодня суббота"), "{text}");
             assert!(text.contains(greeting(day, v)));
             assert!(text.contains("всего серий 3; с русской озвучкой 1; уже вышли в Японии 1; ещё ожидаются 1; финалов 1; премьер 1"), "{text}");
-            assert!(text.contains("— Старая реплика"));
             // названия модели не передаём: она бы начала выдумывать о них
             assert!(!text.contains("Секретный тайтл"));
         }

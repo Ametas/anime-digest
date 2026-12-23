@@ -83,7 +83,7 @@ async fn portion(
         max_tokens: llm.config().tags_group_max_tokens,
         effort: None,
     };
-    match llm.chat(model, &req).await {
+    match llm.tagged("tags").chat(model, &req).await {
         Ok(reply) => settle(db, run_id, model, vocab, &titles, &reply).await,
         Err(e) => {
             let text = failure_text(&e);

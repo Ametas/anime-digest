@@ -40,8 +40,8 @@ pub use gate::{BreakerConfig, BreakerState, DayCalls, Gate, GateConfig, Provider
 pub use limiter::{Busy, Class, ProviderLimiter, Rates};
 pub use types::{
     BadRecord, Capabilities, CrossId, Franchise, FranchiseMember, GenreEntry, ListEntry,
-    ListStatus, NameEntry, NameKind, Page, ReleaseStatus, ScheduleEvent, ScheduleKind, SourceTitle,
-    TimePrecision,
+    ListStatus, NameEntry, NameKind, NewsItem, Page, ReleaseStatus, ScheduleEvent, ScheduleKind,
+    SourceTitle, TimePrecision,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -171,6 +171,20 @@ pub trait Provider: Send + Sync {
         _external_id: &str,
     ) -> Result<Vec<ScheduleEvent>, ProviderError> {
         Err(ProviderError::Unsupported("dub_history"))
+    }
+
+    /// Последние записи новостного раздела об аниме, новые первыми.
+    async fn news(&self, _call: Call) -> Result<Vec<NewsItem>, ProviderError> {
+        Err(ProviderError::Unsupported("news"))
+    }
+
+    /// Адреса статей Википедии о тайтле, как их указал источник.
+    async fn articles(
+        &self,
+        _call: Call,
+        _external_id: &str,
+    ) -> Result<Vec<String>, ProviderError> {
+        Err(ProviderError::Unsupported("articles"))
     }
 
     /// Состав франшизы, к которой принадлежит тайтл `external_id` (только если `Capabilities::franchises`).
