@@ -96,7 +96,7 @@ func (d digestTransport) drain(ctx context.Context, tg *bot.Bot) error {
 func digestImage(t apiclient.DigestTask) ([]byte, error) {
 	if t.CoverBase64 == nil {
 		// Только для выпусков, одобренных до миграции 0058.
-		return digestcover.Render(t.Author, t.DateLabel)
+		return digestcover.Render(digestcover.Digest(t.Author, t.DateLabel, ""))
 	}
 	return base64.StdEncoding.DecodeString(*t.CoverBase64)
 }

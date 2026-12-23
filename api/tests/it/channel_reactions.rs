@@ -19,7 +19,12 @@ async fn reactions(db: &PgPool, mode: &str) {
         .unwrap();
 }
 /// Выпуск «Мыслей вслух» от лица Рэй: первый ответ модели — пост, следующие — реакция.
-async fn edition(db: &PgPool, answers: &[&str], mode: &str, live: bool) -> (EditorialTask, Mock) {
+pub async fn edition(
+    db: &PgPool,
+    answers: &[&str],
+    mode: &str,
+    live: bool,
+) -> (EditorialTask, Mock) {
     let mock = Mock::start().await;
     mock.on(
         "POST /v1/chat/completions",

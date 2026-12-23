@@ -1,93 +1,146 @@
+// Package digestcover рисует обложки публикаций канала по утверждённому макету (docs/editorial-covers.md): слева заголовок в две строки,
+// постеры и подпись, справа контур маскота на свету его цвета.
 package digestcover
 
 import (
 	"bytes"
+	_ "embed"
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	"image/jpeg"
-	"math"
-
-	"github.com/ametas/anime-digest/libs/go/mascots"
+	"strings"
 
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gobold"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
 
-var portraits = map[string]struct {
-	file   string
-	accent color.RGBA
-}{
-	"Ая":  {"aya", color.RGBA{182, 137, 255, 255}},
-	"Рэй": {"rei", color.RGBA{255, 113, 139, 255}},
-	"Кай": {"kai", color.RGBA{79, 213, 243, 255}},
-	"Юки": {"yuki", color.RGBA{144, 176, 255, 255}},
+// Manrope (OFL, лицензия рядом), начертания 600 и 800: только латиница, кириллица и типографские знаки.
+var (
+	//go:embed fonts/Manrope-600.ttf
+	manrope600 []byte
+	//go:embed fonts/Manrope-800.ttf
+	manrope800 []byte
+)
+
+const (
+	left      = 76
+	textWidth = 576 // правее начинается маскот
+
+	titleTop           = 206
+	titleMax, titleMin = 92, 40
+	captionSize        = 36
+	captionStep        = 44
+	captionGap         = 62 // от заголовка до первой строки подписи, не меньше
+)
+
+// Cover — содержимое обложки.
+type Cover struct {
+	Author string
+	// Pose — код позы автора; пустой или незнакомый — исходная поза.
+	Pose     string
+	Headline [2]string
+	Caption  string
+	Posters  [][]byte
 }
 
-// Маска задаёт только альфу (общая библиотека контуров `libs/go/mascots`, её же берёт сайт). Цвет линий и фона зависит от автора.
-func Render(author, date string) ([]byte, error) {
-	return render(author, 90, func(_ *image.RGBA, _ *opentype.Font, accent color.Color) ([]label, error) {
-		return []label{{"Утренний", 108, 76, 306, color.White}, {"дайджест", 108, 76, 414, accent}, {date, 38, 76, 507, color.White}}, nil
-	})
+// Digest — обложка утреннего дайджеста с датой вместо подписи.
+func Digest(author, date, pose string) Cover {
+	return Cover{Author: author, Pose: pose, Headline: [2]string{"Утренний", "дайджест"}, Caption: date}
 }
 
-// render рисует общую основу: фон, логотип, контур маскота (линии гаснут левее fadeStart) и имя. Остальное добавляет content.
-func render(author string, fadeStart int, content func(*image.RGBA, *opentype.Font, color.Color) ([]label, error)) ([]byte, error) {
-	p, ok := portraits[author]
+// Render рисует обложку 1280 × 720 в JPEG. Порядок: фон, декор, маскот, постеры и текст.
+func Render(c Cover) ([]byte, error) {
+	p, ok := portraits[c.Author]
 	if !ok {
-		return nil, fmt.Errorf("unknown digest author %q", author)
+		return nil, fmt.Errorf("unknown digest author %q", c.Author)
 	}
-	mask, err := mascots.Mask(p.file)
+	bold, err := opentype.Parse(manrope800)
 	if err != nil {
 		return nil, err
 	}
-	canvas := image.NewRGBA(image.Rect(0, 0, 1280, 720))
-	a := p.accent
-	for y := 0; y < 720; y++ {
-		for x := 0; x < 1280; x++ {
-			f := 0.39 * math.Max(0, 1-math.Hypot(float64(x-978), float64(y-330))/815)
-			canvas.SetRGBA(x, y, color.RGBA{14 + uint8(f*float64(a.R)), 13 + uint8(f*float64(a.G)), 24 + uint8(f*float64(a.B)), 255})
-		}
-	}
-	// Плавно гасим линии рядом с заголовком.
-	fade := image.NewAlpha(image.Rect(0, 0, 814, 720))
-	for y := 0; y < 720; y++ {
-		for x := 0; x < 814; x++ {
-			_, _, _, alpha := mask.At(x, y).RGBA()
-			fade.SetAlpha(x, y, color.Alpha{uint8(float64(alpha>>8) * min(1, max(0, float64(x-fadeStart)/220)))})
-		}
-	}
-	for y := -16; y <= 16; y++ {
-		for x := -16; x <= 16; x++ {
-			if math.Sqrt(math.Abs(float64(x)))+math.Sqrt(math.Abs(float64(y))) <= 4 {
-				canvas.SetRGBA(91+x, 81+y, a)
-			}
-		}
-	}
-	draw.DrawMask(canvas, image.Rect(466, 0, 1280, 720), image.NewUniform(color.RGBA{242, 237, 255, 255}), image.Point{}, fade, image.Point{}, draw.Over)
-	face, err := opentype.Parse(gobold.TTF)
+	medium, err := opentype.Parse(manrope600)
 	if err != nil {
 		return nil, err
 	}
-	lines := []label{{"     Anime Digest", 32, 76, 93, a}, {author, 30, 76, 646, a}}
-	extra, err := content(canvas, face, a)
+	canvas := backdrop(p.accent)
+	if err := drawPose(canvas, p, c.Pose); err != nil {
+		return nil, err
+	}
+	star(canvas, 91, 75, 18, p.accent)
+	for y := 648; y < 651; y++ {
+		for x := left; x < left+58; x++ {
+			canvas.SetRGBA(x, y, p.accent)
+		}
+	}
+	size, err := fit(bold, c.Headline[:])
 	if err != nil {
 		return nil, err
 	}
-	lines = append(lines, extra...)
-	for _, line := range lines {
-		f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: line.size, DPI: 72})
-		if err != nil {
+	white := color.RGBA{255, 255, 255, 255}
+	second := titleTop + int(1.07*size)
+	for _, l := range []struct {
+		text string
+		size float64
+		x, y int
+		ink  color.RGBA
+	}{
+		{"Anime Digest", 32, 123, 86, white},
+		{c.Headline[0], size, left, titleTop, white},
+		{c.Headline[1], size, left, second, p.accent},
+		{c.Author, 32, 152, 660, p.accent},
+	} {
+		if err := write(canvas, bold, l.text, l.size, l.x, l.y, l.ink); err != nil {
 			return nil, err
 		}
-		d := font.Drawer{Dst: canvas, Src: image.NewUniform(line.ink), Face: f, Dot: fixed.P(line.x, line.y)}
-		d.DrawString(line.text)
-		f.Close()
+	}
+	if err := drawCaption(canvas, medium, c, second+captionGap, white); err != nil {
+		return nil, err
 	}
 	var out bytes.Buffer
 	err = jpeg.Encode(&out, canvas, &jpeg.Options{Quality: 93})
 	return out.Bytes(), err
+}
+
+// drawCaption рисует постеры и подпись (первая строка не выше top): один постер стоит слева от неё, несколько — в ряд над ней, без постеров подпись занимает их место.
+func drawCaption(canvas *image.RGBA, face *opentype.Font, c Cover, top int, ink color.RGBA) error {
+	posters := decodePosters(c.Posters)
+	n := len(posters)
+	x, center, limit := left, 421, 5
+	switch {
+	case n == 1:
+		drawPoster(canvas, posters[0], x, 156)
+		x, center = x+156+28, 438
+	case n > 1:
+		w := min(135, (textWidth-posterGap*(n-1))/n)
+		for i, p := range posters {
+			drawPoster(canvas, p, left+i*(w+posterGap), w)
+		}
+		center, limit = posterTop+w*3/2+50, 1
+	}
+	f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: captionSize, DPI: 72})
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	rows := wrap(f, strings.Join(strings.Fields(c.Caption), " "), left+textWidth-x, limit)
+	first := max(top, center-captionStep/2*(len(rows)-1))
+	for i, row := range rows {
+		if err := write(canvas, face, row, captionSize, x, first+captionStep*i, ink); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func write(dst *image.RGBA, face *opentype.Font, text string, size float64, x, y int, ink color.Color) error {
+	f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: size, DPI: 72})
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	d := font.Drawer{Dst: dst, Src: image.NewUniform(ink), Face: f, Dot: fixed.P(x, y)}
+	d.DrawString(text)
+	return nil
 }

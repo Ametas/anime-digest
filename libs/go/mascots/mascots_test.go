@@ -12,8 +12,18 @@ func TestEveryMaskDecodesAtCommonSize(t *testing.T) {
 	if len(ids) == 0 {
 		t.Fatal("no mascots embedded")
 	}
+	poses := map[string][2]string{}
 	for _, id := range ids {
-		img, err := Mask(id)
+		poses[id] = [2]string{id, ""}
+		for _, pose := range Poses(id) {
+			poses[id+"_"+pose] = [2]string{id, pose}
+		}
+	}
+	if len(poses) != len(ids)+12 {
+		t.Errorf("поз %d при %d маскотах", len(poses)-len(ids), len(ids))
+	}
+	for id, pose := range poses {
+		img, err := Pose(pose[0], pose[1])
 		if err != nil {
 			t.Fatalf("%s: %v", id, err)
 		}

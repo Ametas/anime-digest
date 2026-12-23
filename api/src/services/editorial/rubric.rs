@@ -75,7 +75,7 @@ pub(super) enum Check {
 }
 
 impl EditorialRubric {
-    pub(super) const ALL: &[Self] = &[
+    pub(in crate::services) const ALL: &[Self] = &[
         Self::Binge,
         Self::Focus,
         Self::Hidden,

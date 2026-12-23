@@ -206,16 +206,23 @@ pub(super) fn snapshot(theme: Option<&str>, mut titles: Vec<Title>) -> Option<ru
     })
 }
 
-/// Обложка рубрики: заголовок в две строки, постеры тайтлов, подпись под ними и маскот.
+/// Обложка рубрики: заголовок в две строки, постеры тайтлов, подпись под ними и маскот в позе выпуска.
 pub(super) async fn cover(
     bin: &str,
-    author: Mascot,
+    job: &super::preparation::Job,
     headline: [&str; 2],
     label: &str,
     titles: &[Title],
 ) -> anyhow::Result<Vec<u8>> {
     let data = posters::frames(titles.iter().map(|t| t.poster.as_deref())).await;
-    let args = ["--rubric", author.name(), headline[0], headline[1], label];
+    let args = [
+        "--rubric",
+        &job.author,
+        headline[0],
+        headline[1],
+        label,
+        job.pose,
+    ];
     crate::services::channel_runtime::cover(bin, &args, &data).await
 }
 

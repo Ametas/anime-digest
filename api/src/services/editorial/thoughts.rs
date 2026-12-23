@@ -234,7 +234,7 @@ pub(super) async fn prepare(
 ) -> anyhow::Result<Edition> {
     let Thought { topic } = Thought::deserialize(&job.facts)?;
     let facts = format!("Тема: {}\nВ чём спор: {}", topic.question, topic.angle);
-    let cover = titles::cover(bin, job.mascot()?, ["Мысли", "вслух"], &topic.question, &[]);
+    let cover = titles::cover(bin, job, ["Мысли", "вслух"], &topic.question, &[]);
     let (cover, text) = tokio::join!(cover, compose(db, llm, job, THINK, facts, None, |_| true));
     let options = topic
         .options
@@ -261,13 +261,7 @@ pub(super) async fn prepare_recap(
         recap.text,
         results.join("\n")
     );
-    let cover = titles::cover(
-        bin,
-        job.mascot()?,
-        ["Итоги", "и реакции"],
-        &recap.topic.question,
-        &[],
-    );
+    let cover = titles::cover(bin, job, ["Итоги", "и реакции"], &recap.topic.question, &[]);
     let (cover, text) = tokio::join!(
         cover,
         compose(

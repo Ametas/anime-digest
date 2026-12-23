@@ -9,17 +9,24 @@ import (
 )
 
 func main() {
-	var data []byte
-	var err error
-	switch {
-	case len(os.Args) == 6 && os.Args[1] == "--rubric":
-		data, err = digestcover.Rubric(os.Args[2], [2]string{os.Args[3], os.Args[4]}, os.Args[5], digestcover.ReadPosters(os.Stdin))
-	case len(os.Args) == 3:
-		data, err = digestcover.Render(os.Args[1], os.Args[2])
-	default:
-		log.Fatal("expected author and date or --rubric author line line caption")
+	args := os.Args[1:]
+	arg := func(i int) string {
+		if i < len(args) {
+			return args[i]
+		}
+		return ""
 	}
-
+	var cover digestcover.Cover
+	switch {
+	// поза — последний, необязательный аргумент
+	case arg(0) == "--rubric" && (len(args) == 5 || len(args) == 6):
+		cover = digestcover.Cover{Author: arg(1), Headline: [2]string{arg(2), arg(3)}, Caption: arg(4), Pose: arg(5), Posters: digestcover.ReadPosters(os.Stdin)}
+	case len(args) == 2 || len(args) == 3:
+		cover = digestcover.Digest(arg(0), arg(1), arg(2))
+	default:
+		log.Fatal("expected author date [pose] or --rubric author line line caption [pose]")
+	}
+	data, err := digestcover.Render(cover)
 	if err != nil {
 		log.Fatal(err)
 	}
