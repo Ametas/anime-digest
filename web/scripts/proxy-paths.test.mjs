@@ -9,9 +9,6 @@ import { fileURLToPath } from 'node:url';
 const web = join(dirname(fileURLToPath(import.meta.url)), '..');
 const allowed = readFileSync(join(web, '../deploy/Caddyfile'), 'utf8').match(/@public path ([^\n]*)/)[1].trim().split(/\s+/);
 
-/** Закрыто намеренно, экран умеет без этого: список ботов API отдаёт только ботам, у приглашения вместо ссылки остаётся команда с кодом. */
-const CLOSED = ['/v1/bots'];
-
 const passes = (path) => allowed.some((rule) => (rule.endsWith('*') ? path.startsWith(rule.slice(0, -1)) : path === rule));
 
 /** Адреса API в исходниках: строки `/v1/…` вне тестов и сгенерированных типов. */
@@ -37,11 +34,6 @@ function calls() {
 test('каждый адрес API, к которому обращается сайт, пропускает прокси', () => {
   const found = calls();
   assert.ok(found.size > 40, `нашлось только ${found.size} адресов: формат вызовов изменился, обновите тест`);
-  const lost = [...found].filter(([path]) => !passes(path) && !CLOSED.includes(path));
+  const lost = [...found].filter(([path]) => !passes(path));
   assert.deepEqual(lost, [], 'добавьте адрес в `@public path` в deploy/Caddyfile');
-});
-
-test('исключения не устарели: адрес ещё используется и всё ещё закрыт', () => {
-  const found = calls();
-  for (const path of CLOSED) assert.ok(found.has(path) && !passes(path), `уберите ${path} из исключений`);
 });

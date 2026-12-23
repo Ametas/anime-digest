@@ -6985,7 +6985,7 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
 	Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// ListBots Активные боты экосистемы: название, описание, ссылка.
+	// ListBots Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 	//
 	// Corresponds with GET /v1/bots (the `ListBots` operationId).
 	ListBots(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10297,7 +10297,7 @@ func (c *Client) Login(ctx context.Context, body LoginJSONRequestBody, reqEditor
 	return c.Client.Do(req)
 }
 
-// ListBots Активные боты экосистемы: название, описание, ссылка.
+// ListBots Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 //
 // Corresponds with GET /v1/bots (the `ListBots` operationId).
 func (c *Client) ListBots(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -23963,7 +23963,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
 	LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginResponse, error)
 
-	// ListBotsWithResponse Активные боты экосистемы: название, описание, ссылка.
+	// ListBotsWithResponse Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -39395,7 +39395,7 @@ func (c *ClientWithResponses) LoginWithResponse(ctx context.Context, body LoginJ
 	return ParseLoginResponse(rsp)
 }
 
-// ListBotsWithResponse Активные боты экосистемы: название, описание, ссылка.
+// ListBotsWithResponse Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 //
 // Returns a wrapper object for the known response body format(s).
 //

@@ -56,8 +56,8 @@ gen: ## openapi.yaml из Rust → Go-клиент в libs/go/apiclient
 	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-gen $(WEB_ELSE)
 
 .PHONY: new-bot
-new-bot: ## Новый бот из шаблона: make new-bot name=xxx
-	@deploy/scripts/new-bot.sh "$(name)"
+new-bot: ## Новый бот из шаблона: make new-bot name=xxx [visible=yes] [title="Название"]
+	@deploy/scripts/new-bot.sh "$(name)" "$(visible)" "$(title)"
 
 .PHONY: sync-bots
 sync-bots: ## Обновить боты-заглушки из шаблона (кроме перечисленных в bots/.custom)

@@ -564,6 +564,7 @@ async fn a_web_session_reaches_user_routes_but_never_bot_payment_admin_or_modera
         "/v1/me",
         "/v1/me/entitlements",
         "/v1/plans",
+        "/v1/bots",
         "/v1/me/diary/summary",
     ] {
         let r = app.web(Method::GET, path, Some(&cookie), &[], None).await;
@@ -572,7 +573,6 @@ async fn a_web_session_reaches_user_routes_but_never_bot_payment_admin_or_modera
     // только боты
     for (method, path) in [
         (Method::GET, "/v1/ping"),
-        (Method::GET, "/v1/bots"),
         (Method::POST, "/v1/me/bot-state"),
         (Method::PUT, "/v1/bots/self"),
         (Method::POST, "/v1/events/test"),
