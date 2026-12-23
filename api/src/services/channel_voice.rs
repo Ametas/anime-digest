@@ -20,6 +20,13 @@ pub(super) const RULES: &str = "Одно-два коротких предлож�
 /// Иначе маскот рассказывал бы о себе как о ком-то другом, особенно когда отвечает на обращение коллеги.
 pub(super) const SELF: &str = "О себе говори только от первого лица и по имени себя не называй.";
 
+/// Характер подсказывает маскоту образы из его ремесла, а читатель этого ремесла не видит: «заведу отдельную графу» — какую и где?
+pub(super) const CLEAR: &str = "Текст должен с первого чтения понять человек, который открыл канал впервые и ничего о тебе не знает. \
+Сравнение из своего ремесла или характера тут же договаривай: к чему оно и что ты имеешь в виду. Не намекай на то, чего читатель не видит: \
+свои записи, графы, таблицы, папки, планы. Лучше простая мысль, чем загадочная. \
+Пример (другая ситуация, не повторяй). Плохо: «Для дождя, пожалуй, заведу отдельную графу» — какую графу, непонятно. \
+Хорошо: «Третий дождливый вечер подряд. Кажется, погода тоже за аниме».";
+
 /// Сколько прошлых реплик автора показываем модели.
 const RECENT: i64 = 3;
 /// Общий предел ожидания модели вместе с повторами клиента. Модели с размышлениями пишут короткую реплику и минуту.
@@ -85,7 +92,7 @@ impl Ask<'_> {
     pub(super) fn request(&self) -> ChatRequest {
         let mut system = vec![
             voice(self.author).persona.to_owned(),
-            format!("{} {SELF} {RULES}", self.task),
+            format!("{} {SELF} {CLEAR} {RULES}", self.task),
         ];
         if !self.wishes.trim().is_empty() {
             system.insert(1, self.wishes.to_owned());
@@ -207,7 +214,7 @@ impl Essay<'_> {
         let system = vec![
             voice(self.author).persona.into(),
             self.wishes.into(),
-            format!("{} {SELF}", self.task),
+            format!("{} {SELF} {CLEAR}", self.task),
         ];
         let mut text = self.facts.to_owned();
         if let Some(invite) = self.memory.invite(self.author, self.facts) {
@@ -407,7 +414,7 @@ mod tests {
         let req = ask.request();
         assert_eq!(req.system[0], voice(Mascot::Rei).persona);
         assert_eq!(req.system[1], "Теплее");
-        assert!(req.system[2].starts_with(&format!("Реплика к подборке. {SELF} Одно-два")));
+        assert!(req.system[2].starts_with(&format!("Реплика к подборке. {SELF} {CLEAR} Одно-два")));
         assert!(
             req.turns[0]
                 .text

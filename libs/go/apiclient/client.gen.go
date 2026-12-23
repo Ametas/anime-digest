@@ -1782,10 +1782,7 @@ type DigestTask struct {
 	Id          int64   `json:"id"`
 	Markdown    *string `json:"markdown"`
 	MessageId   int32   `json:"message_id"`
-
-	// ReplyTo Пост канала, на который отвечает публикация (маскот обратился к коллеге).
-	ReplyTo *int32 `json:"reply_to"`
-	State   string `json:"state"`
+	State       string  `json:"state"`
 }
 
 // DigestTest defines model for DigestTest.

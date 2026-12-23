@@ -171,9 +171,6 @@ func (d digestTransport) deliver(ctx context.Context, tg *bot.Bot, t apiclient.D
 	var key string
 	if t.State == "publishing" {
 		params.ChatID = d.channel
-		if t.ReplyTo != nil {
-			params.ReplyParameters = &models.ReplyParameters{MessageID: int(*t.ReplyTo), AllowSendingWithoutReply: true}
-		}
 	} else {
 		name := "Тесты · Утренний дайджест"
 		if t.State == "reviewing" {

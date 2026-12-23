@@ -2708,11 +2708,6 @@ export interface components {
             markdown?: string | null;
             /** Format: int32 */
             message_id: number;
-            /**
-             * Format: int32
-             * @description Пост канала, на который отвечает публикация (маскот обратился к коллеге).
-             */
-            reply_to?: number | null;
             state: string;
         };
         /** @description Скрытый тайтл в списке «Скрытое». */

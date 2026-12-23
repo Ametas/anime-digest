@@ -9252,12 +9252,6 @@ components:
         message_id:
           type: integer
           format: int32
-        reply_to:
-          type:
-          - integer
-          - 'null'
-          format: int32
-          description: Пост канала, на который отвечает публикация (маскот обратился к коллеге).
         state:
           type: string
     DigestTest:
