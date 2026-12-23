@@ -10,7 +10,7 @@ use super::{
     channel_voice::{self, CLEAR, RULES, SELF},
     llm::{Llm, ModelSpec},
 };
-use anime_mascots::{Mascot, digest::voice, relations};
+use anime_mascots::{Mascot, speech::LIVE};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::time::Duration;
@@ -137,7 +137,7 @@ impl Post<'_> {
         let addressed = self.addressed();
         for m in Mascot::ALL {
             if m != self.author && addressed.is_none_or(|a| a == m) {
-                text.push_str(&format!("\n— {}: {}", m.name(), m.interests()));
+                text.push_str(&format!("\n— {}: {}", m.name(), m.character().interests));
             }
         }
         if let Some(m) = addressed {
@@ -160,7 +160,7 @@ impl Post<'_> {
         let by = self.author;
         let task = format!(
             "Под постом коллеги ты оставляешь одну короткую реакцию для читателей: дополни, поддень или согласись. Говори о том, что в посте написано, \
-и по-доброму. Не пересказывай пост и не упоминай других коллег. Если сказать по делу нечего, ответь одним тире. {SELF} {CLEAR} {RULES}"
+и по-доброму. Не пересказывай пост и не упоминай других коллег. Если сказать по делу нечего, ответь одним тире. {SELF} {CLEAR} {RULES} {LIVE}"
         );
         let mut text = format!(
             "Пост в рубрике «{}» {} {}:\n«{}»\n\n{}",
@@ -168,7 +168,7 @@ impl Post<'_> {
             by.wrote(),
             by.name(),
             excerpt::cut(self.text, POST),
-            relations::about(me, by),
+            me.about(by),
         );
         if self.addressed() == Some(me) {
             text.push_str(match self.echo {
@@ -192,7 +192,7 @@ impl Post<'_> {
             ));
         }
         text.push_str("\nНапиши реакцию.");
-        (vec![voice(me).persona.to_owned(), task], text)
+        (vec![me.character().prompt(), task], text)
     }
 }
 

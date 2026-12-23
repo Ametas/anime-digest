@@ -35,6 +35,11 @@
   .frame { right: -22vw; }
 }
 
+/* прежняя фигура уходит, пока проступает новая */
+.leaving { animation: out 0.5s var(--out) forwards; }
+
+@keyframes out { to { opacity: 0; } }
+
 @keyframes in {
   from { opacity: 0; }
 }

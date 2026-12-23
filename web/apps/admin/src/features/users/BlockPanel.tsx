@@ -25,8 +25,8 @@ export function BlockPanel({ telegramId, blocked, reason, since }: Props) {
     mutate.mutate(
       { block: !blocked, reason: clean },
       {
-        onSuccess: () => { setText(''); setArmed(false); toast(t(blocked ? 'users.block.unblocked' : 'users.block.blocked')); },
-        onError: () => { setArmed(false); toast(t('users.block.failed')); },
+        onSuccess: () => { setText(''); setArmed(false); toast.success(t(blocked ? 'users.block.unblocked' : 'users.block.blocked')); },
+        onError: () => { setArmed(false); toast.error(t('users.block.failed')); },
       },
     );
   };

@@ -9,7 +9,7 @@ const art = 'PHN2Zz48L3N2Zz4=';
 const rule = (over: object = {}) => ({
   code: 'loyal_dog', position: 2, kind: 'titles', params: { ids: ['50392', '58505'] }, goal: 2, rarity: 'epic', icon: 'paw', icon_id: null,
   title: 'Верный пёс', condition: 'Полностью посмотреть два сезона', hint: null, replies: { aya: null, rei: null, yuki: null, kai: 'Хороший мальчик.' },
-  enabled: true, artwork: art, artwork_url: null, franchise: null,
+  enabled: true, secret: true, artwork: art, artwork_url: null, franchise: null,
   titles: [{ id: '50392', name: 'Раб спецотряда' }, { id: '58505', name: null }], ...over,
 });
 const frames = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'].map((rarity) => ({ rarity, artwork: art }));
@@ -56,6 +56,42 @@ describe('конструктор наград', () => {
       hint: 'Два сезона и никакой жалости', replies: { aya: null, rei: null, yuki: null, kai: 'Хороший мальчик.' }, enabled: true,
     });
     expect(put).not.toHaveProperty('reason');
+  });
+
+  it('«Любимец маскота»: выбирают, чьим советам следовать, и форма говорит, что награда открытая', async () => {
+    const favorite = rule({ code: 'favorite_aya_2', kind: 'mascot_favorite', params: { mascot: 'aya' }, goal: 10, icon: 'heart', secret: false, title: 'Любимец Аи', titles: [] });
+    const calls = api((c) => {
+      if (c.path === '/v1/admin/achievements/rules' && c.method === 'GET') return { body: [favorite] };
+      return c.method === 'PUT' ? { body: favorite } : undefined;
+    });
+    await renderApp(<AwardsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Любимец Аи' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Любимец Аи' });
+    expect(within(dialog).getByText(/Эта награда не секретная/)).toBeInTheDocument();
+    const whose = within(dialog).getByRole('combobox', { name: 'Чьи советы' });
+    expect(whose).toHaveTextContent('Ая');
+    await userEvent.click(within(dialog).getByRole('switch', { name: 'Секретная' }));
+    expect(within(dialog).queryByText(/Эта награда не секретная/)).toBeNull();
+    await userEvent.click(whose);
+    await userEvent.click(await screen.findByRole('option', { name: 'Каждого из четырёх' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ kind: 'mascot_favorite', params: { mascot: null }, goal: 10, secret: true }));
+  });
+
+  it('«Собрать награды»: коды через запятую уходят списком', async () => {
+    const last = rule({ code: 'favorite_everyone', kind: 'awards', params: { codes: ['favorite_aya_3'] }, goal: 1, title: 'Любимец редакции', titles: [] });
+    const calls = api((c) => {
+      if (c.path === '/v1/admin/achievements/rules' && c.method === 'GET') return { body: [last] };
+      return c.method === 'PUT' ? { body: last } : undefined;
+    });
+    await renderApp(<AwardsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Любимец редакции' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Любимец редакции' });
+    const codes = within(dialog).getByLabelText('Коды наград через запятую');
+    expect(codes).toHaveValue('favorite_aya_3');
+    await userEvent.type(codes, ', favorite_kai_3');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ kind: 'awards', params: { codes: ['favorite_aya_3', 'favorite_kai_3'] } }));
   });
 
   it('подбор тайтлов: находит по каталогу и добавляет только тайтлы с id Shikimori', async () => {

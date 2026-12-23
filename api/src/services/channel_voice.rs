@@ -1,9 +1,15 @@
 //! Голос маскота в постах канала — один на утренний дайджест и рубрики редакции: запрос короткой реплики к модели, проверка ответа,
 //! память о прошлых репликах автора, экранирование и подпись. Факты и разметку формирует код: модель пишет только реплику.
-use super::channel_memory::{Echo, no_strangers};
+use super::{
+    channel_memory::{Echo, no_strangers},
+    channel_style,
+};
 use crate::services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Role, Turn};
-use anime_mascots::{Mascot, digest::voice};
-use chrono::NaiveDate;
+use anime_mascots::{
+    Mascot,
+    speech::{self, LIVE},
+};
+use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use std::time::Duration;
@@ -13,7 +19,7 @@ use utoipa::ToSchema;
 /// (модель не должна путать счётчики), названия и события — потому что модель их не знает и начнёт выдумывать.
 pub(super) const RULES: &str = "Одно-два коротких предложения, до двухсот символов, по-русски, в твоём характере и твоими словами. \
 Количества называй словами или не называй вовсе, цифрами не пиши. Не здоровайся, не подписывайся. \
-Не называй тайтлы, студии и персонажей, не выдумывай события и новости, без спойлеров. Без ссылок, хэштегов, эмодзи и разметки. \
+Не называй тайтлы, студии и персонажей, не выдумывай новости об аниме, без спойлеров. Мелочи из своего быта можно. Без ссылок, хэштегов, эмодзи и разметки. \
 Избегай дежурных оборотов вроде «отличный повод», «не пропустите», «запасайтесь попкорном» и не начинай с «Сегодня». Не повторяй мысль \
 и обороты своих прошлых реплик.";
 
@@ -91,8 +97,8 @@ impl Ask<'_> {
     /// Образ автора, задача с правилами и пожелания — системной частью; сводка и прошлые реплики — сообщением.
     pub(super) fn request(&self) -> ChatRequest {
         let mut system = vec![
-            voice(self.author).persona.to_owned(),
-            format!("{} {SELF} {CLEAR} {RULES}", self.task),
+            self.author.character().prompt(),
+            format!("{} {SELF} {CLEAR} {RULES} {LIVE}", self.task),
         ];
         if !self.wishes.trim().is_empty() {
             system.insert(1, self.wishes.to_owned());
@@ -107,7 +113,11 @@ impl Ask<'_> {
                 text.push_str(&format!("\n— {r}"));
             }
         }
-        text.push_str("\nНапиши реплику.");
+        // сводка меняется от поста к посту, день и автор разводят соседние выпуски
+        let seed = self.facts.chars().count()
+            + self.memory.today.num_days_from_ce().unsigned_abs() as usize
+            + self.author as usize;
+        text.push_str(&format!("\n{}\nНапиши реплику.", speech::opening(seed)));
         ChatRequest {
             system,
             turns: vec![Turn {
@@ -122,11 +132,12 @@ impl Ask<'_> {
     /// Реплика модели или `None`, если модель недоступна либо ответ не прошёл проверку: тогда пост выходит с запасной репликой.
     pub(super) async fn remark(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
         let text = answer(TIMEOUT, llm, model, self.request()).await.ok()?;
-        let line = clean(&text).filter(|t| self.memory.allows(t, self.author, &self.facts));
-        if line.is_none() {
+        let accept = |t: &str| clean(t).filter(|t| self.memory.allows(t, self.author, &self.facts));
+        let Some(line) = accept(&text) else {
             tracing::warn!(model = %model.id, %text, "channel voice: answer rejected, using template");
-        }
-        line
+            return None;
+        };
+        Some(channel_style::polish(llm, model, self.author, line, accept).await)
     }
 }
 
@@ -209,12 +220,17 @@ pub(super) struct Essay<'a> {
 }
 
 impl Essay<'_> {
-    /// `None` — модель недоступна или ответ не прошёл проверку.
-    pub(super) async fn write(&self, llm: &Llm, model: &ModelSpec) -> Option<String> {
+    /// `None` — модель недоступна или ответ не прошёл проверку, общую или рубрики (`fits`).
+    pub(super) async fn write(
+        &self,
+        llm: &Llm,
+        model: &ModelSpec,
+        fits: impl Fn(&str) -> bool,
+    ) -> Option<String> {
         let system = vec![
-            voice(self.author).persona.into(),
+            self.author.character().prompt(),
             self.wishes.into(),
-            format!("{} {SELF} {CLEAR}", self.task),
+            format!("{} {SELF} {CLEAR} {LIVE}", self.task),
         ];
         let mut text = self.facts.to_owned();
         if let Some(invite) = self.memory.invite(self.author, self.facts) {
@@ -226,8 +242,12 @@ impl Essay<'_> {
                 self.note
             ));
         }
-        faithful(&ask(llm, model, system, text).await.ok()?, self.facts)
-            .filter(|t| self.memory.allows(t, self.author, self.facts))
+        let accept = |t: &str| {
+            faithful(t, self.facts)
+                .filter(|t| self.memory.allows(t, self.author, self.facts) && fits(t))
+        };
+        let draft = accept(&ask(llm, model, system, text).await.ok()?)?;
+        Some(channel_style::polish(llm, model, self.author, draft, accept).await)
     }
 }
 
@@ -412,7 +432,7 @@ mod tests {
             },
         };
         let req = ask.request();
-        assert_eq!(req.system[0], voice(Mascot::Rei).persona);
+        assert_eq!(req.system[0], Mascot::Rei.character().prompt());
         assert_eq!(req.system[1], "Теплее");
         assert!(req.system[2].starts_with(&format!("Реплика к подборке. {SELF} {CLEAR} Одно-два")));
         assert!(

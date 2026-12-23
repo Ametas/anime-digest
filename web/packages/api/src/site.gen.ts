@@ -1573,7 +1573,7 @@ export interface paths {
         put?: never;
         /**
          * Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-         *     если модель не ответила, ход возвращается.
+         *     если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
          */
         post: operations["ask_ai_chat"];
         delete?: never;
@@ -2283,6 +2283,7 @@ export interface components {
             hidden: boolean;
             /** @description Намёк на награду, пока она закрыта (необязательный; после получения null). */
             hint?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
             metric: components["schemas"]["AchievementMetric"];
             /** Format: int64 */
             progress: number;
@@ -2297,7 +2298,7 @@ export interface components {
             unlocked_at?: string | null;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "collected_awards" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -2429,12 +2430,16 @@ export interface components {
             latency_ms: number;
             /** @description Названные тайтлы, найденные в каталоге, в порядке ответа. */
             picks: components["schemas"]["TitleBrief"][];
+            /** @description Вопрос не прошёл проверку: ответа на него нет, в истории его не присылают. Ход засчитан. */
+            refused: boolean;
             /**
              * Format: int64
              * @description Сколько ходов осталось сегодня; `null` — без ограничения.
              */
             remaining?: number | null;
-            /** @description Ответ маскота без служебной строки с названиями. */
+            /** @description Подпись пары «вопрос — ответ» для истории следующих вопросов; `null` у отказа. */
+            seal?: string | null;
+            /** @description Ответ маскота без служебной строки с названиями; при `refused` — отказ. */
             text: string;
         };
         /** @enum {string} */
@@ -2457,6 +2462,8 @@ export interface components {
         /** @description Прошлый ход разговора. */
         AiTurn: {
             role: components["schemas"]["AiRole"];
+            /** @description Подпись из ответа (`seal`): у ответа маскота обязательна, без неё пара «вопрос — ответ» в разговор не попадает. */
+            seal?: string | null;
             text: string;
         };
         Appearance: {
@@ -2907,6 +2914,7 @@ export interface components {
             plan: components["schemas"]["PlanState"];
         };
         Entry: {
+            advised_by?: components["schemas"]["Mascot"] | null;
             /** @description Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку). */
             completed_now: boolean;
             /** Format: date-time */
@@ -2925,6 +2933,7 @@ export interface components {
         };
         /** @description Запись дневника пользователя (без тайтла: тайтл приходит рядом). */
         EntryData: {
+            advised_by?: components["schemas"]["Mascot"] | null;
             /** Format: date-time */
             finished_at?: string | null;
             /** @description До 1000 символов. */
@@ -4177,14 +4186,16 @@ export interface components {
             /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). */
             artwork_url?: string | null;
             code: string;
-            /** @description Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого. */
+            /** @description Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого. */
             condition?: string | null;
             /** Format: int64 */
             goal: number;
+            mascot?: components["schemas"]["Mascot"] | null;
             metric?: components["schemas"]["AchievementMetric"] | null;
             rarity: components["schemas"]["AchievementRarity"];
             replies?: components["schemas"]["Replies"] | null;
-            /** @description Название секретной награды; у обычных `null`: клиент подписывает их по `code`. */
+            secret: boolean;
+            /** @description Название награды из правила; у обычных `null`: клиент подписывает их по `code`. */
             title?: string | null;
             /** Format: date-time */
             unlocked_at?: string | null;

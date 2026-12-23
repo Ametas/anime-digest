@@ -43,7 +43,7 @@ function TopicRow({ topic, rubric }: { topic: EditorialTopic; rubric: Rubric }) 
   const { t } = useTranslation('admin');
   const busy = useEditorialBusy();
   const decide = useDecideTopic(rubric);
-  const settle = (approve: boolean) => decide.mutate({ id: topic.id, approve }, { onError: () => toast(t('editorial.error')) });
+  const settle = (approve: boolean) => decide.mutate({ id: topic.id, approve }, { onError: () => toast.error(t('editorial.error')) });
   return (
     <li className={styles.topic}>
       <AccordionItem value={String(topic.id)} title={
@@ -89,7 +89,7 @@ export function TopicsPanel({ data }: { data: EditorialStatus }) {
       {noModel && <p className={styles.warn} role="alert">{t('editorial.topics.noModel')}</p>}
       <Cluster>
         <Button variant="outline" disabled={busy || noModel || waiting} loading={more.isPending || waiting}
-          onClick={() => more.mutate(undefined, { onError: (e) => toast(t(e instanceof ApiError && e.status === 409 ? 'editorial.topics.enough' : 'editorial.error')) })}>{t('editorial.topics.more')}</Button>
+          onClick={() => more.mutate(undefined, { onError: (e) => toast.error(t(e instanceof ApiError && e.status === 409 ? 'editorial.topics.enough' : 'editorial.error')) })}>{t('editorial.topics.more')}</Button>
       </Cluster>
       {search && <SearchStatus search={search} />}
       {q.isPending && <SkeletonRows rows={3} aria-label={t('common.loading')} />}

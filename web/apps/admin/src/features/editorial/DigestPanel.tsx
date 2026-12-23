@@ -27,9 +27,9 @@ function TodayPanel({ data }: { data: DigestStatus }) {
   const update = useUpdateDigest();
   const state = data.daily_state;
   const live = state === 'published';
-  const failed = (conflict: string) => (e: Error) => toast(t(e instanceof ApiError && e.status === 409 ? conflict : 'digest.error'));
+  const failed = (conflict: string) => (e: Error) => toast.error(t(e instanceof ApiError && e.status === 409 ? conflict : 'digest.error'));
   const change = (rewrite: boolean) => update.mutate({ rewrite }, {
-    onSuccess: () => toast(t(rewrite ? 'digest.rewriteSent' : 'digest.refreshSent')),
+    onSuccess: () => toast.success(t(rewrite ? 'digest.rewriteSent' : 'digest.refreshSent')),
     onError: failed(rewrite ? 'digest.updateConflict' : 'digest.refreshConflict'),
   });
   return (
@@ -49,7 +49,7 @@ function TodayPanel({ data }: { data: DigestStatus }) {
         <>
           <FormGrid aria-label={t('digest.publish')} onSubmit={(event) => event.preventDefault()}
             actions={<SureButton variant="fill" loading={publish.isPending} labels={[t('digest.publish'), t('digest.publishSure')]}
-              onConfirm={() => publish.mutate({ author: author === AUTO ? null : author }, { onSuccess: () => toast(t('digest.publishSent')), onError: failed('digest.publishConflict') })} />}>
+              onConfirm={() => publish.mutate({ author: author === AUTO ? null : author }, { onSuccess: () => toast.success(t('digest.publishSent')), onError: failed('digest.publishConflict') })} />}>
             <AuthorSelect value={author} onChange={setAuthor} />
           </FormGrid>
           <p>{t('digest.publishHint')}</p>
@@ -86,7 +86,7 @@ function TestPanel({ data }: { data: DigestStatus }) {
       <FormGrid aria-label={t('digest.test')} onSubmit={(event) => {
         event.preventDefault();
         if (test.isPending) return;
-        test.mutate({ day: day || null, author: author === AUTO ? null : author }, { onSuccess: () => toast(t('digest.sent')), onError: () => toast(t('digest.error')) });
+        test.mutate({ day: day || null, author: author === AUTO ? null : author }, { onSuccess: () => toast.success(t('digest.sent')), onError: () => toast.error(t('digest.error')) });
       }} actions={<Button type="submit" variant="outline" loading={test.isPending}>{t('digest.test')}</Button>}>
         <Field label={t('digest.day')} type="date" value={day} onChange={(e) => setDay(e.target.value)} />
         <AuthorSelect value={author} onChange={setAuthor} />

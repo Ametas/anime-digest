@@ -19,3 +19,16 @@
 .compact .face { width: 32px; border-width: 1px; }
 
 .compact b { font-size: 0.8125rem; }
+
+/* в строке мелкого текста: у карточки и строки дневника */
+.sm { gap: 6px; }
+
+.sm .face { width: 18px; border-width: 1px; }
+
+.sm b { overflow: hidden; color: var(--muted); font-size: 0.75rem; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+
+.lg { flex-direction: column; gap: 12px; text-align: center; }
+
+.lg .face { width: 104px; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--voice) 40%, transparent)); }
+
+.lg b { font-size: 1.125rem; }

@@ -19,7 +19,7 @@ export function ConnectionsPanel() {
     void qc.invalidateQueries({ queryKey: ['admin', 'editorial'] });
     void qc.invalidateQueries({ queryKey: usageKey });
     close();
-    toast(t('llm.saved'));
+    toast.success(t('llm.saved'));
   }
   return (
     <Panel title={t('llm.title')} flow>

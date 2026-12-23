@@ -2,9 +2,9 @@
 //! в ИИ-чате (и на арене) и комментирует достижения. Образы — оригинальные архетипы, а не копии существующих персонажей.
 //! Идентификаторы совпадают с файлами контуров в `libs/go/mascots` (сайт рисует их на фоне).
 
+pub mod character;
 pub mod chat;
-pub mod digest;
-pub mod relations;
+pub mod speech;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,17 @@ impl Mascot {
 
     /// Порядок ротации «маскот дня» (утренний дайджест и достижения): Ая, Юки, Кай, Рэй.
     const ROTATION: [Mascot; 4] = [Mascot::Aya, Mascot::Yuki, Mascot::Kai, Mascot::Rei];
+
+    /// Позы для обложек канала, первая — исходный контур. Остальные — файлы `libs/go/mascots/poses/<маскот>_<поза>.webp`,
+    /// размещение на обложке — `libs/go/digestcover/pose.go`.
+    pub fn poses(self) -> [&'static str; 4] {
+        match self {
+            Mascot::Aya => ["base", "shoulder", "toast", "chair"],
+            Mascot::Rei => ["base", "glasses", "espresso", "notebook"],
+            Mascot::Yuki => ["base", "book", "hourglass", "lily"],
+            Mascot::Kai => ["base", "point", "clapperboard", "popcorn"],
+        }
+    }
 
     /// Идентификатор: в API, в файлах контуров и ключах переводов.
     pub fn key(self) -> &'static str {
@@ -82,6 +93,30 @@ impl Mascot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_pose_has_its_file_and_every_file_is_a_pose() {
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../../libs/go/mascots/poses"
+        );
+        let mut files: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .collect();
+        let mut poses: Vec<String> = Mascot::ALL
+            .into_iter()
+            .flat_map(|m| {
+                m.poses()[1..]
+                    .iter()
+                    .map(move |p| format!("{}_{p}.webp", m.key()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        files.sort();
+        poses.sort();
+        assert_eq!(files, poses);
+    }
 
     #[test]
     fn names_keys_and_the_daily_rotation_are_stable() {

@@ -4,6 +4,7 @@ import { Festive, Garland, SeasonFx } from './lazy';
 import { MascotLayer } from './MascotLayer';
 import { prefersReducedMotion } from './hooks';
 import { usePrefs } from './prefs';
+import { useStageGuest } from './stage';
 import { useLookState } from './useLookState';
 
 /**
@@ -13,6 +14,7 @@ import { useLookState } from './useLookState';
 export function LookEffects({ guest = false }: { /** Страница входа: сессии нет, тариф не запрашиваем. */ guest?: boolean }) {
   const state = useLookState();
   const prefs = usePrefs();
+  const stage = useStageGuest();
   const pro = (useEntitlements({ enabled: !guest }).data?.plan?.code ?? 'free') !== 'free';
   useEffect(() => {
     const root = document.documentElement;
@@ -30,7 +32,7 @@ export function LookEffects({ guest = false }: { /** Страница входа
   }, [prefs.look, state.season]);
   return (
     <>
-      {prefs.mascotOn && !guest && <MascotLayer choice={prefs.mascot} glow={prefs.fx && !state.fxForbidden} themeEyes={prefs.eyesTheme} />}
+      {prefs.mascotOn && !guest && <MascotLayer choice={stage ?? prefs.mascot} pose={prefs.pose} glow={prefs.fx && !state.fxForbidden} themeEyes={prefs.eyesTheme} />}
       <Festive>
         {state.fx && <SeasonFx season={state.season} light={state.look === 'light'} on />}
         {state.fest && <Garland />}

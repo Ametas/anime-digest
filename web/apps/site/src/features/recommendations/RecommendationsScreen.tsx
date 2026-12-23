@@ -44,7 +44,7 @@ export function RecommendationsScreen() {
         options={[{ value: 'algo', label: t('recommendations.mode.algo') }, { value: 'ai', label: t('recommendations.mode.ai') }]}
       />
       {mode === 'algo' && <AlgoView />}
-      {chatOpened && <div hidden={mode !== 'ai'}><AiChat /></div>}
+      {chatOpened && <div hidden={mode !== 'ai'}><AiChat active={mode === 'ai'} /></div>}
     </div>
   );
 }

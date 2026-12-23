@@ -22,11 +22,11 @@ export function OperationPanel({ op }: { op: Operation }) {
     if (op.danger && !armed) { setArmed(true); return; }
     setBusy(true);
     try {
-      toast(t(`${base}.done`, await op.run(values)));
+      toast.success(t(`${base}.done`, await op.run(values)));
       setValues({});
       void qc.invalidateQueries({ queryKey: ['admin'] });
     } catch (err) {
-      toast(err instanceof ApiError && err.detail ? `${t('catalog.ops.failed')}: ${err.detail}` : t('catalog.ops.failed'));
+      toast.error(err instanceof ApiError && err.detail ? `${t('catalog.ops.failed')}: ${err.detail}` : t('catalog.ops.failed'));
     } finally {
       setBusy(false);
       setArmed(false);

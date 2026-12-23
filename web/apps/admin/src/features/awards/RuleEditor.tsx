@@ -4,13 +4,11 @@ import { useState } from 'react';
 import { IconEditor } from './IconEditor';
 import { KindParams } from './KindParams';
 import { type Frame, type PutRule, type Rule, useSaveRule } from './hooks';
-import { buildParams, emptyParams, KINDS, type ParamsDraft, readParams } from './params';
+import { buildParams, emptyParams, KINDS, MASCOTS, type ParamsDraft, readParams } from './params';
 import styles from './Awards.module.css';
 
 const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as const;
 const ICONS = ['bolt', 'calendar', 'credits', 'degree', 'heart', 'manga', 'paw', 'planet', 'play', 'star', 'custom'] as const;
-/** Маскоты, у каждого своя необязательная реплика награды; имена — общий словарь (`mascots.*`). */
-const MASCOTS = ['aya', 'rei', 'yuki', 'kai'] as const;
 
 interface Draft {
   code: string;
@@ -25,6 +23,7 @@ interface Draft {
   hint: string;
   replies: Record<(typeof MASCOTS)[number], string>;
   enabled: boolean;
+  secret: boolean;
   params: ParamsDraft;
   reason: string;
 }
@@ -43,6 +42,7 @@ function start(rule: Rule | null): Draft {
     hint: rule?.hint ?? '',
     replies: { aya: rule?.replies.aya ?? '', rei: rule?.replies.rei ?? '', yuki: rule?.replies.yuki ?? '', kai: rule?.replies.kai ?? '' },
     enabled: rule?.enabled ?? true,
+    secret: rule?.secret ?? true,
     params: rule ? readParams(rule) : emptyParams,
     reason: '',
   };
@@ -52,7 +52,7 @@ const text = (s: string) => (s.trim() === '' ? null : s.trim());
 
 /**
  * Конструктор награды: условие по виду правила, значок (встроенный или свой с редактором), название, условие и намёк, реплики маскота.
- * Название, условие и реплики видит только тот, кто получил награду; до этого человек видит закрытую рамку и намёк.
+ * Название, условие и реплики видит только тот, кто получил награду; до этого человек видит закрытую рамку и намёк. У несекретной награды название, условие и прогресс видны сразу.
  */
 export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames: Frame[]; onDone: () => void }) {
   const { t } = useTranslation('admin');
@@ -72,9 +72,9 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
       kind: d.kind, params: params as never, goal, rarity: d.rarity, icon: d.icon, icon_id: d.icon === 'custom' ? d.iconId : null,
       title: d.title.trim(), condition: d.condition.trim(), hint: text(d.hint),
       replies: { aya: text(d.replies.aya), rei: text(d.replies.rei), yuki: text(d.replies.yuki), kai: text(d.replies.kai) },
-      enabled: d.enabled, ...(d.reason.trim() !== '' && { reason: d.reason.trim() }),
+      enabled: d.enabled, secret: d.secret, ...(d.reason.trim() !== '' && { reason: d.reason.trim() }),
     };
-    save.mutate({ code: rule?.code ?? d.code, body }, { onSuccess: () => { toast(t('awards.saved')); onDone(); }, onError: () => toast(t('awards.failed')) });
+    save.mutate({ code: rule?.code ?? d.code, body }, { onSuccess: () => { toast.success(t('awards.saved')); onDone(); }, onError: () => toast.error(t('awards.failed')) });
   };
 
   return (
@@ -111,7 +111,7 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
         <Field label={t('awards.title_field')} value={d.title} maxLength={60} onChange={(e) => set('title', e.target.value)} />
         <Field label={t('awards.condition')} multiline rows={2} maxLength={200} value={d.condition} onChange={(e) => set('condition', e.target.value)} />
         <Field label={t('awards.hint')} value={d.hint} maxLength={120} onChange={(e) => set('hint', e.target.value)} />
-        <p className={styles.muted}>{t('awards.textsHint')}</p>
+        <p className={styles.muted}>{t(d.secret ? 'awards.textsHint' : 'awards.openTextsHint')}</p>
       </section>
 
       <section className={styles.section} aria-label={t('awards.sections.replies')}>
@@ -123,6 +123,9 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
       </section>
 
       <section className={styles.section}>
+        <SettingRow title={t('awards.secret')} hint={t('awards.secretHint')}>
+          <Switch aria-label={t('awards.secret')} checked={d.secret} onCheckedChange={(v) => set('secret', v)} />
+        </SettingRow>
         <SettingRow title={t('awards.enabled')} hint={t('awards.enabledHint')}>
           <Switch aria-label={t('awards.enabled')} checked={d.enabled} onCheckedChange={(v) => set('enabled', v)} />
         </SettingRow>

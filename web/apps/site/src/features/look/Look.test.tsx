@@ -10,6 +10,7 @@ import site from '../../../locales/ru/site.json';
 import { FestStrip } from './FestStrip';
 import { LookEffects } from './LookEffects';
 import { LookSettings } from './LookSettings';
+import { MascotLayer } from './MascotLayer';
 import { MASCOTS } from './mascots';
 import { resetPrefsCache } from './prefs';
 
@@ -104,15 +105,52 @@ describe('настройки вида', () => {
     await userEvent.click(await screen.findByRole('option', { name: 'Рэй' }));
     expect(layer()?.dataset.mascot).toBe('rei');
     expect(JSON.parse(localStorage.getItem('look-prefs')!).mascot).toBe('rei');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Поза' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Поправляет очки' }));
+    expect(layer()?.dataset.pose).toBe('glasses');
+    // у другого маскота позы свои
+    await userEvent.click(screen.getByRole('combobox', { name: 'Какой маскот' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Трон' }));
+    expect(layer()?.dataset.pose).toBe('base');
+    expect(screen.queryByRole('combobox', { name: 'Поза' })).toBeNull();
+    expect(JSON.parse(localStorage.getItem('look-prefs')!).pose).toBe('auto');
     await userEvent.click(screen.getByRole('switch', { name: 'Маскот на фоне' }));
     expect(layer()).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Какой маскот' })).toBeNull();
     expect(JSON.parse(localStorage.getItem('look-prefs')!).mascotOn).toBe(false);
   });
 
+  it('поза меняется на открытой странице, маскот дня остаётся', async () => {
+    stub(appearance());
+    vi.useFakeTimers({ now: new Date(2026, 11, 23, 13, 0), toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    try {
+      const { container } = render(<MascotLayer choice="kai" pose="auto" glow themeEyes={false} />);
+      const layer = () => container.querySelector<HTMLElement>('[data-mascot]')!.dataset;
+      const before = layer().pose;
+      act(() => { vi.advanceTimersByTime(119 * 60_000); });
+      expect(layer().pose).toBe(before);
+      act(() => { vi.advanceTimersByTime(2 * 60_000); });
+      expect(layer().pose).not.toBe(before);
+      expect(layer().mascot).toBe('kai');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('прежний маскот растворяется и убирается, на фоне остаётся один', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+    const layer = (choice: string) => <MascotLayer choice={choice} pose="base" glow themeEyes={false} />;
+    const { container, rerender } = render(layer('aya'));
+    rerender(layer('kai'));
+    expect(container.children).toHaveLength(2);
+    expect(container.querySelectorAll('[data-mascot]')).toHaveLength(1);
+    await vi.waitFor(() => expect(container.children).toHaveLength(1));
+    expect(container.querySelector<HTMLElement>('[data-mascot]')?.dataset.mascot).toBe('kai');
+  });
+
   it('глаза светятся у маскота с разметкой, пока включены эффекты; в цвет темы — по переключателю', async () => {
     stub(appearance());
-    localStorage.setItem('look-prefs', JSON.stringify({ mascot: 'rei' }));
+    localStorage.setItem('look-prefs', JSON.stringify({ mascot: 'rei', pose: 'base' }));
     const { container } = await renderUi(<><LookEffects /><LookSettings /></>);
     const iris = () => container.querySelector('[data-mascot] svg circle[r="0.94"]');
     expect(iris()).toHaveAttribute('fill', '#ff692d');
@@ -127,12 +165,13 @@ describe('настройки вида', () => {
     expect(container.querySelector('[data-mascot]')).not.toBeNull();
   });
 
-  it.each(MASCOTS)('у маскота $id светятся оба глаза', async ({ id }) => {
+  it.each(MASCOTS.flatMap((m) => m.poses.map((p) => ({ id: m.id, pose: p.id }))))('у маскота $id в позе $pose светятся все видимые глаза', async ({ id, pose }) => {
     stub(appearance());
-    localStorage.setItem('look-prefs', JSON.stringify({ mascot: id }));
+    localStorage.setItem('look-prefs', JSON.stringify({ mascot: id, pose }));
     const { container } = await renderUi(<LookEffects />);
     const layer = container.querySelector(`[data-mascot="${id}"]`);
-    expect(layer?.querySelectorAll('svg .pupil')).toHaveLength(2);
+    const visible = pose === 'lily' ? 0 : pose === 'hourglass' || pose === 'popcorn' ? 1 : 2;
+    expect(layer?.querySelectorAll('svg .pupil')).toHaveLength(visible);
   });
 
   it('выключенное оформление не рисует праздник', async () => {

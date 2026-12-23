@@ -8,12 +8,14 @@ use super::{
 };
 use crate::services::channel_posts::still_posted;
 use crate::services::channel_voice::{Essay, Memory, escape, signature};
+use anime_mascots::speech;
 
 /// Меньше голосов — итогов нет, проценты ничего не значат.
 const VOTES: i32 = 5;
 
-const THINK: &str = "Ты пишешь пост в рубрику «Мысли вслух» телеграм-канала об аниме. Порассуждай на тему из сообщения от своего лица, в своём характере: \
-займи сторону, признай сильный довод другой стороны, пошути над собой. Два-три коротких абзаца, разделённых пустой строкой, всего до восьмисот знаков, \
+const THINK: &str = "Ты пишешь пост в рубрику «Мысли вслух» телеграм-канала об аниме. Порассуждай на тему из сообщения от своего лица, в своём характере. \
+Выбери сторону и держись её, а почему так думаешь, объясни на одной сценке из своей зрительской жизни, без названий. Довод другой стороны вспоминай, только если он \
+правда тебя смущает, взвешивать всё поровну не нужно. Два-три коротких абзаца, разделённых пустой строкой, всего до восьмисот знаков, \
 по-русски. Текст интересен и без голосования, последняя фраза подводит к опросу, но не перечисляет варианты. Это мнение, а не справка: не приводи факты, \
 даты, цифры и названия тайтлов, не упоминай реальных людей и студии. Не здоровайся, не подписывайся, не повторяй вопрос дословно. \
 Без ссылок, хэштегов, эмодзи и разметки.";
@@ -219,11 +221,16 @@ pub(super) async fn compose(
     };
     // вторая попытка: ответ мог не пройти проверку длины или чисел
     for _ in 0..2 {
-        if let Some(text) = essay.write(&llm, &model).await.filter(|t| fits(t)) {
+        if let Some(text) = essay.write(&llm, &model, &fits).await {
             return Ok(text);
         }
     }
     Err(NoVoice.into())
+}
+
+/// Заход меняется и от выпуска к выпуску, и при переписывании.
+fn opening(job: &Job) -> String {
+    speech::opening(job.id.unsigned_abs() as usize + job.revision.unsigned_abs() as usize)
 }
 
 pub(super) async fn prepare(
@@ -234,8 +241,9 @@ pub(super) async fn prepare(
 ) -> anyhow::Result<Edition> {
     let Thought { topic } = Thought::deserialize(&job.facts)?;
     let facts = format!("Тема: {}\nВ чём спор: {}", topic.question, topic.angle);
-    let cover = titles::cover(bin, job.mascot()?, ["Мысли", "вслух"], &topic.question, &[]);
-    let (cover, text) = tokio::join!(cover, compose(db, llm, job, THINK, facts, None, |_| true));
+    let task = format!("{THINK} {}", opening(job));
+    let cover = titles::cover(bin, job, ["Мысли", "вслух"], &topic.question, &[]);
+    let (cover, text) = tokio::join!(cover, compose(db, llm, job, &task, facts, None, |_| true));
     let options = topic
         .options
         .iter()
@@ -261,20 +269,15 @@ pub(super) async fn prepare_recap(
         recap.text,
         results.join("\n")
     );
-    let cover = titles::cover(
-        bin,
-        job.mascot()?,
-        ["Итоги", "и реакции"],
-        &recap.topic.question,
-        &[],
-    );
+    let task = format!("{REACT} {}", opening(job));
+    let cover = titles::cover(bin, job, ["Итоги", "и реакции"], &recap.topic.question, &[]);
     let (cover, text) = tokio::join!(
         cover,
         compose(
             db,
             llm,
             job,
-            REACT,
+            &task,
             facts,
             Mascot::from_name(&recap.colleague),
             |_| true

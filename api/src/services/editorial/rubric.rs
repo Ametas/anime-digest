@@ -75,7 +75,7 @@ pub(super) enum Check {
 }
 
 impl EditorialRubric {
-    pub(super) const ALL: &[Self] = &[
+    pub(in crate::services) const ALL: &[Self] = &[
         Self::Binge,
         Self::Focus,
         Self::Hidden,
@@ -103,6 +103,14 @@ impl EditorialRubric {
             Self::Thoughts => "thoughts",
             Self::Weekend => "weekend",
         }
+    }
+    /// Рубрики, где маскот советует посмотреть тайтл. Новости, рассуждения и факты о нём рассказывают, но не советуют.
+    pub(in crate::services) fn recommending() -> Vec<&'static str> {
+        Self::ALL
+            .iter()
+            .filter(|r| matches!(r, Self::Binge | Self::Focus | Self::Hidden | Self::Weekend))
+            .map(|r| r.code())
+            .collect()
     }
     /// Название рубрики по коду из базы.
     pub(in crate::services) fn title(code: &str) -> Option<&'static str> {

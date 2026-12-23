@@ -44,6 +44,8 @@ type cardData struct {
 	Progress int32
 	Rating   *int32
 	Note     *string
+	// AdvisedBy — маскот, по чьему совету тайтл попал в дневник (пусто — сам).
+	AdvisedBy string
 }
 
 func sourceNames(src []apiclient.TitleSource) []string {
@@ -61,15 +63,24 @@ func cardFromTitle(c *apiclient.TitleCard) cardData {
 		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
 	if e := c.Entry; e != nil {
 		d.InDiary, d.Status, d.Progress, d.Rating, d.Note = true, e.Status, e.Progress, e.Rating, e.Note
+		d.AdvisedBy = adviser(e.AdvisedBy)
 	}
 	return d
+}
+
+// adviser — ключ маскота-советчика записи; пусто — тайтл нашёлся без маскотов.
+func adviser(m *apiclient.Mascot) string {
+	if m == nil {
+		return ""
+	}
+	return string(*m)
 }
 
 func cardFromEntry(e *apiclient.Entry) cardData {
 	t := e.Title
 	return cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
+		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, AdvisedBy: adviser(e.AdvisedBy), Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
 }
 
 func episodesLine(lang string, c cardData) string {

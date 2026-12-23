@@ -40,8 +40,8 @@ export function CardActions({ rec, onDismiss, dismissing }: Props) {
   return (
     <>
       <Button size="sm" className={styles.add} loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id })}>{t('diary.preview.add')}</Button>
-      <Button size="sm" variant="ghost" className={styles.add} onClick={() => setPicking(true)}>{t('recommendations.watched.button')}</Button>
-      <Button size="sm" variant="ghost" className={styles.add} loading={dismissing} onClick={onDismiss}>{t('recommendations.dismiss.button')}</Button>
+      <Button variant="link" className={styles.quiet} onClick={() => setPicking(true)}>{t('recommendations.watched.button')}</Button>
+      <Button variant="link" className={styles.quiet} loading={dismissing} onClick={onDismiss}>{t('recommendations.dismiss.button')}</Button>
     </>
   );
 }

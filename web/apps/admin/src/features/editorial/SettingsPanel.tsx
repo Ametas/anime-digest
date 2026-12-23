@@ -49,7 +49,7 @@ export function SettingsPanel({ data, onDirty, onSchedule }: { data: EditorialSt
       {scheduled ? <Timing data={data} onSchedule={onSchedule} /> : <p className={styles.hint}>{t('editorial.note.schedule', { at: toClock(data.settings.publish_minute) })}</p>}
       <FormGrid aria-label={t(`editorial.rubrics.${data.rubric}`)} onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) save.mutate(draft, { onSuccess: () => { setDraft((current) => current === changes ? {} : current); toast(t('editorial.settings.saved')); }, onError: () => toast(t('editorial.error')) });
+        if (!busy) save.mutate(draft, { onSuccess: () => { setDraft((current) => current === changes ? {} : current); toast.success(t('editorial.settings.saved')); }, onError: () => toast.error(t('editorial.error')) });
       }} actions={<Button type="submit" variant="fill" disabled={busy} loading={save.isPending}>{t('editorial.settings.save')}</Button>}>
         <Select label={t('editorial.settings.model.label')} value={draft.model ?? NONE}
           onValueChange={(v) => patch({ model: v === NONE ? null : v })}
@@ -87,8 +87,8 @@ export function GeneratePanel({ rubric, model, unsaved = false }: { rubric: Rubr
   const submit = () => {
     if (busy) return;
     run.mutate({ day: test && day ? day : null, test, now: to === 'now' }, {
-      onSuccess: () => toast(t(`editorial.generate.${to}Sent`)),
-      onError: (e) => { if (!(e instanceof ApiError && e.status === 409)) toast(t('editorial.error')); },
+      onSuccess: () => toast.success(t(`editorial.generate.${to}Sent`)),
+      onError: (e) => { if (!(e instanceof ApiError && e.status === 409)) toast.error(t('editorial.error')); },
     });
   };
   return (

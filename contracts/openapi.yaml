@@ -596,6 +596,37 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/site-guard:
+    put:
+      tags:
+      - admin
+      summary: Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+      operationId: arena_put_site_guard
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutSiteGuard'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArenaSettings'
+        '400':
+          description: Такой модели нет в подключённых
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/arena/site-model:
     put:
       tags:
@@ -6274,7 +6305,7 @@ paths:
       - recommendations
       summary: |-
         Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-        если модель не ответила, ход возвращается.
+        если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
       operationId: ask_ai_chat
       requestBody:
         content:
@@ -7552,6 +7583,11 @@ components:
           - string
           - 'null'
           description: Намёк на награду, пока она закрыта (необязательный; после получения null).
+        mascot:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: 'Чья это награда: её реплика звучит голосом этого маскота. `null` — голосом маскота дня.'
+          - type: 'null'
         metric:
           $ref: '#/components/schemas/AchievementMetric'
         progress:
@@ -7562,7 +7598,7 @@ components:
         reveal:
           oneOf:
           - $ref: '#/components/schemas/SecretDetails'
-            description: 'Название и условие секретной награды: после получения или администратору.'
+            description: 'Название и условие награды из правила: у секретной после получения или администратору, у открытой сразу.'
           - type: 'null'
         secret:
           type: boolean
@@ -7599,6 +7635,8 @@ components:
       - returned
       - planned_pile
       - completed_franchise
+      - followed_advice
+      - collected_awards
       - hidden
     AchievementRarity:
       type: string
@@ -7916,6 +7954,7 @@ components:
       type: object
       required:
       - text
+      - refused
       - picks
       - latency_ms
       properties:
@@ -7927,15 +7966,23 @@ components:
           items:
             $ref: '#/components/schemas/TitleBrief'
           description: Названные тайтлы, найденные в каталоге, в порядке ответа.
+        refused:
+          type: boolean
+          description: 'Вопрос не прошёл проверку: ответа на него нет, в истории его не присылают. Ход засчитан.'
         remaining:
           type:
           - integer
           - 'null'
           format: int64
           description: Сколько ходов осталось сегодня; `null` — без ограничения.
+        seal:
+          type:
+          - string
+          - 'null'
+          description: Подпись пары «вопрос — ответ» для истории следующих вопросов; `null` у отказа.
         text:
           type: string
-          description: Ответ маскота без служебной строки с названиями.
+          description: Ответ маскота без служебной строки с названиями; при `refused` — отказ.
     AiRole:
       type: string
       enum:
@@ -7988,6 +8035,11 @@ components:
       properties:
         role:
           $ref: '#/components/schemas/AiRole'
+        seal:
+          type:
+          - string
+          - 'null'
+          description: 'Подпись из ответа (`seal`): у ответа маскота обязательна, без неё пара «вопрос — ответ» в разговор не попадает.'
         text:
           type: string
       additionalProperties: false
@@ -8205,6 +8257,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ArenaModelSetting'
+        site_guard:
+          type:
+          - string
+          - 'null'
+          description: 'Модель, которая проверяет вопросы в чате сайта до основной: выбранная в админке, иначе самая дешёвая DeepSeek; `null` — проверки нет.'
         site_model:
           type:
           - string
@@ -10115,6 +10172,11 @@ components:
       - updated_at
       - completed_now
       properties:
+        advised_by:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Маскот, по чьему совету (в канале или в чате) тайтл попал в дневник; `null` — сам.
+          - type: 'null'
         completed_now:
           type: boolean
           description: Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку).
@@ -10155,6 +10217,11 @@ components:
       - progress
       - updated_at
       properties:
+        advised_by:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Маскот, по чьему совету (в канале или в чате) тайтл попал в дневник; `null` — сам.
+          - type: 'null'
         finished_at:
           type:
           - string
@@ -13264,7 +13331,8 @@ components:
           type: object
           description: |-
             Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
-            `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+            `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
+            `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота; `awards` — `{"codes": ["habit"]}`, получить столько наград из набора.
         rarity:
           type: string
           description: '`common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.'
@@ -13276,6 +13344,9 @@ components:
         replies:
           $ref: '#/components/schemas/Replies'
           description: Реплики маскота при получении, каждая до 300 символов (необязательные).
+        secret:
+          type: boolean
+          description: 'Секретная: до получения видны только рамка и намёк. По умолчанию да.'
         title:
           type: string
           description: 'Название (1..60 символов): видно после получения.'
@@ -13298,6 +13369,15 @@ components:
           type:
           - string
           - 'null'
+      additionalProperties: false
+    PutSiteGuard:
+      type: object
+      properties:
+        model:
+          type:
+          - string
+          - 'null'
+          description: Идентификатор подключённой модели; `null` выключает проверку вопросов.
       additionalProperties: false
     PutSiteModel:
       type: object
@@ -13967,6 +14047,7 @@ components:
       - title
       - condition
       - enabled
+      - secret
       - replies
       - artwork
       - titles
@@ -14008,7 +14089,7 @@ components:
           description: 'Загруженная иконка (`icon: "custom"`).'
         kind:
           type: string
-          description: '`titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.'
+          description: '`titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`, `awards`.'
         params:
           type: object
         position:
@@ -14020,6 +14101,9 @@ components:
         replies:
           $ref: '#/components/schemas/Replies'
           description: Реплики маскота при получении, по характеру.
+        secret:
+          type: boolean
+          description: Скрыты ли название, условие и прогресс до получения.
         title:
           type: string
         titles:
@@ -14236,7 +14320,7 @@ components:
         replies:
           oneOf:
           - $ref: '#/components/schemas/Replies'
-            description: Реплики маскота для этой награды; null — общие по редкости.
+            description: Реплики маскота для этой награды, после получения; null — общие.
           - type: 'null'
         title:
           type: string
@@ -14334,6 +14418,7 @@ components:
       type: object
       required:
       - code
+      - secret
       - goal
       - rarity
       - artwork
@@ -14352,10 +14437,15 @@ components:
           type:
           - string
           - 'null'
-          description: 'Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.'
+          description: 'Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого.'
         goal:
           type: integer
           format: int64
+        mascot:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: 'Чья это награда: её реплика звучит голосом этого маскота. `null` — голосом маскота дня.'
+          - type: 'null'
         metric:
           oneOf:
           - $ref: '#/components/schemas/AchievementMetric'
@@ -14368,11 +14458,13 @@ components:
           - $ref: '#/components/schemas/Replies'
             description: 'Реплики маскота: только на своей полке.'
           - type: 'null'
+        secret:
+          type: boolean
         title:
           type:
           - string
           - 'null'
-          description: 'Название секретной награды; у обычных `null`: клиент подписывает их по `code`.'
+          description: 'Название награды из правила; у обычных `null`: клиент подписывает их по `code`.'
         unlocked_at:
           type:
           - string

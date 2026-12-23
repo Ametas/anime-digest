@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { isMascotChoice } from './mascots';
+import { isMascotChoice, isPoseChoice } from './mascots';
 import { DEFAULT_PREFS, LOOKS, type Look, type Prefs, SEASONS, type Season } from './model';
 
 const KEY = 'look-prefs';
@@ -10,6 +10,7 @@ let current: Prefs | null = null;
 export function parsePrefs(raw: string | null): Prefs {
   try {
     const v = JSON.parse(raw ?? '{}') as Partial<Record<keyof Prefs, unknown>>;
+    const mascot = isMascotChoice(v.mascot) ? v.mascot : DEFAULT_PREFS.mascot;
     return {
       look: LOOKS.find((l) => l === v.look) ?? DEFAULT_PREFS.look,
       season: v.season === 'auto' ? 'auto' : (SEASONS.find((s) => s === v.season) ?? DEFAULT_PREFS.season),
@@ -17,7 +18,8 @@ export function parsePrefs(raw: string | null): Prefs {
       fest: typeof v.fest === 'boolean' ? v.fest : DEFAULT_PREFS.fest,
       mascotOn: typeof v.mascotOn === 'boolean' ? v.mascotOn : DEFAULT_PREFS.mascotOn,
       // маскота могли убрать из библиотеки — тогда снова «каждый день новый»
-      mascot: isMascotChoice(v.mascot) ? v.mascot : DEFAULT_PREFS.mascot,
+      mascot,
+      pose: isPoseChoice(mascot, v.pose) ? v.pose : DEFAULT_PREFS.pose,
       eyesTheme: typeof v.eyesTheme === 'boolean' ? v.eyesTheme : DEFAULT_PREFS.eyesTheme,
     };
   } catch {

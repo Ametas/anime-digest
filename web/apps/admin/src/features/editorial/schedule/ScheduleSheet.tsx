@@ -52,8 +52,8 @@ function Week({ schedule, plan, dirty, onChange, onSaved, onReset, leaving, onOp
   const today = isoDay(schedule.today);
   const [day, setDay] = useState(today);
   const submit = () => save.mutate(plan, {
-    onSuccess: () => { onSaved(); toast(t('editorial.plan.saved')); },
-    onError: () => toast(t('editorial.plan.failed')),
+    onSuccess: () => { onSaved(); toast.success(t('editorial.plan.saved')); },
+    onError: () => toast.error(t('editorial.plan.failed')),
   });
   return (
     <div className={styles.week}>

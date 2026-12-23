@@ -46,4 +46,11 @@ describe('Sheet', () => {
     rerender(<Sheet open onOpenChange={() => {}} title="Настройки" closeLabel="Закрыть">тело</Sheet>);
     expect(screen.getByRole('dialog', { name: 'Настройки' }).className).not.toMatch(/narrow/);
   });
+
+  it('footer — отдельная полоса под содержимым, без неё ничего лишнего', () => {
+    const { rerender } = render(<Sheet open onOpenChange={() => {}} title="Фильтры" closeLabel="Закрыть" footer="Показать">тело</Sheet>);
+    expect(screen.getByRole('dialog').querySelector('footer')).toHaveTextContent('Показать');
+    rerender(<Sheet open onOpenChange={() => {}} title="Фильтры" closeLabel="Закрыть">тело</Sheet>);
+    expect(screen.getByRole('dialog').querySelector('footer')).toBeNull();
+  });
 });

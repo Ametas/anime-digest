@@ -1,30 +1,42 @@
-/* чат маскота: одна колонка по центру, как в привычных ИИ-чатах; ширина резиновая до удобной для чтения */
-.chat { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 64rem; min-height: 60vh; margin-inline: auto; }
+/* чат маскота: колонка по центру без подложки (фон с маскотом виден), во всю высоту экрана; поле ввода всегда внизу */
+.chat { --chat-top: 12.4rem; position: relative; display: flex; flex-direction: column; gap: 20px; width: 100%; max-width: 52rem; min-height: calc(100dvh - var(--chat-top)); margin: 0 auto -72px; }
 
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+/* заглушка, пока чат загружается: те же места, что у приветствия */
+.wait { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
 
-.about { flex: 1 1 14rem; min-width: 0; color: var(--muted); font-size: 0.8125rem; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; animation: appear var(--dur-slow) var(--out) backwards; }
 
-.left { color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.restart { color: var(--muted); font-weight: 500; }
 
-.feed { display: flex; flex: 1; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.feed { display: flex; flex: 1; flex-direction: column; gap: 28px; margin: 0; padding: 0; list-style: none; }
 
-.hello { color: var(--muted); line-height: 1.45; }
+/* свой вопрос — пузырь справа, ответ маскота — просто текст: он длинный, и рамка мешала бы читать */
+.mine { align-self: flex-end; max-width: min(36rem, 85%); padding: 10px 16px; border-radius: var(--r-lg); border-bottom-right-radius: var(--r-sm); background: var(--fill); color: var(--on-fill); animation: send var(--dur-slow) var(--out) backwards; }
 
-.mine, .bot { display: flex; flex-direction: column; gap: 6px; max-width: min(78ch, 100%); padding: 10px 14px; border-radius: var(--r-lg); animation: appear var(--dur) var(--out) backwards; }
+/* вопрос вылетает из поля ввода */
+@keyframes send { from { opacity: 0; transform: translateY(48px) scale(0.94); } }
 
-.mine { align-self: flex-end; border-bottom-right-radius: var(--r-sm); background: var(--fill); color: var(--on-fill); }
+.bot { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 
-.bot { align-self: flex-start; width: 100%; border-bottom-left-radius: var(--r-sm); background: var(--card2); }
+.sign { display: flex; align-items: center; gap: 16px; min-height: 34px; }
 
-.who { color: var(--muted); font-size: 0.75rem; font-weight: 600; }
+.skip { min-height: 32px; color: var(--muted); font-size: 0.75rem; font-weight: 500; }
 
-.text { margin: 0; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.text { margin: 0; line-height: 1.6; white-space: pre-line; overflow-wrap: anywhere; }
 
-.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(12rem, 100%), 1fr)); gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+/* курсор стоит за последним словом, пока маскот говорит */
+.caret { display: inline-block; width: 8px; height: 1.05em; margin-inline-start: 5px; border-radius: var(--r-sm); background: var(--accent); vertical-align: -0.18em; animation: blink 0.9s steps(2) infinite; }
+
+@keyframes blink { 50% { opacity: 0.15; } }
+
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.followups { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; animation: appear var(--dur-slow) var(--out) 0.35s backwards; }
+
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: 10px; width: 100%; margin: 4px 0 0; padding: 0; list-style: none; }
 
 /* карточка тайтла открывается целиком: `Button variant="row"` растянут на неё */
-.pick { position: relative; display: grid; grid-template-columns: 2.75rem minmax(0, 1fr); gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--bd2); border-radius: var(--r-md); background: var(--card); animation: appear var(--dur) var(--out) backwards; animation-delay: calc(var(--i, 0) * 90ms); }
+.pick { --row-radius: var(--r-md); --row-shift: 3px; position: relative; display: grid; grid-template-columns: 3.25rem minmax(0, 1fr); gap: 12px; align-items: center; padding: 8px; border: 1px solid var(--bd2); border-radius: var(--r-md); animation: appear var(--dur) var(--out) backwards; animation-delay: calc(var(--i, 0) * 90ms); }
 
 .pickCover { width: 100%; }
 
@@ -34,7 +46,10 @@
 
 .pickMeta { color: var(--muted); font-size: 0.75rem; }
 
-.thinking { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+/* высота как у первой строки ответа: он встанет на это же место */
+.thinking { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 1.6em; margin: 0; color: var(--muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+
+.phrase { animation: appear var(--dur) var(--out); }
 
 .dots { display: inline-flex; gap: 4px; }
 
@@ -46,23 +61,33 @@
 
 @keyframes bounce { 50% { opacity: 0.35; transform: translateY(-4px); } }
 
-.error { color: var(--bad); font-size: 0.875rem; }
+.error { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; color: var(--bad); font-size: 0.875rem; }
 
-/* поле ввода прижато к низу экрана, пока лента прокручивается */
-.composer { position: sticky; bottom: 0; display: flex; align-items: flex-end; gap: 8px; padding-block: 10px; background: var(--bg); }
+.composer { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding-block: 20px 14px; background: linear-gradient(transparent, var(--bg) 24px); }
+
+.box { display: flex; align-items: flex-end; gap: 6px; padding: 6px; border: 1px solid var(--bd); border-radius: calc(var(--r-lg) * 2 + 3px); background: color-mix(in srgb, var(--s1) 86%, transparent); backdrop-filter: blur(14px); transition: border-color var(--dur); }
+
+.box:focus-within { border-color: var(--accent); }
 
 .input { flex: 1; }
 
+/* поле на рамку выше кнопки: одинаковый зазор со всех сторон ставит её по центру скругления, а при длинном тексте она остаётся внизу */
+.send { margin: 2px; }
+
+.note { margin: 0; color: var(--faint); font-size: 0.75rem; text-align: center; font-variant-numeric: tabular-nums; }
+
 /* на узком экране меню приложения (Rail) лежит внизу поверх страницы: поле ввода держим над ним (отступ меню + его высота) */
 @media (max-width: 45rem) {
+  .chat { min-height: calc(100dvh - 12rem - 5rem); margin-bottom: -30px; }
   .composer { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 4.25rem); }
+  /* между полем и меню лента не просвечивает */
+  .composer::after { content: ''; position: absolute; inset: 100% 0 auto; height: 6rem; background: var(--bg); }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .box { background: var(--s1); backdrop-filter: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dots i, .mine, .bot, .pick { animation: none; }
+  .dots i, .caret, .phrase, .head, .mine, .followups, .pick { animation: none; }
 }
-
-/* заглушка чата: своя реплика справа, поле ввода внизу */
-.skMine { align-self: flex-end; border-radius: var(--r-lg); }
-
-.skInput { margin-top: auto; border-radius: var(--r-md); }

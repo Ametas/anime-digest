@@ -215,6 +215,7 @@ async fn revise(
     .bind(revision)
     .fetch_one(&mut *conn)
     .await?;
+    recovery::pin(conn, id, revision, false).await?;
     sqlx::query(
         "insert into hub.editorial_versions(id,revision,author,model,prompt,note)
         select $1,$2,$3,model,prompt,$4 from hub.editorial_rubrics where code=$5",
@@ -351,7 +352,11 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
         ready(conn, r.id, r.revision).await?
     }
     if next == EditorialState::Approved {
+        recovery::pin(conn, r.id, r.revision, true).await?;
         wake(conn).await?
+    }
+    if next == EditorialState::Rejected {
+        recovery::pin(conn, r.id, r.revision, false).await?;
     }
     Ok(true)
 }

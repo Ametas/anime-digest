@@ -101,6 +101,6 @@ describe('гостевая главная', () => {
     const first = screen.getAllByRole('listitem').find((li) => li.textContent?.includes('Почему:'));
     expect(first).toHaveTextContent('Девочка, покорившая время');
     await userEvent.click(screen.getByRole('tab', { name: 'Маскот' }));
-    expect(screen.getByText(/холодный расчёт/)).toBeInTheDocument();
+    expect(screen.getByText(/Сделаю вид, что не заметила/)).toBeInTheDocument();
   });
 });

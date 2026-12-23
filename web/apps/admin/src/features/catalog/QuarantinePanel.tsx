@@ -62,7 +62,7 @@ export function QuarantinePanel() {
                 </span>,
                 dateTime(i.created_at),
                 <Cluster key="a">
-                  <Button variant="outline" size="sm" loading={ignore.isPending && ignore.variables === i.id} onClick={() => ignore.mutate(i.id, { onSuccess: () => toast(t('catalog.quarantine.ignored')), onError: () => toast(t('catalog.quarantine.failed')) })}>{t('catalog.quarantine.ignore')}</Button>
+                  <Button variant="outline" size="sm" loading={ignore.isPending && ignore.variables === i.id} onClick={() => ignore.mutate(i.id, { onSuccess: () => toast.success(t('catalog.quarantine.ignored')), onError: () => toast.error(t('catalog.quarantine.failed')) })}>{t('catalog.quarantine.ignore')}</Button>
                 </Cluster>,
               ],
             };

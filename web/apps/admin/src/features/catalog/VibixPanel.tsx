@@ -24,8 +24,8 @@ export function VibixPanel() {
             event.preventDefault();
             if (!changed || save.isPending) return;
             save.mutate({ enabled: form.enabled, page_size: Number(form.size), interval_secs: Number(form.seconds) }, {
-              onSuccess: () => { setDraft(undefined); toast(t('catalog.vibix.saved')); },
-              onError: () => toast(t('catalog.vibix.failed')),
+              onSuccess: () => { setDraft(undefined); toast.success(t('catalog.vibix.saved')); },
+              onError: () => toast.error(t('catalog.vibix.failed')),
             });
           }}
           actions={

@@ -1,6 +1,7 @@
 use super::*;
 use crate::services::{
     channel_memory::{self, Echo},
+    channel_pose::{self, Issue},
     channel_reaction,
     channel_runtime::{self, Kit},
     channel_voice::{self, Ask, Memory},
@@ -194,7 +195,7 @@ pub(super) fn reader_or(llm: &Llm, reader: Option<&str>, writer: &ModelSpec) -> 
 
 #[derive(FromRow)]
 pub(super) struct Job {
-    id: i64,
+    pub id: i64,
     pub revision: i32,
     pub rubric: EditorialRubric,
     started_at: DateTime<Utc>,
@@ -212,6 +213,9 @@ pub(super) struct Job {
     /// Пост коллеги, на который автор может ответить.
     #[sqlx(skip)]
     pub echo: Option<Echo>,
+    /// Поза маскота на обложке.
+    #[sqlx(skip)]
+    pub pose: &'static str,
 }
 
 #[derive(Default)]
@@ -352,6 +356,15 @@ pub async fn prepare_one(
         && let Ok(author) = job.mascot()
     {
         job.echo = channel_memory::echo(db, author, job.day).await?;
+    }
+    if let Ok(author) = job.mascot() {
+        job.pose = channel_pose::pick(db, author, Issue::Edition(job.id, job.rubric)).await?;
+        sqlx::query("update hub.editorial_versions set pose=$3 where id=$1 and revision=$2")
+            .bind(job.id)
+            .bind(job.revision)
+            .bind(job.pose)
+            .execute(db)
+            .await?;
     }
     let mut loss = Loss::Preparation;
     let started = std::time::Instant::now();

@@ -861,6 +861,21 @@ func TestRichCardTableHasEpisodesAndStatusInSeparateCellsAndRatingOnTheRight(t *
 	}
 }
 
+// Подпись «Посоветовала Ая» есть и в таблице, и в запасном тексте; у тайтла без совета её нет. У каждого маскота свой род.
+func TestCardSaysWhichMascotAdvisedTheTitle(t *testing.T) {
+	e := entryFix(7, apiclient.Watching, 14, p(int32(24)))
+	if v := cardView("ru", cardFromEntry(e), "m", cardOpts{}); strings.Contains(v.Rich+v.Plain, "Посоветов") {
+		t.Errorf("совета не было:\n%s", v.Plain)
+	}
+	for mascot, want := range map[apiclient.Mascot]string{apiclient.Aya: "Посоветовала Ая", apiclient.Kai: "Посоветовал Кай"} {
+		e.AdvisedBy = p(mascot)
+		v := cardView("ru", cardFromEntry(e), "m", cardOpts{})
+		if !strings.Contains(v.Rich, want) || !strings.Contains(v.Plain, want) {
+			t.Errorf("нет «%s»:\n%s\n%s", want, v.Rich, v.Plain)
+		}
+	}
+}
+
 func TestRichDiaryCardHasSeparateTablesForMyDataAndNoteAndEmbeddedEpisodeButtons(t *testing.T) {
 	e := entryFix(7, apiclient.Watching, 14, p(int32(24)))
 	e.Rating = p(int32(8))

@@ -15,11 +15,13 @@ export interface SheetProps {
   variant?: 'plain' | 'hero' | 'popup';
   /** `narrow`: узкая шторка для форм и настроек (до 40rem), а не широкая под карточку тайтла. */
   size?: 'default' | 'narrow' | 'cinema' | 'viewport';
+  /** Полоса внизу, которая не прокручивается: итог и главное действие. */
+  footer?: ReactNode;
   children: ReactNode;
 }
 
 /** Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. */
-export function Sheet({ open, onOpenChange, title, description, closeLabel, variant = 'plain', size = 'default', children }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, description, closeLabel, variant = 'plain', size = 'default', footer, children }: SheetProps) {
   const popup = variant === 'popup';
   const hero = variant !== 'plain';
   const opener = useRef<HTMLElement | null>(null);
@@ -59,6 +61,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
         )}
         {children}
       </div>
+      {footer && <footer className={styles.foot}>{footer}</footer>}
     </Dialog.Content>
   );
   return (

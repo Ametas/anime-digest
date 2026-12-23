@@ -64,6 +64,13 @@ pub struct PutSiteModel {
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
+pub struct PutSiteGuard {
+    /// Идентификатор подключённой модели; `null` выключает проверку вопросов.
+    pub model: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
 pub struct ArenaVoteBody {
     /// Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.
     pub vote: String,
@@ -220,6 +227,31 @@ pub async fn put_site_model(
     let active = state.models().await?;
     crate::services::recommend::ai_chat::set_site_model(&state.db, &active, owner, &body.model)
         .await?;
+    Ok(Json(arena::settings::get(&state.db, &active).await?))
+}
+
+/// Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+#[utoipa::path(put, path = "/v1/admin/arena/site-guard", operation_id = "arena_put_site_guard", tag = "admin", security(("service_token" = [])),
+    request_body = PutSiteGuard,
+    responses(
+        (status = 200, body = ArenaSettings),
+        (status = 400, description = "Такой модели нет в подключённых", body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    ))]
+pub async fn put_site_guard(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiJson(body): ApiJson<PutSiteGuard>,
+) -> Result<Json<ArenaSettings>, ApiError> {
+    let owner = owner(&state, admin).await?;
+    let active = state.models().await?;
+    crate::services::recommend::ai_guard::set_model(
+        &state.db,
+        &active,
+        owner,
+        body.model.as_deref(),
+    )
+    .await?;
     Ok(Json(arena::settings::get(&state.db, &active).await?))
 }
 

@@ -129,7 +129,7 @@ it('открывает реплику маскота с клавиатуры и 
   const secret = await screen.findByRole('dialog', { name: 'Секретное достижение' });
   // реплика маскота дня из ответа API (Кай)
   expect(secret).toHaveTextContent('Кай');
-  expect(secret).toHaveTextContent('Люблю сражаться вслепую');
+  expect(secret).toHaveTextContent('Обожаю, когда не знаешь');
   expect(within(secret).queryByRole('progressbar')).toBeNull();
   expect(within(secret).getByText('?')).toBeInTheDocument();
 });

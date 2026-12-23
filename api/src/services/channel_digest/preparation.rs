@@ -2,6 +2,7 @@
 use super::{Published, Window, alarm, editorial, events, recovery, render, schedule};
 use crate::services::{
     channel_memory,
+    channel_pose::{self, Issue},
     channel_reaction::{self, Reaction},
     channel_runtime::{self, Kit},
     llm::Llm,
@@ -101,8 +102,9 @@ pub async fn refresh(
     Ok(next)
 }
 
-async fn cover(bin: &str, by: &str, day: NaiveDate) -> anyhow::Result<Vec<u8>> {
-    channel_runtime::cover(bin, &[by, &day.format("%d.%m.%Y").to_string()], &[]).await
+async fn cover(bin: &str, by: &str, day: NaiveDate, pose: &str) -> anyhow::Result<Vec<u8>> {
+    let date = day.format("%d.%m.%Y").to_string();
+    channel_runtime::cover(bin, &[by, &date, pose], &[]).await
 }
 
 /// Версия захвата защищает результат от опоздавшего исполнителя. Во время генерации
@@ -146,6 +148,12 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         None => schedule(&mut *db.acquire().await?, day).await?,
     };
     let author = Mascot::from_name(&by).ok_or_else(|| anyhow::anyhow!("unknown author"))?;
+    let pose = channel_pose::pick(db, author, Issue::Digest(id)).await?;
+    sqlx::query("update hub.channel_digest set pose=$2 where id=$1")
+        .bind(id)
+        .bind(pose)
+        .execute(db)
+        .await?;
     let echo = channel_memory::echo(db, author, day).await?;
     let model = editorial::model(db, llm).await?;
     let speak = async {
@@ -154,7 +162,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
             None => Ok(None),
         }
     };
-    let (jpeg, remark) = tokio::join!(cover(bin, &by, day), speak);
+    let (jpeg, remark) = tokio::join!(cover(bin, &by, day, pose), speak);
     let jpeg = match jpeg {
         Ok(bytes) => bytes,
         Err(err) => {

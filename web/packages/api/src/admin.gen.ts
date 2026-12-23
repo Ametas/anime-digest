@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/site-guard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку. */
+        put: operations["arena_put_site_guard"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/site-model": {
         parameters: {
             query?: never;
@@ -1391,6 +1408,7 @@ export interface components {
             hidden: boolean;
             /** @description Намёк на награду, пока она закрыта (необязательный; после получения null). */
             hint?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
             metric: components["schemas"]["AchievementMetric"];
             /** Format: int64 */
             progress: number;
@@ -1410,7 +1428,7 @@ export interface components {
             changed: boolean;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "collected_awards" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -1556,6 +1574,8 @@ export interface components {
         };
         ArenaSettings: {
             models: components["schemas"]["ArenaModelSetting"][];
+            /** @description Модель, которая проверяет вопросы в чате сайта до основной: выбранная в админке, иначе самая дешёвая DeepSeek; `null` — проверки нет. */
+            site_guard?: string | null;
             /** @description Модель ИИ-подбора на сайте (одна на всех пользователей): выбранная в админке или, пока не выбрана, первая подключённая; `null` — моделей нет. */
             site_model?: string | null;
         };
@@ -2836,7 +2856,8 @@ export interface components {
             kind: string;
             /**
              * @description Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
-             *     `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+             *     `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
+             *     `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота; `awards` — `{"codes": ["habit"]}`, получить столько наград из набора.
              */
             params: Record<string, never>;
             /** @description `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`. */
@@ -2845,8 +2866,14 @@ export interface components {
             reason?: string | null;
             /** @description Реплики маскота при получении, каждая до 300 символов (необязательные). */
             replies?: components["schemas"]["Replies"];
+            /** @description Секретная: до получения видны только рамка и намёк. По умолчанию да. */
+            secret?: boolean;
             /** @description Название (1..60 символов): видно после получения. */
             title: string;
+        };
+        PutSiteGuard: {
+            /** @description Идентификатор подключённой модели; `null` выключает проверку вопросов. */
+            model?: string | null;
         };
         PutSiteModel: {
             /** @description Id подключённой модели (как в `models` настроек арены). */
@@ -3049,7 +3076,7 @@ export interface components {
              * @description Загруженная иконка (`icon: "custom"`).
              */
             icon_id?: string | null;
-            /** @description `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`. */
+            /** @description `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`, `awards`. */
             kind: string;
             params: Record<string, never>;
             /**
@@ -3060,6 +3087,8 @@ export interface components {
             rarity: string;
             /** @description Реплики маскота при получении, по характеру. */
             replies: components["schemas"]["Replies"];
+            /** @description Скрыты ли название, условие и прогресс до получения. */
+            secret: boolean;
             title: string;
             /** @description Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия. */
             titles: components["schemas"]["NamedTitle"][];
@@ -4106,6 +4135,46 @@ export interface operations {
             };
             /** @description Такой модели нет в настройках */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    arena_put_site_guard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSiteGuard"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArenaSettings"];
+                };
+            };
+            /** @description Такой модели нет в подключённых */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

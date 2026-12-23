@@ -33,7 +33,7 @@ function Editor({ initial }: { initial: Appearance }) {
         <Switch aria-label={t('look.fx.title')} checked={draft.fx} onCheckedChange={(fx) => setDraft({ ...draft, fx })} />
       </SettingRow>
       </div>
-      <Button variant="fill" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(draft, { onSuccess: () => toast(t('look.saved')), onError: () => toast(t('look.failed')) })}>{t('look.save')}</Button>
+      <Button variant="fill" disabled={!dirty} loading={save.isPending} onClick={() => save.mutate(draft, { onSuccess: () => toast.success(t('look.saved')), onError: () => toast.error(t('look.failed')) })}>{t('look.save')}</Button>
     </>
   );
 }

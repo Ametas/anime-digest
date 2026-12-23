@@ -1,8 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Select } from '@anime-hub/ui';
+import { Select, useTypeOut } from '@anime-hub/ui';
 import { useState } from 'react';
 import styles from '../Demos.module.css';
-import { useTypeOut } from './useTypeOut';
 
 /** Маскоты сервиса (общий список, имена — `mascots.*` общего словаря). */
 const PERSONAS = ['aya', 'rei', 'yuki', 'kai'] as const;

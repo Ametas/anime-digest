@@ -12,8 +12,8 @@ const art = 'PHN2Zz48L3N2Zz4=';
 const shelf: Shelf = {
   unlocked: 2, total: 10, mascot: 'kai',
   items: [
-    { code: 'loyal_dog', title: 'Верный пёс', condition: null, metric: null, goal: 2, rarity: 'epic', artwork: art, unlocked_at: '2026-12-14T10:00:00Z' },
-    { code: 'habit', title: null, condition: null, metric: 'best_streak', goal: 7, rarity: 'uncommon', artwork: art, unlocked_at: '2026-12-10T10:00:00Z' },
+    { code: 'loyal_dog', secret: true, title: 'Верный пёс', condition: null, metric: null, goal: 2, rarity: 'epic', artwork: art, unlocked_at: '2026-12-14T10:00:00Z' },
+    { code: 'habit', secret: false, title: null, condition: null, metric: 'best_streak', goal: 7, rarity: 'uncommon', artwork: art, unlocked_at: '2026-12-10T10:00:00Z' },
   ],
 };
 
@@ -43,6 +43,15 @@ describe('полка достижений', () => {
     expect(within(popup).getByText(/Полностью посмотреть два сезона/)).toBeInTheDocument();
     expect(within(popup).getByText('Хороший мальчик.'), 'своя реплика из конструктора вместо общей').toBeInTheDocument();
     expect(baseElement.querySelector('img[src="/api/v1/achievements/art/x/epic?size=512"]')).not.toBeNull();
+  });
+
+  it('«Любимец маскота» говорит голосом своего маскота, а не маскота дня', async () => {
+    const favorite: Shelf = { ...shelf, items: [{ code: 'favorite_aya_2', secret: false, mascot: 'aya', title: 'Слабость Аи', condition: 'Досмотреть 10 аниме, которые посоветовала Ая', metric: 'followed_advice', goal: 10, rarity: 'epic', artwork: art, unlocked_at: '2026-12-24T10:00:00Z' }] };
+    await mount(<AchievementShelf shelf={favorite} />);
+    expect(screen.getByText(/которые посоветовала Ая/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Слабость Аи/ }));
+    const popup = await screen.findByRole('dialog', { name: 'Слабость Аи' });
+    expect(within(popup).getByText(/у меня к тебе слабость/)).toBeInTheDocument();
   });
 
   it('пустая полка объясняет, что часть наград секретная', async () => {

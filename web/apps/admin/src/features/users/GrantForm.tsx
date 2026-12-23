@@ -15,7 +15,7 @@ export function GrantForm({ telegramId }: { telegramId: number }) {
     e.preventDefault();
     grant.mutate(
       { plan_code: 'pro', days: Number(days), reason: reason.trim() },
-      { onSuccess: () => { setReason(''); toast(t('users.grant.done')); }, onError: () => toast(t('users.grant.failed')) },
+      { onSuccess: () => { setReason(''); toast.success(t('users.grant.done')); }, onError: () => toast.error(t('users.grant.failed')) },
     );
   };
 

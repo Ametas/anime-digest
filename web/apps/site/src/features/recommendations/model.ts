@@ -17,17 +17,26 @@ export interface ChatMessage {
   text: string;
   picks?: TitleBrief[];
   persona?: Persona;
+  /** Подпись ответа: без неё API не примет его в историю. */
+  seal?: string | null;
+  /** Вопрос не по теме: вместо ответа отказ. */
+  refused?: boolean;
 }
 
-/** История для вопроса: последние `max` сообщений ленты, без карточек. */
-export function chatHistory(messages: ChatMessage[], max: number): AiAsk['history'] {
-  return messages.slice(-max).map((m) => ({ role: m.role, text: m.text }));
+/** История для вопроса: последние пары «вопрос — ответ» в пределах `max` сообщений. Отказы и вопросы без ответа в неё не входят. */
+export function chatHistory(messages: ChatMessage[], max: number): NonNullable<AiAsk['history']> {
+  const pairs = messages.flatMap((answer, i) => {
+    const question = messages[i - 1];
+    if (answer.role !== 'assistant' || !answer.seal || question?.role !== 'user') return [];
+    return [[{ role: question.role, text: question.text }, { role: answer.role, text: answer.text, seal: answer.seal }]];
+  });
+  return pairs.slice(-Math.floor(max / 2)).flat();
 }
 
-/** Сколько карточек грузим за раз (API отдаёт до 50, смещение до 500). */
 /** Положение шкалы тона «как обычно». */
 export const NEUTRAL = 'neutral';
 
+/** Сколько карточек грузим за раз (API отдаёт до 50, смещение до 500). */
 export const PAGE = 20;
 export const MAX_OFFSET = 500;
 
@@ -85,6 +94,15 @@ export const tagged = (f: Filters) => f.tags.length > 0 || f.tagsNot.length > 0 
 
 /** Фильтры, которые можно ослабить, когда подходящее закончилось: год, вид, жанры, теги (переключатели правил — отдельно). */
 export const narrowed = (f: Filters) => f.yearFrom !== '' || f.yearTo !== '' || f.kinds.length > 0 || f.genres.length > 0 || tagged(f);
+
+/** Снять всё, что сужает выдачу. */
+export const NO_LIMITS: Partial<Filters> = { yearFrom: '', yearTo: '', kinds: [], genres: [], tags: [], tagsNot: [], levels: {} };
+
+/** Включить или выключить значение в списке. */
+export const toggled = <T>(list: readonly T[], v: T): T[] => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
+/** Уровни без условия на тег `key`. */
+export const withoutLevel = (levels: Filters['levels'], key: string): Filters['levels'] => Object.fromEntries(Object.entries(levels).filter(([k]) => k !== key));
 
 /** Годы от новых к старым для списков «от» и «до». */
 export function years(facets: Facets | undefined): number[] {

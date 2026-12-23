@@ -13,7 +13,9 @@ describe('личные настройки вида', () => {
   });
 
   it('известные значения читаются как есть', () => {
-    expect(parsePrefs('{"look":"light","season":"autumn","fx":false,"fest":false,"mascotOn":false,"mascot":"rei","eyesTheme":true}')).toEqual({ look: 'light', season: 'autumn', fx: false, fest: false, mascotOn: false, mascot: 'rei', eyesTheme: true });
+    expect(parsePrefs('{"look":"light","season":"autumn","fx":false,"fest":false,"mascotOn":false,"mascot":"rei","pose":"glasses","eyesTheme":true}')).toEqual({ look: 'light', season: 'autumn', fx: false, fest: false, mascotOn: false, mascot: 'rei', pose: 'glasses', eyesTheme: true });
+    // поза другого маскота
+    expect(parsePrefs('{"mascot":"aya","pose":"glasses"}').pose).toBe('auto');
     // маскота убрали из библиотеки — снова «каждый день новый»
     expect(parsePrefs('{"mascot":"nobody"}').mascot).toBe('daily');
     expect(parsePrefs('{"season":"auto"}').season).toBe('auto');

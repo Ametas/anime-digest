@@ -25,6 +25,8 @@ pub struct ArenaSettings {
     pub models: Vec<ArenaModelSetting>,
     /// Модель ИИ-подбора на сайте (одна на всех пользователей): выбранная в админке или, пока не выбрана, первая подключённая; `null` — моделей нет.
     pub site_model: Option<String>,
+    /// Модель, которая проверяет вопросы в чате сайта до основной: выбранная в админке, иначе самая дешёвая DeepSeek; `null` — проверки нет.
+    pub site_guard: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -84,6 +86,9 @@ pub async fn get(db: &PgPool, llm: &Llm) -> Result<ArenaSettings, ApiError> {
             })
             .collect(),
         site_model: crate::services::recommend::ai_chat::site_model(db, llm)
+            .await?
+            .map(|m| m.id.clone()),
+        site_guard: crate::services::recommend::ai_guard::model(db, llm)
             .await?
             .map(|m| m.id.clone()),
     })

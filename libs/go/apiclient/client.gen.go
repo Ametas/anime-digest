@@ -43,10 +43,12 @@ const (
 	AchievementMetricActiveDays         AchievementMetric = "active_days"
 	AchievementMetricActiveMonths       AchievementMetric = "active_months"
 	AchievementMetricBestStreak         AchievementMetric = "best_streak"
+	AchievementMetricCollectedAwards    AchievementMetric = "collected_awards"
 	AchievementMetricCompletedEcchi     AchievementMetric = "completed_ecchi"
 	AchievementMetricCompletedFranchise AchievementMetric = "completed_franchise"
 	AchievementMetricCompletedSeasons   AchievementMetric = "completed_seasons"
 	AchievementMetricDroppedEarly       AchievementMetric = "dropped_early"
+	AchievementMetricFollowedAdvice     AchievementMetric = "followed_advice"
 	AchievementMetricHidden             AchievementMetric = "hidden"
 	AchievementMetricPlannedPile        AchievementMetric = "planned_pile"
 	AchievementMetricReturned           AchievementMetric = "returned"
@@ -61,6 +63,8 @@ func (e AchievementMetric) Valid() bool {
 		return true
 	case AchievementMetricBestStreak:
 		return true
+	case AchievementMetricCollectedAwards:
+		return true
 	case AchievementMetricCompletedEcchi:
 		return true
 	case AchievementMetricCompletedFranchise:
@@ -68,6 +72,8 @@ func (e AchievementMetric) Valid() bool {
 	case AchievementMetricCompletedSeasons:
 		return true
 	case AchievementMetricDroppedEarly:
+		return true
+	case AchievementMetricFollowedAdvice:
 		return true
 	case AchievementMetricHidden:
 		return true
@@ -863,6 +869,7 @@ type Achievement struct {
 
 	// Hint Намёк на награду, пока она закрыта (необязательный; после получения null).
 	Hint     *string           `json:"hint"`
+	Mascot   *Mascot           `json:"mascot"`
 	Metric   AchievementMetric `json:"metric"`
 	Progress int64             `json:"progress"`
 	Rarity   AchievementRarity `json:"rarity"`
@@ -1056,10 +1063,16 @@ type AiReply struct {
 	// Picks Названные тайтлы, найденные в каталоге, в порядке ответа.
 	Picks []TitleBrief `json:"picks"`
 
+	// Refused Вопрос не прошёл проверку: ответа на него нет, в истории его не присылают. Ход засчитан.
+	Refused bool `json:"refused"`
+
 	// Remaining Сколько ходов осталось сегодня; `null` — без ограничения.
 	Remaining *int64 `json:"remaining"`
 
-	// Text Ответ маскота без служебной строки с названиями.
+	// Seal Подпись пары «вопрос — ответ» для истории следующих вопросов; `null` у отказа.
+	Seal *string `json:"seal"`
+
+	// Text Ответ маскота без служебной строки с названиями; при `refused` — отказ.
 	Text string `json:"text"`
 }
 
@@ -1087,7 +1100,10 @@ type AiStatus struct {
 // AiTurn Прошлый ход разговора.
 type AiTurn struct {
 	Role AiRole `json:"role"`
-	Text string `json:"text"`
+
+	// Seal Подпись из ответа (`seal`): у ответа маскота обязательна, без неё пара «вопрос — ответ» в разговор не попадает.
+	Seal *string `json:"seal"`
+	Text string  `json:"text"`
 }
 
 // Appearance defines model for Appearance.
@@ -1193,6 +1209,9 @@ type ArenaReveal struct {
 // ArenaSettings defines model for ArenaSettings.
 type ArenaSettings struct {
 	Models []ArenaModelSetting `json:"models"`
+
+	// SiteGuard Модель, которая проверяет вопросы в чате сайта до основной: выбранная в админке, иначе самая дешёвая DeepSeek; `null` — проверки нет.
+	SiteGuard *string `json:"site_guard"`
 
 	// SiteModel Модель ИИ-подбора на сайте (одна на всех пользователей): выбранная в админке или, пока не выбрана, первая подключённая; `null` — моделей нет.
 	SiteModel *string `json:"site_model"`
@@ -2170,6 +2189,8 @@ type Entitlements struct {
 
 // Entry defines model for Entry.
 type Entry struct {
+	AdvisedBy *Mascot `json:"advised_by"`
+
 	// CompletedNow Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку).
 	CompletedNow bool       `json:"completed_now"`
 	FinishedAt   *time.Time `json:"finished_at"`
@@ -2188,6 +2209,7 @@ type Entry struct {
 
 // EntryData Запись дневника пользователя (без тайтла: тайтл приходит рядом).
 type EntryData struct {
+	AdvisedBy  *Mascot    `json:"advised_by"`
 	FinishedAt *time.Time `json:"finished_at"`
 
 	// Note До 1000 символов.
@@ -3795,7 +3817,8 @@ type PutRule struct {
 	Kind   string              `json:"kind"`
 
 	// Params Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
-	// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+	// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
+	// `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота; `awards` — `{"codes": ["habit"]}`, получить столько наград из набора.
 	Params map[string]any `json:"params"`
 
 	// Rarity `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.
@@ -3807,6 +3830,9 @@ type PutRule struct {
 	// Replies Реплики маскота при получении, каждая до 300 символов (необязательные).
 	Replies *Replies `json:"replies,omitempty"`
 
+	// Secret Секретная: до получения видны только рамка и намёк. По умолчанию да.
+	Secret *bool `json:"secret,omitempty"`
+
 	// Title Название (1..60 символов): видно после получения.
 	Title string `json:"title"`
 }
@@ -3817,6 +3843,12 @@ type PutSettings struct {
 	NotificationsEnabled bool    `json:"notifications_enabled"`
 	QuietFrom            *string `json:"quiet_from"`
 	QuietTo              *string `json:"quiet_to"`
+}
+
+// PutSiteGuard defines model for PutSiteGuard.
+type PutSiteGuard struct {
+	// Model Идентификатор подключённой модели; `null` выключает проверку вопросов.
+	Model *string `json:"model"`
 }
 
 // PutSiteModel defines model for PutSiteModel.
@@ -4186,7 +4218,7 @@ type RuleView struct {
 	// IconId Загруженная иконка (`icon: "custom"`).
 	IconId *openapi_types.UUID `json:"icon_id"`
 
-	// Kind `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.
+	// Kind `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`, `awards`.
 	Kind   string         `json:"kind"`
 	Params map[string]any `json:"params"`
 
@@ -4196,7 +4228,10 @@ type RuleView struct {
 
 	// Replies Реплики маскота при получении, по характеру.
 	Replies Replies `json:"replies"`
-	Title   string  `json:"title"`
+
+	// Secret Скрыты ли название, условие и прогресс до получения.
+	Secret bool   `json:"secret"`
+	Title  string `json:"title"`
 
 	// Titles Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия.
 	Titles []NamedTitle `json:"titles"`
@@ -4370,14 +4405,16 @@ type ShelfItem struct {
 	ArtworkUrl *string `json:"artwork_url"`
 	Code       string  `json:"code"`
 
-	// Condition Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.
+	// Condition Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого.
 	Condition *string            `json:"condition"`
 	Goal      int64              `json:"goal"`
+	Mascot    *Mascot            `json:"mascot"`
 	Metric    *AchievementMetric `json:"metric"`
 	Rarity    AchievementRarity  `json:"rarity"`
 	Replies   *Replies           `json:"replies"`
+	Secret    bool               `json:"secret"`
 
-	// Title Название секретной награды; у обычных `null`: клиент подписывает их по `code`.
+	// Title Название награды из правила; у обычных `null`: клиент подписывает их по `code`.
 	Title      *string    `json:"title"`
 	UnlockedAt *time.Time `json:"unlocked_at"`
 }
@@ -5850,6 +5887,9 @@ type LlmDigestModelJSONRequestBody = DigestModel
 // ArenaPutSettingJSONRequestBody defines body for ArenaPutSetting for application/json ContentType.
 type ArenaPutSettingJSONRequestBody = PutArenaSetting
 
+// ArenaPutSiteGuardJSONRequestBody defines body for ArenaPutSiteGuard for application/json ContentType.
+type ArenaPutSiteGuardJSONRequestBody = PutSiteGuard
+
 // ArenaPutSiteModelJSONRequestBody defines body for ArenaPutSiteModel for application/json ContentType.
 type ArenaPutSiteModelJSONRequestBody = PutSiteModel
 
@@ -6388,6 +6428,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
 	ArenaPutSetting(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaPutSiteGuardWithBody Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+	ArenaPutSiteGuardWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ArenaPutSiteGuard Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+	ArenaPutSiteGuard(ctx context.Context, body ArenaPutSiteGuardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArenaPutSiteModelWithBody Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
 	//
@@ -7804,7 +7858,7 @@ type ClientInterface interface {
 	GetAiChat(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AskAiChatWithBody Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается.
+	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -7812,7 +7866,7 @@ type ClientInterface interface {
 	AskAiChatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AskAiChat Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается.
+	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -8516,6 +8570,40 @@ func (c *Client) ArenaPutSettingWithBody(ctx context.Context, contentType string
 // Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
 func (c *Client) ArenaPutSetting(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewArenaPutSettingRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaPutSiteGuardWithBody Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+func (c *Client) ArenaPutSiteGuardWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaPutSiteGuardRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ArenaPutSiteGuard Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+func (c *Client) ArenaPutSiteGuard(ctx context.Context, body ArenaPutSiteGuardJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewArenaPutSiteGuardRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -12361,7 +12449,7 @@ func (c *Client) GetAiChat(ctx context.Context, reqEditors ...RequestEditorFn) (
 }
 
 // AskAiChatWithBody Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается.
+// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes any type of body and a specified content type.
 //
@@ -12379,7 +12467,7 @@ func (c *Client) AskAiChatWithBody(ctx context.Context, contentType string, body
 }
 
 // AskAiChat Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается.
+// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13896,6 +13984,46 @@ func NewArenaPutSettingRequestWithBody(server string, contentType string, body i
 	}
 
 	operationPath := "/v1/admin/arena/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewArenaPutSiteGuardRequest calls the generic ArenaPutSiteGuard builder with application/json body
+func NewArenaPutSiteGuardRequest(server string, body ArenaPutSiteGuardJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewArenaPutSiteGuardRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewArenaPutSiteGuardRequestWithBody constructs an http.Request for the ArenaPutSiteGuard method, with any body, and a specified content type
+func NewArenaPutSiteGuardRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/site-guard"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -23387,6 +23515,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/admin/arena/settings (the `ArenaPutSetting` operationId).
 	ArenaPutSettingWithResponse(ctx context.Context, body ArenaPutSettingJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSettingResponse, error)
 
+	// ArenaPutSiteGuardWithBodyWithResponse Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+	ArenaPutSiteGuardWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaPutSiteGuardResponse, error)
+
+	// ArenaPutSiteGuardWithResponse Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+	ArenaPutSiteGuardWithResponse(ctx context.Context, body ArenaPutSiteGuardJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSiteGuardResponse, error)
+
 	// ArenaPutSiteModelWithBodyWithResponse Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -25058,7 +25200,7 @@ type ClientWithResponsesInterface interface {
 	GetAiChatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAiChatResponse, error)
 
 	// AskAiChatWithBodyWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается.
+	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -25066,7 +25208,7 @@ type ClientWithResponsesInterface interface {
 	AskAiChatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskAiChatResponse, error)
 
 	// AskAiChatWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается.
+	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -26448,6 +26590,61 @@ func (r ArenaPutSettingResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ArenaPutSettingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ArenaPutSiteGuardResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArenaSettings
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ArenaPutSiteGuardResponse) GetJSON200() *ArenaSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r ArenaPutSiteGuardResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ArenaPutSiteGuardResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ArenaPutSiteGuardResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ArenaPutSiteGuardResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ArenaPutSiteGuardResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ArenaPutSiteGuardResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -38277,6 +38474,32 @@ func (c *ClientWithResponses) ArenaPutSettingWithResponse(ctx context.Context, b
 	return ParseArenaPutSettingResponse(rsp)
 }
 
+// ArenaPutSiteGuardWithBodyWithResponse Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+func (c *ClientWithResponses) ArenaPutSiteGuardWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ArenaPutSiteGuardResponse, error) {
+	rsp, err := c.ArenaPutSiteGuardWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaPutSiteGuardResponse(rsp)
+}
+
+// ArenaPutSiteGuardWithResponse Выбрать модель, которая проверяет вопросы в чате сайта до основной; `null` выключает проверку.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/site-guard (the `ArenaPutSiteGuard` operationId).
+func (c *ClientWithResponses) ArenaPutSiteGuardWithResponse(ctx context.Context, body ArenaPutSiteGuardJSONRequestBody, reqEditors ...RequestEditorFn) (*ArenaPutSiteGuardResponse, error) {
+	rsp, err := c.ArenaPutSiteGuard(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseArenaPutSiteGuardResponse(rsp)
+}
+
 // ArenaPutSiteModelWithBodyWithResponse Выбрать модель ИИ-подбора на сайте: одна на всех пользователей, действует на следующие вопросы.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -41400,7 +41623,7 @@ func (c *ClientWithResponses) GetAiChatWithResponse(ctx context.Context, reqEdit
 }
 
 // AskAiChatWithBodyWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается.
+// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -41414,7 +41637,7 @@ func (c *ClientWithResponses) AskAiChatWithBodyWithResponse(ctx context.Context,
 }
 
 // AskAiChatWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается.
+// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42786,6 +43009,46 @@ func ParseArenaPutSettingResponse(rsp *http.Response) (*ArenaPutSettingResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseArenaPutSiteGuardResponse parses an HTTP response from a ArenaPutSiteGuardWithResponse call
+func ParseArenaPutSiteGuardResponse(rsp *http.Response) (*ArenaPutSiteGuardResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ArenaPutSiteGuardResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArenaSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	}
 
