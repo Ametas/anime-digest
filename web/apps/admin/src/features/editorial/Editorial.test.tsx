@@ -514,3 +514,11 @@ it('утренний дайджест открывается в редакции
   await screen.findByRole('table');
   expect(screen.getAllByRole('row')).toHaveLength(2);
 });
+
+it('в истории видно, почему маскоты промолчали', async () => {
+  const quiet = post({ id: 5, state: 'tested', test: true, caption: 'Деловая новость', verdict: { who: 'kai', score: 2, needed: 4, why: 'Спорить не о чем.' } });
+  fetchMock.mockResolvedValue({ ...base, posts: [quiet] });
+  await renderApp(<EditorialScreen />);
+  await userEvent.click(within((await screen.findAllByRole('row'))[1]!).getByRole('button'));
+  expect(await screen.findByText('Без реакции: уместность 2 из 5, нужно 4. Спорить не о чем.')).toBeInTheDocument();
+});

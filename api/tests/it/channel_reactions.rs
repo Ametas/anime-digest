@@ -47,10 +47,17 @@ async fn edition(db: &PgPool, answers: &[&str], mode: &str, live: bool) -> (Edit
     (poll(db).await.unwrap(), mock)
 }
 
+/// Мнение редактора о посте.
+fn opinion(who: &str, score: i32) -> String {
+    serde_json::json!({"who":who,"score":score,"why":"спор о планах"}).to_string()
+}
+
 #[sqlx::test]
 async fn the_addressed_colleague_answers_for_himself(db: PgPool) {
     published(&db, 1, "Кай", "Второй сезон! Смотрю всё залпом!", 41, None).await;
-    let (task, mock) = edition(&db, &[TEASE, "План? Мой план — победа!"], "sometimes", true).await;
+    // редактор ошибся именем, но пост обращён к Каю: отвечает он, и планка для ответа ниже
+    let answers = [TEASE, &opinion("Ая", 3), "План? Мой план — победа!"];
+    let (task, mock) = edition(&db, &answers, "apt", true).await;
     assert!(
         task.markdown
             .ends_with("<blockquote>План? Мой план — победа!<cite>— Кай</cite></blockquote>"),
@@ -58,36 +65,61 @@ async fn the_addressed_colleague_answers_for_himself(db: PgPool) {
         task.markdown
     );
     assert_eq!(task.reply_to, Some(41));
-    let asked = &mock.seen()[1].body;
+    let asked = &mock.seen()[2].body;
     assert!(
         asked.contains("Ты — Кай")
             && asked.contains("отвечай за себя")
+            && asked.contains("зацепиться: спор о планах")
             && asked.contains("Смотрю всё залпом!"),
         "{asked}"
     );
     assert!(send(&db, req("publishing", task.id, 1, 50)).await);
     // реакция хранится отдельно и не приписывается автору поста
     let post = whole_history(&db).await.unwrap().remove(0);
-    let reaction = post.reaction.unwrap();
-    assert_eq!(reaction.author, Mascot::Kai);
+    assert_eq!(post.reaction.unwrap().author, Mascot::Kai);
     assert!(!post.caption.contains("победа"));
-    // следующий обычный пост в режиме «через пост» выходит без реакции, и модель о ней не спрашивают
-    let (task, mock) = edition(&db, &[PLAIN], "sometimes", true).await;
+    let verdict = post.verdict.unwrap();
+    assert_eq!((verdict.score, verdict.needed), (3, 3));
+}
+
+#[sqlx::test]
+async fn the_post_decides_whether_anyone_reacts(db: PgPool) {
+    // сказать нечего: маскоту вопрос даже не задают, а модератор видит почему
+    let (task, mock) = edition(&db, &[PLAIN, &opinion("Кай", 3)], "apt", false).await;
+    assert_eq!(mock.seen().len(), 2);
+    assert!(mock.seen()[1].body.contains("редактор телеграм-канала"));
     assert!(!task.markdown.contains("<blockquote>"));
-    assert_eq!(mock.seen().len(), 1);
+    let note = task.evidence.unwrap();
+    assert!(
+        note.contains("Реакции нет: уместность 3 из 5, нужно 4. спор о планах"),
+        "{note}"
+    );
+    // есть зацепка: реагирует тот, кого выбрал редактор
+    let answers = [PLAIN, &opinion("Кай", 4), "Таблицы? Я бы уже досмотрел!"];
+    let (task, _) = edition(&db, &answers, "apt", false).await;
+    assert!(task.markdown.contains("досмотрел!<cite>— Кай</cite>"));
+    assert!(
+        task.evidence
+            .unwrap()
+            .contains("Реакция: Кай, уместность 4 из 5.")
+    );
+    // маскот сам решил промолчать
+    let (task, _) = edition(&db, &[PLAIN, &opinion("Кай", 4), "—"], "apt", false).await;
+    assert!(!task.markdown.contains("<blockquote>"));
+    // непонятное мнение: по делу — молчим, «под каждым» — реагирует следующий по очереди
+    let (task, mock) = edition(&db, &[PLAIN, "Не знаю."], "apt", false).await;
+    assert!(!task.markdown.contains("<blockquote>") && mock.seen().len() == 2);
+    let answers = [PLAIN, "Не знаю.", "Согласна лишь наполовину."];
+    let (task, _) = edition(&db, &answers, "always", false).await;
+    assert!(task.markdown.contains("наполовину.<cite>— "));
 }
 
 #[sqlx::test]
 async fn a_reaction_in_the_third_person_is_dropped_but_the_post_survives(db: PgPool) {
     // кто бы ни реагировал, назвать себя по имени или приплести третьего нельзя
-    let (task, mock) = edition(
-        &db,
-        &[PLAIN, "Ая, Юки и Кай с этим согласны."],
-        "always",
-        false,
-    )
-    .await;
-    assert_eq!(mock.seen().len(), 2);
+    let answers = [PLAIN, &opinion("Юки", 5), "Ая, Юки и Кай с этим согласны."];
+    let (task, mock) = edition(&db, &answers, "always", false).await;
+    assert_eq!(mock.seen().len(), 3);
     assert!(!task.markdown.contains("<blockquote>") && task.markdown.contains("таблицу"));
     let (_, mock) = edition(&db, &[PLAIN], "never", false).await;
     assert_eq!(mock.seen().len(), 1);
@@ -148,6 +180,7 @@ async fn the_digest_keeps_its_reaction_when_the_schedule_changes(db: PgPool) {
         "POST /v1/chat/completions",
         vec![
             reply("Кто сегодня рано ляжет, тот проспал."),
+            reply(&opinion("Юки", 4)),
             reply("Я бы не спешила."),
         ],
     );

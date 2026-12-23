@@ -67,7 +67,7 @@ function Week({ schedule, plan, dirty, onChange, onSaved, onReset, leaving, onOp
       </DayTabs>
       <div className={styles.fields}>
         <Select label={t('editorial.plan.reactions.label')} value={plan.reactions} onValueChange={(v) => onChange({ ...plan, reactions: v as SchedulePlan['reactions'] })}
-          options={(['sometimes', 'always', 'never'] as const).map((mode) => ({ value: mode, label: t(`editorial.plan.reactions.${mode}`) }))} />
+          options={(['apt', 'always', 'never'] as const).map((mode) => ({ value: mode, label: t(`editorial.plan.reactions.${mode}`) }))} />
         <Field label={t('editorial.plan.pause')} type="date" min={schedule.today} value={plan.paused_until ?? ''} onChange={(e) => onChange({ ...plan, paused_until: e.target.value || null })} />
       </div>
       <p className={styles.hint}>{t('editorial.plan.reactions.hint')}</p>

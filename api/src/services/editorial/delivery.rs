@@ -2,6 +2,7 @@
 use super::{rubric::Check, thoughts::EditorialPoll, *};
 use crate::services::{
     channel_memory::Echo,
+    channel_reaction::Verdict,
     editorial_flow::{self as flow, Outcome},
 };
 
@@ -109,11 +110,13 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             Option<sqlx::types::Json<Echo>>,
             Option<String>,
             bool,
+            Option<sqlx::types::Json<Verdict>>,
+            bool,
         );
-        let (markdown, cover_base64, auto, echo, model, remarked): Sent = sqlx::query_as(
+        let (markdown, cover_base64, auto, echo, model, remarked, verdict, reacted): Sent = sqlx::query_as(
             "update hub.editorial_versions v set state=$3,started_at=now() from hub.editorial_posts p
             where p.id=v.id and v.id=$1 and v.revision=$2 returning v.markdown,encode(v.cover,'base64'),p.auto,v.echo,
-            v.model,v.remark is not null",
+            v.model,v.remark is not null,v.reaction_verdict,v.reaction is not null",
         )
         .bind(id)
         .bind(revision)
@@ -132,8 +135,9 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             poll: thoughts::poll(rubric, &facts),
             evidence: (!publishing)
                 .then(|| {
+                    let reaction = verdict.map(|v| v.note(reacted));
                     let written = listing::written(rubric, &facts, model.as_deref(), remarked);
-                    moderator_note(rubric, &facts, echo.as_ref(), written)
+                    moderator_note(rubric, &facts, echo.as_ref(), written, reaction)
                 })
                 .flatten(),
             reply_to: publishing
@@ -151,11 +155,13 @@ fn moderator_note(
     facts: &serde_json::Value,
     echo: Option<&sqlx::types::Json<Echo>>,
     written: Option<String>,
+    reaction: Option<String>,
 ) -> Option<String> {
     let parts: Vec<_> = [
         stories::evidence(rubric, facts),
         echo.map(|e| e.note()),
         written,
+        reaction,
     ]
     .into_iter()
     .flatten()

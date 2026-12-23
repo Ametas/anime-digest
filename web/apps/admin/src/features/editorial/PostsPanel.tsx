@@ -113,6 +113,7 @@ export function PostsPanel({ posts: own = [], rubric }: { posts?: EditorialPost[
             {(open.removable || open.deletable) && <Cluster><PostActions key={`${open.id}-${open.revision}`} post={open} rubric={open.rubric ?? rubric} full /></Cluster>}
             <p className={styles.caption}>{open.caption || t('editorial.post.emptyCaption')}</p>
             {open.reaction && <Quote reaction={open.reaction} />}
+            {open.verdict && <p className={styles.hint}>{t(open.reaction ? 'editorial.verdict.yes' : open.verdict.score < open.verdict.needed ? 'editorial.verdict.no' : 'editorial.verdict.silent', { score: open.verdict.score, needed: open.verdict.needed })} {open.verdict.why}</p>}
           </div>
         )}
       </Sheet>

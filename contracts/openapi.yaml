@@ -9545,6 +9545,11 @@ components:
           $ref: '#/components/schemas/EditorialState'
         test:
           type: boolean
+        verdict:
+          oneOf:
+          - $ref: '#/components/schemas/Verdict'
+            description: Почему реакция есть или её нет.
+          - type: 'null'
     EditorialRemoval:
       type: object
       required:
@@ -13390,7 +13395,7 @@ components:
       description: Как часто под постами появляются реакции.
       enum:
       - never
-      - sometimes
+      - apt
       - always
     Ready:
       type: object
@@ -16140,10 +16145,29 @@ components:
           - string
           - 'null'
     Verdict:
-      type: string
-      enum:
-      - approve
-      - reject
+      type: object
+      description: 'Решение редактора: уместна ли реакция. В канал не идёт.'
+      required:
+      - score
+      - needed
+      - why
+      properties:
+        needed:
+          type: integer
+          format: int32
+          description: С какой оценки реакция выходит.
+        score:
+          type: integer
+          format: int32
+          description: От 1 (лучше промолчать) до 5 (промолчать было бы странно).
+        who:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Кому есть что сказать; пусто — никому.
+          - type: 'null'
+        why:
+          type: string
+          description: За что зацепиться или почему лучше промолчать.
     VibixSettings:
       type: object
       required:

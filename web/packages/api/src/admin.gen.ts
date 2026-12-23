@@ -1955,6 +1955,7 @@ export interface components {
             rubric?: components["schemas"]["EditorialRubric"] | null;
             state: components["schemas"]["EditorialState"];
             test: boolean;
+            verdict?: components["schemas"]["Verdict"] | null;
         };
         EditorialRemoval: {
             /**
@@ -2937,7 +2938,7 @@ export interface components {
          * @description Как часто под постами появляются реакции.
          * @enum {string}
          */
-        Reactions: "never" | "sometimes" | "always";
+        Reactions: "never" | "apt" | "always";
         ReasonBody: {
             /** @description Причина (1..200 символов): попадает в аудит и в карточку пользователя. */
             reason: string;
@@ -3439,6 +3440,22 @@ export interface components {
             /** Format: int64 */
             user_id: number;
             username?: string | null;
+        };
+        /** @description Решение редактора: уместна ли реакция. В канал не идёт. */
+        Verdict: {
+            /**
+             * Format: int32
+             * @description С какой оценки реакция выходит.
+             */
+            needed: number;
+            /**
+             * Format: int32
+             * @description От 1 (лучше промолчать) до 5 (промолчать было бы странно).
+             */
+            score: number;
+            who?: components["schemas"]["Mascot"] | null;
+            /** @description За что зацепиться или почему лучше промолчать. */
+            why: string;
         };
         VibixSettings: {
             enabled: boolean;
