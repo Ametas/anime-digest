@@ -1,7 +1,7 @@
 //! Достижения. Прогресс считается из дневника и событий, выданное не пропадает (`diary.achievement_unlocks`),
 //! решение администратора важнее (`diary.achievement_overrides`). Два семейства наград:
-//! привычка (дни подряд и по месяцам, за год или за всё время) и правила из БД (`custom`): секретные (конкретные тайтлы, жанры, поведение)
-//! и открытые «Любимец маскота» (досмотрено по его совету).
+//! привычка (дни подряд и по месяцам, за год или за всё время) и правила из БД (`custom`): конкретные тайтлы, жанры, поведение,
+//! «Любимец маскота» (досмотрено по его совету) и собранные награды. Секретность — настройка правила.
 //! Простых «посмотрел N серий» нет: решение владельца от 14.12.2026 (`docs/achievements.md`).
 mod art;
 pub mod custom;
@@ -42,6 +42,7 @@ pub enum AchievementMetric {
     PlannedPile,
     CompletedFranchise,
     FollowedAdvice,
+    CollectedAwards,
     Hidden,
 }
 
@@ -103,6 +104,8 @@ pub(crate) struct Rule {
     secret: Option<String>,
     details: Option<SecretDetails>,
     mascot: Option<Mascot>,
+    /// Коды наград, которые надо собрать: прогресс ставит `collection`.
+    needs: Vec<String>,
 }
 
 impl Rule {
@@ -143,7 +146,8 @@ impl Rule {
             artwork_url,
             hint: self.hint.filter(|_| hidden),
             granted: if admin { manual } else { None },
-            mascot: self.mascot,
+            // чья награда — тоже часть секрета
+            mascot: self.mascot.filter(|_| !hidden),
             reveal: None,
             unlocked_at: if manual.is_none() { stored } else { None },
         };
@@ -183,6 +187,7 @@ fn habit(
         secret: None,
         details: None,
         mascot: None,
+        needs: Vec::new(),
     }
 }
 
@@ -242,16 +247,17 @@ async fn from_rules(db: &PgPool, user_id: i64) -> Result<Vec<Rule>, ApiError> {
             icon: rule.icon,
             icon_id: rule.icon_id,
             hint: rule.hint,
-            secret: rule
-                .kind
-                .is_secret()
-                .then(|| format!("secret_{}", rule.position)),
+            secret: rule.secret.then(|| format!("secret_{}", rule.position)),
             details: Some(SecretDetails {
                 title: rule.title,
                 condition: rule.condition,
                 replies,
             }),
             mascot: rule.kind.mascot(),
+            needs: match rule.kind {
+                custom::Kind::Awards { codes } => codes,
+                _ => Vec::new(),
+            },
             code: rule.code,
         });
     }
@@ -318,7 +324,7 @@ pub(crate) async fn collection(
     q: AchievementQuery,
     admin: bool,
 ) -> Result<Achievements, ApiError> {
-    let (timezone, rules) = rules(db, user_id, q).await?;
+    let (timezone, mut rules) = rules(db, user_id, q).await?;
     let year = q.year.unwrap_or_default();
     let overrides: HashMap<String, bool> = sqlx::query_as::<_, (String, bool)>(
         "select code, granted from diary.achievement_overrides where user_id = $1 and period_year = $2",
@@ -329,7 +335,23 @@ pub(crate) async fn collection(
     .await?
     .into_iter()
     .collect();
-    let stored = remember(db, user_id, year, &rules).await?;
+    let mut stored = remember(db, user_id, year, &rules).await?;
+    // награды за награды: считаем, когда известно, что выдано; второй проход записывает уже их
+    for rule in rules.iter_mut().filter(|r| !r.needs.is_empty()) {
+        let has = |code: &&String| {
+            overrides
+                .get(*code)
+                .copied()
+                .unwrap_or_else(|| stored.contains_key(*code))
+        };
+        rule.progress = rule.needs.iter().filter(has).count() as i64;
+    }
+    if rules
+        .iter()
+        .any(|r| !r.needs.is_empty() && r.satisfied() && !stored.contains_key(&r.code))
+    {
+        stored = remember(db, user_id, year, &rules).await?;
+    }
     let items = rules
         .into_iter()
         .map(|rule| {

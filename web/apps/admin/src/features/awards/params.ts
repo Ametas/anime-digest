@@ -1,6 +1,6 @@
 import type { Rule } from './hooks';
 
-export const KINDS = ['titles', 'franchise_complete', 'genre_completed', 'dropped_early', 'returned', 'planned_pile', 'mascot_favorite'] as const;
+export const KINDS = ['titles', 'franchise_complete', 'genre_completed', 'dropped_early', 'returned', 'planned_pile', 'mascot_favorite', 'awards'] as const;
 /** Маскоты сервиса; имена — общий словарь (`mascots.*`). */
 export const MASCOTS = ['aya', 'rei', 'yuki', 'kai'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -18,9 +18,11 @@ export interface ParamsDraft {
   maxProgress: string;
   /** Чьим советам следовать; пусто — советам каждого из четырёх. */
   mascot: string;
+  /** Коды наград, которые надо собрать, через запятую. */
+  codes: string;
 }
 
-export const emptyParams: ParamsDraft = { titles: [], franchise: null, all: true, genreId: '', genreNames: '', maxProgress: '3', mascot: 'aya' };
+export const emptyParams: ParamsDraft = { titles: [], franchise: null, all: true, genreId: '', genreNames: '', maxProgress: '3', mascot: 'aya', codes: '' };
 
 type Obj = Record<string, unknown>;
 
@@ -38,6 +40,7 @@ export function readParams(rule: Pick<Rule, 'kind' | 'params'> & Partial<Pick<Ru
     draft.genreNames = Array.isArray(p.names) ? p.names.join(', ') : '';
   }
   if (rule.kind === 'mascot_favorite') draft.mascot = typeof p.mascot === 'string' ? p.mascot : '';
+  if (rule.kind === 'awards') draft.codes = Array.isArray(p.codes) ? p.codes.join(', ') : '';
   if (rule.kind === 'dropped_early') draft.maxProgress = String(p.max_progress ?? 3);
   return draft;
 }
@@ -59,6 +62,10 @@ export function buildParams(kind: string, d: ParamsDraft): Obj | null {
     }
     case 'mascot_favorite':
       return { mascot: d.mascot || null };
+    case 'awards': {
+      const codes = d.codes.split(',').map((c) => c.trim()).filter(Boolean);
+      return codes.length > 0 ? { codes } : null;
+    }
     case 'returned':
     case 'planned_pile':
       return {};

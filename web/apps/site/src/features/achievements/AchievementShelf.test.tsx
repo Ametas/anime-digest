@@ -46,12 +46,12 @@ describe('полка достижений', () => {
   });
 
   it('«Любимец маскота» говорит голосом своего маскота, а не маскота дня', async () => {
-    const favorite: Shelf = { ...shelf, items: [{ code: 'favorite_aya_2', secret: false, mascot: 'aya', title: 'Любимец Аи', condition: 'Досмотреть 10 аниме, которые посоветовала Ая', metric: 'followed_advice', goal: 10, rarity: 'epic', artwork: art, unlocked_at: '2026-12-24T10:00:00Z' }] };
+    const favorite: Shelf = { ...shelf, items: [{ code: 'favorite_aya_2', secret: false, mascot: 'aya', title: 'Слабость Аи', condition: 'Досмотреть 10 аниме, которые посоветовала Ая', metric: 'followed_advice', goal: 10, rarity: 'epic', artwork: art, unlocked_at: '2026-12-24T10:00:00Z' }] };
     await mount(<AchievementShelf shelf={favorite} />);
     expect(screen.getByText(/которые посоветовала Ая/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /Любимец Аи/ }));
-    const popup = await screen.findByRole('dialog', { name: 'Любимец Аи' });
-    expect(within(popup).getByText(/у меня появился любимчик/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Слабость Аи/ }));
+    const popup = await screen.findByRole('dialog', { name: 'Слабость Аи' });
+    expect(within(popup).getByText(/у меня к тебе слабость/)).toBeInTheDocument();
   });
 
   it('пустая полка объясняет, что часть наград секретная', async () => {

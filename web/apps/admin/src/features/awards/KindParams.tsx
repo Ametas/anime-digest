@@ -66,6 +66,14 @@ export function KindParams({ kind, value, onChange }: { kind: string; value: Par
       </div>
     );
   }
+  if (kind === 'awards') {
+    return (
+      <div className={styles.params}>
+        <Field label={t('awards.params.codes')} value={value.codes} placeholder="favorite_aya_3, favorite_kai_3" onChange={(e) => onChange({ ...value, codes: e.target.value })} />
+        <p className={styles.muted}>{t('awards.params.codesHint')}</p>
+      </div>
+    );
+  }
   if (kind === 'mascot_favorite') {
     return (
       <div className={styles.params}>

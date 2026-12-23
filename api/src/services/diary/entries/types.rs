@@ -14,6 +14,8 @@ pub struct Entry {
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+    /// Маскот, по чьему совету (в канале или в чате) тайтл попал в дневник; `null` — сам.
+    pub advised_by: Option<Mascot>,
     /// Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку).
     pub completed_now: bool,
 }

@@ -28,8 +28,10 @@ pub enum Kind {
     PlannedPile,
     /// Основная история франшизы каталога (побочные не считаются): досмотрено столько тайтлов, сколько нужно (`all` — все).
     FranchiseComplete { franchise_id: i64, all: bool },
-    /// Досмотрено по совету маскота (`mascot_picks`); без маскота — по совету каждого из четырёх. Награда не секретная: прогресс виден сразу.
+    /// Досмотрено по совету маскота (`mascot_picks`); без маскота — по совету каждого из четырёх.
     MascotFavorite { mascot: Option<Mascot> },
+    /// Получено столько наград из набора кодов. Считается в `collection`, когда известно, что уже выдано.
+    Awards { codes: Vec<String> },
 }
 
 #[derive(Deserialize)]
@@ -58,6 +60,12 @@ struct FranchiseParams {
 #[serde(deny_unknown_fields)]
 struct FavoriteParams {
     mascot: Option<Mascot>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AwardsParams {
+    codes: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -113,6 +121,14 @@ impl Kind {
                 let p: FavoriteParams = serde_json::from_value(params.clone()).map_err(bad)?;
                 Ok(Self::MascotFavorite { mascot: p.mascot })
             }
+            "awards" => {
+                let p: AwardsParams = serde_json::from_value(params.clone()).map_err(bad)?;
+                if p.codes.is_empty() || p.codes.len() > 50 || p.codes.iter().any(String::is_empty)
+                {
+                    return Err("codes: 1..50 award codes".into());
+                }
+                Ok(Self::Awards { codes: p.codes })
+            }
             "returned" | "planned_pile" => match params.as_object() {
                 Some(o) if o.is_empty() => Ok(if kind == "returned" {
                     Self::Returned
@@ -136,12 +152,8 @@ impl Kind {
             Self::PlannedPile => PlannedPile,
             Self::FranchiseComplete { .. } => CompletedFranchise,
             Self::MascotFavorite { .. } => FollowedAdvice,
+            Self::Awards { .. } => CollectedAwards,
         }
-    }
-
-    /// Скрыты ли название и условие до получения.
-    pub fn is_secret(&self) -> bool {
-        !matches!(self, Self::MascotFavorite { .. })
     }
 
     /// Чья это награда: её реплики звучат его голосом, а не голосом маскота дня.
@@ -188,6 +200,8 @@ pub struct CustomRule {
     pub icon_id: Option<Uuid>,
     pub hint: Option<String>,
     pub replies: Replies,
+    /// Скрыты ли название, условие и прогресс до получения.
+    pub secret: bool,
 }
 
 #[derive(FromRow)]
@@ -205,6 +219,7 @@ pub(super) struct RuleRow {
     pub icon_id: Option<Uuid>,
     pub hint: Option<String>,
     pub replies: Value,
+    pub secret: bool,
 }
 
 impl RuleRow {
@@ -224,6 +239,7 @@ impl RuleRow {
             icon_id: self.icon_id,
             hint: self.hint,
             replies: serde_json::from_value(self.replies).unwrap_or_default(),
+            secret: self.secret,
         })
     }
 }
@@ -231,7 +247,7 @@ impl RuleRow {
 /// Включённые правила по порядку. Строка с неразбираемыми параметрами пропускается (её чинит админ), а не ломает всю коллекцию.
 pub async fn load(db: &PgPool) -> Result<Vec<CustomRule>, ApiError> {
     let rows: Vec<RuleRow> = sqlx::query_as(
-        "select code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies
+        "select code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies, secret
            from diary.achievement_rules where enabled order by position",
     )
     .fetch_all(db)
@@ -329,6 +345,8 @@ pub async fn progress(db: &PgPool, user: i64, kind: &Kind) -> Result<i64, ApiErr
         .await?,
         Kind::FranchiseComplete { franchise_id, .. } => franchise_progress(db, user, *franchise_id).await?.0,
         Kind::MascotFavorite { mascot } => mascot_picks::followed(db, user).await?.of(*mascot),
+        // зависит от остальных наград: досчитывает `collection`
+        Kind::Awards { .. } => 0,
         Kind::PlannedPile => sqlx::query_scalar(concat!(
             "select count(*) from diary.entries e
                join catalog.titles t on t.id = e.title_id and ", visible!("t"), "
@@ -366,7 +384,9 @@ mod tests {
         assert_eq!(Kind::parse("returned", &json!({})), Ok(Kind::Returned));
         assert!(Kind::parse("returned", &json!({"a": 1})).is_err());
         let aya = Kind::parse("mascot_favorite", &json!({"mascot": "aya"})).unwrap();
-        assert_eq!((aya.mascot(), aya.is_secret()), (Some(Mascot::Aya), false));
+        assert_eq!(aya.mascot(), Some(Mascot::Aya));
+        assert!(Kind::parse("awards", &json!({"codes": ["habit"]})).is_ok());
+        assert!(Kind::parse("awards", &json!({"codes": []})).is_err());
         let all = Kind::parse("mascot_favorite", &json!({"mascot": null})).unwrap();
         assert_eq!(all.mascot(), None);
         assert!(Kind::parse("mascot_favorite", &json!({"mascot": "bob"})).is_err());
