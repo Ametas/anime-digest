@@ -1,7 +1,7 @@
 //! История канала: версии выпусков одной рубрики или всех сразу вместе с утренним дайджестом.
 use super::*;
 use crate::services::{
-    channel_reaction::{Reaction, Verdict},
+    channel_reaction::{Reaction, ReactionVerdict},
     editorial_flow,
 };
 
@@ -35,7 +35,7 @@ pub struct EditorialPost {
     pub reaction: Option<Reaction>,
     /// Почему реакция есть или её нет.
     #[sqlx(json(nullable))]
-    pub verdict: Option<Verdict>,
+    pub verdict: Option<ReactionVerdict>,
     /// Пост есть в канале, и его можно оттуда удалить.
     #[sqlx(skip)]
     pub deletable: bool,

@@ -9547,7 +9547,7 @@ components:
           type: boolean
         verdict:
           oneOf:
-          - $ref: '#/components/schemas/Verdict'
+          - $ref: '#/components/schemas/ReactionVerdict'
             description: Почему реакция есть или её нет.
           - type: 'null'
     EditorialRemoval:
@@ -13390,6 +13390,30 @@ components:
           $ref: '#/components/schemas/Mascot'
         text:
           type: string
+    ReactionVerdict:
+      type: object
+      description: 'Решение редактора: уместна ли реакция. В канал не идёт.'
+      required:
+      - score
+      - needed
+      - why
+      properties:
+        needed:
+          type: integer
+          format: int32
+          description: С какой оценки реакция выходит.
+        score:
+          type: integer
+          format: int32
+          description: От 1 (лучше промолчать) до 5 (промолчать было бы странно).
+        who:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Кому есть что сказать; пусто — никому.
+          - type: 'null'
+        why:
+          type: string
+          description: За что зацепиться или почему лучше промолчать.
     Reactions:
       type: string
       description: Как часто под постами появляются реакции.
@@ -16145,29 +16169,10 @@ components:
           - string
           - 'null'
     Verdict:
-      type: object
-      description: 'Решение редактора: уместна ли реакция. В канал не идёт.'
-      required:
-      - score
-      - needed
-      - why
-      properties:
-        needed:
-          type: integer
-          format: int32
-          description: С какой оценки реакция выходит.
-        score:
-          type: integer
-          format: int32
-          description: От 1 (лучше промолчать) до 5 (промолчать было бы странно).
-        who:
-          oneOf:
-          - $ref: '#/components/schemas/Mascot'
-            description: Кому есть что сказать; пусто — никому.
-          - type: 'null'
-        why:
-          type: string
-          description: За что зацепиться или почему лучше промолчать.
+      type: string
+      enum:
+      - approve
+      - reject
     VibixSettings:
       type: object
       required:
