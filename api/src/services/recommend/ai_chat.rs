@@ -33,7 +33,7 @@ const PICKS_MARK: &str = "ТАЙТЛЫ:";
 /// Служебное правило ответа: строка с названиями для карточек.
 const PICKS_RULE: &str = "В самом конце ответа отдельной последней строкой перечисли оригинальные названия всех тайтлов, которые ты советуешь, \
 в том порядке, в каком они в ответе: «ТАЙТЛЫ: Название 1 | Название 2». Эту строку пользователь не увидит: по ней сервис покажет карточки. \
-Если ничего не советуешь, эту строку не пиши.";
+Если ничего не советуешь, эту строку не пиши. Год и оригинальное название в самом тексте не нужны: они на карточках.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -152,7 +152,8 @@ pub async fn ask(db: &PgPool, llm: &Llm, user_id: i64, req: &AiAsk) -> Result<Ai
     };
     let used = entitlements::consume(db, user_id, FEATURE, None).await?;
     let mut system = context::build(db, user_id, req.persona.unwrap_or_default()).await?;
-    system.push(PICKS_RULE.to_string());
+    // служебное правило ставим перед напоминанием о роли: последним модель читает, кто она
+    system.insert(system.len().saturating_sub(1), PICKS_RULE.to_string());
     let mut turns: Vec<Turn> = req
         .history
         .iter()

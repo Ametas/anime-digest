@@ -182,9 +182,13 @@ async fn a_battle_is_blind_carries_the_diary_context_and_marks_the_cache_point(p
     let body: Value = serde_json::from_str(&a.body).unwrap();
     assert_eq!(body["model"], SONNET);
     let system = body["system"].as_array().unwrap();
-    assert_eq!(system.len(), 3, "образ, общие правила, профиль");
+    assert_eq!(
+        system.len(),
+        4,
+        "образ, общие правила, профиль, напоминание о роли"
+    );
     assert!(system[0].get("cache_control").is_none() && system[1].get("cache_control").is_none());
-    assert_eq!(system[2]["cache_control"]["type"], "ephemeral");
+    assert_eq!(system[3]["cache_control"]["type"], "ephemeral");
     assert!(
         system[0]["text"].as_str().unwrap().starts_with("Ты — Ая"),
         "образ маскота дня по умолчанию (Ая) в первом блоке"
@@ -221,7 +225,7 @@ async fn a_battle_is_blind_carries_the_diary_context_and_marks_the_cache_point(p
             .as_array()
             .unwrap()
             .len(),
-        3
+        4
     );
 }
 
@@ -270,7 +274,7 @@ async fn the_mascot_persona_is_chosen_per_battle_and_counted_apart(pool: PgPool)
             .as_array()
             .unwrap()
             .iter()
-            .all(|m| m["prompt_version"] == "v8-rei"),
+            .all(|m| m["prompt_version"] == "v9-rei"),
         "{:?}",
         stats.body
     );

@@ -49,7 +49,7 @@ export function Composer({ ref, onSend, busy, out, maxLength, note }: Props) {
           onChange={(e) => setText(e.target.value)}
           onKeyDown={onKey}
         />
-        <Button type="submit" variant="fill" size="icon" aria-label={t('recommendations.ai.send')} disabled={!text.trim() || out} loading={busy}><SendIcon /></Button>
+        <Button type="submit" variant="fill" size="icon" className={styles.send} aria-label={t('recommendations.ai.send')} disabled={!text.trim() || out} loading={busy}><SendIcon /></Button>
       </div>
       {note && <p className={styles.note}>{note}</p>}
     </form>
