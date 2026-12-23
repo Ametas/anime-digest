@@ -10,12 +10,13 @@ export type Item = components['schemas']['Achievement'];
 /** Картинка награды с загруженной иконкой нужного разрешения (128, 256, 512 или 1024); у встроенных иконок ссылки нет. */
 const sized = (item: Item, size: number) => (item.artwork_url ? `${item.artwork_url}?size=${size}` : null);
 
-/** Карточка награды: знак, название, условие и прогресс; по нажатию — всплывающая карточка с репликой маскота дня. */
-export function Award({ item, mascot }: { item: Item; mascot: Mascot }) {
+/** Карточка награды: знак, название, условие и прогресс; по нажатию — всплывающая карточка с репликой маскота: хозяина награды, а у остальных — маскота дня. */
+export function Award({ item, mascot: today }: { item: Item; mascot: Mascot }) {
   const { t, i18n } = useTranslation('common');
   const { number } = useFormat();
   const origin = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
+  const mascot = item.mascot ?? today;
   const name = item.hidden ? t('awards.hidden') : item.reveal?.title ?? t(`awards.name.${item.code}`);
   // условие чужой секретной награды не раскрывается, пока зритель не получил такую же
   const condition = item.hidden ? (item.hint ?? t('awards.hint')) : item.reveal ? (item.reveal.condition || t('awards.conditionPrivate')) : t(`awards.metric.${item.metric}`);
@@ -39,7 +40,7 @@ export function Award({ item, mascot }: { item: Item; mascot: Mascot }) {
         <div className={styles.detail}>
           <Medallion {...medal} artworkUrl={sized(item, 512)} origin={origin} returning={!open} motion="reveal" />
           <strong>{name}</strong>
-          <span>{condition}{item.unlocked && !item.secret && ` · ${number(item.goal)}`}</span>
+          <span>{condition}{item.unlocked && !item.reveal && ` · ${number(item.goal)}`}</span>
           {status}
           <div className={styles.reply}>
             <b>{t(`mascots.${mascot}.name`)}</b>

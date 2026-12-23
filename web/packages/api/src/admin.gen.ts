@@ -1408,6 +1408,7 @@ export interface components {
             hidden: boolean;
             /** @description Намёк на награду, пока она закрыта (необязательный; после получения null). */
             hint?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
             metric: components["schemas"]["AchievementMetric"];
             /** Format: int64 */
             progress: number;
@@ -1427,7 +1428,7 @@ export interface components {
             changed: boolean;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -2855,7 +2856,8 @@ export interface components {
             kind: string;
             /**
              * @description Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
-             *     `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+             *     `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
+             *     `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота.
              */
             params: Record<string, never>;
             /** @description `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`. */
@@ -3072,7 +3074,7 @@ export interface components {
              * @description Загруженная иконка (`icon: "custom"`).
              */
             icon_id?: string | null;
-            /** @description `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`. */
+            /** @description `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`. */
             kind: string;
             params: Record<string, never>;
             /**

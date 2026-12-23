@@ -58,6 +58,24 @@ describe('конструктор наград', () => {
     expect(put).not.toHaveProperty('reason');
   });
 
+  it('«Любимец маскота»: выбирают, чьим советам следовать, и форма говорит, что награда открытая', async () => {
+    const favorite = rule({ code: 'favorite_aya_2', kind: 'mascot_favorite', params: { mascot: 'aya' }, goal: 10, icon: 'heart', title: 'Любимец Аи', titles: [] });
+    const calls = api((c) => {
+      if (c.path === '/v1/admin/achievements/rules' && c.method === 'GET') return { body: [favorite] };
+      return c.method === 'PUT' ? { body: favorite } : undefined;
+    });
+    await renderApp(<AwardsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Любимец Аи' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Любимец Аи' });
+    expect(within(dialog).getByText(/Эта награда не секретная/)).toBeInTheDocument();
+    const whose = within(dialog).getByRole('combobox', { name: 'Чьи советы' });
+    expect(whose).toHaveTextContent('Ая');
+    await userEvent.click(whose);
+    await userEvent.click(await screen.findByRole('option', { name: 'Каждого из четырёх' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Сохранить' }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ kind: 'mascot_favorite', params: { mascot: null }, goal: 10 }));
+  });
+
   it('подбор тайтлов: находит по каталогу и добавляет только тайтлы с id Shikimori', async () => {
     api((c) => (c.path === '/v1/admin/achievements/titles' ? { body: [
       { title_id: 1, name: 'Раб спецотряда 3', name_orig: 'Mato', kind: 'tv', year: 2026, poster_url: null, shikimori_id: '61001', franchise_id: 9 },

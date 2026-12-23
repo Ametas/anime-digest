@@ -4,13 +4,11 @@ import { useState } from 'react';
 import { IconEditor } from './IconEditor';
 import { KindParams } from './KindParams';
 import { type Frame, type PutRule, type Rule, useSaveRule } from './hooks';
-import { buildParams, emptyParams, KINDS, type ParamsDraft, readParams } from './params';
+import { buildParams, emptyParams, KINDS, MASCOTS, type ParamsDraft, readParams } from './params';
 import styles from './Awards.module.css';
 
 const RARITIES = ['common', 'uncommon', 'rare', 'epic', 'legendary', 'mythic'] as const;
 const ICONS = ['bolt', 'calendar', 'credits', 'degree', 'heart', 'manga', 'paw', 'planet', 'play', 'star', 'custom'] as const;
-/** Маскоты, у каждого своя необязательная реплика награды; имена — общий словарь (`mascots.*`). */
-const MASCOTS = ['aya', 'rei', 'yuki', 'kai'] as const;
 
 interface Draft {
   code: string;
@@ -52,7 +50,7 @@ const text = (s: string) => (s.trim() === '' ? null : s.trim());
 
 /**
  * Конструктор награды: условие по виду правила, значок (встроенный или свой с редактором), название, условие и намёк, реплики маскота.
- * Название, условие и реплики видит только тот, кто получил награду; до этого человек видит закрытую рамку и намёк.
+ * Название, условие и реплики видит только тот, кто получил награду; до этого человек видит закрытую рамку и намёк. «Любимец маскота» открыт сразу.
  */
 export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames: Frame[]; onDone: () => void }) {
   const { t } = useTranslation('admin');
@@ -111,7 +109,7 @@ export function RuleEditor({ rule, frames, onDone }: { rule: Rule | null; frames
         <Field label={t('awards.title_field')} value={d.title} maxLength={60} onChange={(e) => set('title', e.target.value)} />
         <Field label={t('awards.condition')} multiline rows={2} maxLength={200} value={d.condition} onChange={(e) => set('condition', e.target.value)} />
         <Field label={t('awards.hint')} value={d.hint} maxLength={120} onChange={(e) => set('hint', e.target.value)} />
-        <p className={styles.muted}>{t('awards.textsHint')}</p>
+        <p className={styles.muted}>{t(d.kind === 'mascot_favorite' ? 'awards.openTextsHint' : 'awards.textsHint')}</p>
       </section>
 
       <section className={styles.section} aria-label={t('awards.sections.replies')}>

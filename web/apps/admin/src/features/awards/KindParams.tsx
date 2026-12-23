@@ -1,8 +1,11 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, SettingRow, Switch } from '@anime-hub/ui';
-import type { ParamsDraft } from './params';
+import { Button, Field, Select, SettingRow, Switch } from '@anime-hub/ui';
+import { MASCOTS, type ParamsDraft } from './params';
 import { TitlePicker } from './TitlePicker';
 import styles from './Awards.module.css';
+
+/** «Каждый из четырёх» в списке маскотов. */
+const EVERYONE = 'everyone';
 
 /** Поля условия выбранного вида правила. */
 export function KindParams({ kind, value, onChange }: { kind: string; value: ParamsDraft; onChange: (next: ParamsDraft) => void }) {
@@ -60,6 +63,19 @@ export function KindParams({ kind, value, onChange }: { kind: string; value: Par
     return (
       <div className={styles.params}>
         <Field label={t('awards.params.maxProgress')} inputMode="numeric" value={value.maxProgress} onChange={(e) => onChange({ ...value, maxProgress: e.target.value })} />
+      </div>
+    );
+  }
+  if (kind === 'mascot_favorite') {
+    return (
+      <div className={styles.params}>
+        <Select
+          label={t('awards.params.mascot')}
+          value={value.mascot || EVERYONE}
+          options={[...MASCOTS.map((m) => ({ value: m as string, label: t(`mascots.${m}.name`, { ns: 'common' }) })), { value: EVERYONE, label: t('awards.params.everyone') }]}
+          onValueChange={(mascot) => onChange({ ...value, mascot: mascot === EVERYONE ? '' : mascot })}
+        />
+        <p className={styles.muted}>{t('awards.params.mascotHint')}</p>
       </div>
     );
   }

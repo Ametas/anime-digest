@@ -21,6 +21,7 @@ use crate::{
         },
         entitlements,
         llm::{ChatRequest, Llm, ModelSpec, Role, Turn},
+        mascot_picks,
     },
 };
 
@@ -227,11 +228,17 @@ pub async fn ask(
         }
     };
     let (answer, names) = split_picks(&reply.text);
+    let picks = find_picks(db, &names).await?;
+    let advised: Vec<i64> = picks.iter().map(|p| p.id).collect();
+    // совет нужен только наградам: ответ, за который уже заплачено, из-за него не теряем
+    if let Err(e) = mascot_picks::remember(db, user_id, persona, &advised).await {
+        tracing::warn!(error = ?e, "ai chat: the advice is not remembered");
+    }
     Ok(AiReply {
         seal: Some(ai_history::seal(secret, user_id, &text, &answer)),
         text: answer,
         refused: false,
-        picks: find_picks(db, &names).await?,
+        picks,
         latency_ms: reply.latency_ms,
         remaining: used.remaining,
     })

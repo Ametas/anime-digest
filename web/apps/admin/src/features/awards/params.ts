@@ -1,6 +1,8 @@
 import type { Rule } from './hooks';
 
-export const KINDS = ['titles', 'franchise_complete', 'genre_completed', 'dropped_early', 'returned', 'planned_pile'] as const;
+export const KINDS = ['titles', 'franchise_complete', 'genre_completed', 'dropped_early', 'returned', 'planned_pile', 'mascot_favorite'] as const;
+/** Маскоты сервиса; имена — общий словарь (`mascots.*`). */
+export const MASCOTS = ['aya', 'rei', 'yuki', 'kai'] as const;
 export type Kind = (typeof KINDS)[number];
 
 /** Выбранный тайтл: внешний id Shikimori (его хранит правило) и название для подписи. */
@@ -14,9 +16,11 @@ export interface ParamsDraft {
   genreId: string;
   genreNames: string;
   maxProgress: string;
+  /** Чьим советам следовать; пусто — советам каждого из четырёх. */
+  mascot: string;
 }
 
-export const emptyParams: ParamsDraft = { titles: [], franchise: null, all: true, genreId: '', genreNames: '', maxProgress: '3' };
+export const emptyParams: ParamsDraft = { titles: [], franchise: null, all: true, genreId: '', genreNames: '', maxProgress: '3', mascot: 'aya' };
 
 type Obj = Record<string, unknown>;
 
@@ -33,6 +37,7 @@ export function readParams(rule: Pick<Rule, 'kind' | 'params'> & Partial<Pick<Ru
     draft.genreId = String(p.shikimori_id ?? '');
     draft.genreNames = Array.isArray(p.names) ? p.names.join(', ') : '';
   }
+  if (rule.kind === 'mascot_favorite') draft.mascot = typeof p.mascot === 'string' ? p.mascot : '';
   if (rule.kind === 'dropped_early') draft.maxProgress = String(p.max_progress ?? 3);
   return draft;
 }
@@ -52,6 +57,8 @@ export function buildParams(kind: string, d: ParamsDraft): Obj | null {
       const n = Number(d.maxProgress);
       return d.maxProgress.trim() !== '' && Number.isInteger(n) && n >= 0 ? { max_progress: n } : null;
     }
+    case 'mascot_favorite':
+      return { mascot: d.mascot || null };
     case 'returned':
     case 'planned_pile':
       return {};

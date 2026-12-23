@@ -17,7 +17,7 @@ pub struct RuleView {
     pub code: String,
     /// Порядковый номер: из него строится нейтральный ключ закрытой награды `secret_<n>`.
     pub position: i32,
-    /// `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.
+    /// `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`.
     pub kind: String,
     #[schema(value_type = Object)]
     pub params: Value,
@@ -61,7 +61,8 @@ pub struct NamedFranchise {
 pub struct PutRule {
     pub kind: String,
     /// Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
-    /// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+    /// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
+    /// `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота.
     #[schema(value_type = Object)]
     pub params: Value,
     /// Сколько единиц условия нужно (1..100000).
