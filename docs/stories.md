@@ -118,6 +118,7 @@ API не загружает файлы и не обращается к внеш�
 
 - Ая — [«Ая присмотрелась»](assets/achievements/favorite_aya_1.png) (`favorite_aya_1`), [«Слабость Аи»](assets/achievements/favorite_aya_2.png) (`favorite_aya_2`) и [«Любимец Аи»](assets/achievements/favorite_aya_3.png) (`favorite_aya_3`).
 - Рэй — [«Рэй не возражает»](assets/achievements/favorite_rei_1.png) (`favorite_rei_1`), [«Исключение для Рэй»](assets/achievements/favorite_rei_2.png) (`favorite_rei_2`) и [«Любимец Рэй»](assets/achievements/favorite_rei_3.png) (`favorite_rei_3`).
+- Юки — [«Юки запомнила»](assets/achievements/favorite_yuki_1.png) (`favorite_yuki_1`).
 
 Подсчёт — `api/src/services/mascot_picks.rs`, один запрос на коллекцию.
 
