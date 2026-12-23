@@ -90,6 +90,7 @@ pub(in super::super) async fn entries_by_titles(
     .fetch_all(db)
     .await?;
     let mut entries: Vec<Entry> = rows.into_iter().map(|r| r.into_entry(false)).collect();
+    sign(&mut *db.acquire().await?, user_id, &mut entries).await?;
     entries.sort_by_key(|e| {
         title_ids
             .iter()
@@ -154,7 +155,9 @@ pub(in super::super) async fn franchise_entries(
     .bind(franchise_id)
     .fetch_all(db)
     .await?;
-    Ok(rows.into_iter().map(|r| r.into_entry(false)).collect())
+    let mut entries: Vec<Entry> = rows.into_iter().map(|r| r.into_entry(false)).collect();
+    sign(&mut *db.acquire().await?, user_id, &mut entries).await?;
+    Ok(entries)
 }
 
 pub async fn list(
@@ -247,8 +250,7 @@ pub async fn list(
     } else {
         None
     };
-    Ok(EntryPage {
-        items: page.into_iter().map(|r| r.row.into_entry(false)).collect(),
-        next_cursor,
-    })
+    let mut items: Vec<Entry> = page.into_iter().map(|r| r.row.into_entry(false)).collect();
+    sign(&mut *db.acquire().await?, user_id, &mut items).await?;
+    Ok(EntryPage { items, next_cursor })
 }

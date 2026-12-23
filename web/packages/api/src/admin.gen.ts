@@ -1428,7 +1428,7 @@ export interface components {
             changed: boolean;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "collected_awards" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -2857,7 +2857,7 @@ export interface components {
             /**
              * @description Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
              *     `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
-             *     `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота.
+             *     `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота; `awards` — `{"codes": ["habit"]}`, получить столько наград из набора.
              */
             params: Record<string, never>;
             /** @description `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`. */
@@ -2866,6 +2866,8 @@ export interface components {
             reason?: string | null;
             /** @description Реплики маскота при получении, каждая до 300 символов (необязательные). */
             replies?: components["schemas"]["Replies"];
+            /** @description Секретная: до получения видны только рамка и намёк. По умолчанию да. */
+            secret?: boolean;
             /** @description Название (1..60 символов): видно после получения. */
             title: string;
         };
@@ -3074,7 +3076,7 @@ export interface components {
              * @description Загруженная иконка (`icon: "custom"`).
              */
             icon_id?: string | null;
-            /** @description `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`. */
+            /** @description `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`, `awards`. */
             kind: string;
             params: Record<string, never>;
             /**
@@ -3085,6 +3087,8 @@ export interface components {
             rarity: string;
             /** @description Реплики маскота при получении, по характеру. */
             replies: components["schemas"]["Replies"];
+            /** @description Скрыты ли название, условие и прогресс до получения. */
+            secret: boolean;
             title: string;
             /** @description Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия. */
             titles: components["schemas"]["NamedTitle"][];

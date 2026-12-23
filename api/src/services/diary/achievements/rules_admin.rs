@@ -17,7 +17,7 @@ pub struct RuleView {
     pub code: String,
     /// Порядковый номер: из него строится нейтральный ключ закрытой награды `secret_<n>`.
     pub position: i32,
-    /// `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`.
+    /// `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`, `awards`.
     pub kind: String,
     #[schema(value_type = Object)]
     pub params: Value,
@@ -27,6 +27,8 @@ pub struct RuleView {
     pub title: String,
     pub condition: String,
     pub enabled: bool,
+    /// Скрыты ли название, условие и прогресс до получения.
+    pub secret: bool,
     /// Загруженная иконка (`icon: "custom"`).
     pub icon_id: Option<Uuid>,
     /// Намёк, видимый до получения.
@@ -62,7 +64,7 @@ pub struct PutRule {
     pub kind: String,
     /// Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
     /// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
-    /// `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота.
+    /// `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота; `awards` — `{"codes": ["habit"]}`, получить столько наград из набора.
     #[schema(value_type = Object)]
     pub params: Value,
     /// Сколько единиц условия нужно (1..100000).
@@ -83,14 +85,21 @@ pub struct PutRule {
     /// Условие (1..200 символов): видно после получения.
     pub condition: String,
     pub enabled: bool,
+    /// Секретная: до получения видны только рамка и намёк. По умолчанию да.
+    #[serde(default = "yes")]
+    pub secret: bool,
     /// Комментарий к изменению (необязательный, до 200 символов). В аудит и так пишется автоматическая запись о том, что именно изменилось; комментарий добавляется к ней.
     pub reason: Option<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// Колонки правила в одном месте: список, чтение перед правкой и ответ после неё.
 macro_rules! rule_cols {
     () => {
-        "code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies"
+        "code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies, secret"
     };
 }
 
@@ -118,6 +127,7 @@ fn view(r: RuleRow, names: &Names) -> RuleView {
         title: r.title,
         condition: r.condition,
         enabled: r.enabled,
+        secret: r.secret,
         icon_id: r.icon_id,
         hint: r.hint,
         replies: serde_json::from_value(r.replies).unwrap_or_default(),
@@ -197,6 +207,7 @@ fn summary(old: Option<&RuleRow>, new: &RuleRow) -> Option<String> {
         (o.title != new.title, "название"),
         (o.condition != new.condition, "условие"),
         (o.hint != new.hint, "намёк"),
+        (o.secret != new.secret, "секретность"),
         (
             o.kind != new.kind || o.params != new.params || o.goal != new.goal,
             "правило",
@@ -306,11 +317,11 @@ pub async fn put(
     .fetch_optional(&mut *tx)
     .await?;
     let row: RuleRow = sqlx::query_as(
-        concat!("insert into diary.achievement_rules (code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies)
-         values ($1, coalesce((select max(position) from diary.achievement_rules), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+        concat!("insert into diary.achievement_rules (code, position, kind, params, goal, rarity, icon, title, condition, enabled, icon_id, hint, replies, secret)
+         values ($1, coalesce((select max(position) from diary.achievement_rules), 0) + 1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
          on conflict (code) do update set kind = excluded.kind, params = excluded.params, goal = excluded.goal, rarity = excluded.rarity,
              icon = excluded.icon, title = excluded.title, condition = excluded.condition, enabled = excluded.enabled,
-             icon_id = excluded.icon_id, hint = excluded.hint, replies = excluded.replies, updated_at = now()
+             icon_id = excluded.icon_id, hint = excluded.hint, replies = excluded.replies, secret = excluded.secret, updated_at = now()
          returning ", rule_cols!()),
     )
     .bind(code)
@@ -325,6 +336,7 @@ pub async fn put(
     .bind(body.icon_id)
     .bind(body.hint.as_deref().map(str::trim))
     .bind(serde_json::to_value(&body.replies).unwrap_or_default())
+    .bind(body.secret)
     .fetch_one(&mut *tx)
     .await?;
     // причину пишем сами по тому, что изменилось; комментарий админа дописывается; повторное сохранение того же правила в аудит не идёт
@@ -336,8 +348,8 @@ pub async fn put(
         .chars()
         .take(200)
         .collect();
-        let new = serde_json::json!({"code": code, "kind": row.kind, "params": row.params, "goal": row.goal, "rarity": row.rarity, "icon": row.icon, "icon_id": row.icon_id, "title": row.title, "condition": row.condition, "hint": row.hint, "replies": row.replies, "enabled": row.enabled, "reason": reason});
-        let before = old.map(|o| serde_json::json!({"kind": o.kind, "params": o.params, "goal": o.goal, "rarity": o.rarity, "icon": o.icon, "icon_id": o.icon_id, "title": o.title, "condition": o.condition, "hint": o.hint, "replies": o.replies, "enabled": o.enabled}));
+        let new = serde_json::json!({"code": code, "kind": row.kind, "params": row.params, "goal": row.goal, "rarity": row.rarity, "icon": row.icon, "icon_id": row.icon_id, "title": row.title, "condition": row.condition, "hint": row.hint, "replies": row.replies, "enabled": row.enabled, "secret": row.secret, "reason": reason});
+        let before = old.map(|o| serde_json::json!({"kind": o.kind, "params": o.params, "goal": o.goal, "rarity": o.rarity, "icon": o.icon, "icon_id": o.icon_id, "title": o.title, "condition": o.condition, "hint": o.hint, "replies": o.replies, "enabled": o.enabled, "secret": o.secret}));
         events::audit(
             &mut tx,
             "admin",

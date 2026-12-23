@@ -43,6 +43,7 @@ const (
 	AchievementMetricActiveDays         AchievementMetric = "active_days"
 	AchievementMetricActiveMonths       AchievementMetric = "active_months"
 	AchievementMetricBestStreak         AchievementMetric = "best_streak"
+	AchievementMetricCollectedAwards    AchievementMetric = "collected_awards"
 	AchievementMetricCompletedEcchi     AchievementMetric = "completed_ecchi"
 	AchievementMetricCompletedFranchise AchievementMetric = "completed_franchise"
 	AchievementMetricCompletedSeasons   AchievementMetric = "completed_seasons"
@@ -61,6 +62,8 @@ func (e AchievementMetric) Valid() bool {
 	case AchievementMetricActiveMonths:
 		return true
 	case AchievementMetricBestStreak:
+		return true
+	case AchievementMetricCollectedAwards:
 		return true
 	case AchievementMetricCompletedEcchi:
 		return true
@@ -2186,6 +2189,8 @@ type Entitlements struct {
 
 // Entry defines model for Entry.
 type Entry struct {
+	AdvisedBy *Mascot `json:"advised_by"`
+
 	// CompletedNow Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку).
 	CompletedNow bool       `json:"completed_now"`
 	FinishedAt   *time.Time `json:"finished_at"`
@@ -2204,6 +2209,7 @@ type Entry struct {
 
 // EntryData Запись дневника пользователя (без тайтла: тайтл приходит рядом).
 type EntryData struct {
+	AdvisedBy  *Mascot    `json:"advised_by"`
 	FinishedAt *time.Time `json:"finished_at"`
 
 	// Note До 1000 символов.
@@ -3812,7 +3818,7 @@ type PutRule struct {
 
 	// Params Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
 	// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
-	// `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота.
+	// `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота; `awards` — `{"codes": ["habit"]}`, получить столько наград из набора.
 	Params map[string]any `json:"params"`
 
 	// Rarity `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.
@@ -3823,6 +3829,9 @@ type PutRule struct {
 
 	// Replies Реплики маскота при получении, каждая до 300 символов (необязательные).
 	Replies *Replies `json:"replies,omitempty"`
+
+	// Secret Секретная: до получения видны только рамка и намёк. По умолчанию да.
+	Secret *bool `json:"secret,omitempty"`
 
 	// Title Название (1..60 символов): видно после получения.
 	Title string `json:"title"`
@@ -4209,7 +4218,7 @@ type RuleView struct {
 	// IconId Загруженная иконка (`icon: "custom"`).
 	IconId *openapi_types.UUID `json:"icon_id"`
 
-	// Kind `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`.
+	// Kind `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`, `awards`.
 	Kind   string         `json:"kind"`
 	Params map[string]any `json:"params"`
 
@@ -4219,7 +4228,10 @@ type RuleView struct {
 
 	// Replies Реплики маскота при получении, по характеру.
 	Replies Replies `json:"replies"`
-	Title   string  `json:"title"`
+
+	// Secret Скрыты ли название, условие и прогресс до получения.
+	Secret bool   `json:"secret"`
+	Title  string `json:"title"`
 
 	// Titles Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия.
 	Titles []NamedTitle `json:"titles"`

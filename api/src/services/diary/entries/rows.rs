@@ -24,6 +24,7 @@ impl EntryRow {
             started_at: self.started_at,
             finished_at: self.finished_at,
             updated_at: self.updated_at,
+            advised_by: None,
             completed_now,
         }
     }
@@ -34,6 +35,20 @@ pub(super) struct ListRow {
     #[sqlx(flatten)]
     pub(super) row: EntryRow,
     pub(super) sort_key: String,
+}
+
+/// Подписывает записи маскотом, который их посоветовал.
+pub(super) async fn sign(
+    conn: &mut PgConnection,
+    user_id: i64,
+    entries: &mut [Entry],
+) -> Result<(), ApiError> {
+    let ids: Vec<i64> = entries.iter().map(|e| e.title.id).collect();
+    let by = mascot_picks::advisers(conn, user_id, &ids).await?;
+    for e in entries {
+        e.advised_by = by.get(&e.title.id).copied();
+    }
+    Ok(())
 }
 
 pub(super) async fn fetch_entry(
@@ -49,7 +64,11 @@ pub(super) async fn fetch_entry(
     ))
     .bind(user_id)
     .bind(title_id)
-    .fetch_optional(conn)
+    .fetch_optional(&mut *conn)
     .await?;
-    Ok(row.map(|r| r.into_entry(completed_now)))
+    let Some(mut entry) = row.map(|r| r.into_entry(completed_now)) else {
+        return Ok(None);
+    };
+    sign(conn, user_id, std::slice::from_mut(&mut entry)).await?;
+    Ok(Some(entry))
 }

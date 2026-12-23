@@ -35,6 +35,8 @@ pub struct EntryData {
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
     pub updated_at: DateTime<Utc>,
+    /// Маскот, по чьему совету (в канале или в чате) тайтл попал в дневник; `null` — сам.
+    pub advised_by: Option<anime_mascots::Mascot>,
 }
 
 /// Ключ лимита записей в тарифе (`billing.features`).

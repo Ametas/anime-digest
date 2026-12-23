@@ -232,3 +232,132 @@ async fn favourite_awards_are_open_speak_for_themselves_and_stay_once_earned(poo
         (json!(true), json!(0))
     );
 }
+
+#[sqlx::test]
+async fn the_favourite_is_secret_and_all_four_favourites_open_the_last_award(pool: PgPool) {
+    let r = Rig::new(pool).await;
+    let all = r.awards().await;
+    // «Любимец Аи» и «Любимец редакции» закрыты и не выдают ни маскота, ни прогресса
+    for key in ["secret_9", "secret_20"] {
+        let a = award(&all, key);
+        assert_eq!(
+            (
+                a["hidden"].clone(),
+                a["mascot"].clone(),
+                a["reveal"].clone()
+            ),
+            (json!(true), Value::Null, Value::Null),
+            "{key}"
+        );
+        assert!(a["hint"].is_string());
+    }
+    assert!(!all.to_string().contains("Любимец"), "{all}");
+    let unlock = |code: &'static str| {
+        sqlx::query(
+            "insert into diary.achievement_unlocks(user_id,period_year,code) values($1,0,$2)",
+        )
+        .bind(r.uid)
+        .bind(code)
+        .execute(&r.app.pool)
+    };
+    for code in ["favorite_aya_3", "favorite_rei_3", "favorite_yuki_3"] {
+        unlock(code).await.unwrap();
+    }
+    let three = r.awards().await;
+    let aya = award(&three, "favorite_aya_3");
+    assert_eq!(
+        (aya["reveal"]["title"].clone(), aya["mascot"].clone()),
+        (json!("Любимец Аи"), json!("aya"))
+    );
+    assert!(aya["reveal"]["replies"]["aya"].is_string());
+    assert_eq!(award(&three, "secret_20")["unlocked"], false);
+    // четвёртого выдал администратор: это тоже полученная награда
+    sqlx::query("insert into diary.achievement_overrides(user_id,period_year,code,granted) values($1,0,'favorite_kai_3',true)")
+        .bind(r.uid)
+        .execute(&r.app.pool)
+        .await
+        .unwrap();
+    let last = award(&r.awards().await, "favorite_everyone");
+    assert_eq!(
+        (
+            last["unlocked"].clone(),
+            last["progress"].clone(),
+            last["reveal"]["title"].clone()
+        ),
+        (json!(true), json!(4), json!("Любимец редакции"))
+    );
+    assert!(last["unlocked_at"].is_string());
+}
+
+#[sqlx::test]
+async fn the_diary_says_who_advised_the_title(pool: PgPool) {
+    let r = Rig::new(pool).await;
+    let add = async |title: i64, status: &'static str, days_ago: i32| {
+        sqlx::query(
+            "insert into diary.entries(user_id,title_id,status,created_at,started_at)
+             values($1,$2,$3,now()-make_interval(days=>$4),case when $3<>'planned' then now()-interval '1 hour' end)",
+        )
+        .bind(r.uid)
+        .bind(title)
+        .bind(status)
+        .bind(days_ago)
+        .execute(&r.app.pool)
+        .await
+        .unwrap();
+    };
+    // добавлено в планы после поста
+    let post = r.title().await;
+    r.post("weekend", Mascot::Rei, post, 24 * 5).await;
+    add(post, "planned", 1).await;
+    // запланировано после поста, а начато через два месяца: совет всё равно сработал
+    let late = r.title().await;
+    r.post("focus", Mascot::Kai, late, 24 * 70).await;
+    add(late, "watching", 65).await;
+    // было в планах, маскот напомнил в чате
+    let chat = r.title().await;
+    r.chat(Mascot::Aya, chat, 5).await;
+    add(chat, "planned", 200).await;
+    // было в планах до поста: читал ли человек пост, неизвестно
+    let own = r.title().await;
+    r.post("weekend", Mascot::Rei, own, 24 * 5).await;
+    add(own, "planned", 200).await;
+
+    let page = r
+        .app
+        .get("/v1/me/diary/entries?limit=50", TOK_DIARY, U)
+        .await
+        .body;
+    let by = |title: i64| {
+        page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|e| e["title"]["id"] == title)
+            .unwrap_or_else(|| panic!("нет {title}: {page}"))["advised_by"]
+            .clone()
+    };
+    assert_eq!(
+        (by(post), by(late), by(chat), by(own)),
+        (json!("rei"), json!("kai"), json!("aya"), Value::Null)
+    );
+    // одиночная запись и список по франшизам подписаны так же
+    let one = r
+        .app
+        .get(&format!("/v1/me/diary/entries/{chat}"), TOK_DIARY, U)
+        .await
+        .body;
+    assert_eq!(one["advised_by"], "aya", "{one}");
+    let groups = r
+        .app
+        .get("/v1/me/diary/groups?limit=50", TOK_DIARY, U)
+        .await
+        .body;
+    assert!(
+        groups["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|i| i["entry"]["advised_by"] == "rei"),
+        "{groups}"
+    );
+}

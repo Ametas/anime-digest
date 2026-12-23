@@ -803,7 +803,7 @@ async fn achievements_have_only_habit_and_secret_awards_and_stay_personal(pool: 
             .map(|i| i["code"].as_str().unwrap().to_string())
             .collect()
     };
-    // простых наград «N серий» и «N завершённых» нет; закрытые секреты под нейтральными ключами, «Любимец маскота» открыт сразу
+    // простых наград «N серий» и «N завершённых» нет; закрытые секреты под нейтральными ключами, первые ступени маскотов открыты
     assert_eq!(
         codes(&r.body),
         [
@@ -819,17 +819,18 @@ async fn achievements_have_only_habit_and_secret_awards_and_stay_personal(pool: 
             "secret_6",
             "favorite_aya_1",
             "favorite_aya_2",
-            "favorite_aya_3",
+            "secret_9",
             "favorite_rei_1",
             "favorite_rei_2",
-            "favorite_rei_3",
+            "secret_12",
             "favorite_yuki_1",
             "favorite_yuki_2",
-            "favorite_yuki_3",
+            "secret_15",
             "favorite_kai_1",
             "favorite_kai_2",
-            "favorite_kai_3",
-            "favorite_all"
+            "secret_18",
+            "favorite_all",
+            "secret_20"
         ]
     );
     let other = app.get(url, TOK_DIARY, U + 555).await;

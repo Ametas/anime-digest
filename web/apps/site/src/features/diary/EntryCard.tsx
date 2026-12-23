@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import { useTranslation } from '@anime-hub/i18n';
 import { OverlayButton, Progress, useRise } from '@anime-hub/ui';
+import { MascotSign } from '../look';
 import { EntryStepper } from './EntryStepper';
 import { RatingBadge } from './RatingBadge';
 import { type Entry, episodesTotal, percent } from './model';
@@ -33,6 +34,7 @@ export const EntryCard = memo(function EntryCard({ saving, entry }: { saving: bo
         <span>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
         <span>{watching ? `${share}%` : t(`diary.status.${entry.status}`).toLowerCase()}</span>
       </div>
+      {entry.advised_by && <MascotSign id={entry.advised_by} size="sm" advised />}
     </li>
   );
 });

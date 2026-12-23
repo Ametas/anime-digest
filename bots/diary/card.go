@@ -111,12 +111,15 @@ func cardTail(lang string, c cardData) []string {
 	if c.Note != nil && *c.Note != "" {
 		lines = append(lines, i18n.T(lang, "diary.card_note", "note", spa.Truncate(*c.Note, 200)))
 	}
+	if c.AdvisedBy != "" {
+		lines = append(lines, i18n.T(lang, "diary.advised_"+c.AdvisedBy))
+	}
 	return lines
 }
 
 // cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам). Блоки сверху вниз:
 //  1. таблица тайтла: четыре колонки (вид, год, серии, статус выхода), последняя строка — «Источник: Shikimori» и оценка справа;
-//  2. для записи дневника — отдельная таблица «Статус / Прогресс / Моя оценка» с кнопками-карандашами в третьей колонке;
+//  2. для записи дневника — отдельная таблица «Статус / Прогресс / Моя оценка» с кнопками-карандашами в третьей колонке, последней строкой — кто из маскотов посоветовал;
 //  3. кнопки inline, вставленные прямо в текст: ряд «−1 / +1 серия» и ряд «С нуля / Просмотрено» (сразу к началу и сразу до конца);
 //  4. заметка — отдельная таблица из двух ячеек: заголовок «Заметка» с карандашом сверху, текст снизу; без заметки таблицы нет (её добавляет кнопка «Добавить заметку» под карточкой).
 //
@@ -187,6 +190,9 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		// Строки «Моя оценка» нет, пока оценка не выставлена: её ставит кнопка «Оценить» под карточкой, после чего строка появляется с кнопкой изменения.
 		if c.Rating != nil {
 			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_rating"), Bold: true, Colspan: 2}, {Text: rating, Colspan: 3}, narrow(pencil(rateBtn))})
+		}
+		if c.AdvisedBy != "" {
+			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.advised_"+c.AdvisedBy), Colspan: 6}})
 		}
 		b.WriteString(spa.RichTable(mine...))
 		for _, r := range inline {

@@ -10,6 +10,7 @@ use crate::{
     error::ApiError,
     services::{
         diary::{EntryData, Status},
+        mascot_picks,
         providers::ProvidersConfig,
         recommend::tag_filters::TagBadge,
     },
@@ -137,6 +138,9 @@ pub async fn card(
             started_at: r.e_started_at,
             finished_at: r.e_finished_at,
             updated_at,
+            advised_by: mascot_picks::advisers(&mut *db.acquire().await?, user_id, &[title_id])
+                .await?
+                .remove(&title_id),
         }),
         _ => None,
     };

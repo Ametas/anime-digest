@@ -2298,7 +2298,7 @@ export interface components {
             unlocked_at?: string | null;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "collected_awards" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -2914,6 +2914,7 @@ export interface components {
             plan: components["schemas"]["PlanState"];
         };
         Entry: {
+            advised_by?: components["schemas"]["Mascot"] | null;
             /** @description Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку). */
             completed_now: boolean;
             /** Format: date-time */
@@ -2932,6 +2933,7 @@ export interface components {
         };
         /** @description Запись дневника пользователя (без тайтла: тайтл приходит рядом). */
         EntryData: {
+            advised_by?: components["schemas"]["Mascot"] | null;
             /** Format: date-time */
             finished_at?: string | null;
             /** @description До 1000 символов. */

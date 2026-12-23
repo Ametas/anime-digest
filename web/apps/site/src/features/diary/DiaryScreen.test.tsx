@@ -110,6 +110,14 @@ describe('экран дневника', () => {
     expect(screen.queryAllByLabelText(/оценка/i)).toHaveLength(2);
   });
 
+  it('у тайтла, который посоветовал маскот, стоит его подпись', async () => {
+    const pages = [{ items: [{ entry: { ...entry(1, 'Бездомный бог', 3, 12), advised_by: 'aya' } }, { entry: { ...entry(2, 'Монстр', 1, 74), advised_by: 'kai' } }, { entry: entry(3, 'Нашлось само', 1, 12) }], next_cursor: null }];
+    await renderScreen(fakeApi({ pages }));
+    expect(await screen.findByText('Посоветовала Ая')).toBeInTheDocument();
+    expect(screen.getByText('Посоветовал Кай')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Посоветова/)).toHaveLength(2);
+  });
+
   it('смена вкладки сохраняется в API и перезапрашивает список с этим статусом', async () => {
     const api = fakeApi();
     await renderScreen(api);
