@@ -7,6 +7,7 @@ pub mod ai_chat;
 pub mod ai_guard;
 pub mod ai_history;
 pub mod browse;
+pub mod cache;
 pub mod continuations;
 pub mod dismissals;
 pub mod on_hold;

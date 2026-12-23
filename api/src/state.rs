@@ -7,7 +7,10 @@ use crate::{
     auth::session::SessionStore,
     config::Config,
     http::rate_limit::RateLimiter,
-    services::{catalog::public::PublicCache, llm::Llm, providers::Registry},
+    services::{
+        catalog::public::PublicCache, llm::Llm, providers::Registry,
+        recommend::cache::RecommendCache,
+    },
 };
 
 #[derive(Clone)]
@@ -22,6 +25,8 @@ pub struct AppState {
     pub llm: Llm,
     /// Готовые ответы публичных страниц тайтлов: в памяти процесса, с потолком по размеру (не Redis).
     pub public_cache: PublicCache,
+    /// Готовые страницы подбора по отпечатку дневника.
+    pub recommend_cache: RecommendCache,
 }
 
 impl AppState {

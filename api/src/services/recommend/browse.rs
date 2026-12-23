@@ -67,7 +67,7 @@ pub enum Tag {
 }
 
 /// Рекомендованный тайтл. «Почему» отдаётся фактами (совпавшие жанры, оценка, продолжение чего), а текст собирает клиент через i18n.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Recommendation {
     pub title: TitleBrief,
     pub tag: Tag,
@@ -93,7 +93,7 @@ pub struct Recommendation {
     pub approximate: bool,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Recommendations {
     pub items: Vec<Recommendation>,
     /// Сколько подходящего вообще есть в рамках фильтров (после правил дневника): размер пула.

@@ -205,16 +205,18 @@ pub async fn browse(
         include_planned: p.include_planned.unwrap_or(defaults.include_planned),
     };
     Ok(Json(
-        browse::recommend(
-            &state.db,
-            state.providers.config(),
-            ctx.user_id,
-            &filters,
-            &opts,
-            p.limit.unwrap_or(browse::DEFAULT_LIMIT),
-            p.offset.unwrap_or(0),
-        )
-        .await?,
+        state
+            .recommend_cache
+            .page(
+                &state.db,
+                state.providers.config(),
+                ctx.user_id,
+                &filters,
+                &opts,
+                p.limit.unwrap_or(browse::DEFAULT_LIMIT),
+                p.offset.unwrap_or(0),
+            )
+            .await?,
     ))
 }
 
