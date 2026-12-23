@@ -104,6 +104,14 @@ impl EditorialRubric {
             Self::Weekend => "weekend",
         }
     }
+    /// Рубрики, где маскот советует посмотреть тайтл. Новости, рассуждения и факты о нём рассказывают, но не советуют.
+    pub(in crate::services) fn recommending() -> Vec<&'static str> {
+        Self::ALL
+            .iter()
+            .filter(|r| matches!(r, Self::Binge | Self::Focus | Self::Hidden | Self::Weekend))
+            .map(|r| r.code())
+            .collect()
+    }
     /// Название рубрики по коду из базы.
     pub(in crate::services) fn title(code: &str) -> Option<&'static str> {
         Self::ALL

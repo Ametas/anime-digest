@@ -96,6 +96,17 @@ async fn the_mascot_answers_pro_users_with_the_site_model_and_catalog_cards(pool
         .collect();
     assert_eq!(picks, vec![shown], "найден только тайтл из каталога");
     assert_eq!(r.body["remaining"], 29);
+    let advised: Vec<(i64, String)> =
+        sqlx::query_as("select title_id, mascot from diary.mascot_picks where user_id = $1")
+            .bind(rig.owner)
+            .fetch_all(&rig.app.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        advised,
+        [(shown, "rei".to_string())],
+        "совет запомнен за Рэй"
+    );
     let seen = rig.llm.seen();
     assert!(
         !seen.iter().any(|s| s.path == "/v1/messages"),

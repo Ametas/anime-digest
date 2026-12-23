@@ -40,6 +40,7 @@ pub mod events;
 pub mod friends;
 pub mod identify;
 pub mod llm;
+pub mod mascot_picks;
 pub mod notify;
 pub mod payload;
 pub mod providers;

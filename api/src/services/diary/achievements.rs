@@ -1,6 +1,7 @@
 //! Достижения. Прогресс считается из дневника и событий, выданное не пропадает (`diary.achievement_unlocks`),
 //! решение администратора важнее (`diary.achievement_overrides`). Два семейства наград:
-//! привычка (дни подряд и по месяцам, за год или за всё время) и секретные (`custom`: конкретные тайтлы, жанры, поведение).
+//! привычка (дни подряд и по месяцам, за год или за всё время) и правила из БД (`custom`): секретные (конкретные тайтлы, жанры, поведение)
+//! и открытые «Любимец маскота» (досмотрено по его совету).
 //! Простых «посмотрел N серий» нет: решение владельца от 14.12.2026 (`docs/achievements.md`).
 mod art;
 pub mod custom;
@@ -10,7 +11,8 @@ pub mod picker;
 pub mod rules_admin;
 pub mod shelf;
 use super::activity;
-use crate::error::ApiError;
+use crate::{error::ApiError, services::mascot_picks};
+use anime_mascots::Mascot;
 pub(crate) use art::custom_svg;
 pub use art::{AchievementRarity, frames};
 use chrono::{DateTime, Datelike, NaiveDate, Utc};
@@ -39,6 +41,7 @@ pub enum AchievementMetric {
     Returned,
     PlannedPile,
     CompletedFranchise,
+    FollowedAdvice,
     Hidden,
 }
 
@@ -62,7 +65,9 @@ pub struct Achievement {
     pub hint: Option<String>,
     /// Только для админки. null — автоматический расчёт.
     pub granted: Option<bool>,
-    /// Название и условие секретной награды: после получения или администратору.
+    /// Чья это награда: её реплика звучит голосом этого маскота. `null` — голосом маскота дня.
+    pub mascot: Option<Mascot>,
+    /// Название и условие награды из правила: у секретной после получения или администратору, у открытой сразу.
     pub reveal: Option<SecretDetails>,
     /// Когда расчёт впервые увидел условие выполненным; награда после этого не пропадает. У ручной выдачи — null.
     pub unlocked_at: Option<DateTime<Utc>>,
@@ -72,7 +77,7 @@ pub struct Achievement {
 pub struct SecretDetails {
     pub title: String,
     pub condition: String,
-    /// Реплики маскота для этой награды; null — общие по редкости.
+    /// Реплики маскота для этой награды, после получения; null — общие.
     pub replies: Option<custom::Replies>,
 }
 
@@ -94,7 +99,10 @@ pub(crate) struct Rule {
     icon: String,
     icon_id: Option<Uuid>,
     hint: Option<String>,
-    secret: Option<(String, SecretDetails)>,
+    /// Ключ, под которым показана закрытая секретная награда.
+    secret: Option<String>,
+    details: Option<SecretDetails>,
+    mascot: Option<Mascot>,
 }
 
 impl Rule {
@@ -135,18 +143,20 @@ impl Rule {
             artwork_url,
             hint: self.hint.filter(|_| hidden),
             granted: if admin { manual } else { None },
+            mascot: self.mascot,
             reveal: None,
             unlocked_at: if manual.is_none() { stored } else { None },
         };
-        if let Some((key, details)) = self.secret {
-            if hidden {
-                item.code = key;
-                item.metric = AchievementMetric::Hidden;
-                item.progress = 0;
-                item.goal = 0;
-            } else {
-                item.reveal = Some(details);
-            }
+        if hidden {
+            item.code = self.secret.unwrap_or_default();
+            item.metric = AchievementMetric::Hidden;
+            item.progress = 0;
+            item.goal = 0;
+        } else {
+            item.reveal = self.details.map(|d| SecretDetails {
+                replies: d.replies.filter(|_| unlocked || admin),
+                ..d
+            });
         }
         item
     }
@@ -171,6 +181,8 @@ fn habit(
         icon_id: None,
         hint: None,
         secret: None,
+        details: None,
+        mascot: None,
     }
 }
 
@@ -206,11 +218,21 @@ fn milestones(days: &[(NaiveDate, i64)], today: NaiveDate, year: Option<i32>) ->
     items
 }
 
-/// Секретные награды из БД; доступны только за всё время.
-async fn secrets(db: &PgPool, user_id: i64) -> Result<Vec<Rule>, ApiError> {
+/// Награды по правилам из БД; доступны только за всё время.
+async fn from_rules(db: &PgPool, user_id: i64) -> Result<Vec<Rule>, ApiError> {
     let mut out = Vec::new();
+    // у маскотов много правил на один и тот же подсчёт: делаем его один раз
+    let mut followed = None;
     for rule in custom::load(db).await? {
-        let (progress, goal) = custom::evaluate(db, user_id, &rule).await?;
+        let (progress, goal) = if let custom::Kind::MascotFavorite { mascot } = rule.kind {
+            let counts = match followed {
+                Some(counts) => counts,
+                None => *followed.insert(mascot_picks::followed(db, user_id).await?),
+            };
+            (counts.of(mascot), rule.goal)
+        } else {
+            custom::evaluate(db, user_id, &rule).await?
+        };
         let replies = (!rule.replies.is_empty()).then(|| rule.replies.clone());
         out.push(Rule {
             metric: rule.kind.metric(),
@@ -220,14 +242,16 @@ async fn secrets(db: &PgPool, user_id: i64) -> Result<Vec<Rule>, ApiError> {
             icon: rule.icon,
             icon_id: rule.icon_id,
             hint: rule.hint,
-            secret: Some((
-                format!("secret_{}", rule.position),
-                SecretDetails {
-                    title: rule.title,
-                    condition: rule.condition,
-                    replies,
-                },
-            )),
+            secret: rule
+                .kind
+                .is_secret()
+                .then(|| format!("secret_{}", rule.position)),
+            details: Some(SecretDetails {
+                title: rule.title,
+                condition: rule.condition,
+                replies,
+            }),
+            mascot: rule.kind.mascot(),
             code: rule.code,
         });
     }
@@ -245,7 +269,7 @@ pub(crate) async fn rules(
     }
     let mut items = milestones(&days, today, q.year);
     if q.year.is_none() {
-        items.extend(secrets(db, user_id).await?);
+        items.extend(from_rules(db, user_id).await?);
     }
     Ok((timezone, items))
 }

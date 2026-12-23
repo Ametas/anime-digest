@@ -7583,6 +7583,11 @@ components:
           - string
           - 'null'
           description: Намёк на награду, пока она закрыта (необязательный; после получения null).
+        mascot:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: 'Чья это награда: её реплика звучит голосом этого маскота. `null` — голосом маскота дня.'
+          - type: 'null'
         metric:
           $ref: '#/components/schemas/AchievementMetric'
         progress:
@@ -7593,7 +7598,7 @@ components:
         reveal:
           oneOf:
           - $ref: '#/components/schemas/SecretDetails'
-            description: 'Название и условие секретной награды: после получения или администратору.'
+            description: 'Название и условие награды из правила: у секретной после получения или администратору, у открытой сразу.'
           - type: 'null'
         secret:
           type: boolean
@@ -7630,6 +7635,7 @@ components:
       - returned
       - planned_pile
       - completed_franchise
+      - followed_advice
       - hidden
     AchievementRarity:
       type: string
@@ -13314,7 +13320,8 @@ components:
           type: object
           description: |-
             Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
-            `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+            `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
+            `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота.
         rarity:
           type: string
           description: '`common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.'
@@ -14067,7 +14074,7 @@ components:
           description: 'Загруженная иконка (`icon: "custom"`).'
         kind:
           type: string
-          description: '`titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.'
+          description: '`titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`.'
         params:
           type: object
         position:
@@ -14295,7 +14302,7 @@ components:
         replies:
           oneOf:
           - $ref: '#/components/schemas/Replies'
-            description: Реплики маскота для этой награды; null — общие по редкости.
+            description: Реплики маскота для этой награды, после получения; null — общие.
           - type: 'null'
         title:
           type: string
@@ -14393,6 +14400,7 @@ components:
       type: object
       required:
       - code
+      - secret
       - goal
       - rarity
       - artwork
@@ -14411,10 +14419,15 @@ components:
           type:
           - string
           - 'null'
-          description: 'Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.'
+          description: 'Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого.'
         goal:
           type: integer
           format: int64
+        mascot:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: 'Чья это награда: её реплика звучит голосом этого маскота. `null` — голосом маскота дня.'
+          - type: 'null'
         metric:
           oneOf:
           - $ref: '#/components/schemas/AchievementMetric'
@@ -14427,11 +14440,13 @@ components:
           - $ref: '#/components/schemas/Replies'
             description: 'Реплики маскота: только на своей полке.'
           - type: 'null'
+        secret:
+          type: boolean
         title:
           type:
           - string
           - 'null'
-          description: 'Название секретной награды; у обычных `null`: клиент подписывает их по `code`.'
+          description: 'Название награды из правила; у обычных `null`: клиент подписывает их по `code`.'
         unlocked_at:
           type:
           - string

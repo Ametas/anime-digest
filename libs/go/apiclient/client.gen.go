@@ -47,6 +47,7 @@ const (
 	AchievementMetricCompletedFranchise AchievementMetric = "completed_franchise"
 	AchievementMetricCompletedSeasons   AchievementMetric = "completed_seasons"
 	AchievementMetricDroppedEarly       AchievementMetric = "dropped_early"
+	AchievementMetricFollowedAdvice     AchievementMetric = "followed_advice"
 	AchievementMetricHidden             AchievementMetric = "hidden"
 	AchievementMetricPlannedPile        AchievementMetric = "planned_pile"
 	AchievementMetricReturned           AchievementMetric = "returned"
@@ -68,6 +69,8 @@ func (e AchievementMetric) Valid() bool {
 	case AchievementMetricCompletedSeasons:
 		return true
 	case AchievementMetricDroppedEarly:
+		return true
+	case AchievementMetricFollowedAdvice:
 		return true
 	case AchievementMetricHidden:
 		return true
@@ -863,6 +866,7 @@ type Achievement struct {
 
 	// Hint Намёк на награду, пока она закрыта (необязательный; после получения null).
 	Hint     *string           `json:"hint"`
+	Mascot   *Mascot           `json:"mascot"`
 	Metric   AchievementMetric `json:"metric"`
 	Progress int64             `json:"progress"`
 	Rarity   AchievementRarity `json:"rarity"`
@@ -3807,7 +3811,8 @@ type PutRule struct {
 	Kind   string              `json:"kind"`
 
 	// Params Параметры вида: `titles` — `{"ids": ["50392"]}`; `franchise_complete` — `{"franchise_id": 12, "all": true}`; `genre_completed` — `{"shikimori_id": 9, "names": ["ecchi"]}`;
-	// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`.
+	// `dropped_early` — `{"max_progress": 3}`; `returned`, `planned_pile` — `{}`;
+	// `mascot_favorite` — `{"mascot": "aya"}`, `null` — по совету каждого маскота.
 	Params map[string]any `json:"params"`
 
 	// Rarity `common`, `uncommon`, `rare`, `epic`, `legendary`, `mythic`.
@@ -4204,7 +4209,7 @@ type RuleView struct {
 	// IconId Загруженная иконка (`icon: "custom"`).
 	IconId *openapi_types.UUID `json:"icon_id"`
 
-	// Kind `titles`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`.
+	// Kind `titles`, `franchise_complete`, `genre_completed`, `dropped_early`, `returned`, `planned_pile`, `mascot_favorite`.
 	Kind   string         `json:"kind"`
 	Params map[string]any `json:"params"`
 
@@ -4388,14 +4393,16 @@ type ShelfItem struct {
 	ArtworkUrl *string `json:"artwork_url"`
 	Code       string  `json:"code"`
 
-	// Condition Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.
+	// Condition Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого.
 	Condition *string            `json:"condition"`
 	Goal      int64              `json:"goal"`
+	Mascot    *Mascot            `json:"mascot"`
 	Metric    *AchievementMetric `json:"metric"`
 	Rarity    AchievementRarity  `json:"rarity"`
 	Replies   *Replies           `json:"replies"`
+	Secret    bool               `json:"secret"`
 
-	// Title Название секретной награды; у обычных `null`: клиент подписывает их по `code`.
+	// Title Название награды из правила; у обычных `null`: клиент подписывает их по `code`.
 	Title      *string    `json:"title"`
 	UnlockedAt *time.Time `json:"unlocked_at"`
 }

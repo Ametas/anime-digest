@@ -2,7 +2,8 @@
 //! Секретные: название и условие показывает только тот, кто награду получил. Виды правил фиксированы кодом,
 //! а наполнение (какие тайтлы, сколько, какая иконка) — данные, которые правит админ.
 use super::art::{AchievementRarity, ICONS};
-use crate::error::ApiError;
+use crate::{error::ApiError, services::mascot_picks};
+use anime_mascots::Mascot;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::{FromRow, PgPool};
@@ -27,6 +28,8 @@ pub enum Kind {
     PlannedPile,
     /// Основная история франшизы каталога (побочные не считаются): досмотрено столько тайтлов, сколько нужно (`all` — все).
     FranchiseComplete { franchise_id: i64, all: bool },
+    /// Досмотрено по совету маскота (`mascot_picks`); без маскота — по совету каждого из четырёх. Награда не секретная: прогресс виден сразу.
+    MascotFavorite { mascot: Option<Mascot> },
 }
 
 #[derive(Deserialize)]
@@ -49,6 +52,12 @@ struct FranchiseParams {
     franchise_id: i64,
     #[serde(default)]
     all: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FavoriteParams {
+    mascot: Option<Mascot>,
 }
 
 #[derive(Deserialize)]
@@ -100,6 +109,10 @@ impl Kind {
                     all: p.all,
                 })
             }
+            "mascot_favorite" => {
+                let p: FavoriteParams = serde_json::from_value(params.clone()).map_err(bad)?;
+                Ok(Self::MascotFavorite { mascot: p.mascot })
+            }
             "returned" | "planned_pile" => match params.as_object() {
                 Some(o) if o.is_empty() => Ok(if kind == "returned" {
                     Self::Returned
@@ -122,6 +135,20 @@ impl Kind {
             Self::Returned => Returned,
             Self::PlannedPile => PlannedPile,
             Self::FranchiseComplete { .. } => CompletedFranchise,
+            Self::MascotFavorite { .. } => FollowedAdvice,
+        }
+    }
+
+    /// Скрыты ли название и условие до получения.
+    pub fn is_secret(&self) -> bool {
+        !matches!(self, Self::MascotFavorite { .. })
+    }
+
+    /// Чья это награда: её реплики звучат его голосом, а не голосом маскота дня.
+    pub fn mascot(&self) -> Option<Mascot> {
+        match self {
+            Self::MascotFavorite { mascot } => *mascot,
+            _ => None,
         }
     }
 }
@@ -301,6 +328,7 @@ pub async fn progress(db: &PgPool, user: i64, kind: &Kind) -> Result<i64, ApiErr
         .fetch_one(db)
         .await?,
         Kind::FranchiseComplete { franchise_id, .. } => franchise_progress(db, user, *franchise_id).await?.0,
+        Kind::MascotFavorite { mascot } => mascot_picks::followed(db, user).await?.of(*mascot),
         Kind::PlannedPile => sqlx::query_scalar(concat!(
             "select count(*) from diary.entries e
                join catalog.titles t on t.id = e.title_id and ", visible!("t"), "
@@ -337,6 +365,11 @@ mod tests {
         assert!(Kind::parse("dropped_early", &json!({"max_progress": -1})).is_err());
         assert_eq!(Kind::parse("returned", &json!({})), Ok(Kind::Returned));
         assert!(Kind::parse("returned", &json!({"a": 1})).is_err());
+        let aya = Kind::parse("mascot_favorite", &json!({"mascot": "aya"})).unwrap();
+        assert_eq!((aya.mascot(), aya.is_secret()), (Some(Mascot::Aya), false));
+        let all = Kind::parse("mascot_favorite", &json!({"mascot": null})).unwrap();
+        assert_eq!(all.mascot(), None);
+        assert!(Kind::parse("mascot_favorite", &json!({"mascot": "bob"})).is_err());
         assert!(Kind::parse("nope", &json!({})).is_err());
     }
 }

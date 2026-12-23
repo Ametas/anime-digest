@@ -174,8 +174,8 @@ async fn rules_are_edited_by_admins_only_validated_and_audited(pool: PgPool) {
     assert_eq!(list.status, StatusCode::OK, "{}", list.body);
     assert_eq!(
         list.body.as_array().unwrap().len(),
-        6,
-        "шесть правил из миграции"
+        19,
+        "шесть секретных правил и тринадцать «Любимцев» из миграций"
     );
     let bad = |mut r: Value, key: &str, v: Value| {
         r[key] = v;
@@ -220,12 +220,12 @@ async fn rules_are_edited_by_admins_only_validated_and_audited(pool: PgPool) {
     let made = admin(&app, Method::PUT, &format!("{path}/death_note"), Some(new)).await;
     assert_eq!(
         (made.status, made.body["position"].clone()),
-        (StatusCode::OK, json!(7)),
+        (StatusCode::OK, json!(20)),
         "{}",
         made.body
     );
     let items = collection(&app, U).await;
-    assert_eq!(find(&items, "secret_7")["hidden"], true);
+    assert_eq!(find(&items, "secret_20")["hidden"], true);
     assert!(
         !items.to_string().contains("death_note") && !items.to_string().contains("Тетрадь"),
         "закрытое не утекает"
@@ -574,7 +574,7 @@ async fn a_franchise_rule_counts_main_story_titles_only_and_the_picker_finds_tit
         "название франшизы — первого видимого тайтла: {saga}"
     );
     entry(&app, uid, ids[0], "completed", 12).await;
-    let half = find(&collection(&app, U).await, "secret_7");
+    let half = find(&collection(&app, U).await, "secret_20");
     assert_eq!(half["hidden"], true, "одна из двух частей основной истории");
     entry(&app, uid, ids[1], "completed", 12).await;
     assert_eq!(

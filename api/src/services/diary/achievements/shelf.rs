@@ -14,9 +14,12 @@ pub const SHELF_LIMIT: usize = 12;
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ShelfItem {
     pub code: String,
-    /// Название секретной награды; у обычных `null`: клиент подписывает их по `code`.
+    pub secret: bool,
+    /// Чья это награда: её реплика звучит голосом этого маскота. `null` — голосом маскота дня.
+    pub mascot: Option<anime_mascots::Mascot>,
+    /// Название награды из правила; у обычных `null`: клиент подписывает их по `code`.
     pub title: Option<String>,
-    /// Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого.
+    /// Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого.
     pub condition: Option<String>,
     /// Метрика обычной награды (для подписи условия на клиенте); у секретных `null`.
     pub metric: Option<AchievementMetric>,
@@ -72,12 +75,15 @@ pub async fn shelf(db: &PgPool, owner: i64, viewer: Option<i64>) -> Result<Shelf
             let (title, condition, replies) = match a.reveal {
                 Some(d) => (
                     Some(d.title),
-                    (viewer.is_none() || mine.contains(&a.code)).then_some(d.condition),
+                    (!a.secret || viewer.is_none() || mine.contains(&a.code))
+                        .then_some(d.condition),
                     d.replies.filter(|_| viewer.is_none()),
                 ),
                 None => (None, None, None),
             };
             ShelfItem {
+                secret: a.secret,
+                mascot: a.mascot,
                 metric: if a.secret { None } else { Some(a.metric) },
                 code: a.code,
                 title,

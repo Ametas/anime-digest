@@ -351,7 +351,7 @@ async fn the_shelf_shows_earned_awards_and_the_condition_only_to_those_who_earne
             own["achievements"]["unlocked"].clone(),
             own["achievements"]["total"].clone()
         ),
-        (json!(1), json!(10))
+        (json!(1), json!(23))
     );
     assert_eq!(
         own["achievements"]["items"][0]["condition"]

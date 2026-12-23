@@ -2283,6 +2283,7 @@ export interface components {
             hidden: boolean;
             /** @description Намёк на награду, пока она закрыта (необязательный; после получения null). */
             hint?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
             metric: components["schemas"]["AchievementMetric"];
             /** Format: int64 */
             progress: number;
@@ -2297,7 +2298,7 @@ export interface components {
             unlocked_at?: string | null;
         };
         /** @enum {string} */
-        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "hidden";
+        AchievementMetric: "active_days" | "best_streak" | "active_months" | "completed_ecchi" | "completed_seasons" | "dropped_early" | "returned" | "planned_pile" | "completed_franchise" | "followed_advice" | "hidden";
         /** @enum {string} */
         AchievementRarity: "common" | "uncommon" | "rare" | "epic" | "legendary" | "mythic";
         Achievements: {
@@ -4183,14 +4184,16 @@ export interface components {
             /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). */
             artwork_url?: string | null;
             code: string;
-            /** @description Условие секретной награды: у владельца, а у другого человека только если награда есть и у него самого. */
+            /** @description Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого. */
             condition?: string | null;
             /** Format: int64 */
             goal: number;
+            mascot?: components["schemas"]["Mascot"] | null;
             metric?: components["schemas"]["AchievementMetric"] | null;
             rarity: components["schemas"]["AchievementRarity"];
             replies?: components["schemas"]["Replies"] | null;
-            /** @description Название секретной награды; у обычных `null`: клиент подписывает их по `code`. */
+            secret: boolean;
+            /** @description Название награды из правила; у обычных `null`: клиент подписывает их по `code`. */
             title?: string | null;
             /** Format: date-time */
             unlocked_at?: string | null;
