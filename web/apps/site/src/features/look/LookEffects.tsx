@@ -1,3 +1,4 @@
+import { useSleepFlag } from '@anime-hub/ui';
 import { useEffect } from 'react';
 import { useEntitlements } from '../plan';
 import { Festive, Garland, SeasonFx } from './lazy';
@@ -15,6 +16,7 @@ export function LookEffects({ guest = false }: { /** Страница входа
   const state = useLookState();
   const prefs = usePrefs();
   const stage = useStageGuest();
+  useSleepFlag();
   const pro = (useEntitlements({ enabled: !guest }).data?.plan?.code ?? 'free') !== 'free';
   useEffect(() => {
     const root = document.documentElement;

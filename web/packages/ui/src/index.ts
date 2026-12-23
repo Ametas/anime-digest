@@ -48,6 +48,7 @@ export * from './primitives/Toaster';
 export * from './primitives/ThemePicker';
 export * from './primitives/Tooltip';
 export * from './icons';
+export { useSleepFlag } from './hooks/awake';
 export { useDebounce } from './hooks/useDebounce';
 export { reducedMotion } from './hooks/useReducedMotion';
 export { useGridColumns } from './hooks/useGridColumns';

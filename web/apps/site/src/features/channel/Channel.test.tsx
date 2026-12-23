@@ -50,6 +50,7 @@ it('показывает дайджест, посты с рубрикой и г�
   });
   const digest = (await screen.findByText('Доброе утро')).closest('article')!;
   expect(within(digest).getByText('Утренний дайджест')).toBeInTheDocument();
+  expect(digest, 'появляется так же, как остальные блоки').toHaveAttribute('data-rise');
   expect(within(digest).getByText('Юки').parentElement).toHaveTextContent('Юкиархивариус');
   expect(within(digest).getByRole('figure')).toHaveTextContent('Тихо? Сейчас разгоним!Кай');
   // оба блока берут один ответ
