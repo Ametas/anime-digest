@@ -1,6 +1,20 @@
 *, *::before, *::after { box-sizing: border-box; }
 
-html { background: var(--bg); scrollbar-gutter: stable; }
+html { background: var(--bg); scrollbar-gutter: stable; /* вместо синей вспышки браузера — своя волна (`hooks/tapEffects`) */ -webkit-tap-highlight-color: transparent; }
+
+/* волна от места касания: слой поверх страницы, но под меню; у кнопок меню и шторок — поверх них */
+[data-tap-ink] { --ink: 20%; position: fixed; z-index: 10; overflow: hidden; pointer-events: none; }
+
+[data-tap-ink][data-over] { z-index: 60; }
+
+/* большая карточка целиком: слабее, иначе вспыхивает пол-экрана */
+[data-tap-ink][data-card] { --ink: 11%; }
+
+[data-tap-ink]::before { content: ''; position: absolute; top: var(--y); left: var(--x); width: var(--d); height: var(--d); translate: -50% -50%; border-radius: var(--r-round); background: color-mix(in srgb, var(--fg) var(--ink), transparent); animation: ink 0.45s var(--out) both; }
+
+[data-tap-ink][data-out] { opacity: 0; transition: opacity 0.28s ease-out; }
+
+@keyframes ink { from { scale: 0.12; opacity: 0.6; } }
 
 /* минималистичные полосы прокрутки везде (страница, шторки, списки, выпадающие меню): тонкая линия цвета рамки без дорожки; места, где полоса не нужна вовсе, скрывают её сами (`Carousel`, меню админки) */
 * { scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }

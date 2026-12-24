@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Sheet } from '../primitives/Sheet';
+import { Tabs, TabsPages } from '../primitives/Tabs';
 import { type SwipeOptions, useSwipe } from './useSwipe';
 
 /** Провести пальцем через точки `[x, y, время]`; последняя — отпускание. */
@@ -51,6 +52,13 @@ describe('useSwipe', () => {
     expect(box.style.transform).toBe('');
   });
 
+  it('`eager` срабатывает на ходу, один раз', () => {
+    const onSwipe = vi.fn();
+    render(<Box direction="up" distance={28} eager onSwipe={onSwipe} />);
+    drag(screen.getByTestId('box'), [[50, 300, 0], [50, 280, 50], [50, 240, 100], [50, 200, 150], [50, 200, 160]]);
+    expect(onSwipe).toHaveBeenCalledTimes(1);
+  });
+
   it('вверх с сопротивлением: элемент идёт медленнее пальца; `when` запрещает жест', () => {
     const onSwipe = vi.fn();
     const { rerender } = render(<Box direction="up" distance={28} pull={0.5} onSwipe={onSwipe} />);
@@ -63,6 +71,43 @@ describe('useSwipe', () => {
     rerender(<Box direction="up" distance={28} when={() => false} onSwipe={onSwipe} />);
     drag(box, [[50, 300, 0], [50, 200, 100], [50, 200, 110]]);
     expect(onSwipe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('листание вкладок', () => {
+  const left: [number, number, number][] = [[300, 100, 0], [250, 100, 100], [200, 102, 200], [200, 102, 300]];
+  const right: [number, number, number][] = [[100, 100, 0], [150, 100, 100], [200, 102, 200], [200, 102, 300]];
+  const pages = (value: string, onValueChange: (v: string) => void, onEdge?: (step: 1 | -1) => void) => (
+    <Tabs value={value}><TabsPages values={['а', 'б', 'в']} value={value} onValueChange={onValueChange} onEdge={onEdge}>страница</TabsPages></Tabs>
+  );
+
+  it('влево — следующая, вправо — прошлая; за край не листается или уходит в onEdge', () => {
+    const [change, edge] = [vi.fn(), vi.fn()];
+    const { rerender } = render(pages('б', change));
+    drag(screen.getByRole('tabpanel'), left);
+    expect(change).toHaveBeenLastCalledWith('в');
+    drag(screen.getByRole('tabpanel'), right);
+    expect(change).toHaveBeenLastCalledWith('а');
+    rerender(pages('в', change));
+    drag(screen.getByRole('tabpanel'), left);
+    expect(change).toHaveBeenCalledTimes(2);
+    rerender(pages('в', change, edge));
+    drag(screen.getByRole('tabpanel'), left);
+    expect(edge).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it('внутри шторки листает вкладки, а с первой вкладки тот же жест закрывает шторку', () => {
+    const [change, close] = [vi.fn(), vi.fn()];
+    const sheet = (value: string) => <Sheet open title="Неделя" closeLabel="Закрыть" onOpenChange={close}>{pages(value, change)}</Sheet>;
+    const { rerender } = render(sheet('б'));
+    const far: [number, number, number][] = [[20, 100, 0], [100, 100, 100], [250, 100, 300], [250, 100, 400]];
+    drag(screen.getByRole('tabpanel'), far);
+    expect(change).toHaveBeenCalledExactlyOnceWith('а');
+    expect(close).not.toHaveBeenCalled();
+    rerender(sheet('а'));
+    drag(screen.getByRole('tabpanel'), far);
+    expect(change).toHaveBeenCalledTimes(1);
+    expect(close).toHaveBeenCalledExactlyOnceWith(false);
   });
 });
 

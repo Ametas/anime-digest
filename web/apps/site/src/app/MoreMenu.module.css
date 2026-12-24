@@ -20,7 +20,9 @@
 
 .tile svg { box-sizing: content-box; padding: 12px; border-radius: var(--r-round); background: var(--s2); transition: background-color var(--dur-fast); }
 
-.tile:hover svg { background: var(--btn); }
+@media (hover: hover) {
+  .tile:hover svg { background: var(--btn); }
+}
 .tile:active { transform: scale(0.94); }
 .tile[aria-current='page'] svg { background: var(--fill); color: var(--on-fill); }
 

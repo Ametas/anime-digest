@@ -33,7 +33,9 @@ export function Rail() {
   const menu = useParamSheet(MENU_KEY);
   const navigate = useNavigate();
   const swipe = useSwipe({
-    direction: 'up', distance: 28, pull: 0.3,
+    direction: 'up', distance: 28, eager: true,
+    // сама панель не двигается: из неё сразу вырастает меню
+    follow: () => {},
     // на широком экране капсула стоит сбоку и показывает всё сразу
     when: () => window.matchMedia('(max-width: 45rem)').matches,
     onSwipe: () => { haptic('tap'); void navigate({ search: menu.search }); },

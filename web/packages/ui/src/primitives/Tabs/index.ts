@@ -1,1 +1,1 @@
-export { Tabs, TabsContent, TabsList, TabsTrigger, type TabsTriggerProps } from './Tabs';
+export { Tabs, TabsContent, TabsList, TabsPages, type TabsPagesProps, TabsTrigger, type TabsTriggerProps } from './Tabs';

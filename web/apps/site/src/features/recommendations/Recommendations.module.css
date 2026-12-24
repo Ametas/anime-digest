@@ -29,7 +29,9 @@
 /* открывается целиком (`Button variant="row"` растянут на неё), кнопки лежат выше */
 .card { --row-radius: var(--r-lg); --row-shift: 4px; position: relative; display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); align-items: start; gap: 18px; padding: 16px; border: 1px solid var(--bd2); border-radius: var(--r-lg); transition: border-color var(--dur); }
 
-.card:hover { border-color: var(--bd3); }
+@media (hover: hover) {
+  .card:hover { border-color: var(--bd3); }
+}
 
 .card[data-best] { grid-column: span 2; grid-template-columns: 11rem minmax(0, 1fr); border-color: color-mix(in srgb, var(--accent) 45%, var(--bd2)); }
 

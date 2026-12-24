@@ -7,7 +7,11 @@
 /* карточка целиком — кнопка: подсвечивается рамкой, ссылки и кнопки внутри лежат выше накладки */
 .opens { position: relative; transition: border-color var(--dur); }
 
-.opens:hover, .opens:focus-within { border-color: var(--bd3); }
+.opens:has(:focus-visible) { border-color: var(--bd3); }
+
+@media (hover: hover) {
+  .opens:hover { border-color: var(--bd3); }
+}
 
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 

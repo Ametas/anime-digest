@@ -16,7 +16,9 @@
 
 .clear { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-round); background: none; color: var(--muted); cursor: pointer; }
 
-.clear:hover { color: var(--fg); }
+@media (hover: hover) {
+  .clear:hover { color: var(--fg); }
+}
 
 .kbd { padding: 2px 8px; border: 1px solid var(--bd); border-radius: var(--r-sm); color: var(--muted); font: inherit; font-size: 0.75rem; }
 

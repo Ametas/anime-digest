@@ -4,7 +4,9 @@
 
 .item { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-round); background: none; color: var(--muted); cursor: pointer; transition: color var(--dur); }
 
-.item:hover { color: var(--fg); }
+@media (hover: hover) {
+  .item:hover { color: var(--fg); }
+}
 
 .item[data-state='on'] { color: var(--on-fill); }
 
