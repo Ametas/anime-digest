@@ -165,5 +165,9 @@ func (b *Bot) showMenu(ctx context.Context, s *botmw.Session, cur msgRef) {
 		return
 	}
 	b.navReset(ctx, s, actMenu)
-	b.renderBare(ctx, s, cur, menuView(s.Lang, sum))
+	v := menuView(s.Lang, sum)
+	if url := b.mw.AppLink(ctx, "diary"); url != "" {
+		v.Rows = append(v.Rows, row(Button{Text: i18n.T(s.Lang, "diary.btn_app"), URL: url}))
+	}
+	b.renderBare(ctx, s, cur, v)
 }

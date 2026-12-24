@@ -340,7 +340,7 @@ func (h *Hub) subscriptionError(ctx context.Context, s *botmw.Session, msgID int
 // Если Telegram уже вернул платёж раньше, всё равно фиксируем возврат в API: регистрация идемпотентна.
 func (h *Hub) cmdRefund(ctx context.Context, s *botmw.Session, chargeID string) {
 	if !h.cfg.isAdmin(s.TelegramID) {
-		h.send(ctx, s.ChatID, menuView(s.Lang, "")) // обычному пользователю команда неизвестна
+		h.send(ctx, s.ChatID, h.menu(ctx, s.Lang, "")) // обычному пользователю команда неизвестна
 		return
 	}
 	lang := s.Lang

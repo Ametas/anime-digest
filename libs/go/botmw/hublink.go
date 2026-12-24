@@ -14,37 +14,51 @@ type links struct {
 	ttl time.Duration
 
 	mu      sync.Mutex
-	url     string
+	hub     hubLinks
 	fetched time.Time
 }
 
-// HubURL возвращает `https://t.me/<хаб>` или пусто, если хаб ещё не зарегистрировался или реестр недоступен.
-func (l *links) HubURL(ctx context.Context) string {
+// hubLinks — ссылка на хаб (`https://t.me/<хаб>`) и на его миниапп; пусто, если хаб не зарегистрировался или миниапп не включён.
+type hubLinks struct{ url, app string }
+
+func (l *links) get(ctx context.Context) hubLinks {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.url != "" && time.Since(l.fetched) < l.ttl {
-		return l.url
+	if l.hub.url != "" && time.Since(l.fetched) < l.ttl {
+		return l.hub
 	}
 	// Пустой результат не кешируем надолго: хаб мог зарегистрироваться через минуту.
-	if l.url == "" && !l.fetched.IsZero() && time.Since(l.fetched) < 30*time.Second {
-		return ""
+	if l.hub.url == "" && !l.fetched.IsZero() && time.Since(l.fetched) < 30*time.Second {
+		return l.hub
 	}
 	bots, err := l.api.Bots(ctx)
 	l.fetched = time.Now()
 	if err != nil {
-		return l.url // устаревшая ссылка лучше, чем никакой
+		return l.hub // устаревшая ссылка лучше, чем никакой
 	}
-	l.url = ""
+	l.hub = hubLinks{}
 	for _, b := range bots {
 		if b.Code == hubBotCode && b.Url != nil {
-			l.url = *b.Url
+			l.hub.url = *b.Url
+			if b.AppUrl != nil {
+				l.hub.app = *b.AppUrl
+			}
 		}
 	}
-	return l.url
+	return l.hub
 }
 
 // HubURL — ссылка на бота-хаба для кнопок «Купить Pro» и «Открыть хаб».
-func (m *Middleware) HubURL(ctx context.Context) string { return m.links.HubURL(ctx) }
+func (m *Middleware) HubURL(ctx context.Context) string { return m.links.get(ctx).url }
+
+// AppLink — ссылка, открывающая экран миниаппа (docs/miniapp.md): `home`, `diary`, `anime-5`. Пусто, если миниапп не включён.
+func (m *Middleware) AppLink(ctx context.Context, screen string) string {
+	app := m.links.get(ctx).app
+	if app == "" {
+		return ""
+	}
+	return app + "=" + screen + "_bot-" + m.cfg.BotCode
+}
 
 // HubLink собирает ссылку на хаб с контекстом: откуда пришёл человек и какой тариф открыть.
 func (m *Middleware) HubLink(ctx context.Context, p StartParams) string {

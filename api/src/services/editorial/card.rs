@@ -11,11 +11,28 @@ use crate::services::catalog::{
     slug::slug,
 };
 
-/// Наш сайт и метка рубрики: по ней аналитика узнаёт, какой пост привёл человека (Telegram этого не сообщает).
+/// Наш сайт, миниапп хаба (если включён) и метка рубрики: по ней аналитика узнаёт, какой пост привёл человека (Telegram этого не сообщает).
 #[derive(Clone, Copy)]
 pub(super) struct Site<'a> {
     pub base: &'a str,
+    pub app: Option<&'a str>,
     pub rubric: &'a str,
+}
+
+impl Site<'_> {
+    /// Страница тайтла. Канал читают в Telegram, поэтому при включённом миниаппе ссылка открывает его: там человек сразу вошёл.
+    /// Что открыть, разбирает сайт (`features/telegram/start.ts`).
+    fn title(&self, id: i64, orig: &str) -> String {
+        match self.app {
+            Some(app) => format!("{app}=anime-{id}_channel-{}", self.rubric),
+            None => format!(
+                "{}{}?from=channel-{}",
+                self.base,
+                page::path(id, &slug(orig)),
+                self.rubric
+            ),
+        }
+    }
 }
 
 /// Разделитель между карточками.
@@ -32,12 +49,7 @@ impl Title {
         let link = match site {
             Some(site) => format!(
                 "<a href=\"{}\">{}</a>",
-                esc(&format!(
-                    "{}{}?from=channel-{}",
-                    site.base,
-                    page::path(self.id, &slug(&self.orig)),
-                    site.rubric
-                )),
+                esc(&site.title(self.id, &self.orig)),
                 esc(&name)
             ),
             None => esc(&name),
@@ -117,6 +129,7 @@ mod tests {
         let (plain, rich) = title("Врата <Штейна> & \"Ко\"").card(
             Some(Site {
                 base: "https://site.example",
+                app: None,
                 rubric: "news",
             }),
             false,
@@ -132,6 +145,19 @@ mod tests {
         assert_eq!(
             plain,
             "Врата <Штейна> & \"Ко\"\nДрама, Фантастика\n12 эп. · ≈ 4 ч 36 мин · ★ 8.4\nУчёный шлёт письма в прошлое."
+        );
+    }
+
+    #[test]
+    fn with_the_mini_app_the_link_opens_it() {
+        let site = Site {
+            base: "https://site.example",
+            app: Some("https://t.me/hub_bot?startapp"),
+            rubric: "news",
+        };
+        assert_eq!(
+            site.title(5, "Steins Gate"),
+            "https://t.me/hub_bot?startapp=anime-5_channel-news"
         );
     }
 

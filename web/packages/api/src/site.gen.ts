@@ -2543,6 +2543,8 @@ export interface components {
         /** @enum {string} */
         BotEvent: "start" | "seen" | "blocked" | "unblocked" | "left";
         BotInfo: {
+            /** @description Ссылка, открывающая миниапп бота (`https://t.me/<username>?startapp`); пусто, если миниапп не включён. */
+            app_url?: string | null;
             code: string;
             description?: string | null;
             name: string;
@@ -4075,6 +4077,8 @@ export interface components {
             subscription_id?: number | null;
         };
         RegisterSelf: {
+            /** @description Включён ли главный миниапп (`has_main_web_app` из getMe). */
+            mini_app?: boolean;
             /** @description Telegram username бота без @ (результат getMe). */
             username: string;
         };
@@ -4908,6 +4912,8 @@ export interface components {
         /** @enum {string} */
         Verdict: "approve" | "reject";
         VisitBody: {
+            /** @description Сайт открыт миниаппом Telegram: в отчётах вместо браузера стоит Telegram. */
+            app?: boolean;
             events: components["schemas"]["VisitEvent"][];
             /** @description Метка из ссылки (`?from=`). */
             from?: string | null;

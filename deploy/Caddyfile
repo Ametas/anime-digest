@@ -19,7 +19,7 @@
 # Reporting API (адрес из `Reporting-Endpoints`, только https и свой хост). Отчёты идут без cookie; шум расширений API отбрасывает.
 (app_csp) {
 	header Cross-Origin-Opener-Policy "same-origin"
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-src {$VIBIX_FRAME_ORIGIN:'none'}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; report-uri /api/v1/public/csp-report; report-to csp"
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'report-sample' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-src {$VIBIX_FRAME_ORIGIN:'none'}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; report-uri /api/v1/public/csp-report; report-to csp"
 	header Reporting-Endpoints `csp="https://{host}/api/v1/public/csp-report"`
 }
 

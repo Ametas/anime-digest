@@ -8744,6 +8744,11 @@ components:
       - code
       - name
       properties:
+        app_url:
+          type:
+          - string
+          - 'null'
+          description: Ссылка, открывающая миниапп бота (`https://t.me/<username>?startapp`); пусто, если миниапп не включён.
         code:
           type: string
         description:
@@ -14107,6 +14112,9 @@ components:
       required:
       - username
       properties:
+        mini_app:
+          type: boolean
+          description: Включён ли главный миниапп (`has_main_web_app` из getMe).
         username:
           type: string
           description: Telegram username бота без @ (результат getMe).
@@ -16694,6 +16702,9 @@ components:
       required:
       - events
       properties:
+        app:
+          type: boolean
+          description: 'Сайт открыт миниаппом Telegram: в отчётах вместо браузера стоит Telegram.'
         events:
           type: array
           items:

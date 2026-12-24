@@ -57,9 +57,13 @@ pub async fn record(
 ) -> Result<Response, ApiError> {
     web::check_csrf(&Method::POST, &headers)?;
     let nothing = StatusCode::NO_CONTENT.into_response();
-    let Some(client) = visits::client(&headers).filter(|_| !web::visits_refused(&headers)) else {
+    let Some(mut client) = visits::client(&headers).filter(|_| !web::visits_refused(&headers))
+    else {
         return Ok(nothing);
     };
+    if body.app {
+        client.browser = "Telegram";
+    }
     let ip = web::client_ip(&headers);
     if state.limiter.check("visit", &ip, PER_MIN).await.is_err() {
         return Ok(nothing);

@@ -153,8 +153,8 @@ func Run(ctx context.Context, cfg Common, log *slog.Logger, build func(rt *Runti
 	}
 	if !app.Unlisted {
 		g.Go(func() error {
-			registerSelf(gctx, log, tg, registerStep, func(ctx context.Context, username string) error {
-				_, err := api.RegisterSelf(ctx, username)
+			registerSelf(gctx, log, tg, registerStep, func(ctx context.Context, username string, miniApp bool) error {
+				_, err := api.RegisterSelf(ctx, username, miniApp)
 				return err
 			}, app.OnUsername)
 			return nil

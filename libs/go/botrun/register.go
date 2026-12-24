@@ -14,10 +14,10 @@ const (
 	registerStep     = 30 * time.Second
 )
 
-// RegisterSelf сообщает хабу Telegram username бота (getMe), чтобы другие боты строили ссылки на него.
+// RegisterSelf сообщает хабу Telegram username бота и включён ли его миниапп (getMe), чтобы другие боты строили ссылки на него.
 // `register` — вызов API; `onUsername` (может быть nil) получает username до отправки в API.
 func registerSelf(ctx context.Context, log *slog.Logger, tg *bot.Bot, step time.Duration,
-	register func(ctx context.Context, username string) error, onUsername func(string)) {
+	register func(ctx context.Context, username string, miniApp bool) error, onUsername func(string)) {
 	for attempt := 1; attempt <= registerAttempts; attempt++ {
 		callCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		me, err := tg.GetMe(callCtx)
@@ -25,7 +25,7 @@ func registerSelf(ctx context.Context, log *slog.Logger, tg *bot.Bot, step time.
 			if onUsername != nil {
 				onUsername(me.Username)
 			}
-			err = register(callCtx, me.Username)
+			err = register(callCtx, me.Username, me.HasMainWebApp)
 		}
 		cancel()
 		if err == nil {

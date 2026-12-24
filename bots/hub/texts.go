@@ -16,6 +16,7 @@ func init() {
 		"hub.btn_settings": "⚙️ Настройки",
 		"hub.btn_help":     "❓ Помощь",
 		"hub.btn_back":     "← Назад",
+		"hub.btn_app":      "📱 Открыть приложение",
 		"hub.btn_menu":     "← В меню",
 		"hub.unknown":      "Не понял. Откройте меню: /menu",
 

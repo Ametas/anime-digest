@@ -307,6 +307,7 @@ mod tests {
             Mascot::Rei,
             Some(Site {
                 base: "https://site.example",
+                app: None,
                 rubric: "news",
             }),
         );

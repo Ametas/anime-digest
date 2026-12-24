@@ -1416,6 +1416,8 @@ type BotEvent string
 
 // BotInfo defines model for BotInfo.
 type BotInfo struct {
+	// AppUrl Ссылка, открывающая миниапп бота (`https://t.me/<username>?startapp`); пусто, если миниапп не включён.
+	AppUrl      *string `json:"app_url"`
 	Code        string  `json:"code"`
 	Description *string `json:"description"`
 	Name        string  `json:"name"`
@@ -4186,6 +4188,9 @@ type RefundResult struct {
 
 // RegisterSelf defines model for RegisterSelf.
 type RegisterSelf struct {
+	// MiniApp Включён ли главный миниапп (`has_main_web_app` из getMe).
+	MiniApp *bool `json:"mini_app,omitempty"`
+
 	// Username Telegram username бота без @ (результат getMe).
 	Username string `json:"username"`
 }
@@ -5458,6 +5463,8 @@ type VibixSettings struct {
 
 // VisitBody defines model for VisitBody.
 type VisitBody struct {
+	// App Сайт открыт миниаппом Telegram: в отчётах вместо браузера стоит Telegram.
+	App    *bool        `json:"app,omitempty"`
 	Events []VisitEvent `json:"events"`
 
 	// From Метка из ссылки (`?from=`).

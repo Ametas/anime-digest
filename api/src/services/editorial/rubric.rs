@@ -207,11 +207,12 @@ impl EditorialRubric {
         db: &PgPool,
         llm: &Llm,
         bin: &str,
-        site: Option<&str>,
+        (site, app): (Option<&str>, Option<&str>),
         job: &Job,
     ) -> anyhow::Result<Edition> {
         let site = site.map(|base| Site {
             base,
+            app,
             rubric: self.code(),
         });
         match self {

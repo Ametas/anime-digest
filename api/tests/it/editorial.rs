@@ -633,10 +633,23 @@ async fn popular_titles_come_first_and_one_lost_title_does_not_cancel_the_editio
         .execute(&db)
         .await
         .unwrap();
+    // тем временем у хаба включили миниапп: новые ссылки ведут в него
+    sqlx::query("update hub.bots set username='hub_bot',mini_app=true where code='hub'")
+        .execute(&db)
+        .await
+        .unwrap();
     // одобренный состав изменился: в канал ничего не уходит, новая версия снова идёт на одобрение
     assert!(poll(&db).await.is_none());
     prepare(&db).await;
     let next = poll(&db).await.unwrap();
+    assert!(
+        next.markdown.contains(&format!(
+            "<a href=\"https://t.me/hub_bot?startapp=anime-{}_channel-binge\">",
+            ids[0]
+        )),
+        "{}",
+        next.markdown
+    );
     assert_eq!((next.id, next.revision), (t.id, 2));
     assert_eq!(next.state, EditorialState::Reviewing);
     assert!(!next.markdown.contains("Title 3033") && next.markdown.contains("Title 3031"));

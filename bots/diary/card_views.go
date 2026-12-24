@@ -12,6 +12,7 @@ import (
 // cardData — всё, что нужно нарисовать карточку; собирается и из карточки каталога, и из ответа дневника.
 type cardData struct {
 	ID            int64
+	AppURL        string // страница тайтла в миниаппе; пусто — миниапп не включён
 	Name          string
 	NameOrig      string
 	Kind          *string

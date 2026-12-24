@@ -172,9 +172,9 @@ func (h *Hub) Bots(ctx context.Context) ([]BotInfo, error) {
 	return *v, nil
 }
 
-// RegisterSelf сообщает API Telegram username этого бота (результат getMe).
-func (h *Hub) RegisterSelf(ctx context.Context, username string) (*BotInfo, error) {
-	r, err := h.c.RegisterSelfWithResponse(ctx, RegisterSelf{Username: username})
+// RegisterSelf сообщает API Telegram username этого бота и включён ли у него главный миниапп (результат getMe).
+func (h *Hub) RegisterSelf(ctx context.Context, username string, miniApp bool) (*BotInfo, error) {
+	r, err := h.c.RegisterSelfWithResponse(ctx, RegisterSelf{Username: username, MiniApp: &miniApp})
 	if err != nil {
 		return nil, err
 	}

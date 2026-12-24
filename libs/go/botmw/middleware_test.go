@@ -193,7 +193,13 @@ func TestHubLinkIsBuiltFromTheRegistryAndCached(t *testing.T) {
 	if got := mw.HubLink(ctx, StartParams{}); got != url {
 		t.Errorf("link without context = %q", got)
 	}
-	mw.HubURL(ctx)
+	if got := mw.AppLink(ctx, "home"); got != "" {
+		t.Errorf("миниапп не включён, а ссылка есть: %q", got)
+	}
+	app := url + "?startapp"
+	if got := newMW(&fakeAPI{bots: []apiclient.BotInfo{{Code: "hub", Url: &url, AppUrl: &app}}}).AppLink(ctx, "anime-5"); got != app+"=anime-5_bot-diary" {
+		t.Errorf("app link = %q", got)
+	}
 	if api.botsN != 1 {
 		t.Errorf("реестр должен запрашиваться один раз, запросов: %d", api.botsN)
 	}

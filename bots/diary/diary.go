@@ -21,7 +21,6 @@ import (
 // Бот не принимает решений о состоянии дневника: все правила (потолок прогресса, автозавершение, лимит) — в API.
 type HubAPI interface {
 	botmw.API
-	RegisterSelf(ctx context.Context, username string) (*apiclient.BotInfo, error)
 	Search(ctx context.Context, q string, limit, offset int64) (*apiclient.SearchPage, error)
 	SearchSources(ctx context.Context) (*apiclient.SourceList, error)
 	SearchSource(ctx context.Context, source, q string, page, limit int64, group bool) (*apiclient.SourceSearchPage, error)

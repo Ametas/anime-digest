@@ -2,6 +2,7 @@ import { act, render } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTelegram, resetTelegram, showInTelegram, startInTelegram } from './launch';
+import { parseStart } from './start';
 import { useBackButton } from './useBackButton';
 
 const LAUNCH = `/anime/5?tab=1#tgWebAppData=${encodeURIComponent('user=1&hash=ab')}&tgWebAppVersion=9.1`;
@@ -31,13 +32,33 @@ describe('запуск миниаппа', () => {
     const app = telegram();
     const bodies = api();
     window.history.replaceState(null, '', LAUNCH);
-    await startInTelegram();
+    expect(await startInTelegram()).toBe('miniapp');
     expect(bodies).toEqual([{ init_data: 'user=1&hash=ab' }]);
     expect(window.location.href).toMatch(/\/anime\/5\?tab=1$/);
     expect(inTelegram()).toBe(true);
     expect(app.last('web_app_setup_swipe_behavior')).toEqual({ allow_vertical_swipe: false });
     showInTelegram();
     expect(app.events.at(-1)?.type).toBe('web_app_ready');
+  });
+
+  it('ссылка из поста канала открывает тайтл и сообщает, откуда пришли', async () => {
+    telegram();
+    api();
+    window.history.replaceState(null, '', `/?tgWebAppStartParam=x#tgWebAppData=${encodeURIComponent('start_param=anime-5_channel-news&hash=ab')}`);
+    expect(await startInTelegram()).toBe('channel-news');
+    expect(window.location.href).toMatch(/\/anime\/5$/);
+  });
+
+  it.each([
+    ['anime-5_bot-diary', { path: '/anime/5', tag: 'bot-diary' }],
+    ['diary', { path: '/diary' }],
+    ['admin_<b>', {}],
+    ['anime-5x', {}],
+    ['constructor', {}],
+    ['//evil.example', {}],
+    [null, {}],
+  ])('параметр запуска %s', (param, expected) => {
+    expect(parseStart(param)).toEqual(expected);
   });
 
   it('в обычном браузере чужие данные из ссылки не принимаются, но из адреса убираются', async () => {
@@ -73,7 +94,7 @@ describe('запуск миниаппа', () => {
     api(401);
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     window.history.replaceState(null, '', LAUNCH);
-    await expect(startInTelegram()).resolves.toBeUndefined();
+    await expect(startInTelegram()).resolves.toBe('miniapp');
     expect(warn).toHaveBeenCalled();
   });
 
