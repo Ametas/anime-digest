@@ -165,8 +165,8 @@ describe('настройки шторкой', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Ещё' }));
     const dialog = await screen.findByRole('dialog', { name: 'Ещё' });
     expect(router.state.location.search).toBe('?menu=1');
-    // главные разделы остаются в панели, в меню — остальные
-    expect(within(dialog).queryByRole('link', { name: 'Дневник' })).toBeNull();
+    // главные разделы стоят внизу на прежних местах, над ними — остальные
+    for (const name of ['Главная', 'Дневник', 'Расписание', 'Поиск']) expect(within(dialog).getByRole('link', { name })).toBeInTheDocument();
     for (const name of ['Статистика', 'Друзья', 'Профиль', 'Тариф', 'Настройки']) expect(within(dialog).getByRole('link', { name })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('link', { name: 'Настройки' }));
     expect(await screen.findByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();

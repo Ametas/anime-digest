@@ -50,4 +50,19 @@ function NarrowDemo() {
   );
 }
 
+function DockDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Открыть меню</Button>
+      <Sheet open={open} onOpenChange={setOpen} title="Меню" closeLabel="Закрыть" variant="dock" hint="Меню открывается и свайпом вверх" footer={<Button size="sm">Главная</Button>}>
+        <p>Остальные разделы</p>
+      </Sheet>
+    </>
+  );
+}
+
+/** Панель, выросшая из нижнего меню; закрывается и свайпом вниз. */
+export const Dock: StoryObj = { render: () => <DockDemo /> };
+
 export const Narrow: StoryObj = { render: () => <NarrowDemo /> };

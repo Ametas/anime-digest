@@ -56,6 +56,7 @@ export { useGridColumns } from './hooks/useGridColumns';
 export { useEnterAnimation } from './hooks/useEnterAnimation';
 export { resetRise, useRise } from './hooks/useRise';
 export { useSlider } from './hooks/useSlider';
+export { type SwipeOptions, useSwipe } from './hooks/useSwipe';
 export { useTypeOut } from './hooks/useTypeOut';
 export { useTyper } from './hooks/useTyper';
 export * from './primitives/Medallion';
