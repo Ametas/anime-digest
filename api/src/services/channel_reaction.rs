@@ -7,6 +7,7 @@
 use super::{
     catalog::{excerpt, public::page::esc},
     channel_memory::{Echo, no_strangers},
+    channel_role,
     channel_voice::{self, CLEAR, RULES, SELF},
     llm::{Llm, ModelSpec},
 };
@@ -191,7 +192,7 @@ impl Post<'_> {
                 recent.join("\n— ")
             ));
         }
-        text.push_str("\nНапиши реакцию.");
+        text.push_str(&format!("{}\nНапиши реакцию.", channel_role::line_cue(me)));
         (vec![me.character().prompt(), task], text)
     }
 }

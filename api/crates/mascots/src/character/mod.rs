@@ -15,6 +15,10 @@ use crate::{
     speech::{Tells, tells},
 };
 
+/// Выдуманная завязка, которую каждый маскот пересказывает по-своему: на ней слышна разница.
+pub const BLURB_SOURCE: &str =
+    "Школьница Мика находит в шкафу дракона, который боится темноты и просит не выключать свет";
+
 /// С какой длины от громкого маскота ждём восклицаний и сколько их нужно.
 const LOUD: (usize, usize) = (300, 2);
 
@@ -31,6 +35,14 @@ pub struct Character {
     pub advises: &'static str,
     /// Готовый отказ в чате, когда вопрос не по теме, а проверка не написала его сама.
     pub refusal: &'static str,
+    /// Как подаёт подборку или расписание дня одной репликой.
+    pub presents: &'static str,
+    /// Как рассказывает о фактах: новости, истории создания, разборы.
+    pub tells: &'static str,
+    /// Пост с фактами, целиком, в разметке рубрик. Тема у всех одна; факты настоящие.
+    pub story: &'static str,
+    /// Описание завязки [`BLURB_SOURCE`] своими словами.
+    pub blurb: &'static str,
     /// Пост с мнением, целиком. Тема у всех одна, чтобы разница была только в характере. Без такого образца модель пишет ровное эссе.
     pub column: &'static str,
     /// Говорит громко: длинный текст без восклицаний для него не годится.
@@ -176,7 +188,7 @@ mod tests {
                 .samples
                 .iter()
                 .chain(&c.replies)
-                .chain([&c.advice, &c.refusal, &c.column])
+                .chain([&c.advice, &c.refusal, &c.column, &c.story, &c.blurb])
                 .chain(&c.greetings)
                 .chain([&c.fallback])
                 .chain(ready.into_iter().flatten())
@@ -196,6 +208,21 @@ mod tests {
         }
         assert!(Kai.character().column.matches('!').count() >= 5);
         assert!(!Rei.character().column.contains('!'));
+    }
+
+    #[test]
+    fn sample_stories_keep_the_form_of_the_rubrics() {
+        for m in Mascot::ALL {
+            let c = m.character();
+            assert!((450..=900).contains(&c.story.chars().count()), "{m:?}");
+            assert_eq!(m.tells(c.story), Tells::default(), "{m:?}");
+            assert_eq!(c.story.matches("\n\n== ").count(), 2, "{m:?}");
+            assert!(
+                c.story.contains("\nКоротко: ") && c.story.contains("\n\nИтог: "),
+                "{m:?}"
+            );
+            assert!((90..=220).contains(&c.blurb.chars().count()), "{m:?}");
+        }
     }
 
     #[test]

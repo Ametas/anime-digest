@@ -2,7 +2,7 @@
 //! память о прошлых репликах автора, экранирование и подпись. Факты и разметку формирует код: модель пишет только реплику.
 use super::{
     channel_memory::{Echo, no_strangers},
-    channel_style,
+    channel_role, channel_style,
 };
 use crate::services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Role, Turn};
 use anime_mascots::{
@@ -98,7 +98,11 @@ impl Ask<'_> {
     pub(super) fn request(&self) -> ChatRequest {
         let mut system = vec![
             self.author.character().prompt(),
-            format!("{} {SELF} {CLEAR} {RULES} {LIVE}", self.task),
+            format!(
+                "{} {} {SELF} {CLEAR} {RULES} {LIVE}",
+                self.task,
+                channel_role::presents(self.author)
+            ),
         ];
         if !self.wishes.trim().is_empty() {
             system.insert(1, self.wishes.to_owned());
@@ -117,7 +121,11 @@ impl Ask<'_> {
         let seed = self.facts.chars().count()
             + self.memory.today.num_days_from_ce().unsigned_abs() as usize
             + self.author as usize;
-        text.push_str(&format!("\n{}\nНапиши реплику.", speech::opening(seed)));
+        text.push_str(&format!(
+            "\n{}{}\nНапиши реплику.",
+            speech::opening(seed),
+            channel_role::line_cue(self.author)
+        ));
         ChatRequest {
             system,
             turns: vec![Turn {
@@ -242,7 +250,7 @@ impl Essay<'_> {
                 self.note
             ));
         }
-        text.push_str(&cue(self.author));
+        text.push_str(&channel_role::cue(self.author));
         let accept = |t: &str| {
             faithful(t, self.facts)
                 .filter(|t| self.memory.allows(t, self.author, self.facts) && fits(t))
@@ -250,23 +258,6 @@ impl Essay<'_> {
         let draft = accept(&ask(llm, model, system, text).await.ok()?)?;
         Some(channel_style::polish(llm, model, self.author, draft, accept).await)
     }
-}
-
-/// Напоминание о роли в самом конце запроса: после темы и заметок модель успевает забыть, кто она, и пишет ровным голосом.
-fn cue(m: Mascot) -> String {
-    format!(
-        "\n\nВсё выше про тему, а пишешь ты, {}. {} Перечитай текст, прежде чем отдать: абзац, который мог бы написать любой из коллег, перепиши своим голосом.",
-        m.name(),
-        m.character().cue
-    )
-}
-
-/// Образец поста с мнением для задания рубрики.
-pub(super) fn column(m: Mascot) -> String {
-    format!(
-        "Вот твой пост на другую тему, целиком. Держи этот темп и напор, а сценку, шутки и обороты придумай новые:\n{}\n\n",
-        m.character().column
-    )
 }
 
 /// Свободный запрос редакции без образа маскота (темы рубрики). Проверка ответа — на вызывающем.
@@ -435,18 +426,6 @@ mod tests {
     }
 
     #[test]
-    fn a_post_request_shows_the_whole_sample_and_ends_with_the_role() {
-        for m in Mascot::ALL {
-            let c = m.character();
-            assert!(
-                column(m).contains(c.column) && cue(m).contains(c.cue),
-                "{m:?}"
-            );
-            assert!(cue(m).contains(m.name()), "{m:?}");
-        }
-    }
-
-    #[test]
     fn wishes_go_between_the_persona_and_the_rules() {
         let recent = ["Старая реплика".to_owned()];
         let mut ask = Ask {
@@ -464,7 +443,10 @@ mod tests {
         let req = ask.request();
         assert_eq!(req.system[0], Mascot::Rei.character().prompt());
         assert_eq!(req.system[1], "Теплее");
-        assert!(req.system[2].starts_with(&format!("Реплика к подборке. {SELF} {CLEAR} Одно-два")));
+        assert!(
+            req.system[2].starts_with("Реплика к подборке. ")
+                && req.system[2].contains(&format!("{SELF} {CLEAR} Одно-два"))
+        );
         assert!(
             req.turns[0]
                 .text
