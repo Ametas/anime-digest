@@ -158,6 +158,8 @@ flowchart LR
 Боты, созданные `make new-bot`, уже используют `libs/go/botmw`. Middleware на каждый апдейт создаёт пользователя,
 обновляет `last_seen` и статус бота, разбирает deep-link `/start` (`ref_<код>`, `from_<бот>`, `plan_<тариф>`),
 передаёт `X-On-Behalf-Of` и `X-Request-Id`, обрабатывает `my_chat_member` (бот заблокирован/разблокирован).
+Бот отвечает только в личке: апдейты из групп middleware отбрасывает, пользователя по ним не заводит. Боту, который работает в группе
+(модерация, канал), нужен `Groups: true` в `botmw.Config`.
 Сессию достают через `botmw.SessionFrom(ctx)`. Готовые помощники: `BuyProKeyboard`, `LimitExhausted`,
 `FeatureUnavailable`, `ReplyAPIError`, `HubLink`. Лимит тратят так:
 

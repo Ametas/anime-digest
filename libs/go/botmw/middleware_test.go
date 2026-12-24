@@ -209,3 +209,29 @@ func TestHubLinkIsBuiltFromTheRegistryAndCached(t *testing.T) {
 		t.Errorf("пустой результат не должен дёргать реестр на каждый вызов: %d", empty.botsN)
 	}
 }
+
+func TestAPersonalBotStaysSilentInGroups(t *testing.T) {
+	group := models.Chat{ID: -100, Type: models.ChatTypeSupergroup}
+	from := &models.User{ID: 8, FirstName: "Друг"}
+	text := &models.Update{Message: &models.Message{Text: "шо", From: from, Chat: group}}
+	start := &models.Update{Message: &models.Message{Text: "/start", From: from, Chat: group}}
+	press := &models.Update{CallbackQuery: &models.CallbackQuery{From: *from, Message: models.MaybeInaccessibleMessage{
+		Type: models.MaybeInaccessibleMessageTypeMessage, Message: &models.Message{Chat: group}}}}
+	stale := &models.Update{CallbackQuery: &models.CallbackQuery{From: *from, Message: models.MaybeInaccessibleMessage{
+		Type: models.MaybeInaccessibleMessageTypeInaccessibleMessage, InaccessibleMessage: &models.InaccessibleMessage{Chat: group}}}}
+	for name, u := range map[string]*models.Update{"текст": text, "команда": start, "кнопка": press, "старая кнопка": stale} {
+		api := &fakeAPI{}
+		if _, called := run(newMW(api), u); called || len(api.calls) != 0 {
+			t.Errorf("%s: бот ответил в группе (called=%v, calls=%d)", name, called, len(api.calls))
+		}
+		// бот чата модерации в группе работает
+		moderation := New(Config{API: &fakeAPI{}, BotCode: "moderation", Groups: true})
+		if _, called := run(moderation, u); !called {
+			t.Errorf("%s: бот модерации не получил апдейт", name)
+		}
+	}
+	paid := &models.Update{Message: &models.Message{From: from, Chat: group, SuccessfulPayment: &models.SuccessfulPayment{}}}
+	if _, called := run(newMW(&fakeAPI{}), paid); !called {
+		t.Error("оплата потерялась")
+	}
+}
