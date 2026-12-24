@@ -3,6 +3,7 @@
 use super::{
     card::DIVIDER,
     preparation::{Edition, Job},
+    prose::{self, MARKS},
     rubric::Snapshot,
     titles::{Facts, Title, editorial_title_cols},
     *,
@@ -193,7 +194,7 @@ pub(super) async fn prepare(
         Essay {
             author,
             wishes: &job.prompt,
-            task: &format!("{}{RETELL}", channel_role::tells(author)),
+            task: &format!("{}{RETELL}{MARKS}", channel_role::tells(author)),
             facts: &format!("Заметки редактора:\n{}", draft.text),
             note: &job.note,
             // владелец пишет сам: коллег в его пост не зовём
@@ -227,16 +228,12 @@ fn render(
     author: Mascot,
     site: Option<&str>,
 ) -> (String, String) {
-    // Текст владельца уходит с его разметкой, ответ модели экранируем по абзацам.
-    let body = match told {
-        Some(text) => text
-            .split("\n\n")
-            .map(escape)
-            .collect::<Vec<_>>()
-            .join("\n\n"),
-        None => draft.text.clone(),
+    // Текст владельца уходит с его разметкой, ответ модели размечен частями.
+    let (text, body) = match told {
+        Some(told) => prose::render(told),
+        None => (draft.text.clone(), draft.text.clone()),
     };
-    let mut plain = format!("{}\n\n{}", draft.headline, told.unwrap_or(&draft.text));
+    let mut plain = format!("{}\n\n{text}", draft.headline);
     let mut rich = format!(
         "![](tg://photo?id=cover)\n\n**{}**\n\n{body}",
         escape(&draft.headline)

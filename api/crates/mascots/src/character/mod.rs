@@ -43,7 +43,7 @@ pub struct Character {
     pub story: &'static str,
     /// Описание завязки [`BLURB_SOURCE`] своими словами.
     pub blurb: &'static str,
-    /// Пост с мнением, целиком. Тема у всех одна, чтобы разница была только в характере. Без такого образца модель пишет ровное эссе.
+    /// Пост с мнением, целиком, в разметке рубрик. Тема у всех одна, чтобы разница была только в характере. Без такого образца модель пишет ровное эссе.
     pub column: &'static str,
     /// Говорит громко: длинный текст без восклицаний для него не годится.
     pub loud: bool,
@@ -199,11 +199,16 @@ mod tests {
     }
 
     #[test]
-    fn sample_columns_differ_by_temper_and_fit_a_post() {
+    fn sample_columns_differ_by_temper_and_are_split_into_parts() {
         for m in Mascot::ALL {
             let c = m.character().column;
-            assert!((350..=800).contains(&c.chars().count()), "{m:?}");
-            assert_eq!(c.split("\n\n").count(), 3, "{m:?}");
+            assert!((350..=700).contains(&c.chars().count()), "{m:?}");
+            assert!(
+                c.starts_with("Коротко: ") && c.contains("\n\nИтог: "),
+                "{m:?}"
+            );
+            assert_eq!(c.matches("\n\n== ").count(), 2, "{m:?}");
+            assert_eq!(c.matches("\n- ").count(), 3, "{m:?}");
             assert_eq!(m.tells(c), Tells::default(), "{m:?}");
         }
         assert!(Kai.character().column.matches('!').count() >= 5);

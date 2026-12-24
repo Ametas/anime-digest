@@ -1,6 +1,6 @@
 //! Реакции коллег под постами и экран памяти маскотов.
 use super::{
-    channel_memory::{PLAIN, digest, morning, published},
+    channel_memory::{PLAIN, TEASE, digest, morning, published},
     editorial::{CHANNEL, poll, req, send},
     editorial_rubrics::{model, reply},
 };
@@ -8,8 +8,6 @@ use crate::common::{COVER, mock::Mock};
 use anime_api::services::{channel_digest, channel_memory, channel_posts, editorial::*};
 use anime_mascots::Mascot;
 use sqlx::PgPool;
-
-const TEASE: &str = "Кай вчера пообещал посмотреть всё залпом. Восклицательных знаков было больше, чем плана. Я составила план за него, пусть попробует.";
 
 async fn reactions(db: &PgPool, mode: &str) {
     sqlx::query("update hub.digest_settings set reactions=$1")
@@ -60,8 +58,8 @@ fn opinion(who: &str, score: i32) -> String {
 /// Текст с приметами машинного письма автор правит один раз; правка, которая не лучше или не проходит проверки, не берётся.
 #[sqlx::test]
 async fn a_draft_that_sounds_like_a_machine_is_edited_once(db: PgPool) {
-    const DRAFT: &str = "Привычка — это не слабость, это способ держать вечер в порядке. Я пробовала иначе; вышло хуже, чем с привычкой.";
-    const EDITED: &str = "Без привычки у меня разваливается весь вечер. Один раз попробовала обойтись без неё и до ночи искала, что включить.";
+    const DRAFT: &str = "Коротко: привычка — это не слабость, это способ держать вечер в порядке. Я пробовала иначе; вышло хуже, чем с привычкой.";
+    const EDITED: &str = "Коротко: без привычки у меня разваливается весь вечер. Один раз попробовала обойтись без неё и до ночи искала, что включить.";
     let (task, mock) = edition(&db, &[DRAFT, EDITED], "never", false).await;
     assert!(task.markdown.contains("разваливается весь вечер"));
     assert!(!task.markdown.contains("способ держать"));
