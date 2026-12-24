@@ -34,6 +34,8 @@ type Config struct {
 	API     API
 	BotCode string // код этого бота в реестре, например "diary"
 	Log     *slog.Logger
+	// Groups — бот работает и в группах (чат модерации). Остальные отвечают только в личке: в группе их экраны показали бы всем чужие данные.
+	Groups bool
 	// StateTimeout — потолок на вызов API из middleware (по умолчанию 3 с): медленный API не должен
 	// задерживать ответ пользователю, а для платежей — упираться в 10 секунд Telegram.
 	StateTimeout time.Duration
@@ -98,6 +100,8 @@ func actorOf(u *models.Update) (actor, bool) {
 		a := actor{user: &u.CallbackQuery.From, chat: u.CallbackQuery.From.ID, typ: "private"}
 		if m := u.CallbackQuery.Message.Message; m != nil {
 			a.chat, a.typ = m.Chat.ID, string(m.Chat.Type)
+		} else if m := u.CallbackQuery.Message.InaccessibleMessage; m != nil {
+			a.chat, a.typ = m.Chat.ID, string(m.Chat.Type)
 		}
 		return a, true
 	case u.MyChatMember != nil:
@@ -134,10 +138,34 @@ func newRequestID(updateID int64) string {
 	return fmt.Sprintf("u%d-%s", updateID, hex.EncodeToString(b[:]))
 }
 
+// outside — апдейт из группы или канала для бота, который работает только в личке. Смену своего статуса в чате и оплату пропускаем: оплату
+// терять нельзя, где бы её ни провели.
+func (m *Middleware) outside(a actor, u *models.Update) bool {
+	if m.cfg.Groups || a.typ == "" || a.typ == string(models.ChatTypePrivate) || u.MyChatMember != nil {
+		return false
+	}
+	return u.Message == nil || u.Message.SuccessfulPayment == nil
+}
+
+// refuse отвечает на кнопку, оставшуюся в группе; на сообщения бот молчит, чтобы не мешать разговору.
+func (m *Middleware) refuse(ctx context.Context, b *bot.Bot, u *models.Update) {
+	if u.CallbackQuery == nil || b == nil {
+		return
+	}
+	text := i18n.T(i18n.Lang(u.CallbackQuery.From.LanguageCode), "mw.private_only")
+	if _, err := b.AnswerCallbackQuery(ctx, &bot.AnswerCallbackQueryParams{CallbackQueryID: u.CallbackQuery.ID, Text: text}); err != nil {
+		m.cfg.Log.Debug("answer callback", "err", err)
+	}
+}
+
 // Wrap — middleware для bot.WithMiddlewares.
 func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 	return func(ctx context.Context, b *bot.Bot, update *models.Update) {
 		a, ok := actorOf(update)
+		if ok && m.outside(a, update) {
+			m.refuse(ctx, b, update) // пользователя тоже не заводим: он к боту не обращался
+			return
+		}
 		if !ok || a.user == nil || a.user.IsBot {
 			next(ctx, b, update)
 			return

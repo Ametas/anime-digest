@@ -18,6 +18,7 @@ func init() {
 		"mw.limit_exhausted":     "Лимит исчерпан: {feature} (использовано {used} из {limit}). На тарифе Pro лимиты выше.",
 		"mw.limit_exhausted_any": "Лимит исчерпан: {feature}. На тарифе Pro лимиты выше.",
 		"mw.feature_unavailable": "Эта возможность ({feature}) недоступна на вашем тарифе. Она входит в Pro.",
+		"mw.private_only":        "Я работаю только в личных сообщениях.",
 		"mw.rate_limited":        "Слишком много запросов. Подождите минуту и попробуйте снова.",
 	})
 }

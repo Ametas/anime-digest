@@ -54,7 +54,7 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 	}
 	b := &Bot{
 		api:       rt.API,
-		mw:        botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log}),
+		mw:        botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log, Groups: true}),
 		log:       rt.Log,
 		chatID:    chatID,
 		topicName: config.Get("MODERATION_TOPIC_NAME", "Проверка сайтов"),
