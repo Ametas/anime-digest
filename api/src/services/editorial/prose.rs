@@ -36,6 +36,13 @@ fn part(paragraph: &str) -> Option<Part<'_>> {
     (!t.is_empty()).then_some(part)
 }
 
+/// Разбит ли ответ на части: сплошной текст в канале не читают.
+pub(super) fn divided(body: &str) -> bool {
+    body.split("\n\n")
+        .filter_map(part)
+        .any(|p| matches!(p, Part::Lead(_) | Part::Head(_)))
+}
+
 /// Простой текст для истории и Rich Markdown. Абзацы разделены пустой строкой.
 pub(super) fn render(body: &str) -> (String, String) {
     let parts: Vec<_> = body.split("\n\n").filter_map(part).collect();
@@ -138,6 +145,7 @@ mod tests {
     fn an_unmarked_answer_stays_as_paragraphs() {
         let body = "Первый абзац.\n\nВторой: с двоеточием.";
         assert_eq!(render(body), (body.to_owned(), body.to_owned()));
+        assert!(!divided(body) && divided("Коротко: суть.\n\nТекст."));
         assert_eq!(render("Итог: — Уже с тире.").1, "*— Уже с тире.*");
         assert_eq!(item("Студия: OLM.").1, "**Студия:** OLM");
         // пустые метки не оставляют пустых строк

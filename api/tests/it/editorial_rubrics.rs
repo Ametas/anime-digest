@@ -390,6 +390,55 @@ async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
     assert_eq!(left[2].question, "Лишняя четвёртая тема?");
 }
 
+/// Пост с мнением выходит частями, а на сплошной текст просим второй вариант. Нет и его — выходит первый.
+#[sqlx::test]
+async fn an_opinion_is_split_into_parts_and_solid_text_is_asked_again(db: PgPool) {
+    const PARTS: &str = "Коротко: опенинг я не мотаю никогда!\n\n== Соседи знают слова ==\n\nВчера пел так громко, что снизу начали подпевать! Пришлось включить второй раз.\n\n== Мои правила ==\n\n- Первый раз смотрим молча\n- Дальше поём вместе!\n\nИтог: А ты мотаешь?";
+    for (answers, asked, split) in [
+        (vec![THOUGHT, PARTS], 2, true),
+        (vec![PARTS], 1, true),
+        (vec![THOUGHT, THOUGHT], 2, false),
+    ] {
+        let mock = Mock::start().await;
+        let answers = answers.into_iter().map(reply).collect();
+        mock.on("POST /v1/chat/completions", answers);
+        let llm = model(&db, &mock, "thoughts").await;
+        sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values(md5(random()::text),'Спор','{Да,Нет}','approved')")
+            .execute(&db)
+            .await
+            .unwrap();
+        let body = EditorialGenerate {
+            test: true,
+            day: None,
+            now: false,
+        };
+        generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
+            .await
+            .unwrap();
+        assert!(
+            prepare_one(&db, &llm, crate::common::COVER, None)
+                .await
+                .unwrap()
+        );
+        assert_eq!(mock.seen().len(), asked);
+        let (rich, plain): (String, String) = sqlx::query_as(
+            "select markdown,caption from hub.editorial_versions order by created_at desc,id desc,revision desc limit 1",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let parts = rich.contains("> опенинг я не мотаю")
+            && rich.contains("**Соседи знают слова**")
+            && rich.contains("- Первый раз смотрим молча")
+            && rich.contains("*— А ты мотаешь?*");
+        assert_eq!(parts, split, "{rich}");
+        assert!(
+            !plain.contains("==") && !plain.contains("Коротко:"),
+            "{plain}"
+        );
+    }
+}
+
 /// Доводит «Мысли вслух» до публикации в режиме без одобрения, возвращает id выпуска.
 async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
     let mock = Mock::start().await;
@@ -854,7 +903,7 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
     assert_eq!(sync_news(&db, &sources).await.unwrap(), 7);
     sync_news(&db, &sources).await.unwrap();
     let facts = r#"[{"fact":"Сериал получит второй сезон.","quote":"получит второй сезон"},{"fact":"Премьера ожидается в июле 2027 года.","quote":"Премьера запланирована на июль 2027 года"}]"#;
-    let text = "Второй сезон объявлен\n\nПродолжение обещают показать в июле 2027 года. Я уже отметила дату и советую вам сделать то же самое.\n\nЖдать недолго, если не считать дни.";
+    let text = "Второй сезон объявлен\n\nКоротко: продолжение обещают показать в июле 2027 года.\n\nЯ уже отметила дату и советую вам сделать то же самое.\n\nЖдать недолго, если не считать дни.";
     mock.on(
         "POST /v1/chat/completions",
         vec![reply(facts), reply(text), reply(facts), reply(text)],
