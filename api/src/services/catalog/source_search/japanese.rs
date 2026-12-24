@@ -47,7 +47,7 @@ pub(in super::super) async fn japanese_query(
         state,
         user_id,
         Request {
-            source: resolver,
+            source: Some(resolver),
             query,
             page: Some(1),
             limit: Some(RESOLVE_TOP as i64),

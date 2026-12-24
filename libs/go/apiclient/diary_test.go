@@ -67,8 +67,8 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 		method, uri = r.Method, r.URL.RequestURI()
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
-		case "/v1/catalog/search":
-			_, _ = io.WriteString(w, `{"items":[],"has_more":false,"next_offset":null,"from_shikimori":false}`)
+		case "/v1/catalog/source-search":
+			_, _ = io.WriteString(w, `{"source":"catalog","status":"empty","page":2,"items":[],"franchises":[],"has_more":false}`)
 		case "/v1/me/diary/entries":
 			if r.Method == http.MethodPost {
 				w.WriteHeader(http.StatusCreated)
@@ -84,11 +84,11 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 	})
 	ctx := WithUser(context.Background(), 1)
 
-	if _, err := h.Search(ctx, "атака титанов", 8, 16); err != nil {
+	if _, err := h.SearchSource(ctx, "", "атака титанов", 2, 8, false); err != nil {
 		t.Fatal(err)
 	}
 	path, q := query(t, uri)
-	if method != "GET" || path != "/v1/catalog/search" || q.Get("q") != "атака титанов" || q.Get("limit") != "8" || q.Get("offset") != "16" {
+	if method != "GET" || path != "/v1/catalog/source-search" || q.Has("source") || q.Get("q") != "атака титанов" || q.Get("limit") != "8" || q.Get("page") != "2" {
 		t.Errorf("поиск: %s %s", method, uri)
 	}
 

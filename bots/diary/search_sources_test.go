@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -21,6 +22,23 @@ func hit(source, id, name string) apiclient.SourceHit {
 
 func okPage(source string, page int64, hasMore bool, hits ...apiclient.SourceHit) *apiclient.SourceSearchPage {
 	return &apiclient.SourceSearchPage{Source: source, Status: apiclient.SearchStatusOk, Page: page, HasMore: hasMore, Items: hits}
+}
+
+// catalogView — экран результатов из каталога; хиты каталога открывают карточку тайтла по его id.
+func catalogView(query string, page int, hasMore bool, hits ...apiclient.SourceHit) View {
+	res := okPage(catalogSource, int64(page), hasMore, hits...)
+	if len(hits) == 0 {
+		res.Status = apiclient.SearchStatusEmpty
+	}
+	return searchScreenView(searchScreen{
+		Lang: "ru", Query: query, SID: "ab12c", Sources: []apiclient.SourceInfo{src(catalogSource, "Каталог")}, Active: catalogSource, Mode: modeTitles, Page: page, Result: res,
+	})
+}
+
+func catalogHit(id int64, name string) apiclient.SourceHit {
+	h := hit(catalogSource, strconv.FormatInt(id, 10), name)
+	h.TitleId = &id
+	return h
 }
 
 // twoSources — бот с двумя допущенными источниками и ответами по каждому.
@@ -69,8 +87,8 @@ func TestSearchGoesToTheDefaultSourceTheApiNamedAndKeepsTheStateShort(t *testing
 	if got := b.api.sourceCalls; len(got) != 1 || got[0] != (sourceCall{"shikimori", "поднятие уровня", 1}) {
 		t.Fatalf("запрос ушёл в источник по умолчанию: %+v", got)
 	}
-	if b.api.called("Search") != 0 {
-		t.Error("локальный поиск не вызывается, когда есть допущенные источники")
+	if b.api.called("Search") != 1 {
+		t.Error("сначала спрашивают каталог: он пуст, поэтому запрос ушёл дальше")
 	}
 	st := searchState(b)
 	if st.Query != "поднятие уровня" || st.Source != "shikimori" || len(st.ID) != 5 {
@@ -166,13 +184,13 @@ func TestSourcesComeFromTheApiNotFromTheCode(t *testing.T) {
 	b.api.sources = &apiclient.SourceList{Sources: []apiclient.SourceInfo{src("shikimori", "Shikimori")}, DefaultSource: p("shikimori")}
 	b.api.sourceRes["shikimori"] = okPage("shikimori", 1, false, hit("shikimori", "5", "X"))
 	b.press("sp:"+searchState(b).ID+":1", 50, false)
-	if got := b.api.sourceCalls[len(b.api.sourceCalls)-1]; got.Source != "shikimori" {
-		t.Fatalf("выбранный источник больше не допущен: %+v", got)
+	if searchState(b).Source != catalogSource {
+		t.Fatalf("выбранный источник больше не допущен: возвращаемся в каталог: %+v", searchState(b))
 	}
 	// переключение на недопущенный источник отклоняется
 	calls := len(b.api.sourceCalls)
 	b.press("sx:"+searchState(b).ID+":mal", 50, false)
-	if len(b.api.sourceCalls) != calls || searchState(b).Source != "shikimori" {
+	if len(b.api.sourceCalls) != calls || searchState(b).Source != catalogSource {
 		t.Error("недопущенный источник выбрать нельзя")
 	}
 }
@@ -191,6 +209,42 @@ func TestWithoutAllowedSourcesTheLocalCatalogSearchStillWorks(t *testing.T) {
 	b2.say("титаны")
 	if b2.api.called("Search") != 1 {
 		t.Fatalf("недоступный список источников не ломает поиск: %v", b2.api.calls)
+	}
+}
+
+func TestTheCatalogAnswersFirstAndTheSourcesStayOneTapAway(t *testing.T) {
+	b := twoSources()
+	b.api.search = &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 7, Name: "Атака титанов", ReleaseStatus: "released"}}}
+	b.say("титаны")
+	if len(b.api.sourceCalls) != 0 {
+		t.Fatalf("нашлось в каталоге, чужой источник не нужен: %+v", b.api.sourceCalls)
+	}
+	st := searchState(b)
+	kb := lastKB(b)
+	if !strings.Contains(kb, "Каталог|sx:"+st.ID+":catalog|primary") || !strings.Contains(kb, "Атака титанов|t:7:s.1|") {
+		t.Fatalf("вкладка каталога активна, тайтл открывает свою карточку: %s", kb)
+	}
+	b.press("sx:"+st.ID+":anilist", 50, false)
+	if got := b.api.sourceCalls; len(got) != 1 || got[0].Source != "anilist" {
+		t.Fatalf("источник по кнопке: %+v", got)
+	}
+	// новый запрос снова начинает с каталога; пустой каталог, выбранный кнопкой, никуда не перебрасывает
+	b.say("эхо")
+	if searchState(b).Source != catalogSource {
+		t.Errorf("новый запрос: %+v", searchState(b))
+	}
+	b.api.search = nil
+	calls := len(b.api.sourceCalls)
+	b.press("sx:"+searchState(b).ID+":catalog", 50, false)
+	if len(b.api.sourceCalls) != calls || !strings.Contains(b.tg.shownText(), "ничего не нашлось") {
+		t.Errorf("каталог выбран явно: %q", b.tg.shownText())
+	}
+}
+
+func TestACatalogFranchiseOpensItsOwnScreen(t *testing.T) {
+	g := apiclient.FranchiseGroup{GroupKey: p("catalog:12"), FranchiseId: p(int64(12)), Name: "Атака титанов", Titles: 3, Source: catalogSource, ExternalId: "7", TitleId: p(int64(7))}
+	if bt := groupButton("ru", g, 2); bt.Data != "fv:12:s.2" || !strings.HasSuffix(bt.Text, "· франшиза") {
+		t.Errorf("франшиза каталога: %+v", bt)
 	}
 }
 
@@ -456,10 +510,10 @@ func TestNoAnswerFromTheApiShowsSourceUnavailableWithRetryNotAGenericError(t *te
 		t.Errorf("экран «источник недоступен»: %q", text)
 	}
 	st := searchState(b)
-	if !strings.Contains(kb, "sp:"+st.ID+":1") || !strings.Contains(kb, "sx:"+st.ID+":anilist") {
+	if !strings.Contains(kb, "sp:"+st.ID+":1") || !strings.Contains(kb, "sx:"+st.ID+":anilist") || st.Source != "" {
 		t.Errorf("есть повтор и можно переключить источник: %s", kb)
 	}
-	// после восстановления тот же повтор возвращает результаты
+	// после восстановления тот же повтор возвращает результаты: в каталоге пусто, и API снова сам идёт в источник
 	b.api.sourceErr = nil
 	b.press("sp:"+st.ID+":1", 50, false)
 	if !strings.Contains(sprintMarkup(b.tg.sentOrEdited()), "Поднятие уровня") || !strings.Contains(b.tg.shownText(), "solo") {
@@ -570,9 +624,9 @@ func TestPagerIsThreeButtonsEvenOnASinglePageAndInTheLocalSearch(t *testing.T) {
 	if len(last) != 3 || last[0].Data != "nop" || last[2].Data != "nop" || last[1].Text != "1" {
 		t.Errorf("одна страница: %+v", last)
 	}
-	local := searchResultsView("ru", "атака", &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 1, Name: "Атака", ReleaseStatus: "released"}}}, 2)
+	local := catalogView("атака", 2, false, catalogHit(1, "Атака"))
 	lp := local.ClassicOnly[len(local.ClassicOnly)-1]
-	if len(lp) != 3 || lp[0].Data != "sp:1" || lp[1].Text != "2" || lp[2].Data != "nop" {
+	if len(lp) != 3 || lp[0].Data != "sp:ab12c:1" || lp[1].Text != "2" || lp[2].Data != "nop" {
 		t.Errorf("локальный поиск, последняя страница: %+v", lp)
 	}
 	if !strings.Contains(local.Rich, "<b>атака</b>") || !strings.Contains(local.Rich, "<th>Название</th><th>Тип</th><th>Год</th>") || strings.Contains(local.Rich, "Результаты") {
