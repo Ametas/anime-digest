@@ -1,6 +1,7 @@
 import * as RadixTabs from '@radix-ui/react-tabs';
 import type { ReactNode } from 'react';
 import { Skeleton } from '../Skeleton';
+import { TabsPages, type TabsPagesProps } from '../Tabs';
 import styles from './DayTabs.module.css';
 
 export interface DayTab {
@@ -17,7 +18,7 @@ export interface DayTab {
   load?: { filled: number; total: number; tone?: 'normal' | 'warn' | 'bad' };
 }
 
-export interface DayTabsProps {
+export interface DayTabsProps extends Pick<TabsPagesProps, 'onEdge' | 'onSwipe' | 'hint'> {
   days: DayTab[];
   value: string;
   onValueChange: (value: string) => void;
@@ -26,8 +27,8 @@ export interface DayTabsProps {
   children: ReactNode;
 }
 
-/** Неделя карточками-днями (вкладки): день недели, число, подпись. Выбранный день залит акцентом. Содержимое одно, под рядом. */
-export function DayTabs({ days, value, onValueChange, children, ...rest }: DayTabsProps) {
+/** Неделя карточками-днями (вкладки): день недели, число, подпись. Выбранный день залит акцентом. Содержимое одно, под рядом; на сенсорном экране дни листаются свайпом. */
+export function DayTabs({ days, value, onValueChange, onEdge, onSwipe, hint, children, ...rest }: DayTabsProps) {
   return (
     <RadixTabs.Root value={value} onValueChange={onValueChange}>
       <RadixTabs.List className={styles.week} aria-label={rest['aria-label']}>
@@ -45,7 +46,7 @@ export function DayTabs({ days, value, onValueChange, children, ...rest }: DayTa
           </RadixTabs.Trigger>
         ))}
       </RadixTabs.List>
-      <RadixTabs.Content value={value}>{children}</RadixTabs.Content>
+      <TabsPages values={days.map((d) => d.value)} value={value} onValueChange={onValueChange} onEdge={onEdge} onSwipe={onSwipe} hint={hint}>{children}</TabsPages>
     </RadixTabs.Root>
   );
 }

@@ -11,7 +11,9 @@
   transition: color var(--dur), border-color var(--dur);
 }
 
-.trigger:hover { color: var(--fg); }
+@media (hover: hover) {
+  .trigger:hover { color: var(--fg); }
+}
 
 .trigger[data-state='active'] { color: var(--fg); }
 
@@ -26,3 +28,16 @@
 .count { font-family: var(--display); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.05em; line-height: 1; }
 
 .bare { margin-bottom: 0; border-bottom: 0; }
+
+/* листание свайпом (`TabsPages`): вбок ведём сами, вверх-вниз прокручивает браузер */
+.hint { display: none; }
+
+@media (pointer: coarse) {
+  /* сдвинутая страница не должна растягивать экран; поля оставляют место теням карточек */
+  .track { overflow-x: clip; margin-inline: -16px; padding-inline: 16px; }
+
+  /* коротким списком тоже можно листать, проведя ниже него */
+  .page { min-height: 50dvh; touch-action: pan-y pinch-zoom; }
+
+  .hint { display: block; margin: -8px 0 16px; color: var(--muted); font-size: 0.8125rem; text-align: center; }
+}

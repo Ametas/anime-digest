@@ -19,7 +19,9 @@
   transition: background-color var(--dur), border-color var(--dur), color var(--dur);
 }
 
-.day:hover { border-color: var(--accent); }
+@media (hover: hover) {
+  .day:hover { border-color: var(--accent); }
+}
 
 .day:active { transform: scale(0.97); }
 
@@ -33,11 +35,15 @@
 /* радиальный ховер от точки входа курсора */
 .day::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--fill); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); transition: clip-path 0.3s var(--out); }
 
-.day[data-state='inactive']:hover::before, .day[data-state='inactive']:focus-visible::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
+.day[data-state='inactive']:focus-visible::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
 
-.day[data-state='inactive']:hover { color: var(--on-fill); }
+@media (hover: hover) {
+  .day[data-state='inactive']:hover::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
 
-.day[data-state='inactive']:hover .w, .day[data-state='inactive']:hover .c { color: inherit; }
+  .day[data-state='inactive']:hover { color: var(--on-fill); }
+
+  .day[data-state='inactive']:hover .w, .day[data-state='inactive']:hover .c { color: inherit; }
+}
 
 .w, .c { color: var(--muted); font-size: 0.75rem; transition: color var(--dur); }
 
@@ -61,9 +67,17 @@
 .load[data-tone='bad'] i[data-on] { background: var(--bad); }
 
 /* на залитом акцентом дне (выбран или под курсором) деления рисуем цветом текста */
-.day:is([data-state='active'], :hover) .load i { background: color-mix(in srgb, var(--on-fill) 28%, transparent); }
+.day[data-state='active'] .load i { background: color-mix(in srgb, var(--on-fill) 28%, transparent); }
 
-.day:is([data-state='active'], :hover) .load i[data-on] { background: var(--on-fill); }
+@media (hover: hover) {
+  .day:hover .load i { background: color-mix(in srgb, var(--on-fill) 28%, transparent); }
+}
+
+.day[data-state='active'] .load i[data-on] { background: var(--on-fill); }
+
+@media (hover: hover) {
+  .day:hover .load i[data-on] { background: var(--on-fill); }
+}
 
 @media (max-width: 40rem) {
   .week { gap: 4px; }

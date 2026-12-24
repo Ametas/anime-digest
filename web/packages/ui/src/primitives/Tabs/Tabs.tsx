@@ -1,7 +1,8 @@
 import * as RadixTabs from '@radix-ui/react-tabs';
 import clsx from 'clsx';
-import { type ComponentProps, useRef } from 'react';
+import { type ComponentProps, type ReactNode, useCallback, useRef } from 'react';
 import { useSlider } from '../../hooks/useSlider';
+import { useSwipe } from '../../hooks/useSwipe';
 import styles from './Tabs.module.css';
 
 export const Tabs = RadixTabs.Root;
@@ -38,3 +39,46 @@ export function TabsTrigger({ className, count, children, ...rest }: TabsTrigger
 }
 
 export const TabsContent = RadixTabs.Content;
+
+export interface TabsPagesProps {
+  /** Все вкладки по порядку: по ним листает свайп. */
+  values: readonly string[];
+  value: string;
+  onValueChange: (value: string) => void;
+  /** Листнули дальше крайней вкладки (следующая неделя). Нет — за край не листается. */
+  onEdge?: (step: 1 | -1) => void;
+  /** Переключили свайпом, а не нажатием. */
+  onSwipe?: () => void;
+  /** Подсказка о жесте; видна только на сенсорном экране. */
+  hint?: string;
+  children: ReactNode;
+}
+
+/** Содержимое вкладок, которое на сенсорном экране листается свайпом вбок. Одно на все вкладки: меняется вместе с `value`. */
+export function TabsPages({ values, value, onValueChange, onEdge, onSwipe, hint, children }: TabsPagesProps) {
+  const page = useRef<HTMLDivElement>(null);
+  const beside = (step: 1 | -1) => values[values.indexOf(value) + step];
+  const swipe = useSwipe({
+    direction: 'sideways', distance: 64, pull: 0.35,
+    can: (step) => beside(step) !== undefined || onEdge !== undefined,
+    onSwipe: (step) => {
+      const next = beside(step);
+      if (next === undefined) onEdge?.(step);
+      else onValueChange(next);
+      onSwipe?.();
+      // листали из середины длинного списка: показываем начало новой вкладки и сам ряд, чтобы было видно, где мы
+      const list = page.current?.closest('[data-orientation]:not([role="tabpanel"])')?.querySelector('[role="tablist"]');
+      if (list && list.getBoundingClientRect().top < 0) list.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    },
+  });
+  const attach = useCallback((el: HTMLDivElement | null) => {
+    page.current = el;
+    return swipe(el);
+  }, [swipe]);
+  return (
+    <div className={styles.track}>
+      {hint && <p className={styles.hint} aria-hidden="true">{hint}</p>}
+      <RadixTabs.Content ref={attach} value={value} className={styles.page}>{children}</RadixTabs.Content>
+    </div>
+  );
+}

@@ -41,7 +41,9 @@
   transition: color var(--dur-fast), background-color var(--dur), transform var(--dur-fast) var(--spring);
 }
 
-.link:hover { color: var(--fg); transform: scale(1.12); }
+@media (hover: hover) {
+  .link:hover { color: var(--fg); transform: scale(1.12); }
+}
 .link:active { transform: scale(0.9); }
 .link[aria-current='page'], .link[data-current] { color: var(--on-fill); }
 
@@ -67,7 +69,11 @@
   transition: opacity var(--dur-fast), translate var(--dur) var(--out);
 }
 
-.link:hover::after, .link:focus-visible::after { opacity: 1; translate: 0 -50%; }
+.link:focus-visible::after { opacity: 1; translate: 0 -50%; }
+
+@media (hover: hover) {
+  .link:hover::after { opacity: 1; translate: 0 -50%; }
+}
 
 /* узкий экран: панель снизу во всю ширину, главные разделы и «Ещё» поровну по ширине; остальное — в меню «Ещё» */
 @media (max-width: 45rem) {
@@ -84,7 +90,7 @@
   .rail .logo, .link, .nav[data-ready] .indicator { transition: none; }
 }
 
-/* ручка: панель тянется вверх */
+/* ручка на верхней кромке: панель тянется вверх; внутри она задевала бы выбранный раздел */
 @media (max-width: 45rem) and (pointer: coarse) {
-  .rail::before { content: ''; position: absolute; top: 4px; left: 50%; width: 28px; height: 3px; translate: -50% 0; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 26%, transparent); }
+  .rail::before { content: ''; position: absolute; top: -3px; left: 50%; width: 36px; height: 5px; translate: -50% 0; border-radius: var(--r-pill); background: var(--bd3); }
 }

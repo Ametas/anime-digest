@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, DayTabs, DayTabsSkeleton, EmptyState, SkeletonGroup, SkeletonList } from '@anime-hub/ui';
 import { useState } from 'react';
+import { useGestureHint } from '../gestures';
 import { useSchedule, useToday } from './hooks';
 import { addDays, type IsoDay, isOut, type ScheduleItem, weekDays, weekStart } from './model';
 import { Slot } from './Slot';
@@ -30,6 +31,13 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
   const schedule = useSchedule(from, addDays(from, 6));
   const day = chosen && days.includes(chosen) ? chosen : days.includes(today) ? today : from;
   const move = (weeks: number) => { setFrom(addDays(from, weeks * 7)); setChosen(null); };
+  // листнули за воскресенье или понедельник: соседняя неделя с ближайшего дня
+  const turn = (step: 1 | -1) => {
+    const next = addDays(from, step * 7);
+    setFrom(next);
+    setChosen(step > 0 ? next : addDays(next, 6));
+  };
+  const hint = useGestureHint('tabs', true);
   const itemsOf = (d: IsoDay): ScheduleItem[] => schedule.data?.days.find((x) => x.date === d)?.items ?? [];
   const items = itemsOf(day);
   const nowStamp = new Date();
@@ -49,6 +57,9 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
         aria-label={t('schedule.week')}
         value={day}
         onValueChange={setChosen}
+        onEdge={turn}
+        onSwipe={hint.learned}
+        hint={hint.shown ? t('schedule.swipe') : undefined}
         days={days.map((d) => ({
           value: d,
           weekday: weekday(d),

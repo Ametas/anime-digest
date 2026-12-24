@@ -29,7 +29,9 @@
 
 .card { display: flex; flex: 1; flex-direction: column; gap: 14px; transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
 
-.card:hover { translate: 0 -4px; border-color: var(--accent); }
+@media (hover: hover) {
+  .card:hover { translate: 0 -4px; border-color: var(--accent); }
+}
 
 .cardPrice { margin: 0; font-family: var(--display); font-size: 1.5rem; font-weight: 700; }
 
@@ -43,7 +45,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .card { transition: none; }
-  .card:hover { translate: none; }
+
+  @media (hover: hover) {
+    .card:hover { translate: none; }
+  }
 }
 
 /* заглушка шапки тарифа */

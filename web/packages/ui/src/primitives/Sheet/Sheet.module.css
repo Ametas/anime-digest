@@ -123,7 +123,10 @@
 .popup.viewport { position: fixed; inset: 0; width: 100%; height: 100dvh; }
 .popup:is(.cinema, .viewport) .body { padding: 0; }
 .popup:is(.cinema, .viewport) .closeFloat { right: 10px; top: 10px; background: var(--deep); }
-.popup .closeFloat:hover { border-color: currentColor; }
+
+@media (hover: hover) {
+  .popup .closeFloat:hover { border-color: currentColor; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .stage { animation: dim 360ms var(--out); }
@@ -138,44 +141,54 @@
 
 @keyframes depart { 85% { opacity: 1; } 100% { opacity: 0; } }
 
-/* вариант dock: нижнее меню выросло вверх. Нижний ряд стоит там же, где стояла панель, поэтому палец с кнопки не уводим */
+/* вариант dock: нижнее меню вырастает вверх. Панель меняет высоту по-настоящему, поэтому рамка и скругления целы на каждом кадре, а нижний ряд
+   стоит там же, где стояло меню: палец с кнопки уводить не нужно */
 .dock {
+  --bar: 56px;
+  --rows: min(calc(var(--inner, 0px) - var(--swipe, 0px)), calc(100dvh - var(--bar) - 26px - var(--safe-top) - var(--safe-bottom)));
+
   inset: auto max(12px, var(--safe-right)) max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+  display: grid;
+  grid-template-rows: var(--rows) var(--bar);
   width: auto;
-  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
   border: 1px solid var(--line);
   border-radius: var(--r-dock);
-  box-shadow: var(--shadow-pop);
   touch-action: none;
+  transition: grid-template-rows var(--dur) var(--spring-soft);
   animation: grow var(--dur) var(--out);
-
-  --bar: 58px;
 }
+
+.dock[data-dragging] { transition: none; }
 
 .dock::after { content: none; }
 
-.dock .body { padding: 22px 12px 8px; animation: lift var(--dur-slow) var(--spring); }
+.dock .body { min-height: 0; padding: 0; touch-action: none; }
 
-.bar { display: flex; flex: none; align-items: center; justify-content: space-around; padding: 6px; border-top: 1px solid var(--line); }
+.inner { padding: 20px 12px 10px; animation: fade var(--dur) ease-out; }
 
-.closeDock { display: grid; place-items: center; width: 44px; height: 44px; border: none; border-radius: var(--r-round); background: var(--s2); color: var(--fg); cursor: pointer; }
+.bar { position: relative; display: flex; align-items: center; justify-content: space-around; padding: 6px; }
 
-.dock[data-state='closed'], .dock[data-swiped][data-state='closed'] { animation: tuck var(--dur) var(--out) forwards; }
+/* черта появляется вместе с содержимым: у свёрнутого меню её нет */
+.bar::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: var(--line); animation: fade var(--dur) ease-out; }
 
-.dock[data-state='closed'] .body { animation: fadeOut var(--dur-fast) ease forwards; }
+.closeDock { display: grid; place-items: center; width: 44px; height: 44px; border: none; border-radius: var(--r-round); background: var(--s2); color: var(--fg); cursor: pointer; animation: fade var(--dur) ease-out; }
 
-@keyframes grow { from { clip-path: inset(calc(100% - var(--bar)) 0 0 round var(--r-dock)); } to { clip-path: inset(0 round var(--r-dock)); } }
+.dock[data-state='closed'], .dock[data-swiped][data-state='closed'] { transition: none; animation: shrink var(--dur) var(--out) forwards; }
 
-@keyframes tuck { from { transform: translateY(var(--swipe, 0)); clip-path: inset(0 round var(--r-dock)); } to { transform: none; clip-path: inset(calc(100% - var(--bar)) 0 0 round var(--r-dock)); } }
+.dock[data-state='closed'] .inner, .dock[data-state='closed'] .bar::before, .dock[data-state='closed'] .closeDock { animation: fadeOut var(--dur-fast) ease-in forwards; }
 
-@keyframes lift { from { opacity: 0; transform: translateY(28px); } }
+@keyframes grow { from { grid-template-rows: 0 var(--bar); } }
+
+@keyframes shrink { to { grid-template-rows: 0 var(--bar); } }
 
 @media (pointer: coarse) {
-  .dock::before { top: 8px; left: 50%; width: 36px; height: 4px; translate: -50% 0; }
-  .dock .hint { position: static; margin: 20px 16px 0; padding: 0; translate: none; background: none; color: var(--muted); font-weight: 400; text-align: center; white-space: normal; animation: none; }
+  /* ручка лежит на верхней кромке: внутри она задевала бы кнопки */
+  .dock::before { top: -3px; left: 50%; width: 36px; height: 5px; translate: -50% 0; background: var(--bd3); }
+  .dock .hint { position: static; margin: 0 0 14px; padding: 0; translate: none; background: none; color: var(--muted); font-weight: 400; text-align: center; white-space: normal; animation: none; }
   .dock.hinted { animation: grow var(--dur) var(--out); }
+  .dock.hinted[data-state='closed'] { animation: shrink var(--dur) var(--out) forwards; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .overlay, .content, .dock, .dock .body, .hinted { animation: none; }
+  .overlay, .content, .dock, .inner, .hinted { animation: none; }
 }

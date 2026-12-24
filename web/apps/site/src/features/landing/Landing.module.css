@@ -80,7 +80,9 @@
 
 .impCard { display: grid; gap: 8px; height: 100%; padding: clamp(16px, 1.4vw, 28px); transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
 
-.impCard:hover { translate: 0 -4px; border-color: var(--sakura); }
+@media (hover: hover) {
+  .impCard:hover { translate: 0 -4px; border-color: var(--sakura); }
+}
 
 .num { display: grid; place-items: center; width: 28px; height: 28px; margin-bottom: 6px; border-radius: var(--r-round); background: linear-gradient(135deg, var(--sakura), var(--accent)); color: var(--ink); font-size: 0.8125rem; font-weight: 800; }
 
@@ -111,5 +113,8 @@
 @media (prefers-reduced-motion: reduce) {
   .word, .feat, .bloom, .hintDot::after { animation: none; }
   .impCard { transition: none; }
-  .impCard:hover { translate: none; }
+
+  @media (hover: hover) {
+    .impCard:hover { translate: none; }
+  }
 }

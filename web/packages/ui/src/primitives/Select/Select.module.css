@@ -7,7 +7,9 @@
 /* скругление не больше половины обычной высоты: у значения в несколько строк «таблетка» подрезала бы углы текста */
 .trigger { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 8px 14px 8px 16px; border: 1px solid var(--bd); border-radius: min(var(--r-pill), 22px); background: var(--s1); color: var(--fg); font: inherit; text-align: left; cursor: pointer; transition: border-color var(--dur); }
 
-.trigger:hover { border-color: var(--bd3); }
+@media (hover: hover) {
+  .trigger:hover { border-color: var(--bd3); }
+}
 .trigger:focus-visible, .trigger[aria-expanded='true'] { border-color: var(--accent); outline-offset: 2px; }
 .trigger:disabled { cursor: not-allowed; opacity: 0.5; }
 

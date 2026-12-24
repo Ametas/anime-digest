@@ -29,6 +29,18 @@ export interface SheetProps {
 /** Пока шторка уезжает, на ней остаётся то, что было открыто: данные снаружи к этому моменту уже сброшены, и без этого уезжала бы пустая. */
 const Kept = memo(function Kept({ children }: { open: boolean; children: ReactNode }) { return children; }, (_, next) => !next.open);
 
+/** Панель `dock` растёт в высоту сама, без масок: рамка и скругление остаются целыми. Для этого заранее нужна высота содержимого. */
+function measure(el: HTMLElement) {
+  const inner = el.querySelector<HTMLElement>(`.${styles.inner}`);
+  if (inner) el.style.setProperty('--inner', `${inner.offsetHeight}px`);
+}
+
+/** Палец тянет панель вниз — она становится ниже; кнопки внизу остаются на месте. */
+function lower(el: HTMLElement, shift: number | null) {
+  el.style.setProperty('--swipe', `${shift ?? 0}px`);
+  el.toggleAttribute('data-dragging', shift !== null);
+}
+
 /**
  * Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. На сенсорном экране закрывается
  * свайпом вправо (панель `dock` — вниз).
@@ -41,12 +53,13 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
   const content = useRef<HTMLDivElement>(null);
   const swipe = useSwipe({
     direction: dock ? 'down' : 'right',
-    ...(dock ? { distance: 48, pull: 0.4 } : {}),
+    ...(dock ? { distance: 48, follow: lower } : {}),
     when: () => !popup,
     onSwipe: () => { onSwipe?.(); onOpenChange(false); },
   });
   const attach = useCallback((el: HTMLDivElement | null) => {
     content.current = el;
+    if (el) measure(el);
     return swipe(el);
   }, [swipe]);
   const dialog = (
@@ -67,7 +80,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
       } : undefined}
       {...(description ? {} : { 'aria-describedby': undefined })}
     >
-      {hint && <p className={styles.hint} aria-hidden="true">{hint}</p>}
+      {hint && !dock && <p className={styles.hint} aria-hidden="true">{hint}</p>}
       {hero ? (
         <Dialog.Title className={styles.sr}>{title}</Dialog.Title>
       ) : (
@@ -83,7 +96,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
             <Dialog.Close className={styles.closeFloat} aria-label={closeLabel}><X aria-hidden="true" size={18} /></Dialog.Close>
           </div>
         )}
-        {children}
+        {dock ? <div className={styles.inner}>{hint && <p className={styles.hint} aria-hidden="true">{hint}</p>}{children}</div> : children}
       </div>
       {footer && !dock && <footer className={styles.foot}>{footer}</footer>}
       {dock && (

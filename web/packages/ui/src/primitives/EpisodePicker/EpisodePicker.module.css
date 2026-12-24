@@ -6,7 +6,9 @@
 
 .ep { min-height: 40px; padding: 0; border: 1px solid var(--bd); border-radius: var(--r-sm); background: none; color: var(--muted); font: inherit; font-size: 0.8125rem; cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast) ease; }
 
-.ep:hover:not(:disabled) { border-color: var(--bd3); color: var(--fg); }
+@media (hover: hover) {
+  .ep:hover:not(:disabled) { border-color: var(--bd3); color: var(--fg); }
+}
 
 .ep:active:not(:disabled) { transform: scale(0.94); }
 

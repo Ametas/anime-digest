@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@anime-hub/ui';
+import { Tabs, TabsList, TabsPages, TabsTrigger } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
+import { useGestureHint } from '../gestures';
 import { ALL, type ListView, STATUSES, type Status } from './model';
 import { useSummary } from './hooks';
 import styles from './StatusTabs.module.css';
@@ -13,21 +14,25 @@ interface Props {
   children: ReactNode;
 }
 
-/** Вкладки статусов с крупными счётчиками из `GET /me/diary/summary`; содержимое — один список под активной вкладкой. */
+const TABS = [ALL, ...STATUSES];
+
+/** Вкладки статусов с крупными счётчиками из `GET /me/diary/summary`; содержимое — один список под активной вкладкой, листается свайпом. */
 export function StatusTabs({ view, onStatus, tools, children }: Props) {
   const { t } = useTranslation('site');
   const { number } = useFormat();
   const summary = useSummary();
   const current = view.status ?? ALL;
+  const hint = useGestureHint('tabs', true);
+  const choose = (next: string) => onStatus(next === ALL ? null : (next as Status));
   const count = (tab: string) => {
     if (!summary.data) return null;
     return number(tab === ALL ? summary.data.grouped_total : summary.data.grouped[tab as Status]);
   };
   return (
-    <Tabs value={current} onValueChange={(next) => onStatus(next === ALL ? null : (next as Status))}>
+    <Tabs value={current} onValueChange={choose}>
       <div className={styles.bar}>
         <TabsList bare aria-label={t('diary.tabs')}>
-          {[ALL, ...STATUSES].map((tab) => (
+          {TABS.map((tab) => (
             <TabsTrigger key={tab} value={tab} count={count(tab)}>
               {t(`diary.status.${tab}`)}
             </TabsTrigger>
@@ -35,7 +40,7 @@ export function StatusTabs({ view, onStatus, tools, children }: Props) {
         </TabsList>
         {tools}
       </div>
-      <TabsContent value={current}>{children}</TabsContent>
+      <TabsPages values={TABS} value={current} onValueChange={choose} onSwipe={hint.learned} hint={hint.shown ? t('diary.swipe') : undefined}>{children}</TabsPages>
     </Tabs>
   );
 }
