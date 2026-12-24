@@ -1,5 +1,6 @@
 //! «Теперь можно смотреть залпом»: завершённые сезоны, у которых озвучены все серии. Факты берём из локального каталога, модель пишет только реплику.
 use super::{
+    card::Site,
     listing::Listing,
     preparation::{Edition, Job},
     rubric::{Check, Snapshot},
@@ -101,7 +102,7 @@ pub(super) async fn prepare(
     db: &PgPool,
     llm: &Llm,
     bin: &str,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
     let snapshot = Facts::read(&job.facts)?;

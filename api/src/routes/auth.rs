@@ -29,7 +29,10 @@ use crate::{
         web::{self, LOGIN_STATE_COOKIE, SESSION_COOKIE},
     },
     error::{ApiError, Problem},
-    services::users,
+    services::{
+        users,
+        visits::{self, actions::guest_of},
+    },
     state::AppState,
 };
 
@@ -150,7 +153,7 @@ async fn sign_in(
     state: &AppState,
     headers: &HeaderMap,
     body: TelegramLoginBody,
-) -> Result<String, ApiError> {
+) -> Result<(String, bool), ApiError> {
     let rejected = |reason| ApiError::LoginRejected { reason };
     let token = hub_token(state).map_err(|_| rejected("disabled"))?;
     state
@@ -171,14 +174,15 @@ async fn sign_in(
     if !sessions.mark_login_seen(&login.hash).await? {
         return Err(rejected("replay"));
     }
-    let (user_id, _) = users::ensure(&state.db, login.telegram_id, None)
+    let (user_id, created) = users::ensure(&state.db, login.telegram_id, None)
         .await
         .map_err(|err| match err {
             // заблокированному вход закрыт: страница покажет «вход отключён для этого аккаунта»
             ApiError::AccountBlocked => rejected("disabled"),
             err => err,
         })?;
-    sessions.create(user_id, login.telegram_id).await
+    let token = sessions.create(user_id, login.telegram_id).await?;
+    Ok((token, created))
 }
 
 /// Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
@@ -203,8 +207,8 @@ pub async fn login(
 ) -> Result<Response, ApiError> {
     web::check_csrf(&Method::POST, &headers)?;
     let result = sign_in(&state, &headers, body).await;
-    let token = match result {
-        Ok(token) => token,
+    let (token, created) = match result {
+        Ok(done) => done,
         Err(err) => {
             if let ApiError::LoginRejected { reason } = &err {
                 tracing::info!(reason, "web login rejected");
@@ -212,6 +216,12 @@ pub async fn login(
             return Err(err);
         }
     };
+    // учёт посещений входу не мешает: сбой только в лог
+    if let Some(guest) = guest_of(&headers)
+        && let Err(error) = visits::guest_signed_in(&state.db, guest, created).await
+    {
+        tracing::warn!(%error, "guest sign-in was not counted");
+    }
     Ok((
         StatusCode::NO_CONTENT,
         AppendHeaders([
@@ -220,6 +230,7 @@ pub async fn login(
                 web::set_cookie(SESSION_COOKIE, &token, IDLE_TTL_SECS),
             ),
             (header::SET_COOKIE, web::clear_cookie(LOGIN_STATE_COOKIE)),
+            (header::SET_COOKIE, web::clear_cookie(web::GUEST_COOKIE)),
             (header::CACHE_CONTROL, "no-store".to_string()),
         ]),
     )

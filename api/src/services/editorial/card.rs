@@ -11,12 +11,19 @@ use crate::services::catalog::{
     slug::slug,
 };
 
+/// Наш сайт и метка рубрики: по ней аналитика узнаёт, какой пост привёл человека (Telegram этого не сообщает).
+#[derive(Clone, Copy)]
+pub(super) struct Site<'a> {
+    pub base: &'a str,
+    pub rubric: &'a str,
+}
+
 /// Разделитель между карточками.
 pub(super) const DIVIDER: &str = "\n\n---\n\n";
 
 impl Title {
     /// Простой текст для истории и таблица для Telegram.
-    pub fn card(&self, site: Option<&str>, with_year: bool) -> (String, String) {
+    pub fn card(&self, site: Option<Site<'_>>, with_year: bool) -> (String, String) {
         let name = excerpt::cut(&self.name, 140);
         let event = self.event.label();
         let kind = self.kind_line(with_year);
@@ -25,7 +32,12 @@ impl Title {
         let link = match site {
             Some(site) => format!(
                 "<a href=\"{}\">{}</a>",
-                esc(&format!("{site}{}", page::path(self.id, &slug(&self.orig)))),
+                esc(&format!(
+                    "{}{}?from=channel-{}",
+                    site.base,
+                    page::path(self.id, &slug(&self.orig)),
+                    site.rubric
+                )),
                 esc(&name)
             ),
             None => esc(&name),
@@ -102,12 +114,17 @@ mod tests {
 
     #[test]
     fn the_card_is_a_table_with_a_centered_link_and_a_wide_description() {
-        let (plain, rich) =
-            title("Врата <Штейна> & \"Ко\"").card(Some("https://site.example"), false);
+        let (plain, rich) = title("Врата <Штейна> & \"Ко\"").card(
+            Some(Site {
+                base: "https://site.example",
+                rubric: "news",
+            }),
+            false,
+        );
         assert_eq!(
             rich,
             "<table bordered>\
-<tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate\">Врата &lt;Штейна&gt; &amp; &quot;Ко&quot;</a></b></td></tr>\
+<tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate?from=channel-news\">Врата &lt;Штейна&gt; &amp; &quot;Ко&quot;</a></b></td></tr>\
 <tr><td colspan=\"3\" align=\"center\">Драма, Фантастика</td></tr>\
 <tr><td align=\"center\">12 эп.</td><td align=\"center\">≈ 4 ч 36 мин</td><td align=\"center\">★ 8.4</td></tr>\
 <tr><td colspan=\"3\" align=\"left\">Учёный шлёт письма в прошлое.</td></tr></table>"

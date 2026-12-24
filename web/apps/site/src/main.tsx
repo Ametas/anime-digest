@@ -6,5 +6,7 @@ import '@anime-hub/ui/styles.css';
 import { mountApp } from '@anime-hub/shell';
 import { resources } from './app/resources';
 import { routes } from './app/routes';
+import { readArrival } from './features/visits';
 
+readArrival();
 void mountApp({ resources, routes });

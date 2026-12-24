@@ -842,6 +842,36 @@ func (e Verdict) Valid() bool {
 	}
 }
 
+// Defines values for VisitEvent0Kind.
+const (
+	View VisitEvent0Kind = "view"
+)
+
+// Valid indicates whether the value is a known member of the VisitEvent0Kind enum.
+func (e VisitEvent0Kind) Valid() bool {
+	switch e {
+	case View:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VisitEvent1Kind.
+const (
+	Time VisitEvent1Kind = "time"
+)
+
+// Valid indicates whether the value is a known member of the VisitEvent1Kind enum.
+func (e VisitEvent1Kind) Valid() bool {
+	switch e {
+	case Time:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptResult defines model for AcceptResult.
 type AcceptResult struct {
 	// Created `false` — вы уже были друзьями, ничего не изменилось.
@@ -5384,6 +5414,54 @@ type VibixSettings struct {
 	PageSize     int32 `json:"page_size"`
 }
 
+// VisitBody defines model for VisitBody.
+type VisitBody struct {
+	Events []VisitEvent `json:"events"`
+
+	// From Метка из ссылки (`?from=`).
+	From *string `json:"from"`
+
+	// Referrer Откуда пришли (`document.referrer`); сохраняется только имя сайта.
+	Referrer *string `json:"referrer"`
+}
+
+// VisitChoice Считаем ли посещения этого браузера.
+type VisitChoice struct {
+	Counted bool `json:"counted"`
+
+	// KeepDays Сколько дней хранятся подробности.
+	KeepDays int32 `json:"keep_days"`
+}
+
+// VisitChoiceBody defines model for VisitChoiceBody.
+type VisitChoiceBody struct {
+	Counted bool `json:"counted"`
+}
+
+// VisitEvent Что случилось на странице.
+type VisitEvent struct {
+	union json.RawMessage
+}
+
+// VisitEvent0 Открыли страницу.
+type VisitEvent0 struct {
+	Kind VisitEvent0Kind `json:"kind"`
+	Path string          `json:"path"`
+}
+
+// VisitEvent0Kind defines model for VisitEvent.0.Kind.
+type VisitEvent0Kind string
+
+// VisitEvent1 Сколько секунд страницу смотрели с прошлого отчёта.
+type VisitEvent1 struct {
+	Kind    VisitEvent1Kind `json:"kind"`
+	Path    string          `json:"path"`
+	Seconds int32           `json:"seconds"`
+}
+
+// VisitEvent1Kind defines model for VisitEvent.1.Kind.
+type VisitEvent1Kind string
+
 // VocabEntry defines model for VocabEntry.
 type VocabEntry struct {
 	Key string `json:"key"`
@@ -6112,6 +6190,12 @@ type AutoRenewJSONRequestBody = AutoRenewRequest
 // SuccessfulJSONRequestBody defines body for Successful for application/json ContentType.
 type SuccessfulJSONRequestBody = SuccessfulPaymentRequest
 
+// RecordVisitJSONRequestBody defines body for RecordVisit for application/json ContentType.
+type RecordVisitJSONRequestBody = VisitBody
+
+// PutVisitChoiceJSONRequestBody defines body for PutVisitChoice for application/json ContentType.
+type PutVisitChoiceJSONRequestBody = VisitChoiceBody
+
 // AsTelegramFieldValue0 returns the union data inside the TelegramFieldValue as a TelegramFieldValue0
 func (t TelegramFieldValue) AsTelegramFieldValue0() (TelegramFieldValue0, error) {
 	var body TelegramFieldValue0
@@ -6198,6 +6282,68 @@ func (t TelegramFieldValue) MarshalJSON() ([]byte, error) {
 }
 
 func (t *TelegramFieldValue) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsVisitEvent0 returns the union data inside the VisitEvent as a VisitEvent0
+func (t VisitEvent) AsVisitEvent0() (VisitEvent0, error) {
+	var body VisitEvent0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromVisitEvent0 overwrites any union data inside the VisitEvent as the provided VisitEvent0
+func (t *VisitEvent) FromVisitEvent0(v VisitEvent0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeVisitEvent0 performs a merge with any union data inside the VisitEvent, using the provided VisitEvent0
+func (t *VisitEvent) MergeVisitEvent0(v VisitEvent0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsVisitEvent1 returns the union data inside the VisitEvent as a VisitEvent1
+func (t VisitEvent) AsVisitEvent1() (VisitEvent1, error) {
+	var body VisitEvent1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromVisitEvent1 overwrites any union data inside the VisitEvent as the provided VisitEvent1
+func (t *VisitEvent) FromVisitEvent1(v VisitEvent1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeVisitEvent1 performs a merge with any union data inside the VisitEvent, using the provided VisitEvent1
+func (t *VisitEvent) MergeVisitEvent1(v VisitEvent1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t VisitEvent) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *VisitEvent) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -8114,6 +8260,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
 	GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetVisitChoice Считаются ли посещения этого браузера и сколько дней хранятся.
+	//
+	// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+	GetVisitChoice(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecordVisitWithBody События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecordVisit События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisit(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutVisitChoiceWithBody Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoiceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutVisitChoice Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoice(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Get Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
 	// (тема, свой сезон, свои эффекты) хранится на его устройстве и сильнее сезона, но не сильнее запрета эффектов.
@@ -13106,6 +13287,91 @@ func (c *Client) GetPublicTitle(ctx context.Context, id int64, reqEditors ...Req
 // Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
 func (c *Client) GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicTitleSimilarRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetVisitChoice Считаются ли посещения этого браузера и сколько дней хранятся.
+//
+// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+func (c *Client) GetVisitChoice(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetVisitChoiceRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecordVisitWithBody События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *Client) RecordVisitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecordVisitRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecordVisit События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *Client) RecordVisit(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecordVisitRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutVisitChoiceWithBody Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *Client) PutVisitChoiceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutVisitChoiceRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutVisitChoice Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *Client) PutVisitChoice(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutVisitChoiceRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -22955,6 +23221,113 @@ func NewGetPublicTitleSimilarRequest(server string, id int64) (*http.Request, er
 	return req, nil
 }
 
+// NewGetVisitChoiceRequest constructs an http.Request for the GetVisitChoice method
+func NewGetVisitChoiceRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/visit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRecordVisitRequest calls the generic RecordVisit builder with application/json body
+func NewRecordVisitRequest(server string, body RecordVisitJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRecordVisitRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRecordVisitRequestWithBody constructs an http.Request for the RecordVisit method, with any body, and a specified content type
+func NewRecordVisitRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/visit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutVisitChoiceRequest calls the generic PutVisitChoice builder with application/json body
+func NewPutVisitChoiceRequest(server string, body PutVisitChoiceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutVisitChoiceRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutVisitChoiceRequestWithBody constructs an http.Request for the PutVisitChoice method, with any body, and a specified content type
+func NewPutVisitChoiceRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/visit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetRequest constructs an http.Request for the Get method
 func NewGetRequest(server string) (*http.Request, error) {
 	var err error
@@ -25500,6 +25873,43 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
 	GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error)
+
+	// GetVisitChoiceWithResponse Считаются ли посещения этого браузера и сколько дней хранятся.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+	GetVisitChoiceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetVisitChoiceResponse, error)
+
+	// RecordVisitWithBodyWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error)
+
+	// RecordVisitWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisitWithResponse(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error)
+
+	// PutVisitChoiceWithBodyWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoiceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error)
+
+	// PutVisitChoiceWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoiceWithResponse(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error)
 
 	// GetWithResponse Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
 	// (тема, свой сезон, свои эффекты) хранится на его устройстве и сильнее сезона, но не сильнее запрета эффектов.
@@ -37712,6 +38122,129 @@ func (r GetPublicTitleSimilarResponse) ContentType() string {
 	return ""
 }
 
+type GetVisitChoiceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitChoice
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetVisitChoiceResponse) GetJSON200() *VisitChoice {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetVisitChoiceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetVisitChoiceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetVisitChoiceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetVisitChoiceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RecordVisitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RecordVisitResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r RecordVisitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RecordVisitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RecordVisitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RecordVisitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutVisitChoiceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutVisitChoiceResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r PutVisitChoiceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutVisitChoiceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutVisitChoiceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutVisitChoiceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42168,6 +42701,73 @@ func (c *ClientWithResponses) GetPublicTitleSimilarWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseGetPublicTitleSimilarResponse(rsp)
+}
+
+// GetVisitChoiceWithResponse Считаются ли посещения этого браузера и сколько дней хранятся.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+func (c *ClientWithResponses) GetVisitChoiceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetVisitChoiceResponse, error) {
+	rsp, err := c.GetVisitChoice(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetVisitChoiceResponse(rsp)
+}
+
+// RecordVisitWithBodyWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *ClientWithResponses) RecordVisitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error) {
+	rsp, err := c.RecordVisitWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecordVisitResponse(rsp)
+}
+
+// RecordVisitWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *ClientWithResponses) RecordVisitWithResponse(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error) {
+	rsp, err := c.RecordVisit(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecordVisitResponse(rsp)
+}
+
+// PutVisitChoiceWithBodyWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *ClientWithResponses) PutVisitChoiceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error) {
+	rsp, err := c.PutVisitChoiceWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutVisitChoiceResponse(rsp)
+}
+
+// PutVisitChoiceWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *ClientWithResponses) PutVisitChoiceWithResponse(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error) {
+	rsp, err := c.PutVisitChoice(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutVisitChoiceResponse(rsp)
 }
 
 // GetWithResponse Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
@@ -51032,6 +51632,90 @@ func ParseGetPublicTitleSimilarResponse(rsp *http.Response) (*GetPublicTitleSimi
 			return nil, err
 		}
 		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetVisitChoiceResponse parses an HTTP response from a GetVisitChoiceWithResponse call
+func ParseGetVisitChoiceResponse(rsp *http.Response) (*GetVisitChoiceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetVisitChoiceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitChoice
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRecordVisitResponse parses an HTTP response from a RecordVisitWithResponse call
+func ParseRecordVisitResponse(rsp *http.Response) (*RecordVisitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RecordVisitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutVisitChoiceResponse parses an HTTP response from a PutVisitChoiceWithResponse call
+func ParsePutVisitChoiceResponse(rsp *http.Response) (*PutVisitChoiceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutVisitChoiceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	}
 

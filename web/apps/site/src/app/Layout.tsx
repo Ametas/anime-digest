@@ -4,6 +4,7 @@ import { matchPath, Outlet, useLocation } from 'react-router';
 import { TitleSheetHost } from '../features/diary';
 import { LookEffects } from '../features/look';
 import { SessionGate } from '../features/session';
+import { PRIVACY_PAGE, useVisits, VisitNotice } from '../features/visits';
 import styles from './Layout.module.css';
 import { GuestLayout } from './GuestLayout';
 import { MoreMenu } from './MoreMenu';
@@ -11,7 +12,7 @@ import { Rail } from './Rail';
 import { SettingsHost } from './SettingsHost';
 
 /** Экраны, открытые без входа: гость видит их в упрощённом каркасе (`GuestLayout`), а не уходит на страницу входа. На `/` гостю — лендинг. */
-const OPEN_PATHS = ['/', '/anime/:ref'];
+const OPEN_PATHS = ['/', '/anime/:ref', PRIVACY_PAGE];
 
 /** Каркас всех экранов за сессией: капсула навигации и экран. Выход и имя — в настройках. Открытые экраны гость видит без них. */
 export function Layout() {
@@ -23,19 +24,24 @@ export function Layout() {
     resetRise();
   }
   useEnterAnimation(path);
+  useVisits(path);
   const open = OPEN_PATHS.some((p) => matchPath(p, path));
   return (
-    <SessionGate guest={open ? <GuestLayout /> : undefined}>
-      <LookEffects />
-      <Rail />
-      <TitleSheetHost />
-      <SettingsHost />
-      <MoreMenu />
-      <div className={styles.main}>
-        <div className={styles.wrap}>
-          <Outlet />
+    <>
+      <SessionGate guest={open ? <GuestLayout /> : undefined}>
+        <LookEffects />
+        <Rail />
+        <TitleSheetHost />
+        <SettingsHost />
+        <MoreMenu />
+        <div className={styles.main}>
+          <div className={styles.wrap}>
+            <Outlet />
+          </div>
         </div>
-      </div>
-    </SessionGate>
+      </SessionGate>
+      {/* на самой странице о конфиденциальности ответ даёт переключатель */}
+      {path !== PRIVACY_PAGE && <VisitNotice />}
+    </>
   );
 }

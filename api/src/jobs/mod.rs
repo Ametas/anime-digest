@@ -265,6 +265,12 @@ pub async fn run(
             || cleanup::cleanup_published(db, cfg.outbox_retention_days)
         ),
         j.every(
+            "site_visits",
+            Duration::from_secs(1800),
+            uncounted,
+            || async { Ok(crate::services::visits::roll_up(db).await?) }
+        ),
+        j.every(
             "account_deletion",
             cfg.account_deletion_interval,
             uncounted,

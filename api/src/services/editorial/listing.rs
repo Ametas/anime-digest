@@ -1,7 +1,7 @@
 //! Пост со списком тайтлов: общая сборка для всех таких рубрик. Своими остаются отбор, заголовок, пометка и задача для реплики.
 use super::{
     blurbs,
-    card::DIVIDER,
+    card::{DIVIDER, Site},
     preparation::{Edition, Job},
     titles::{self, Facts, Title},
     *,
@@ -28,7 +28,7 @@ impl Listing<'_> {
         db: &PgPool,
         llm: &Llm,
         bin: &str,
-        site: Option<&str>,
+        site: Option<Site<'_>>,
         job: &Job,
     ) -> anyhow::Result<Edition> {
         let author = job.mascot()?;
@@ -107,7 +107,7 @@ struct Post<'a> {
     with_year: bool,
     note: &'a str,
     author: Mascot,
-    site: Option<&'a str>,
+    site: Option<Site<'a>>,
 }
 
 impl Post<'_> {
