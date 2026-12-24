@@ -242,6 +242,7 @@ impl Essay<'_> {
                 self.note
             ));
         }
+        text.push_str(&cue(self.author));
         let accept = |t: &str| {
             faithful(t, self.facts)
                 .filter(|t| self.memory.allows(t, self.author, self.facts) && fits(t))
@@ -249,6 +250,23 @@ impl Essay<'_> {
         let draft = accept(&ask(llm, model, system, text).await.ok()?)?;
         Some(channel_style::polish(llm, model, self.author, draft, accept).await)
     }
+}
+
+/// Напоминание о роли в самом конце запроса: после темы и заметок модель успевает забыть, кто она, и пишет ровным голосом.
+fn cue(m: Mascot) -> String {
+    format!(
+        "\n\nВсё выше про тему, а пишешь ты, {}. {} Перечитай текст, прежде чем отдать: абзац, который мог бы написать любой из коллег, перепиши своим голосом.",
+        m.name(),
+        m.character().cue
+    )
+}
+
+/// Образец поста с мнением для задания рубрики.
+pub(super) fn column(m: Mascot) -> String {
+    format!(
+        "Вот твой пост на другую тему, целиком. Держи этот темп и напор, а сценку, шутки и обороты придумай новые:\n{}\n\n",
+        m.character().column
+    )
 }
 
 /// Свободный запрос редакции без образа маскота (темы рубрики). Проверка ответа — на вызывающем.
@@ -414,6 +432,18 @@ mod tests {
                 "Итог: Всё."
             ]
         );
+    }
+
+    #[test]
+    fn a_post_request_shows_the_whole_sample_and_ends_with_the_role() {
+        for m in Mascot::ALL {
+            let c = m.character();
+            assert!(
+                column(m).contains(c.column) && cue(m).contains(c.cue),
+                "{m:?}"
+            );
+            assert!(cue(m).contains(m.name()), "{m:?}");
+        }
     }
 
     #[test]

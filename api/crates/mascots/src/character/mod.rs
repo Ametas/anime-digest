@@ -10,7 +10,13 @@ mod kai;
 mod rei;
 mod yuki;
 
-use crate::Mascot;
+use crate::{
+    Mascot,
+    speech::{Tells, tells},
+};
+
+/// С какой длины от громкого маскота ждём восклицаний и сколько их нужно.
+const LOUD: (usize, usize) = (300, 2);
 
 pub struct Character {
     /// Кто это: вкусы, привычки и манера. Без набора образов из ремесла: иначе они попадают в каждый текст.
@@ -25,7 +31,11 @@ pub struct Character {
     pub advises: &'static str,
     /// Готовый отказ в чате, когда вопрос не по теме, а проверка не написала его сама.
     pub refusal: &'static str,
-    /// Роль одной фразой: напоминание в самом конце длинного запроса чата.
+    /// Пост с мнением, целиком. Тема у всех одна, чтобы разница была только в характере. Без такого образца модель пишет ровное эссе.
+    pub column: &'static str,
+    /// Говорит громко: длинный текст без восклицаний для него не годится.
+    pub loud: bool,
+    /// Роль одной фразой: напоминание в самом конце длинного запроса, и в чате, и в постах.
     pub cue: &'static str,
     /// На что откликается: по этому редактор выбирает, кому есть что сказать о посте.
     pub interests: &'static str,
@@ -67,6 +77,19 @@ impl Mascot {
         }
     }
 
+    /// Приметы машинного текста и то, что выбивается из характера автора.
+    pub fn tells(self, text: &str) -> Tells {
+        let mut found = tells(text);
+        let quiet = text.matches('!').count() < LOUD.1 && text.chars().count() >= LOUD.0;
+        if self.character().loud && quiet {
+            found.weight += 3;
+            found.notes.push(
+                "слишком спокойно для тебя: ты говоришь громко, с восклицаниями и жестами, перебиваешь себя и споришь с читателем".into(),
+            );
+        }
+        found
+    }
+
     /// Отношение к коллеге; к самому себе — пусто.
     pub fn about(self, other: Mascot) -> &'static str {
         let known = self.character().colleagues.iter();
@@ -100,7 +123,6 @@ impl Mascot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::speech::{Tells, tells};
     use Mascot::*;
 
     #[test]
@@ -154,7 +176,7 @@ mod tests {
                 .samples
                 .iter()
                 .chain(&c.replies)
-                .chain([&c.advice, &c.refusal])
+                .chain([&c.advice, &c.refusal, &c.column])
                 .chain(&c.greetings)
                 .chain([&c.fallback])
                 .chain(ready.into_iter().flatten())
@@ -162,6 +184,30 @@ mod tests {
                 assert_eq!(tells(line), Tells::default(), "{line}");
             }
         }
+    }
+
+    #[test]
+    fn sample_columns_differ_by_temper_and_fit_a_post() {
+        for m in Mascot::ALL {
+            let c = m.character().column;
+            assert!((350..=800).contains(&c.chars().count()), "{m:?}");
+            assert_eq!(c.split("\n\n").count(), 3, "{m:?}");
+            assert_eq!(m.tells(c), Tells::default(), "{m:?}");
+        }
+        assert!(Kai.character().column.matches('!').count() >= 5);
+        assert!(!Rei.character().column.contains('!'));
+    }
+
+    #[test]
+    fn a_calm_long_text_is_out_of_character_only_for_a_loud_mascot() {
+        let calm =
+            "Теперь даю второй шанс, если вижу героя, за которого хочется держаться. ".repeat(5);
+        assert!(Kai.tells(&calm).notes[0].contains("слишком спокойно"));
+        assert_eq!(Rei.tells(&calm), Tells::default());
+        assert_eq!(
+            Kai.tells("Я уже выделил время на просмотр."),
+            Tells::default()
+        );
     }
 
     /// Реплики маскотов на сайте лежат в переводах, но говорит их тот же маскот: проверяем их теми же правилами.
