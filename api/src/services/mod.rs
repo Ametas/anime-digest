@@ -27,6 +27,7 @@ pub mod channel_memory;
 mod channel_pose;
 pub mod channel_posts;
 pub mod channel_reaction;
+mod channel_role;
 mod channel_runtime;
 mod channel_style;
 pub mod channel_titles;

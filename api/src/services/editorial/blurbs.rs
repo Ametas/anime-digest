@@ -5,7 +5,7 @@ use super::{preparation::Job, titles::Title, *};
 use crate::services::{
     catalog::excerpt,
     channel_memory::no_strangers,
-    channel_style,
+    channel_role, channel_style,
     channel_voice::{ask, numbers_within},
 };
 use anime_mascots::speech::{LIVE, Tells, tells};
@@ -67,11 +67,12 @@ pub(super) async fn write(db: &PgPool, llm: &Llm, job: &Job, mut titles: Vec<Tit
     let Some((llm, model)) = job.model(db, llm).await else {
         return titles;
     };
-    let text = request(&titles, &wanted, &job.note);
+    let mut text = request(&titles, &wanted, &job.note);
+    text.push_str(&channel_role::cue(author));
     let system = vec![
         author.character().prompt(),
         job.prompt.clone(),
-        format!("{TASK} {LIVE}"),
+        format!("{TASK} {} {LIVE}", channel_role::blurb(author)),
     ];
     let Ok(answer) = ask(&llm, &model, system, text).await else {
         return titles;

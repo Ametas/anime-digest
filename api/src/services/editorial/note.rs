@@ -7,6 +7,7 @@ use super::{
     titles::{Facts, Title, editorial_title_cols},
     *,
 };
+use crate::services::channel_role;
 use crate::services::channel_voice::{Essay, Memory, RETELL, escape, signature};
 
 /// Раздел: заголовок обложки.
@@ -192,7 +193,7 @@ pub(super) async fn prepare(
         Essay {
             author,
             wishes: &job.prompt,
-            task: RETELL,
+            task: &format!("{}{RETELL}", channel_role::tells(author)),
             facts: &format!("Заметки редактора:\n{}", draft.text),
             note: &job.note,
             // владелец пишет сам: коллег в его пост не зовём
