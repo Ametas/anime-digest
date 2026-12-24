@@ -19,16 +19,46 @@ export function isChunkError(error: unknown): boolean {
   return CHUNK_ERRORS.some((m) => text.includes(m));
 }
 
-/** Перезагружает страницу, если не делала этого только что; `false` — уже перезагружали, показываем обычное сообщение. */
-export function reloadOnce(now: number = Date.now(), reload: () => void = () => window.location.reload()): boolean {
+/** Отмечает попытку починки; `false` — такая уже была меньше `gap` назад или хранилище недоступно (без него от цикла не защититься). */
+function claim(key: string, gap: number, now: number = Date.now()): boolean {
   try {
-    const last = Number(window.sessionStorage.getItem(KEY));
-    if (last && now - last < MIN_GAP_MS) return false;
-    window.sessionStorage.setItem(KEY, String(now));
+    const last = Number(window.sessionStorage.getItem(key));
+    if (last && now - last < gap) return false;
+    window.sessionStorage.setItem(key, String(now));
+    return true;
   } catch {
-    // хранилище недоступно (приватный режим): без защиты от цикла перезагружаться нельзя
     return false;
   }
+}
+
+/** Перезагружает страницу, если не делала этого только что; `false` — уже перезагружали, показываем обычное сообщение. */
+export function reloadOnce(now: number = Date.now(), reload: () => void = () => window.location.reload()): boolean {
+  if (!claim(KEY, MIN_GAP_MS, now)) return false;
+  reload();
+  return true;
+}
+
+/** Сколько ждать раздел, прежде чем считать, что его файл завис. */
+export const STUCK_MS = 8000;
+const REFETCH_MS = 10_000;
+/** Ожидание и скачивание дольше `MIN_GAP_MS`, поэтому у этой починки свой срок: иначе файл, который не отдаётся совсем, перезагружал бы страницу по кругу. */
+const STUCK_KEY = 'chunk-stuck-at';
+const STUCK_GAP_MS = 5 * 60_000;
+
+/** Файлы сборки, которые страница запросила, но так и не получила: у полученного есть запись в `performance`. */
+export function pendingChunks(doc: Document = document, done: readonly { name: string }[] = performance.getEntriesByType('resource')): string[] {
+  const got = new Set(done.map((e) => e.name));
+  return [...doc.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')].map((l) => l.href).filter((href) => !got.has(href));
+}
+
+/**
+ * Раздел не открывается, потому что файл завис: сервер на запрос отвечает, а браузер ответа не видит (24.12.2026, Brave, один файл админки). Обычная
+ * перезагрузка не помогает: файлы неизменяемые, и браузер снова идёт к той же записи кеша. Качаем зависшее заново мимо кеша, это заменяет запись, и
+ * перезагружаемся. `false` — уже чинили недавно, и не помогло: пора показать сообщение.
+ */
+export async function recoverStuck(files: string[] = pendingChunks(), reload: () => void = () => window.location.reload()): Promise<boolean> {
+  if (!claim(STUCK_KEY, STUCK_GAP_MS)) return false;
+  await Promise.allSettled(files.map(async (url) => (await fetch(url, { cache: 'reload', signal: AbortSignal.timeout(REFETCH_MS) })).arrayBuffer()));
   reload();
   return true;
 }
