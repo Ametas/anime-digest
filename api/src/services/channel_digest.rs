@@ -249,6 +249,8 @@ pub async fn publish(
     .fetch_optional(&mut *tx)
     .await?;
     let Some((id, revision, state)) = row else {
+        // отказ всё равно запер строку, а брошенная транзакция откатывается в фоне: сборка пропустила бы занятый выпуск до следующего сигнала
+        tx.rollback().await?;
         return Err(ApiError::Conflict("already published".into()));
     };
     if state == "approved" {
