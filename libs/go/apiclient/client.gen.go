@@ -136,16 +136,16 @@ func (e AckAction) Valid() bool {
 
 // Defines values for AiRole.
 const (
-	Assistant AiRole = "assistant"
-	User      AiRole = "user"
+	AiRoleAssistant AiRole = "assistant"
+	AiRoleUser      AiRole = "user"
 )
 
 // Valid indicates whether the value is a known member of the AiRole enum.
 func (e AiRole) Valid() bool {
 	switch e {
-	case Assistant:
+	case AiRoleAssistant:
 		return true
-	case User:
+	case AiRoleUser:
 		return true
 	default:
 		return false
@@ -866,6 +866,42 @@ const (
 func (e VisitEvent1Kind) Valid() bool {
 	switch e {
 	case Time:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminVisitsParamsWho.
+const (
+	AdminVisitsParamsWhoGuest AdminVisitsParamsWho = "guest"
+	AdminVisitsParamsWhoUser  AdminVisitsParamsWho = "user"
+)
+
+// Valid indicates whether the value is a known member of the AdminVisitsParamsWho enum.
+func (e AdminVisitsParamsWho) Valid() bool {
+	switch e {
+	case AdminVisitsParamsWhoGuest:
+		return true
+	case AdminVisitsParamsWhoUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminVisitReportParamsWho.
+const (
+	AdminVisitReportParamsWhoGuest AdminVisitReportParamsWho = "guest"
+	AdminVisitReportParamsWhoUser  AdminVisitReportParamsWho = "user"
+)
+
+// Valid indicates whether the value is a known member of the AdminVisitReportParamsWho enum.
+func (e AdminVisitReportParamsWho) Valid() bool {
+	switch e {
+	case AdminVisitReportParamsWhoGuest:
+		return true
+	case AdminVisitReportParamsWhoUser:
 		return true
 	default:
 		return false
@@ -5438,6 +5474,38 @@ type VisitChoiceBody struct {
 	Counted bool `json:"counted"`
 }
 
+// VisitCohort Кто впервые пришёл на этой неделе и сколько из них было на сайте в следующие.
+type VisitCohort struct {
+	People int64 `json:"people"`
+
+	// Returned По неделям после первой; недели, которые ещё не наступили, в список не входят.
+	Returned []int64 `json:"returned"`
+
+	// Week Понедельник недели.
+	Week openapi_types.Date `json:"week"`
+}
+
+// VisitDay defines model for VisitDay.
+type VisitDay struct {
+	Day    openapi_types.Date `json:"day"`
+	Guests int64              `json:"guests"`
+	Users  int64              `json:"users"`
+	Views  int64              `json:"views"`
+	Visits int64              `json:"visits"`
+}
+
+// VisitDetails defines model for VisitDetails.
+type VisitDetails struct {
+	Hits []VisitHit `json:"hits"`
+
+	// Others Другие визиты того же посетителя, новые первыми.
+	Others []VisitRow `json:"others"`
+
+	// Total Сколько всего визитов посетителя хранится.
+	Total int64    `json:"total"`
+	Visit VisitRow `json:"visit"`
+}
+
 // VisitEvent Что случилось на странице.
 type VisitEvent struct {
 	union json.RawMessage
@@ -5461,6 +5529,151 @@ type VisitEvent1 struct {
 
 // VisitEvent1Kind defines model for VisitEvent.1.Kind.
 type VisitEvent1Kind string
+
+// VisitFunnel Путь от гостя до постоянного пользователя. Гостей и вошедших мы не связываем, поэтому первые два шага это просто числа одного периода.
+type VisitFunnel struct {
+	// Added Из вошедших добавили аниме.
+	Added int64 `json:"added"`
+
+	// Entered Вошли через Telegram за период.
+	Entered int64 `json:"entered"`
+	Guests  int64 `json:"guests"`
+
+	// Returned Из вошедших вернулись в другой день.
+	Returned int64 `json:"returned"`
+}
+
+// VisitHit defines model for VisitHit.
+type VisitHit struct {
+	At time.Time `json:"at"`
+
+	// Kind `view` — открыли страницу, `action` — что-то сделали.
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Seconds int32  `json:"seconds"`
+
+	// Title Тайтл страницы, если он ещё есть в каталоге.
+	Title *string `json:"title"`
+}
+
+// VisitHour Визиты по часам недели.
+type VisitHour struct {
+	Hour   int32 `json:"hour"`
+	Visits int64 `json:"visits"`
+
+	// Weekday 1 — понедельник, 7 — воскресенье.
+	Weekday int32 `json:"weekday"`
+}
+
+// VisitList defines model for VisitList.
+type VisitList struct {
+	Items []VisitRow `json:"items"`
+
+	// Next Значение `before` для следующей страницы; пусто — это конец списка.
+	Next *int64 `json:"next"`
+}
+
+// VisitPage defines model for VisitPage.
+type VisitPage struct {
+	// Entries Сколько визитов начались и закончились на этой странице.
+	Entries int64  `json:"entries"`
+	Exits   int64  `json:"exits"`
+	Page    string `json:"page"`
+	People  int64  `json:"people"`
+
+	// Seconds Среднее активное время на просмотр, секунды.
+	Seconds int64 `json:"seconds"`
+	Views   int64 `json:"views"`
+}
+
+// VisitReport defines model for VisitReport.
+type VisitReport struct {
+	Actions  []VisitShare `json:"actions"`
+	Browsers []VisitShare `json:"browsers"`
+
+	// Cohorts Не зависит от выбранного периода: всегда последние недели.
+	Cohorts   []VisitCohort `json:"cohorts"`
+	Countries []VisitShare  `json:"countries"`
+	Days      []VisitDay    `json:"days"`
+	Devices   []VisitShare  `json:"devices"`
+
+	// Funnel Путь от гостя до постоянного пользователя. Гостей и вошедших мы не связываем, поэтому первые два шага это просто числа одного периода.
+	Funnel VisitFunnel `json:"funnel"`
+	Hours  []VisitHour `json:"hours"`
+	Online int64       `json:"online"`
+	Pages  []VisitPage `json:"pages"`
+
+	// Previous Такой же отрезок перед этим.
+	Previous  VisitTotals  `json:"previous"`
+	Referrers []VisitShare `json:"referrers"`
+	Sources   []VisitShare `json:"sources"`
+	Systems   []VisitShare `json:"systems"`
+	Tags      []VisitShare `json:"tags"`
+	Titles    []VisitTitle `json:"titles"`
+
+	// Totals Главные числа периода.
+	Totals VisitTotals `json:"totals"`
+}
+
+// VisitRow defines model for VisitRow.
+type VisitRow struct {
+	Actions   int32   `json:"actions"`
+	Browser   string  `json:"browser"`
+	Country   *string `json:"country"`
+	Device    string  `json:"device"`
+	EntryPage string  `json:"entry_page"`
+	ExitPage  string  `json:"exit_page"`
+
+	// Guest Начало случайного номера гостя: отличить одного гостя от другого.
+	Guest     *string   `json:"guest"`
+	Id        int64     `json:"id"`
+	LastAt    time.Time `json:"last_at"`
+	Name      *string   `json:"name"`
+	Os        string    `json:"os"`
+	Referrer  string    `json:"referrer"`
+	Repeated  bool      `json:"repeated"`
+	Seconds   int32     `json:"seconds"`
+	Source    string    `json:"source"`
+	StartedAt time.Time `json:"started_at"`
+	Tag       string    `json:"tag"`
+
+	// TelegramId Пусто у гостя.
+	TelegramId *int64 `json:"telegram_id"`
+	Views      int32  `json:"views"`
+}
+
+// VisitShare Строка разреза: источник, страна, устройство и так далее.
+type VisitShare struct {
+	Count  int64  `json:"count"`
+	Key    string `json:"key"`
+	People int64  `json:"people"`
+}
+
+// VisitTitle defines model for VisitTitle.
+type VisitTitle struct {
+	Id     int64  `json:"id"`
+	Name   string `json:"name"`
+	People int64  `json:"people"`
+	Views  int64  `json:"views"`
+}
+
+// VisitTotals Главные числа периода.
+type VisitTotals struct {
+	// Actions Действия: поиск, добавление, вопрос маскоту и так далее.
+	Actions int64 `json:"actions"`
+
+	// Bounces Визиты из одной страницы без действий.
+	Bounces int64 `json:"bounces"`
+
+	// Newcomers Кто пришёл впервые за срок хранения.
+	Newcomers int64 `json:"newcomers"`
+	People    int64 `json:"people"`
+
+	// Seconds Секунд активного времени на все визиты.
+	Seconds int64 `json:"seconds"`
+	Views   int64 `json:"views"`
+	Visits  int64 `json:"visits"`
+}
 
 // VocabEntry defines model for VocabEntry.
 type VocabEntry struct {
@@ -5676,6 +5889,41 @@ type SetUserAchievementParams struct {
 	// Year Календарный год с 1900 по текущий. Без параметра — за всё время.
 	Year *int32 `form:"year,omitempty" json:"year,omitempty"`
 }
+
+// AdminVisitsParams defines parameters for AdminVisits.
+type AdminVisitsParams struct {
+	// Days Сколько последних дней, считая сегодняшний: 1..=90.
+	Days *int32                `form:"days,omitempty" json:"days,omitempty"`
+	Who  *AdminVisitsParamsWho `form:"who,omitempty" json:"who,omitempty"`
+
+	// Staff Показать и администраторов.
+	Staff *bool `form:"staff,omitempty" json:"staff,omitempty"`
+
+	// Source Только из этого источника.
+	Source *string `form:"source,omitempty" json:"source,omitempty"`
+
+	// TelegramId Визиты одного пользователя по Telegram id; администратор показывается и без `staff`.
+	TelegramId *int64 `form:"telegram_id,omitempty" json:"telegram_id,omitempty"`
+
+	// Before Номер последнего визита прошлой страницы.
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+}
+
+// AdminVisitsParamsWho defines parameters for AdminVisits.
+type AdminVisitsParamsWho string
+
+// AdminVisitReportParams defines parameters for AdminVisitReport.
+type AdminVisitReportParams struct {
+	// Days Сколько последних дней, считая сегодняшний: 1..=90.
+	Days *int32                     `form:"days,omitempty" json:"days,omitempty"`
+	Who  *AdminVisitReportParamsWho `form:"who,omitempty" json:"who,omitempty"`
+
+	// Staff Показать и администраторов.
+	Staff *bool `form:"staff,omitempty" json:"staff,omitempty"`
+}
+
+// AdminVisitReportParamsWho defines parameters for AdminVisitReport.
+type AdminVisitReportParamsWho string
 
 // SearchCatalogParams defines parameters for SearchCatalog.
 type SearchCatalogParams struct {
@@ -7163,6 +7411,21 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
 	UserUnblock(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminVisits Журнал визитов, новые первыми.
+	//
+	// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+	AdminVisits(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminVisitReport Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+	//
+	// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+	AdminVisitReport(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminVisit Что было внутри визита и другие визиты того же посетителя.
+	//
+	// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+	AdminVisit(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminPasskeyLoginOptions Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 	//
@@ -10430,6 +10693,51 @@ func (c *Client) UserUnblockWithBody(ctx context.Context, telegramId int64, cont
 // Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
 func (c *Client) UserUnblock(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUserUnblockRequest(c.Server, telegramId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminVisits Журнал визитов, новые первыми.
+//
+// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+func (c *Client) AdminVisits(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVisitsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminVisitReport Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+//
+// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+func (c *Client) AdminVisitReport(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVisitReportRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminVisit Что было внутри визита и другие визиты того же посетителя.
+//
+// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+func (c *Client) AdminVisit(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVisitRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -17713,6 +18021,232 @@ func NewUserUnblockRequestWithBody(server string, telegramId int64, contentType 
 	return req, nil
 }
 
+// NewAdminVisitsRequest constructs an http.Request for the AdminVisits method
+func NewAdminVisitsRequest(server string, params *AdminVisitsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/visits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Days != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "days", *params.Days, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Who != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "who", *params.Who, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Staff != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "staff", *params.Staff, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Source != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", *params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.TelegramId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "telegram_id", *params.TelegramId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminVisitReportRequest constructs an http.Request for the AdminVisitReport method
+func NewAdminVisitReportRequest(server string, params *AdminVisitReportParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/visits/report"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Days != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "days", *params.Days, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Who != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "who", *params.Who, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Staff != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "staff", *params.Staff, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminVisitRequest constructs an http.Request for the AdminVisit method
+func NewAdminVisitRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/visits/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAdminPasskeyLoginOptionsRequest constructs an http.Request for the AdminPasskeyLoginOptions method
 func NewAdminPasskeyLoginOptionsRequest(server string) (*http.Request, error) {
 	var err error
@@ -24589,6 +25123,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
 	UserUnblockWithResponse(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*UserUnblockResponse, error)
 
+	// AdminVisitsWithResponse Журнал визитов, новые первыми.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+	AdminVisitsWithResponse(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*AdminVisitsResponse, error)
+
+	// AdminVisitReportWithResponse Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+	AdminVisitReportWithResponse(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*AdminVisitReportResponse, error)
+
+	// AdminVisitWithResponse Что было внутри визита и другие визиты того же посетителя.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+	AdminVisitWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AdminVisitResponse, error)
+
 	// AdminPasskeyLoginOptionsWithResponse Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -31110,6 +31665,171 @@ func (r UserUnblockResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UserUnblockResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminVisitsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminVisitsResponse) GetJSON200() *VisitList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminVisitsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVisitsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVisitsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVisitsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVisitsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVisitsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminVisitReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminVisitReportResponse) GetJSON200() *VisitReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminVisitReportResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVisitReportResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVisitReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVisitReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVisitReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVisitReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminVisitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitDetails
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminVisitResponse) GetJSON200() *VisitDetails {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVisitResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminVisitResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVisitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVisitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVisitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVisitResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -40362,6 +41082,45 @@ func (c *ClientWithResponses) UserUnblockWithResponse(ctx context.Context, teleg
 	return ParseUserUnblockResponse(rsp)
 }
 
+// AdminVisitsWithResponse Журнал визитов, новые первыми.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+func (c *ClientWithResponses) AdminVisitsWithResponse(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*AdminVisitsResponse, error) {
+	rsp, err := c.AdminVisits(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVisitsResponse(rsp)
+}
+
+// AdminVisitReportWithResponse Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+func (c *ClientWithResponses) AdminVisitReportWithResponse(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*AdminVisitReportResponse, error) {
+	rsp, err := c.AdminVisitReport(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVisitReportResponse(rsp)
+}
+
+// AdminVisitWithResponse Что было внутри визита и другие визиты того же посетителя.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+func (c *ClientWithResponses) AdminVisitWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AdminVisitResponse, error) {
+	rsp, err := c.AdminVisit(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVisitResponse(rsp)
+}
+
 // AdminPasskeyLoginOptionsWithResponse Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -46591,6 +47350,126 @@ func ParseUserUnblockResponse(rsp *http.Response) (*UserUnblockResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminVisitsResponse parses an HTTP response from a AdminVisitsWithResponse call
+func ParseAdminVisitsResponse(rsp *http.Response) (*AdminVisitsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVisitsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminVisitReportResponse parses an HTTP response from a AdminVisitReportWithResponse call
+func ParseAdminVisitReportResponse(rsp *http.Response) (*AdminVisitReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVisitReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminVisitResponse parses an HTTP response from a AdminVisitWithResponse call
+func ParseAdminVisitResponse(rsp *http.Response) (*AdminVisitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVisitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitDetails
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

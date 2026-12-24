@@ -15,6 +15,9 @@
 
 .nav { overflow-x: auto; scrollbar-width: none; }
 
+/* разделов много: подпись не ломается на две строки, ряд прокручивается */
+.nav button { white-space: nowrap; }
+
 .nav::-webkit-scrollbar { display: none; }
 
 @media (max-width: 45rem) {

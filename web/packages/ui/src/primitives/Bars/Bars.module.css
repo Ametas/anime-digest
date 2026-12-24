@@ -1,6 +1,7 @@
-.bars { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+/* колонки общие на весь список: длинное значение («402 · 38 %») не переносится, а полосы остаются одной длины */
+.bars { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr) minmax(3rem, max-content); gap: 8px 12px; margin: 0; padding: 0; list-style: none; }
 
-.row { display: grid; grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr) 3rem; align-items: center; gap: 12px; font-size: 0.8125rem; }
+.row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: 0.8125rem; }
 
 .label { min-width: 0; overflow-wrap: anywhere; }
 
@@ -8,7 +9,7 @@
 
 .fill { display: block; block-size: 100%; border-radius: var(--r-pill); background: var(--fill); transition: inline-size var(--dur) ease-out; }
 
-.value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
+.value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .fill { transition: none; }

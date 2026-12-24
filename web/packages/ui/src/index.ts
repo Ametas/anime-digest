@@ -43,6 +43,7 @@ export * from './primitives/Sheet';
 export * from './primitives/Skeleton';
 export * from './primitives/Stat';
 export * from './primitives/Switch';
+export * from './primitives/StackedDays';
 export * from './primitives/Tabs';
 export * from './primitives/Toaster';
 export * from './primitives/ThemePicker';

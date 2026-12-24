@@ -1352,6 +1352,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Журнал визитов, новые первыми. */
+        get: operations["admin_visits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/visits/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость. */
+        get: operations["admin_visit_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/visits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Что было внутри визита и другие визиты того же посетителя. */
+        get: operations["admin_visit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/admin/logout": {
         parameters: {
             query?: never;
@@ -3492,6 +3543,211 @@ export interface components {
             interval_secs: number;
             /** Format: int32 */
             page_size: number;
+        };
+        /** @description Кто впервые пришёл на этой неделе и сколько из них было на сайте в следующие. */
+        VisitCohort: {
+            /** Format: int64 */
+            people: number;
+            /** @description По неделям после первой; недели, которые ещё не наступили, в список не входят. */
+            returned: number[];
+            /**
+             * Format: date
+             * @description Понедельник недели.
+             */
+            week: string;
+        };
+        VisitDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            guests: number;
+            /** Format: int64 */
+            users: number;
+            /** Format: int64 */
+            views: number;
+            /** Format: int64 */
+            visits: number;
+        };
+        VisitDetails: {
+            hits: components["schemas"]["VisitHit"][];
+            /** @description Другие визиты того же посетителя, новые первыми. */
+            others: components["schemas"]["VisitRow"][];
+            /**
+             * Format: int64
+             * @description Сколько всего визитов посетителя хранится.
+             */
+            total: number;
+            visit: components["schemas"]["VisitRow"];
+        };
+        /** @description Путь от гостя до постоянного пользователя. Гостей и вошедших мы не связываем, поэтому первые два шага это просто числа одного периода. */
+        VisitFunnel: {
+            /**
+             * Format: int64
+             * @description Из вошедших добавили аниме.
+             */
+            added: number;
+            /**
+             * Format: int64
+             * @description Вошли через Telegram за период.
+             */
+            entered: number;
+            /** Format: int64 */
+            guests: number;
+            /**
+             * Format: int64
+             * @description Из вошедших вернулись в другой день.
+             */
+            returned: number;
+        };
+        VisitHit: {
+            /** Format: date-time */
+            at: string;
+            /** @description `view` — открыли страницу, `action` — что-то сделали. */
+            kind: string;
+            name: string;
+            /** Format: int32 */
+            seconds: number;
+            /** @description Тайтл страницы, если он ещё есть в каталоге. */
+            title?: string | null;
+        };
+        /** @description Визиты по часам недели. */
+        VisitHour: {
+            /** Format: int32 */
+            hour: number;
+            /** Format: int64 */
+            visits: number;
+            /**
+             * Format: int32
+             * @description 1 — понедельник, 7 — воскресенье.
+             */
+            weekday: number;
+        };
+        VisitList: {
+            items: components["schemas"]["VisitRow"][];
+            /**
+             * Format: int64
+             * @description Значение `before` для следующей страницы; пусто — это конец списка.
+             */
+            next?: number | null;
+        };
+        VisitPage: {
+            /**
+             * Format: int64
+             * @description Сколько визитов начались и закончились на этой странице.
+             */
+            entries: number;
+            /** Format: int64 */
+            exits: number;
+            page: string;
+            /** Format: int64 */
+            people: number;
+            /**
+             * Format: int64
+             * @description Среднее активное время на просмотр, секунды.
+             */
+            seconds: number;
+            /** Format: int64 */
+            views: number;
+        };
+        VisitReport: {
+            actions: components["schemas"]["VisitShare"][];
+            browsers: components["schemas"]["VisitShare"][];
+            /** @description Не зависит от выбранного периода: всегда последние недели. */
+            cohorts: components["schemas"]["VisitCohort"][];
+            countries: components["schemas"]["VisitShare"][];
+            days: components["schemas"]["VisitDay"][];
+            devices: components["schemas"]["VisitShare"][];
+            funnel: components["schemas"]["VisitFunnel"];
+            hours: components["schemas"]["VisitHour"][];
+            /** Format: int64 */
+            online: number;
+            pages: components["schemas"]["VisitPage"][];
+            /** @description Такой же отрезок перед этим. */
+            previous: components["schemas"]["VisitTotals"];
+            referrers: components["schemas"]["VisitShare"][];
+            sources: components["schemas"]["VisitShare"][];
+            systems: components["schemas"]["VisitShare"][];
+            tags: components["schemas"]["VisitShare"][];
+            titles: components["schemas"]["VisitTitle"][];
+            totals: components["schemas"]["VisitTotals"];
+        };
+        VisitRow: {
+            /** Format: int32 */
+            actions: number;
+            browser: string;
+            country?: string | null;
+            device: string;
+            entry_page: string;
+            exit_page: string;
+            /** @description Начало случайного номера гостя: отличить одного гостя от другого. */
+            guest?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            last_at: string;
+            name?: string | null;
+            os: string;
+            referrer: string;
+            repeated: boolean;
+            /** Format: int32 */
+            seconds: number;
+            source: string;
+            /** Format: date-time */
+            started_at: string;
+            tag: string;
+            /**
+             * Format: int64
+             * @description Пусто у гостя.
+             */
+            telegram_id?: number | null;
+            /** Format: int32 */
+            views: number;
+        };
+        /** @description Строка разреза: источник, страна, устройство и так далее. */
+        VisitShare: {
+            /** Format: int64 */
+            count: number;
+            key: string;
+            /** Format: int64 */
+            people: number;
+        };
+        VisitTitle: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            people: number;
+            /** Format: int64 */
+            views: number;
+        };
+        /** @description Главные числа периода. */
+        VisitTotals: {
+            /**
+             * Format: int64
+             * @description Действия: поиск, добавление, вопрос маскоту и так далее.
+             */
+            actions: number;
+            /**
+             * Format: int64
+             * @description Визиты из одной страницы без действий.
+             */
+            bounces: number;
+            /**
+             * Format: int64
+             * @description Кто пришёл впервые за срок хранения.
+             */
+            newcomers: number;
+            /** Format: int64 */
+            people: number;
+            /**
+             * Format: int64
+             * @description Секунд активного времени на все визиты.
+             */
+            seconds: number;
+            /** Format: int64 */
+            views: number;
+            /** Format: int64 */
+            visits: number;
         };
         VocabEntry: {
             key: string;
@@ -7041,6 +7297,132 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_visits: {
+        parameters: {
+            query?: {
+                /** @description Сколько последних дней, считая сегодняшний: 1..=90. */
+                days?: number;
+                who?: "guest" | "user";
+                /** @description Показать и администраторов. */
+                staff?: boolean;
+                /** @description Только из этого источника. */
+                source?: string;
+                /** @description Визиты одного пользователя по Telegram id; администратор показывается и без `staff`. */
+                telegram_id?: number;
+                /** @description Номер последнего визита прошлой страницы. */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_visit_report: {
+        parameters: {
+            query?: {
+                /** @description Сколько последних дней, считая сегодняшний: 1..=90. */
+                days?: number;
+                who?: "guest" | "user";
+                /** @description Показать и администраторов. */
+                staff?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_visit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Номер визита */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetails"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

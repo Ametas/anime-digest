@@ -7,7 +7,9 @@
 pub mod actions;
 mod client;
 mod daily;
+pub mod journal;
 mod origin;
+pub mod report;
 
 pub use client::{Client, client};
 pub use daily::roll_up;

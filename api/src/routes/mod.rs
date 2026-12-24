@@ -455,6 +455,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/editorial/topics/{id}", put(editorial::topic))
         .route("/admin/csp-reports", get(csp::admin_list))
+        .route("/admin/visits", get(visits::admin_list))
+        .route("/admin/visits/report", get(visits::admin_report))
+        .route("/admin/visits/{id}", get(visits::admin_details))
         .route(
             "/admin/users/{telegram_id}/subscriptions",
             post(admin::grant),
