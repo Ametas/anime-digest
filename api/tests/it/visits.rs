@@ -326,3 +326,156 @@ async fn finished_days_are_summed_once_and_old_visits_are_removed(db: PgPool) {
     }
     assert_eq!(roll_up(&db).await.unwrap(), 0);
 }
+
+/// Визит с заданными свойствами: `ago` — дней назад, полдень по Москве.
+async fn past(db: &PgPool, user: Option<i64>, guest: Option<u8>, ago: i32, source: &str) -> i64 {
+    sqlx::query_scalar(
+        "insert into hub.site_visits(user_id,guest,started_at,last_at,source,device,browser,os,entry_page,exit_page,views,seconds)
+         select $1,$2,at,at,$4,'phone','Chrome','Android','/','/diary',2,30
+         from (select ((now() at time zone 'Europe/Moscow')::date-$3::int+time '00:00:01') at time zone 'Europe/Moscow' as at) t returning id",
+    )
+    .bind(user)
+    .bind(guest.map(|n| uuid::Uuid::from_u128(u128::from(n))))
+    .bind(ago)
+    .bind(source)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+async fn hit(db: &PgPool, visit: i64, kind: &str, name: &str) {
+    sqlx::query("insert into hub.site_hits(visit_id,kind,name,seconds) values($1,$2,$3,15)")
+        .bind(visit)
+        .bind(kind)
+        .bind(name)
+        .execute(db)
+        .await
+        .unwrap();
+}
+
+async fn admin(app: &TestApp, path: &str) -> Value {
+    let r = app
+        .call(Method::GET, path, Some(TOK_ADMIN), None, None)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{path}: {:?}", r.body);
+    r.body
+}
+
+#[sqlx::test]
+async fn the_report_compares_periods_and_leaves_administrators_out(db: PgPool) {
+    let app = TestApp::new(db.clone()).await;
+    let mut users = vec![];
+    for telegram in [501, 502] {
+        app.get("/v1/me", TOK_HUB, telegram).await;
+        users.push(app.user_id(telegram).await);
+    }
+    let (fan, boss) = (users[0], users[1]);
+    // администратора узнаём по следу в журнале действий
+    sqlx::query("insert into hub.audit_log(actor_type,actor_id,action,entity) values('admin','admin:tg502','x','y')")
+        .execute(&db)
+        .await
+        .unwrap();
+    past(&db, None, Some(1), 2, "search").await;
+    past(&db, None, Some(1), 0, "search").await;
+    past(&db, None, Some(2), 9, "channel").await;
+    let first = past(&db, Some(fan), None, 3, "login").await;
+    hit(&db, first, "view", "/").await;
+    hit(&db, first, "action", "add").await;
+    past(&db, Some(fan), None, 1, "direct").await;
+    let hidden = past(&db, Some(boss), None, 1, "direct").await;
+
+    let r = admin(&app, "/v1/admin/visits/report?days=7").await;
+    assert_eq!(
+        (&r["totals"]["people"], &r["totals"]["visits"]),
+        (&json!(2), &json!(4))
+    );
+    assert_eq!(
+        (&r["previous"]["people"], &r["previous"]["visits"]),
+        (&json!(1), &json!(1))
+    );
+    let days = r["days"].as_array().unwrap();
+    assert_eq!(days.len(), 7, "дни без визитов остаются нулями");
+    assert_eq!(
+        (&days[6]["guests"], &days[5]["users"], &days[4]["guests"]),
+        (&json!(1), &json!(1), &json!(1))
+    );
+    assert_eq!(days[0]["visits"], 0);
+    assert_eq!(
+        r["sources"][0],
+        json!({"key":"search","count":2,"people":1})
+    );
+    assert_eq!(r["actions"], json!([{"key":"add","count":1,"people":1}]));
+    assert_eq!(r["pages"][0]["seconds"], 15);
+    assert_eq!(
+        r["funnel"],
+        json!({"guests":1,"entered":1,"added":1,"returned":1})
+    );
+    let hours: i64 = r["hours"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|h| h["visits"].as_i64().unwrap())
+        .sum();
+    assert_eq!(hours, 4);
+    // каждый посетитель числится в одной когорте
+    let people: i64 = r["cohorts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["people"].as_i64().unwrap())
+        .sum();
+    assert_eq!(people, 3);
+
+    let users_only = admin(&app, "/v1/admin/visits/report?days=7&who=user&staff=true").await;
+    assert_eq!(users_only["totals"]["people"], 2);
+    let bad = app
+        .call(
+            Method::GET,
+            "/v1/admin/visits/report?days=91",
+            Some(TOK_ADMIN),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+
+    let list = admin(&app, "/v1/admin/visits?days=7").await;
+    let ids: Vec<i64> = list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v["id"].as_i64().unwrap())
+        .collect();
+    assert!(ids.len() == 4 && !ids.contains(&hidden));
+    let own = admin(&app, "/v1/admin/visits?days=7&telegram_id=502").await;
+    assert_eq!(
+        own["items"][0]["id"], hidden,
+        "названного человека видно, даже если он администратор"
+    );
+    let one = admin(&app, &format!("/v1/admin/visits/{first}")).await;
+    assert_eq!(one["visit"]["telegram_id"], 501);
+    assert_eq!(
+        (one["hits"].as_array().unwrap().len(), &one["total"]),
+        (2, &json!(2))
+    );
+    assert_eq!(one["others"].as_array().unwrap().len(), 1);
+}
+
+#[sqlx::test]
+async fn an_empty_site_gives_an_empty_report_to_administrators_only(db: PgPool) {
+    let app = TestApp::new(db).await;
+    let r = admin(&app, "/v1/admin/visits/report").await;
+    assert_eq!(
+        (&r["totals"]["visits"], r["days"].as_array().unwrap().len()),
+        (&json!(0), 30)
+    );
+    assert_eq!(r["cohorts"], json!([]));
+    for path in [
+        "/v1/admin/visits",
+        "/v1/admin/visits/report",
+        "/v1/admin/visits/1",
+    ] {
+        let r = app.call(Method::GET, path, Some(TOK_HUB), None, None).await;
+        assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
+    }
+}

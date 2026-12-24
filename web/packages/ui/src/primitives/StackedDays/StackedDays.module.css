@@ -1,0 +1,35 @@
+.chart { --one: var(--series-1); --two: var(--series-2); display: grid; gap: 8px; margin: 0; }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-height: 1.5rem; font-size: 0.8125rem; }
+
+.key { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
+
+.key b { color: var(--fg); }
+
+.key i { width: 10px; height: 10px; border-radius: var(--r-sm); }
+
+/* верх шкалы: высота самого высокого столбика */
+.top { margin-left: auto; color: var(--muted); font-size: 0.6875rem; }
+
+.plot { display: flex; gap: 2px; height: 11rem; border-top: 1px dashed var(--line); border-bottom: 1px solid var(--bd); }
+
+/* наводиться можно на всю высоту дня, а не только на столбик */
+.day { display: flex; flex: 1; flex-direction: column-reverse; gap: 2px; min-width: 0; }
+
+.day i { display: block; width: 100%; max-width: 24px; min-height: 2px; margin-inline: auto; flex: 0 1 calc(100% * var(--v)); }
+
+.day i:last-child { border-radius: var(--r-sm) var(--r-sm) 0 0; }
+
+.on { background: var(--s2); }
+
+.s0 { background: var(--one); }
+
+.s1 { background: var(--two); }
+
+.axis { display: flex; gap: 2px; height: 1rem; color: var(--muted); font-size: 0.6875rem; }
+
+.axis span { display: flex; flex: 1; justify-content: center; min-width: 0; }
+
+.axis em { flex: none; font-style: normal; white-space: nowrap; }
+
+.axis span:last-child { justify-content: flex-end; }

@@ -12,8 +12,12 @@ use super::auth::no_content_cookies;
 use crate::{
     auth::web,
     error::{ApiError, Problem},
+    http::extract::{ApiPath, ApiQuery},
     services::visits::{
-        self, KEEP_DAYS, VisitBody, VisitChoice, VisitChoiceBody, Visitor, actions::guest_of,
+        self, KEEP_DAYS, VisitBody, VisitChoice, VisitChoiceBody, Visitor,
+        actions::guest_of,
+        journal::{self, VisitDetails, VisitList, VisitListQuery},
+        report::{self, VisitReport, VisitReportQuery},
     },
     state::AppState,
 };
@@ -129,4 +133,67 @@ pub async fn choose(
         web::set_cookie(web::VISITS_COOKIE, web::VISITS_OFF, 365 * DAY_SECS),
         web::clear_cookie(web::GUEST_COOKIE),
     ]))
+}
+
+/// Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/visits/report",
+    operation_id = "admin_visit_report",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(VisitReportQuery),
+    responses(
+        (status = 200, body = VisitReport),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn admin_report(
+    State(state): State<AppState>,
+    ApiQuery(q): ApiQuery<VisitReportQuery>,
+) -> Result<Json<VisitReport>, ApiError> {
+    Ok(Json(report::report(&state.db, &q).await?))
+}
+
+/// Журнал визитов, новые первыми.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/visits",
+    operation_id = "admin_visits",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(VisitListQuery),
+    responses(
+        (status = 200, body = VisitList),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn admin_list(
+    State(state): State<AppState>,
+    ApiQuery(q): ApiQuery<VisitListQuery>,
+) -> Result<Json<VisitList>, ApiError> {
+    Ok(Json(journal::list(&state.db, &q).await?))
+}
+
+/// Что было внутри визита и другие визиты того же посетителя.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/visits/{id}",
+    operation_id = "admin_visit",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(("id" = i64, Path, description = "Номер визита")),
+    responses(
+        (status = 200, body = VisitDetails),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn admin_details(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<VisitDetails>, ApiError> {
+    Ok(Json(journal::details(&state.db, id).await?))
 }

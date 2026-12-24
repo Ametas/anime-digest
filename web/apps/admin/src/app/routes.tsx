@@ -7,6 +7,7 @@ export const routes: RouteObject[] = [
     element: <Layout />,
     children: [
       { path: '/', lazy: async () => ({ Component: (await import('../pages/overview')).OverviewPage }) },
+      { path: '/visits', lazy: async () => ({ Component: (await import('../pages/visits')).VisitsPage }) },
       { path: '/payments', lazy: async () => ({ Component: (await import('../pages/payments')).PaymentsPage }) },
       { path: '/users', lazy: async () => ({ Component: (await import('../pages/users')).UsersPage }) },
       { path: '/catalog', lazy: async () => ({ Component: (await import('../pages/catalog')).CatalogPage }) },
