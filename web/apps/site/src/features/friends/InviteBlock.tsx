@@ -1,8 +1,9 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, ExternalLink, Field, Section } from '@anime-hub/ui';
-import { type FormEvent, useState } from 'react';
-import { useAcceptInvite, useCreateInvite, useDiaryBotUrl, useInvites, usePreviewInvite, useRevokeInvite } from './hooks';
+import { type FormEvent, useEffect, useState } from 'react';
+import { forgetInvite, pendingInvite } from '../telegram';
+import { useAcceptInvite, useCreateInvite, useInvites, useInviteTargets, usePreviewInvite, useRevokeInvite } from './hooks';
 import { inviteCode, inviteLink } from './model';
 import styles from './Friends.module.css';
 
@@ -17,9 +18,9 @@ function failureKey(error: unknown, scope: 'create' | 'accept'): string {
 function CreateInvite() {
   const { t } = useTranslation('site');
   const create = useCreateInvite();
-  const botUrl = useDiaryBotUrl().data;
+  const targets = useInviteTargets().data ?? {};
   const [copied, setCopied] = useState(false);
-  const link = create.data ? inviteLink(botUrl, create.data.code) : null;
+  const link = create.data ? inviteLink(targets, create.data.code) : null;
   const copy = async () => {
     if (!link) return;
     try { await navigator.clipboard.writeText(link); setCopied(true); } catch { setCopied(false); }
@@ -33,7 +34,7 @@ function CreateInvite() {
           <Field label={t('friends.invite.linkLabel')} readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
           <div className={styles.row}>
             <Button size="sm" onClick={() => void copy()}>{copied ? t('friends.invite.copied') : t('friends.invite.copy')}</Button>
-            {botUrl && <Button asChild size="sm"><ExternalLink href={link}>{t('friends.invite.open')}</ExternalLink></Button>}
+            {(targets.app || targets.bot) && <Button asChild size="sm"><ExternalLink href={link}>{t('friends.invite.open')}</ExternalLink></Button>}
           </div>
           <p className={styles.hint}>{t('friends.invite.once', { days: 7 })}</p>
         </div>
@@ -43,15 +44,22 @@ function CreateInvite() {
   );
 }
 
-/** Принять приглашение по коду: сначала видно, кто приглашает, и только потом осознанное «Добавить». */
+/** Принять приглашение по коду: сначала видно, кто приглашает, и только потом осознанное «Добавить». Код из ссылки в миниапп проверяется сам. */
 function AcceptInvite() {
   const { t } = useTranslation('site');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => pendingInvite() ?? '');
   const preview = usePreviewInvite();
   const accept = useAcceptInvite();
   const code = inviteCode(text);
   const check = (e: FormEvent) => { e.preventDefault(); accept.reset(); if (code) preview.mutate(code); };
   const reset = () => { preview.reset(); accept.reset(); setText(''); };
+  const { mutate: look } = preview;
+  useEffect(() => {
+    const invited = pendingInvite();
+    if (!invited) return;
+    forgetInvite();
+    look(invited);
+  }, [look]);
   return (
     <form className={styles.block} onSubmit={check}>
       <Field label={t('friends.invite.accept.label')} placeholder={t('friends.invite.accept.placeholder')} value={text} maxLength={200}

@@ -214,6 +214,19 @@ type notifyData struct {
 	Tz     string `json:"tz"`
 }
 
+// withApp ставит первой кнопку, открывающую тайтл в миниаппе. Номер уведомления едет в ссылке: сайт отметит, что человек откликнулся, и
+// напоминание не придёт. Миниапп не включён — сообщение остаётся как есть.
+func (b *Bot) withApp(ctx context.Context, lang string, v View, titleID, deliveryID int64) View {
+	var extra []string
+	if deliveryID > 0 {
+		extra = append(extra, "d"+strconv.FormatInt(deliveryID, 10))
+	}
+	if url := b.mw.AppLink(ctx, "anime-"+strconv.FormatInt(titleID, 10), extra...); url != "" {
+		v.Rows = append([][]Button{row(Button{Text: i18n.T(lang, "diary.btn_app"), URL: url})}, v.Rows...)
+	}
+	return v
+}
+
 // sendNotice отправляет уведомление в чат: ограничитель скорости общий с уведомлениями об озвучке. Заблокированный бот — не ошибка.
 func (b *Bot) sendNotice(ctx context.Context, chatID int64, v View, eventID string, env string) error {
 	b.dubs.wait(ctx)

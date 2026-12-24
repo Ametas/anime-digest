@@ -2,6 +2,7 @@ package botmw
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 )
@@ -51,13 +52,14 @@ func (l *links) get(ctx context.Context) hubLinks {
 // HubURL — ссылка на бота-хаба для кнопок «Купить Pro» и «Открыть хаб».
 func (m *Middleware) HubURL(ctx context.Context) string { return m.links.get(ctx).url }
 
-// AppLink — ссылка, открывающая экран миниаппа (docs/miniapp.md): `home`, `diary`, `anime-5`. Пусто, если миниапп не включён.
-func (m *Middleware) AppLink(ctx context.Context, screen string) string {
+// AppLink — ссылка, открывающая экран миниаппа (docs/miniapp.md): `home`, `diary`, `anime-5`. extra — дополнение к ссылке: `d17` —
+// номер уведомления, `inv-<код>` — приглашение. Пусто, если миниапп не включён.
+func (m *Middleware) AppLink(ctx context.Context, screen string, extra ...string) string {
 	app := m.links.get(ctx).app
 	if app == "" {
 		return ""
 	}
-	return app + "=" + screen + "_bot-" + m.cfg.BotCode
+	return strings.Join(append([]string{app + "=" + screen, "bot-" + m.cfg.BotCode}, extra...), "_")
 }
 
 // HubLink собирает ссылку на хаб с контекстом: откуда пришёл человек и какой тариф открыть.

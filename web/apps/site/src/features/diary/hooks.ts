@@ -2,6 +2,7 @@ import type { components } from '@anime-hub/api/site';
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, type InfiniteData, type QueryClient, type QueryFilters, useMutationState, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxProgress, type Status } from './model';
+import { haptic } from '../telegram';
 
 const KEY = ['diary'] as const;
 
@@ -194,6 +195,7 @@ export function usePatchEntry(id: number | undefined) {
     mutationFn: async ({ titleId, body }: EntryChange) =>
       (await createSiteClient().PATCH('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } }, body })).data!,
     onSuccess: async (data, { titleId, body }) => {
+      if (data.completed_now) haptic('done');
       // PATCH уже вернул полную запись. Старый GET не должен затереть подтверждённое значение.
       const queryKey = [...KEY, 'entry', titleId];
       await client.cancelQueries({ queryKey });
@@ -211,6 +213,7 @@ export function usePatchEntry(id: number | undefined) {
 
   // Два клика могут попасть в один кадр до следующего рендера.
   function step(entry: Entry, delta: 1 | -1) {
+    haptic('tap');
     const changes = pending().map((m) => m.state.variables as EntryChange);
     const current = changes.findLast((c) => c.body.progress != null)?.body.progress ?? entry.progress;
     const progress = current + delta;

@@ -1,5 +1,6 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { InviteTargets } from './model';
 
 const KEY = ['friends'] as const;
 
@@ -158,12 +159,18 @@ export function useAcceptInvite() {
   });
 }
 
-/** Ссылка бота дневника для приглашений (`https://t.me/<бот>?start=inv_<код>`): имя бота берётся из списка ботов; нет ссылки — показываем код. */
+const bots = {
+  queryKey: [...KEY, 'bots'],
+  queryFn: async () => (await createSiteClient().GET('/v1/bots')).data!,
+  staleTime: Infinity,
+};
+
+/** Адрес бота дневника: он присылает уведомления. */
 export function useDiaryBotUrl() {
-  return useQuery({
-    queryKey: [...KEY, 'bot-url'],
-    queryFn: async () => (await createSiteClient().GET('/v1/bots')).data!,
-    select: (bots) => bots.find((b) => b.code === 'diary')?.url ?? null,
-    staleTime: Infinity,
-  });
+  return useQuery({ ...bots, select: (list) => list.find((b) => b.code === 'diary')?.url ?? null });
+}
+
+/** Куда вести по приглашению в друзья. */
+export function useInviteTargets() {
+  return useQuery({ ...bots, select: (list): InviteTargets => ({ app: list.find((b) => b.code === 'hub')?.app_url, bot: list.find((b) => b.code === 'diary')?.url }) });
 }

@@ -485,12 +485,12 @@ func TestInviteLinkUsesTheBotNameWhenKnown(t *testing.T) {
 	defer botUsername.Store(old)
 	name := "anime_diary_bot"
 	botUsername.Store(&name)
-	if got := inviteLink("abcdefghijklmnop"); got != "https://t.me/anime_diary_bot?start=inv_abcdefghijklmnop" {
+	if got := newTestBot().inviteLink(context.Background(), "abcdefghijklmnop"); got != "https://t.me/anime_diary_bot?start=inv_abcdefghijklmnop" {
 		t.Fatalf("ссылка: %q", got)
 	}
 	empty := ""
 	botUsername.Store(&empty)
-	if got := inviteLink("abcdefghijklmnop"); !strings.Contains(got, "inv_abcdefghijklmnop") {
+	if got := newTestBot().inviteLink(context.Background(), "abcdefghijklmnop"); !strings.Contains(got, "inv_abcdefghijklmnop") {
 		t.Fatalf("запасной вариант без имени бота: %q", got)
 	}
 }

@@ -1,6 +1,7 @@
 import { AccessRow } from '../../features/access';
 import { LookSettings } from '../../features/look';
 import { NotificationsPanel, ProfilePanel, SubscriptionsList } from '../../features/notifications';
+import { ShortcutRow } from '../../features/telegram';
 import { PrivacyRow } from '../../features/visits';
 import { AccountRow, DiarySettingsPanel, PlanRow } from '../../features/settings';
 
@@ -9,6 +10,7 @@ export function SettingsPanels() {
   return (
     <>
       <LookSettings />
+      <ShortcutRow />
       <PlanRow />
       <DiarySettingsPanel />
       <ProfilePanel />
