@@ -27,3 +27,17 @@ it('страница засыпает сразу, а просыпается, к�
   expect(asleep()).toBe(true);
   unmount();
 });
+
+it('засыпает по потере фокуса, ещё до того как окно скроется', () => {
+  const { unmount } = renderHook(() => useSleepFlag());
+  window.dispatchEvent(new Event('blur'));
+  expect(asleep()).toBe(true);
+  // окно открыли, но фокус в другом: декор стоит
+  show(true); show(false);
+  vi.advanceTimersByTime(WAKE_MS * 2);
+  expect(asleep()).toBe(true);
+  window.dispatchEvent(new Event('focus'));
+  vi.advanceTimersByTime(WAKE_MS);
+  expect(asleep()).toBe(false);
+  unmount();
+});
