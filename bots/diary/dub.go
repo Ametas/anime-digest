@@ -141,15 +141,15 @@ func (b *Bot) handleDomainEvent(ctx context.Context, ev redisconsumer.Event) err
 	}
 	switch env.Topic {
 	case topicNotifyRelease:
-		return b.sendNotice(ctx, d.ChatID, releaseNotifyView(d, time.Now()), ev.ID, env.ID)
+		return b.sendNotice(ctx, d.ChatID, b.withApp(ctx, d.Lang, releaseNotifyView(d, time.Now()), d.TitleID, d.DeliveryID), ev.ID, env.ID)
 	case topicNotifyReminder:
-		return b.sendNotice(ctx, d.ChatID, reminderView(d), ev.ID, env.ID)
+		return b.sendNotice(ctx, d.ChatID, b.withApp(ctx, d.Lang, reminderView(d), d.TitleID, d.DeliveryID), ev.ID, env.ID)
 	}
 	lang := dd.Lang
 	if lang == "" {
 		lang = "ru"
 	}
-	return b.sendNotice(ctx, dd.ChatID, dubReleasedView(lang, dd.Name, dd.Episode, dd.TitleID), ev.ID, env.ID)
+	return b.sendNotice(ctx, dd.ChatID, b.withApp(ctx, lang, dubReleasedView(lang, dd.Name, dd.Episode, dd.TitleID), dd.TitleID, 0), ev.ID, env.ID)
 }
 
 func isBlocked(err error) bool {

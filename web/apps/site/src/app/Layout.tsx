@@ -4,7 +4,7 @@ import { matchPath, Outlet, useLocation } from 'react-router';
 import { TitleSheetHost } from '../features/diary';
 import { LookEffects } from '../features/look';
 import { SessionGate } from '../features/session';
-import { useBackButton } from '../features/telegram';
+import { ShortcutOffer, useBackButton } from '../features/telegram';
 import { PRIVACY_PAGE, useVisits, VisitNotice } from '../features/visits';
 import styles from './Layout.module.css';
 import { GuestLayout } from './GuestLayout';
@@ -36,6 +36,7 @@ export function Layout() {
         <TitleSheetHost />
         <SettingsHost />
         <MoreMenu />
+        <ShortcutOffer />
         <div className={styles.main}>
           <div className={styles.wrap}>
             <Outlet />

@@ -6,6 +6,7 @@ import { AdminLink } from '../features/access';
 import { Festive, LogoDeco, useLookState } from '../features/look';
 import { useEntitlements } from '../features/plan';
 import { useParamSheet, useSettingsSheet } from '../features/settings';
+import { haptic } from '../features/telegram';
 import { MENU_KEY } from './MoreMenu';
 import { isExtraPath, type NavItem, PRIMARY, useNavGroups } from './navItems';
 import { preloadPage } from './pages';
@@ -35,7 +36,7 @@ export function Rail() {
     direction: 'up', distance: 28, pull: 0.3,
     // на широком экране капсула стоит сбоку и показывает всё сразу
     when: () => window.matchMedia('(max-width: 45rem)').matches,
-    onSwipe: () => void navigate({ search: menu.search }),
+    onSwipe: () => { haptic('tap'); void navigate({ search: menu.search }); },
   });
   const extraActive = isExtraPath(useLocation().pathname);
   const pro = (useEntitlements().data?.plan?.code ?? 'free') !== 'free';

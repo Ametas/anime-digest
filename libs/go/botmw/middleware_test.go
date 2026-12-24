@@ -200,6 +200,9 @@ func TestHubLinkIsBuiltFromTheRegistryAndCached(t *testing.T) {
 	if got := newMW(&fakeAPI{bots: []apiclient.BotInfo{{Code: "hub", Url: &url, AppUrl: &app}}}).AppLink(ctx, "anime-5"); got != app+"=anime-5_bot-diary" {
 		t.Errorf("app link = %q", got)
 	}
+	if got := newMW(&fakeAPI{bots: []apiclient.BotInfo{{Code: "hub", Url: &url, AppUrl: &app}}}).AppLink(ctx, "anime-5", "d17"); got != app+"=anime-5_bot-diary_d17" {
+		t.Errorf("app link with extra = %q", got)
+	}
 	if api.botsN != 1 {
 		t.Errorf("реестр должен запрашиваться один раз, запросов: %d", api.botsN)
 	}

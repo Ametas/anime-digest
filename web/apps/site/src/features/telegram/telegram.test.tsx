@@ -1,7 +1,12 @@
-import { act, render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { inTelegram, resetTelegram, showInTelegram, startInTelegram } from './launch';
+import { createI18n } from '@anime-hub/i18n';
+import { I18nextProvider } from 'react-i18next';
+import site from '../../../locales/ru/site.json';
+import { haptic } from './haptic';
+import { inTelegram, launches, pendingInvite, resetTelegram, showInTelegram, startInTelegram } from './launch';
+import { ShortcutRow } from './ShortcutRow';
 import { parseStart } from './start';
 import { useBackButton } from './useBackButton';
 
@@ -24,7 +29,7 @@ function api(status = 204) {
   return bodies;
 }
 
-beforeEach(() => { sessionStorage.clear(); resetTelegram(); window.history.replaceState(null, '', '/'); });
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); resetTelegram(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); document.documentElement.removeAttribute('style'); });
 
 describe('запуск миниаппа', () => {
@@ -52,6 +57,9 @@ describe('запуск миниаппа', () => {
   it.each([
     ['anime-5_bot-diary', { path: '/anime/5', tag: 'bot-diary' }],
     ['diary', { path: '/diary' }],
+    ['anime-5_bot-diary_d17', { path: '/anime/5', tag: 'bot-diary', delivery: 17 }],
+    ['friends_invite_inv-abcdefgh234567ab', { path: '/friends', tag: 'invite', invite: 'abcdefgh234567ab' }],
+    ['friends_invite_inv-<b>', { path: '/friends', tag: 'invite' }],
     ['admin_<b>', {}],
     ['anime-5x', {}],
     ['constructor', {}],
@@ -59,6 +67,49 @@ describe('запуск миниаппа', () => {
     [null, {}],
   ])('параметр запуска %s', (param, expected) => {
     expect(parseStart(param)).toEqual(expected);
+  });
+
+  it('из уведомления: открывает тайтл и отмечает, что на уведомление откликнулись; приглашение ждёт экрана друзей', async () => {
+    telegram();
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => { calls.push(new URL((input as Request).url).pathname); return new Response(null, { status: 204 }); });
+    const open = (param: string) => window.history.replaceState(null, '', `/#tgWebAppData=${encodeURIComponent(`start_param=${param}&hash=ab`)}`);
+    open('anime-5_bot-diary_d17');
+    await startInTelegram();
+    expect(calls).toEqual(['/api/v1/auth/telegram/miniapp', '/api/v1/me/notify/deliveries/17/ack']);
+    expect(pendingInvite()).toBeNull();
+    open('friends_invite_inv-abcdefgh234567ab');
+    await startInTelegram();
+    expect(window.location.pathname + window.location.search).toBe('/friends');
+    expect(pendingInvite()).toBe('abcdefgh234567ab');
+    expect(launches()).toBe(2);
+  });
+
+  it('отклик телефона есть только в миниаппе', async () => {
+    const app = telegram();
+    haptic('tap');
+    expect(app.events).toEqual([]);
+    api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    haptic('done');
+    expect(app.last('web_app_trigger_haptic_feedback')).toEqual({ type: 'notification', notification_type: 'success' });
+  });
+
+  it('ярлык предлагается, только если Telegram его умеет, и пропадает после добавления', async () => {
+    const app = telegram();
+    api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    const i18n = await createI18n({ ru: { site } });
+    render(<I18nextProvider i18n={i18n}><ShortcutRow /></I18nextProvider>);
+    act(() => app.emit('home_screen_checked', { status: 'unsupported' }));
+    expect(screen.queryByRole('button')).toBeNull();
+    act(() => app.emit('home_screen_checked', { status: 'missed' }));
+    screen.getByRole('button', { name: 'Добавить' }).click();
+    expect(app.events.at(-1)?.type).toBe('web_app_add_to_home_screen');
+    act(() => app.emit('home_screen_added'));
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('в обычном браузере чужие данные из ссылки не принимаются, но из адреса убираются', async () => {

@@ -69,7 +69,11 @@ func levelCode(l apiclient.Level) string {
 // Username бота для deep-link-ссылок: берётся при регистрации в хабе (registerSelf).
 var botUsername atomic.Pointer[string]
 
-func inviteLink(code string) string {
+// inviteLink — ссылка-приглашение: в миниапп, где сразу видно, кто зовёт, а без него — в этого бота.
+func (b *Bot) inviteLink(ctx context.Context, code string) string {
+	if app := b.mw.AppLink(ctx, "friends", "inv-"+code); app != "" {
+		return app
+	}
 	if u := botUsername.Load(); u != nil && *u != "" {
 		return "https://t.me/" + *u + "?start=inv_" + code
 	}
@@ -131,7 +135,7 @@ func (b *Bot) newInvite(ctx context.Context, s *botmw.Session, cur msgRef) {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
 	}
-	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_made", "link", inviteLink(inv.Code))))
+	b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.invite_made", "link", b.inviteLink(ctx, inv.Code))))
 }
 
 // showInvitePreview — предпросмотр приглашения из deep-link: принимает человек сам, кнопкой, а не самим переходом по ссылке.

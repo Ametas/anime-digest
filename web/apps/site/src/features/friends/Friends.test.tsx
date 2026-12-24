@@ -7,6 +7,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { startInTelegram } from '../telegram';
 import { FriendsScreen } from './FriendsScreen';
 import { TitleFriends } from './TitleFriends';
 
@@ -97,6 +98,21 @@ describe('экран друзей', () => {
     await user.click(screen.getByRole('button', { name: 'Добавить в друзья' }));
     expect(await screen.findByText('Готово: вы друзья.')).toBeInTheDocument();
     expect(calls.find((c) => c.path.endsWith('/accept'))?.body).toEqual({ code: 'abc123' });
+  });
+
+  it('приглашение из ссылки в миниапп: сразу видно, кто зовёт, но друга добавляет только нажатие', async () => {
+    const calls = stub({
+      ...base,
+      'POST /v1/auth/telegram/miniapp': {},
+      'POST /v1/me/friends/invites/preview': { inviter_name: 'Вера' },
+    });
+    vi.stubGlobal('TelegramWebviewProxy', { postEvent: () => {} });
+    window.history.replaceState(null, '', `/#tgWebAppData=${encodeURIComponent('start_param=friends_invite_inv-abcdefgh234567ab')}`);
+    await startInTelegram();
+    await mount(<FriendsScreen />);
+    expect(await screen.findByText('Вас приглашает Вера.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/preview'))?.body).toEqual({ code: 'abcdefgh234567ab' });
+    expect(calls.some((c) => c.path.endsWith('/accept'))).toBe(false);
   });
 
   it('удаление из друзей требует подтверждения', async () => {

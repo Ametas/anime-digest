@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { haptic } from '../telegram';
 
 const KEY = 'gesture-hints';
 /** Сколько раз напоминаем о жесте, если им так и не воспользовались. */
@@ -37,6 +38,6 @@ export function useGestureHint(name: string, active: boolean): { shown: boolean;
     setShown(active && hasTouch() && (read()[name] ?? 0) < TIMES);
   }
   useEffect(() => { if (shown) write(name, (read()[name] ?? 0) + 1); }, [shown, name]);
-  const learned = useCallback(() => write(name, TIMES), [name]);
+  const learned = useCallback(() => { haptic('tap'); write(name, TIMES); }, [name]);
   return { shown, learned };
 }

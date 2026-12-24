@@ -7,9 +7,14 @@ const PARAM = 'tgWebAppData';
 const WAIT_MS = 10_000;
 
 let inside = false;
+let invite: string | null = null;
 
 /** Сайт открыт миниаппом Telegram. */
 export const inTelegram = () => inside;
+
+/** Приглашение в друзья, по которому открыли приложение. Держим в памяти, а не в адресе: ссылкой на экран друзей делятся. */
+export const pendingInvite = () => invite;
+export const forgetInvite = () => { invite = null; };
 
 /** Подписанные данные запуска из адреса; из адреса их сразу убираем, чтобы они не разошлись вместе со ссылкой. */
 function takeLaunch(): string | null {
@@ -83,9 +88,12 @@ export async function startInTelegram(): Promise<string | undefined> {
   followInsets();
   followLinks();
   if (data === null) return 'miniapp';
-  const { path, tag = 'miniapp' } = parseStart(new URLSearchParams(data).get('start_param'));
+  countLaunch();
+  const { path, tag = 'miniapp', delivery, invite: code = null } = parseStart(new URLSearchParams(data).get('start_param'));
   if (path) window.history.replaceState(window.history.state, '', path);
+  invite = code;
   await signIn(data);
+  if (delivery) markOpened(delivery);
   return tag;
 }
 
@@ -96,6 +104,11 @@ async function signIn(data: string): Promise<void> {
     // сессии может и не быть: тогда экран предложит открыть приложение заново
     console.warn('miniapp sign-in failed', error instanceof ApiError ? error.extra : error);
   }
+}
+
+/** Открыли из уведомления о серии: напоминать о нём больше не нужно. Запуск этого не ждёт. */
+function markOpened(id: number): void {
+  createSiteClient().POST('/v1/me/notify/deliveries/{id}/ack', { params: { path: { id } }, body: { action: 'open' } }).catch(() => {});
 }
 
 /** Приложение нарисовано: Telegram убирает заставку. */
@@ -126,7 +139,27 @@ function remembered(): boolean {
   }
 }
 
+const LAUNCHES = 'miniapp-launches';
+
+/** Сколько раз открывали миниапп на этом устройстве. */
+export function launches(): number {
+  try {
+    return Number(localStorage.getItem(LAUNCHES)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function countLaunch(): void {
+  try {
+    localStorage.setItem(LAUNCHES, String(launches() + 1));
+  } catch {
+    // без хранилища ярлык просто не предложим
+  }
+}
+
 /** Для тестов. */
 export function resetTelegram(): void {
   inside = false;
+  invite = null;
 }
