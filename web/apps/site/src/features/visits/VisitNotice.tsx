@@ -13,7 +13,7 @@ export function VisitNotice() {
   const choose = useChoose();
   if (seen) return null;
   return (
-    <section className={styles.notice} data-glass aria-label={t('visits.notice.label')}>
+    <section className={styles.notice} aria-label={t('visits.notice.label')}>
       <p>
         {t('visits.notice.text')} <Link to={PRIVACY_PAGE}>{t('visits.notice.more')}</Link>
         {choose.isError && <span role="alert"> {t('visits.error')}</span>}

@@ -5,7 +5,7 @@
   place-items: center;
   overflow: hidden;
   padding-block: 40px;
-  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  padding-inline: max(16px, var(--safe-left)) max(16px, var(--safe-right));
 }
 
 /* мягкое свечение за карточкой: медленно дрейфует, «уменьшить движение» его замораживает */

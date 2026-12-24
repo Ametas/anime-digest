@@ -46,6 +46,7 @@ mod kitsu_catalog;
 mod kitsu_franchise;
 mod llm_usage;
 mod mascot_favorites;
+mod miniapp;
 mod notify;
 mod notify_worker;
 mod personal_sources;

@@ -3204,6 +3204,12 @@ type MatchedTag struct {
 	Ru     string  `json:"ru"`
 }
 
+// MiniAppLoginBody Данные запуска миниаппа, как их передал Telegram.
+type MiniAppLoginBody struct {
+	// InitData Строка `initData` целиком: подпись покрывает все её поля.
+	InitData string `json:"init_data"`
+}
+
 // MissingNote defines model for MissingNote.
 type MissingNote struct {
 	Missing string `json:"missing"`
@@ -6318,6 +6324,9 @@ type AdminPasskeyLoginVerifyJSONRequestBody = PasskeyLoginBody
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = TelegramLoginBody
 
+// MiniappJSONRequestBody defines body for Miniapp for application/json ContentType.
+type MiniappJSONRequestBody = MiniAppLoginBody
+
 // RegisterSelfJSONRequestBody defines body for RegisterSelf for application/json ContentType.
 type RegisterSelfJSONRequestBody = RegisterSelf
 
@@ -7497,6 +7506,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
 	Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MiniappWithBody Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	MiniappWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Miniapp Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	Miniapp(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListBots Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 	//
@@ -10929,6 +10956,44 @@ func (c *Client) LoginWithBody(ctx context.Context, contentType string, body io.
 // Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
 func (c *Client) Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewLoginRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MiniappWithBody Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *Client) MiniappWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMiniappRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Miniapp Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *Client) Miniapp(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMiniappRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -18543,6 +18608,46 @@ func NewLoginRequestWithBody(server string, contentType string, body io.Reader) 
 	return req, nil
 }
 
+// NewMiniappRequest calls the generic Miniapp builder with application/json body
+func NewMiniappRequest(server string, body MiniappJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMiniappRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewMiniappRequestWithBody constructs an http.Request for the Miniapp method, with any body, and a specified content type
+func NewMiniappRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/telegram/miniapp"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListBotsRequest constructs an http.Request for the ListBots method
 func NewListBotsRequest(server string) (*http.Request, error) {
 	var err error
@@ -25230,6 +25335,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
 	LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginResponse, error)
+
+	// MiniappWithBodyWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	MiniappWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MiniappResponse, error)
+
+	// MiniappWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	MiniappWithResponse(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*MiniappResponse, error)
 
 	// ListBotsWithResponse Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 	//
@@ -32345,6 +32468,61 @@ func (r LoginResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r LoginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MiniappResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r MiniappResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r MiniappResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r MiniappResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r MiniappResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MiniappResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MiniappResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MiniappResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -41280,6 +41458,36 @@ func (c *ClientWithResponses) LoginWithResponse(ctx context.Context, body LoginJ
 	return ParseLoginResponse(rsp)
 }
 
+// MiniappWithBodyWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *ClientWithResponses) MiniappWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MiniappResponse, error) {
+	rsp, err := c.MiniappWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMiniappResponse(rsp)
+}
+
+// MiniappWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *ClientWithResponses) MiniappWithResponse(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*MiniappResponse, error) {
+	rsp, err := c.Miniapp(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMiniappResponse(rsp)
+}
+
 // ListBotsWithResponse Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -47828,6 +48036,49 @@ func ParseLoginResponse(rsp *http.Response) (*LoginResponse, error) {
 	}
 
 	response := &LoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMiniappResponse parses an HTTP response from a MiniappWithResponse call
+func ParseMiniappResponse(rsp *http.Response) (*MiniappResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MiniappResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

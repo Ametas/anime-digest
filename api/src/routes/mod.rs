@@ -518,6 +518,7 @@ pub fn router(state: AppState) -> Router {
     let auth_routes = Router::new()
         .route("/auth/telegram/config", get(auth::login_config))
         .route("/auth/telegram/login", post(auth::login))
+        .route("/auth/telegram/miniapp", post(auth::miniapp))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/access/status", get(auth_admin::status))
         .route("/auth/access/session", post(auth_admin::session))

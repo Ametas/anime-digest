@@ -4,6 +4,7 @@ import { matchPath, Outlet, useLocation } from 'react-router';
 import { TitleSheetHost } from '../features/diary';
 import { LookEffects } from '../features/look';
 import { SessionGate } from '../features/session';
+import { useBackButton } from '../features/telegram';
 import { PRIVACY_PAGE, useVisits, VisitNotice } from '../features/visits';
 import styles from './Layout.module.css';
 import { GuestLayout } from './GuestLayout';
@@ -25,6 +26,7 @@ export function Layout() {
   }
   useEnterAnimation(path);
   useVisits(path);
+  useBackButton();
   const open = OPEN_PATHS.some((p) => matchPath(p, path));
   return (
     <>

@@ -11,7 +11,7 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 
-const HUB_TOKEN: &str = "777:HUB-test-token";
+pub const HUB_TOKEN: &str = "777:HUB-test-token";
 const SITE: &str = "site.example";
 
 /// Поля входа, как Telegram кладёт их во фрагмент `#tgAuthResult`: `id` и `auth_date` числами, подпись по описанию Telegram.

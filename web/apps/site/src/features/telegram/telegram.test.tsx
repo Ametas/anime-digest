@@ -1,0 +1,123 @@
+import { act, render } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { inTelegram, resetTelegram, showInTelegram, startInTelegram } from './launch';
+import { useBackButton } from './useBackButton';
+
+const LAUNCH = `/anime/5?tab=1#tgWebAppData=${encodeURIComponent('user=1&hash=ab')}&tgWebAppVersion=9.1`;
+
+/** Приложение Telegram вокруг страницы: складывает события и умеет слать свои. */
+function telegram() {
+  const events: { type: string; data: unknown }[] = [];
+  vi.stubGlobal('TelegramWebviewProxy', { postEvent: (type: string, data: string) => events.push({ type, data: JSON.parse(data) }) });
+  const emit = (type: string, data?: unknown) => (window as unknown as { TelegramGameProxy: { receiveEvent: (t: string, d: unknown) => void } }).TelegramGameProxy.receiveEvent(type, data);
+  return { events, emit, last: (type: string) => events.filter((e) => e.type === type).at(-1)?.data };
+}
+
+function api(status = 204) {
+  const bodies: unknown[] = [];
+  vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+    bodies.push(await (input as Request).json());
+    return new Response(status === 204 ? null : '{"code":"login_rejected"}', { status, headers: status === 204 ? {} : { 'content-type': 'application/problem+json' } });
+  });
+  return bodies;
+}
+
+beforeEach(() => { sessionStorage.clear(); resetTelegram(); window.history.replaceState(null, '', '/'); });
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); document.documentElement.removeAttribute('style'); });
+
+describe('запуск миниаппа', () => {
+  it('входит по данным запуска и сразу убирает их из адреса', async () => {
+    const app = telegram();
+    const bodies = api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    expect(bodies).toEqual([{ init_data: 'user=1&hash=ab' }]);
+    expect(window.location.href).toMatch(/\/anime\/5\?tab=1$/);
+    expect(inTelegram()).toBe(true);
+    expect(app.last('web_app_setup_swipe_behavior')).toEqual({ allow_vertical_swipe: false });
+    showInTelegram();
+    expect(app.events.at(-1)?.type).toBe('web_app_ready');
+  });
+
+  it('в обычном браузере чужие данные из ссылки не принимаются, но из адреса убираются', async () => {
+    const bodies = api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    expect(bodies).toEqual([]);
+    expect(inTelegram()).toBe(false);
+    expect(window.location.hash).toBe('');
+  });
+
+  it('обновление страницы внутри Telegram: всё ещё миниапп, повторного входа нет', async () => {
+    telegram();
+    const bodies = api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    resetTelegram();
+    await startInTelegram();
+    expect(inTelegram()).toBe(true);
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('обычная страница, открытая браузером Telegram, миниаппом не считается', async () => {
+    telegram();
+    const bodies = api();
+    await startInTelegram();
+    expect(inTelegram()).toBe(false);
+    expect(bodies).toEqual([]);
+  });
+
+  it('отказ сервера не мешает сайту открыться', async () => {
+    telegram();
+    api(401);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    window.history.replaceState(null, '', LAUNCH);
+    await expect(startInTelegram()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('отступы приходят от Telegram, ссылки наружу открывает он же', async () => {
+    const app = telegram();
+    api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    app.emit('safe_area_changed', { top: 59, bottom: 34, left: 0, right: 0 });
+    expect(document.documentElement.style.getPropertyValue('--tg-bottom')).toBe('34px');
+    const link = Object.assign(document.createElement('a'), { href: 'https://t.me/channel/5?single', target: '_blank' });
+    document.body.append(link);
+    link.click();
+    expect(app.last('web_app_open_tg_link')).toEqual({ path_full: '/channel/5?single' });
+    link.href = 'https://example.org/a';
+    link.click();
+    expect(app.last('web_app_open_link')).toEqual({ url: 'https://example.org/a' });
+  });
+});
+
+describe('кнопка «Назад»', () => {
+  function Screen() {
+    useBackButton();
+    return null;
+  }
+
+  it('без истории видна только при открытой шторке и закрывает её', async () => {
+    const app = telegram();
+    api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    const router = createMemoryRouter([{ path: '*', Component: Screen }]);
+    render(<RouterProvider router={router} />);
+    expect(app.last('web_app_setup_back_button')).toEqual({ is_visible: false });
+    const sheet = document.createElement('div');
+    sheet.setAttribute('role', 'dialog');
+    sheet.dataset.state = 'open';
+    const escaped = vi.fn();
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') escaped(); }, { once: true });
+    await act(async () => { document.body.append(sheet); await Promise.resolve(); });
+    expect(app.last('web_app_setup_back_button')).toEqual({ is_visible: true });
+    app.emit('back_button_pressed');
+    expect(escaped).toHaveBeenCalledTimes(1);
+    await act(async () => { sheet.remove(); await Promise.resolve(); });
+    expect(app.last('web_app_setup_back_button')).toEqual({ is_visible: false });
+  });
+});
