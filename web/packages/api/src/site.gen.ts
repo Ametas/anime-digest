@@ -2119,6 +2119,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Считаются ли посещения этого браузера и сколько дней хранятся. */
+        get: operations["get_visit_choice"];
+        /** Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт. */
+        put: operations["put_visit_choice"];
+        /**
+         * События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+         *     Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+         */
+        post: operations["record_visit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/site/appearance": {
         parameters: {
             query?: never;
@@ -4859,6 +4881,37 @@ export interface components {
         };
         /** @enum {string} */
         Verdict: "approve" | "reject";
+        VisitBody: {
+            events: components["schemas"]["VisitEvent"][];
+            /** @description Метка из ссылки (`?from=`). */
+            from?: string | null;
+            /** @description Откуда пришли (`document.referrer`); сохраняется только имя сайта. */
+            referrer?: string | null;
+        };
+        /** @description Считаем ли посещения этого браузера. */
+        VisitChoice: {
+            counted: boolean;
+            /**
+             * Format: int32
+             * @description Сколько дней хранятся подробности.
+             */
+            keep_days: number;
+        };
+        VisitChoiceBody: {
+            counted: boolean;
+        };
+        /** @description Что случилось на странице. */
+        VisitEvent: {
+            /** @enum {string} */
+            kind: "view";
+            path: string;
+        } | {
+            /** @enum {string} */
+            kind: "time";
+            path: string;
+            /** Format: int32 */
+            seconds: number;
+        };
         /** @description Ссылка записи дневника и вердикт по её сайту. */
         WatchLink: {
             host: string;
@@ -9887,6 +9940,87 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_visit_choice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitChoice"];
+                };
+            };
+        };
+    };
+    put_visit_choice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitChoiceBody"];
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    record_visit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitBody"];
+            };
+        };
+        responses: {
+            /** @description Принято (или отброшено) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

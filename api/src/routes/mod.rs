@@ -31,6 +31,7 @@ pub mod stories;
 pub mod system;
 pub mod tags;
 pub mod titles;
+pub mod visits;
 
 use axum::{
     Router,
@@ -46,7 +47,7 @@ use crate::{
     auth::{Scope, authenticate, require_scope, require_user},
     error::ApiError,
     http::{request_id::request_id, security_headers::security_headers},
-    services::diary::import_file,
+    services::{diary::import_file, visits::actions::count as count_action},
     state::AppState,
 };
 
@@ -506,6 +507,8 @@ pub fn router(state: AppState) -> Router {
         .merge(payment_routes)
         .merge(moderation_routes)
         .merge(admin_routes)
+        // действие считается после входа (кто это) и до ответа (удалось ли)
+        .route_layer(middleware::from_fn_with_state(state.clone(), count_action))
         .layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
     // Вход на сайт: до сессии её ещё нет, поэтому мимо `authenticate`.
@@ -535,7 +538,15 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/public/csp-report",
             post(csp::report).layer(DefaultBodyLimit::max(crate::services::csp::MAX_BODY_BYTES)),
-        );
+        )
+        .route(
+            "/public/visit",
+            get(visits::choice)
+                .post(visits::record)
+                .put(visits::choose)
+                .layer(DefaultBodyLimit::max(visits::MAX_BODY_BYTES)),
+        )
+        .route_layer(middleware::from_fn_with_state(state.clone(), count_action));
 
     Router::new()
         .route("/health", get(system::health))

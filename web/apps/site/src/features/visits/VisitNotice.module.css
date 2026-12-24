@@ -1,0 +1,10 @@
+.notice { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); z-index: 20; display: grid; gap: 12px; max-width: 380px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r-md); font-size: 0.8125rem; line-height: 1.5; }
+
+.notice p { margin: 0; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* на телефоне внизу стоит меню разделов: уведомление поднимается над ним */
+@media (max-width: 45rem) {
+  .notice { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 68px); left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); max-width: none; }
+}

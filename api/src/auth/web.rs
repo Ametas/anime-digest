@@ -15,6 +15,11 @@ pub const SESSION_COOKIE: &str = "__Host-session";
 pub const ADMIN_COOKIE: &str = "__Host-admin";
 /// Одноразовая метка начатого входа: привязывает возврат из Telegram к тому же браузеру (защита от login CSRF).
 pub const LOGIN_STATE_COOKIE: &str = "__Host-login";
+/// Случайный номер гостя для учёта посещений (`services::visits`): с аккаунтом не связывается и после входа стирается.
+pub const GUEST_COOKIE: &str = "__Host-guest";
+/// Отказ от учёта посещений в этом браузере.
+pub const VISITS_COOKIE: &str = "__Host-visits";
+pub const VISITS_OFF: &str = "off";
 /// Заголовок, которого не может поставить чужая страница без CORS-предзапроса (а CORS у нас выключен).
 pub const CSRF_HEADER: &str = "x-requested-with";
 pub const CSRF_VALUE: &str = "anime-hub";
@@ -29,6 +34,11 @@ pub fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .filter_map(|pair| pair.trim().split_once('='))
         .find(|(k, _)| *k == name)
         .map(|(_, v)| v)
+}
+
+/// Человек попросил не считать его посещения.
+pub fn visits_refused(headers: &HeaderMap) -> bool {
+    cookie_value(headers, VISITS_COOKIE) == Some(VISITS_OFF)
 }
 
 /// Заголовок `Set-Cookie`: `HttpOnly; Secure; SameSite=Lax; Path=/`.

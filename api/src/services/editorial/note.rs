@@ -1,7 +1,7 @@
 //! «Свой пост»: владелец пишет готовый текст или заметки, которые модель пересказывает голосом маскота. Обложка, подпись и модерация — общие.
 //! Закрывает рубрики, для которых нет проверенного источника фактов: особенности тайтлов, разборы и новости.
 use super::{
-    card::DIVIDER,
+    card::{DIVIDER, Site},
     preparation::{Edition, Job},
     prose::{self, MARKS},
     rubric::Snapshot,
@@ -180,7 +180,7 @@ pub(super) async fn prepare(
     db: &PgPool,
     llm: &Llm,
     bin: &str,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
     let draft = Draft::deserialize(&job.facts)?;
@@ -226,7 +226,7 @@ fn render(
     told: Option<&str>,
     title: Option<&Title>,
     author: Mascot,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
 ) -> (String, String) {
     // Текст владельца уходит с его разметкой, ответ модели размечен частями.
     let (text, body) = match told {
@@ -305,11 +305,14 @@ mod tests {
             None,
             Some(&t),
             Mascot::Rei,
-            Some("https://site.example"),
+            Some(Site {
+                base: "https://site.example",
+                rubric: "news",
+            }),
         );
         assert!(rich.contains(r"**Почему \*это\* работает**"), "{rich}");
         assert!(rich.contains("Первый **абзац** с фактом.\n\nВторой абзац."));
-        assert!(rich.contains("---\n\n<table bordered><tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate\">Тайтл</a></b>"));
+        assert!(rich.contains("---\n\n<table bordered><tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate?from=channel-news\">Тайтл</a></b>"));
         assert!(rich.contains("Источник: [example.org](https://www.example.org/a_%28b%29)"));
         assert!(rich.ends_with("| 🖊️ Рэй |\n|:---|"));
         assert!(plain.contains("Источник: https://www.example.org/"));

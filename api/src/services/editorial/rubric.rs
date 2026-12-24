@@ -1,4 +1,5 @@
 //! Единственная точка выбора правил рубрики. Очередь хранит непрозрачный снимок.
+use super::card::Site;
 use super::preparation::{Edition, Job};
 use super::*;
 #[derive(
@@ -209,6 +210,10 @@ impl EditorialRubric {
         site: Option<&str>,
         job: &Job,
     ) -> anyhow::Result<Edition> {
+        let site = site.map(|base| Site {
+            base,
+            rubric: self.code(),
+        });
         match self {
             Self::Binge => binge::prepare(db, llm, bin, site, job).await,
             Self::Focus => focus::prepare(db, llm, bin, site, job).await,

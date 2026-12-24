@@ -45,7 +45,7 @@ fn signed_fields(token: &str, tg_id: i64, auth_date: i64) -> serde_json::Value {
     })
 }
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
@@ -58,7 +58,7 @@ fn set_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
         .find(|c| c.starts_with(&format!("{name}=")))
 }
 
-fn cookie_token(headers: &HeaderMap, name: &str) -> Option<String> {
+pub fn cookie_token(headers: &HeaderMap, name: &str) -> Option<String> {
     set_cookie(headers, name)
         .and_then(|c| c.split(';').next())
         .and_then(|kv| kv.split_once('='))
@@ -74,7 +74,7 @@ fn assert_rejected(r: &Resp, reason: &str) {
     assert!(set_cookie(&r.headers, "__Host-session").is_none());
 }
 
-async fn app_with_telegram(pool: PgPool) -> (TestApp, Mock) {
+pub async fn app_with_telegram(pool: PgPool) -> (TestApp, Mock) {
     let tg = Mock::start().await;
     let app = TestApp::with_vars(
         pool,
@@ -86,7 +86,7 @@ async fn app_with_telegram(pool: PgPool) -> (TestApp, Mock) {
 
 impl TestApp {
     /// Запрос браузера: без токена сервиса, с cookie и заголовками сайта.
-    async fn web(
+    pub async fn web(
         &self,
         method: Method,
         path: &str,
@@ -105,7 +105,7 @@ impl TestApp {
     }
 
     /// Начатый вход: метка из `/config` (она же в cookie `__Host-login`).
-    async fn begin_login(&self) -> String {
+    pub async fn begin_login(&self) -> String {
         let r = self
             .web(Method::GET, "/v1/auth/telegram/config", None, &[], None)
             .await;
@@ -114,7 +114,7 @@ impl TestApp {
     }
 
     /// Вход с полями, подписанными на `tg_id`: метка `state` в теле, cookie `login_cookie` у браузера.
-    async fn callback(
+    pub async fn callback(
         &self,
         state: &str,
         login_cookie: Option<&str>,
@@ -149,7 +149,7 @@ impl TestApp {
     }
 
     /// Полный вход: возвращает cookie сессии в виде `__Host-session=<токен>`.
-    async fn sign_in(&self, tg_id: i64, auth_date: i64) -> String {
+    pub async fn sign_in(&self, tg_id: i64, auth_date: i64) -> String {
         let state = self.begin_login().await;
         let r = self.callback(&state, Some(&state), tg_id, auth_date).await;
         assert_eq!(

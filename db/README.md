@@ -147,6 +147,8 @@ erDiagram
 
 `hub.outbox`, `hub.audit_log` и `hub.csp_reports` (сводка отчётов CSP браузеров по сигнатурам, без данных пользователей; миграция 0055) связей не имеют намеренно.
 
+**Посещения сайта** (миграция 0085, `docs/analytics.md`): `hub.site_visits` принадлежит либо пользователю (каскад при удалении), либо гостю со случайным номером, `hub.site_hits` хранит события внутри визита (каскад от визита, тайтл при удалении обнуляется), `hub.site_daily` хранит дневные счётчики без людей и связей не имеет.
+
 ## Каскады
 
 | Удаляем | Зависимая таблица | Поведение |
@@ -154,6 +156,7 @@ erDiagram
 | `hub.users` | `identities`, `user_settings`, `user_bots`, `billing.subscriptions`, `billing.user_feature_overrides`, `billing.usage_counters`, `diary.entries`, `diary.events`, `diary.settings`, `diary.import_jobs` | **CASCADE** |
 | `hub.users` | `billing.payments.user_id` | **SET NULL** (финансовая история остаётся обезличенно) |
 | `hub.users` | `hub.users.referred_by` | **SET NULL** |
+| `hub.users` | `hub.site_visits` → `hub.site_hits` | CASCADE (история посещений) |
 | `billing.subscriptions` | `billing.payments.subscription_id` | **SET NULL** |
 | `catalog.titles` | `diary.entries`, `diary.events` | **RESTRICT** (тайтл с записями удалить нельзя) |
 | `catalog.titles` | `title_names`, `title_genres` | CASCADE (внутренности каталога) |

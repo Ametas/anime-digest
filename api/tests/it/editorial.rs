@@ -620,7 +620,7 @@ async fn popular_titles_come_first_and_one_lost_title_does_not_cancel_the_editio
     assert_eq!(at("Title 3032"), None);
     assert!(
         t.markdown.contains(&format!(
-            "<a href=\"https://site.example/anime/{}-title-3031\">",
+            "<a href=\"https://site.example/anime/{}-title-3031?from=channel-binge\">",
             ids[0]
         )),
         "{}",

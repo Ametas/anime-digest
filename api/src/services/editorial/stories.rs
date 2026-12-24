@@ -1,7 +1,7 @@
 //! Посты на проверенных фактах: «Новости», «Особенности тайтлов» и «Под микроскопом». Маскот пересказывает факты в своём характере.
 //! Источник в посте не указываем (решение владельца 22.12.2026): ссылка и цитаты приходят модератору отдельным сообщением.
 use super::{
-    card::DIVIDER,
+    card::{DIVIDER, Site},
     facts::{self, EditorialFact},
     preparation::{Edition, Job},
     rubric::Snapshot,
@@ -208,7 +208,7 @@ pub(super) async fn prepare(
     db: &PgPool,
     llm: &Llm,
     bin: &str,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
     let mut story = Story::deserialize(&job.facts)?;
@@ -285,7 +285,7 @@ fn render(
     body: &str,
     about: Option<&Title>,
     author: Mascot,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
 ) -> (String, String) {
     let (text, marked) = prose::render(body);
     let mut plain = format!("{title}\n\n{text}");
@@ -350,7 +350,10 @@ mod tests {
             "Раз *два*.\n\nТри.",
             Some(&t),
             Mascot::Kai,
-            Some("https://site.example"),
+            Some(Site {
+                base: "https://site.example",
+                rubric: "news",
+            }),
         );
         assert_eq!(rich.matches("https://").count(), 1);
         assert!(rich.contains("Раз \\*два\\*.\n\nТри.\n\n---"), "{rich}");

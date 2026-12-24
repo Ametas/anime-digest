@@ -7290,6 +7290,60 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/public/visit:
+    get:
+      tags:
+      - public
+      summary: Считаются ли посещения этого браузера и сколько дней хранятся.
+      operationId: get_visit_choice
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitChoice'
+    put:
+      tags:
+      - public
+      summary: 'Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.'
+      operationId: put_visit_choice
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitChoiceBody'
+        required: true
+      responses:
+        '204':
+          description: Сохранено
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      tags:
+      - public
+      summary: |-
+        События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+        Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+      operationId: record_visit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitBody'
+        required: true
+      responses:
+        '204':
+          description: Принято (или отброшено)
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/site/appearance:
     get:
       tags:
@@ -16443,6 +16497,78 @@ components:
           maximum: 100
           minimum: 1
       additionalProperties: false
+    VisitBody:
+      type: object
+      required:
+      - events
+      properties:
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitEvent'
+        from:
+          type:
+          - string
+          - 'null'
+          description: Метка из ссылки (`?from=`).
+        referrer:
+          type:
+          - string
+          - 'null'
+          description: Откуда пришли (`document.referrer`); сохраняется только имя сайта.
+      additionalProperties: false
+    VisitChoice:
+      type: object
+      description: Считаем ли посещения этого браузера.
+      required:
+      - counted
+      - keep_days
+      properties:
+        counted:
+          type: boolean
+        keep_days:
+          type: integer
+          format: int32
+          description: Сколько дней хранятся подробности.
+    VisitChoiceBody:
+      type: object
+      required:
+      - counted
+      properties:
+        counted:
+          type: boolean
+      additionalProperties: false
+    VisitEvent:
+      oneOf:
+      - type: object
+        description: Открыли страницу.
+        required:
+        - path
+        - kind
+        properties:
+          kind:
+            type: string
+            enum:
+            - view
+          path:
+            type: string
+      - type: object
+        description: Сколько секунд страницу смотрели с прошлого отчёта.
+        required:
+        - path
+        - seconds
+        - kind
+        properties:
+          kind:
+            type: string
+            enum:
+            - time
+          path:
+            type: string
+          seconds:
+            type: integer
+            format: int32
+      description: Что случилось на странице.
     VocabEntry:
       type: object
       required:

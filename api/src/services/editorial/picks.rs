@@ -1,6 +1,7 @@
 //! Подборки по каталогу: «Что посмотреть на выходных» (тема недели) и «За пределами популярного» (высокая оценка, мало зрителей).
 //! Отбирает код по жанрам, оценке и длительности; модель пишет только реплику. Порядок случайный, но постоянный в пределах дня.
 use super::{
+    card::Site,
     listing::Listing,
     preparation::{Edition, Job},
     rubric::{Check, Snapshot},
@@ -239,7 +240,7 @@ pub(super) async fn prepare(
     db: &PgPool,
     llm: &Llm,
     bin: &str,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
     let snapshot = Facts::read(&job.facts)?;
