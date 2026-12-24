@@ -18,6 +18,9 @@ func (b *Bot) askSearch(ctx context.Context, s *botmw.Session, cur msgRef) {
 	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: ref.ID})
 }
 
+// minSearchRunes — короче запрос API отклоняет («нужно хотя бы 2 символа»), экран ожидания для него не нужен.
+const minSearchRunes = 2
+
 // newSID — короткий идентификатор поиска для callback_data (5 символов).
 var newSID = func() string {
 	const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -32,7 +35,7 @@ var newSID = func() string {
 }
 
 // sources — источники живого поиска, доступные пользователю (их задаёт API по политике допуска, бот ничего не зашивает), и источник
-// по умолчанию. Пустой список (или недоступный API источников) — живого поиска нет, работает поиск по локальному каталогу.
+// по умолчанию. Пустой список (или недоступный API источников) — живого поиска нет, остаётся каталог.
 func (b *Bot) sources(ctx context.Context) ([]apiclient.SourceInfo, string) {
 	list, err := b.api.SearchSources(ctx)
 	if err != nil || list == nil || len(list.Sources) == 0 {
@@ -58,19 +61,19 @@ func hasSource(list []apiclient.SourceInfo, code string) bool {
 }
 
 // runSearch начинает поиск: сначала экран ожидания «Ищу…» (источник отвечает не мгновенно — без него бот выглядел бы зависшим), затем в том же
-// сообщении результаты. Новый запрос получает новый sid и страницы с первой; выбранный источник сохраняется.
+// сообщении результаты. Источник новому запросу не называем: API сам ищет в каталоге, а если там пусто — в источнике по умолчанию.
 func (b *Bot) runSearch(ctx context.Context, s *botmw.Session, cur msgRef, query string) {
 	prev, _, _ := b.store.Search(ctx, s.TelegramID)
-	st := SearchState{ID: newSID(), Query: query, Source: prev.Source, Mode: prev.Mode}
+	st := SearchState{ID: newSID(), Query: query, Mode: prev.Mode}
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
+	tabs := b.searchTabs(ctx, s.Lang)
 	if utf8.RuneCountInString(strings.TrimSpace(query)) >= minSearchRunes {
-		sources, def := b.sources(ctx)
-		if ref := b.render(ctx, s, cur, b.waitView(s, st, sources, def)); ref.ID != 0 {
+		if ref := b.render(ctx, s, cur, waitView(s, st, tabs)); ref.ID != 0 {
 			cur = ref
 		}
 	}
 	b.navEnter(ctx, s, cbData(actSearchPg, st.ID, "1")) // «Назад» с карточки результата вернёт на эту страницу поиска
-	b.showSearchPage(ctx, s, cur, "", 0)
+	b.search(ctx, s, cur, tabs, st, 1)
 }
 
 // activeSource — источник, в котором идёт поиск: выбранный пользователем, если он ещё допущен, иначе источник по умолчанию от API.
@@ -85,14 +88,9 @@ func activeSource(sources []apiclient.SourceInfo, def, want string) string {
 }
 
 // waitView — экран ожидания поиска: таблица с запросом и «Ищу…», кнопки источников и режима остаются (их не убираем, пока идёт запрос).
-// Без источников (поиск по локальному каталогу) переключать нечего: обычная страница ожидания.
-func (b *Bot) waitView(s *botmw.Session, st SearchState, sources []apiclient.SourceInfo, def string) View {
-	if len(sources) == 0 {
-		return searchWaitView(s.Lang, st.Query)
-	}
-	active := activeSource(sources, def, st.Source)
+func waitView(s *botmw.Session, st SearchState, tabs []apiclient.SourceInfo) View {
 	return searchScreenView(searchScreen{
-		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: sources, Active: active, Mode: st.Mode, Page: st.Page(active), Waiting: true,
+		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: tabs, Active: st.Source, Mode: st.Mode, Page: st.Page(st.Source), Waiting: true,
 	})
 }
 
@@ -105,20 +103,22 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
 		return
 	}
-	sources, def := b.sources(ctx)
-	if len(sources) == 0 {
-		b.showLocalSearchPage(ctx, s, cur, st.Query, max(page, 1))
-		return
+	tabs := b.searchTabs(ctx, s.Lang)
+	if st.Source != "" {
+		st.Source = activeSource(tabs, catalogSource, st.Source) // источник вышел из допуска: возвращаемся в каталог
 	}
-	active := activeSource(sources, def, st.Source) // источник вышел из допуска или не выбран: берём тот, что назвал API
 	if page <= 0 {
-		page = st.Page(active)
+		page = st.Page(st.Source)
 	}
-	st.Source = active
-	st = st.WithPage(active, page)
+	st = st.WithPage(st.Source, page)
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
+	b.search(ctx, s, cur, tabs, st, page)
+}
 
-	res, err := b.api.SearchSource(ctx, active, st.Query, int64(page), perPage, effectiveMode(sources, active, st.Mode) == modeFranchises)
+// search запрашивает страницу и рисует ответ, в том числе сбой. Пустой st.Source — ответа ещё не было: где
+// искать, решает API, а где нашлось, говорит его ответ.
+func (b *Bot) search(ctx context.Context, s *botmw.Session, cur msgRef, tabs []apiclient.SourceInfo, st SearchState, page int) {
+	res, err := b.api.SearchSource(ctx, st.Source, st.Query, int64(page), perPage, effectiveMode(tabs, st.Source, st.Mode) == modeFranchises)
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
 			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk))))
@@ -129,16 +129,21 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 			return
 		}
 		// Ответа от API нет вовсе (таймаут, обрыв): для человека это «источник сейчас недоступен, можно повторить», а не общая ошибка.
-		b.log.Warn("source search got no answer", "source", active, "request_id", s.RequestID)
-		res = &apiclient.SourceSearchPage{Source: active, Status: apiclient.SearchStatusUnavailable, Retryable: true, Page: int64(page)}
+		b.log.Warn("search got no answer", "source", st.Source, "request_id", s.RequestID)
+		res = &apiclient.SourceSearchPage{Source: st.Source, Status: apiclient.SearchStatusUnavailable, Retryable: true, Page: int64(page)}
 	}
 	// Пока шёл запрос, пользователь мог нажать другой источник, режим или страницу (кнопки на экране ожидания остаются): устаревший ответ
 	// не должен затереть более свежий экран.
-	if now, ok, _ := b.store.Search(ctx, s.TelegramID); ok && (now.ID != st.ID || now.Source != active || now.Mode != st.Mode || now.Page(active) != page) {
+	if now, ok, _ := b.store.Search(ctx, s.TelegramID); ok && (now.ID != st.ID || now.Source != st.Source || now.Mode != st.Mode || now.Page(st.Source) != page) {
 		return
 	}
+	if res.Source != st.Source {
+		st = st.WithPage(res.Source, page)
+		st.Source = res.Source
+		_ = b.store.SetSearch(ctx, s.TelegramID, st)
+	}
 	b.render(ctx, s, cur, searchScreenView(searchScreen{
-		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: sources, Active: active, Mode: st.Mode, Page: page, Result: res,
+		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: tabs, Active: st.Source, Mode: st.Mode, Page: page, Result: res,
 	}))
 }
 
@@ -150,13 +155,13 @@ func (b *Bot) switchSource(ctx context.Context, s *botmw.Session, cur msgRef, si
 		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
 		return ""
 	}
-	sources, _ := b.sources(ctx)
-	if !hasSource(sources, code) {
+	tabs := b.searchTabs(ctx, s.Lang)
+	if !hasSource(tabs, code) {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
 	st.Source = code
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
-	if ref := b.render(ctx, s, cur, b.waitView(s, st, sources, code)); ref.ID != 0 {
+	if ref := b.render(ctx, s, cur, waitView(s, st, tabs)); ref.ID != 0 {
 		cur = ref
 	}
 	b.showSearchPage(ctx, s, cur, sid, 0)
@@ -171,38 +176,20 @@ func (b *Bot) switchMode(ctx context.Context, s *botmw.Session, cur msgRef, sid,
 		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
 		return ""
 	}
-	sources, def := b.sources(ctx)
-	active := ""
-	if len(sources) > 0 {
-		active = activeSource(sources, def, st.Source)
-	}
-	if (mode != modeTitles && mode != modeFranchises) || (mode == modeFranchises && !supportsFranchises(sources, active)) {
+	tabs := b.searchTabs(ctx, s.Lang)
+	if (mode != modeTitles && mode != modeFranchises) || (mode == modeFranchises && !supportsFranchises(tabs, st.Source)) {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
-	if effectiveMode(sources, active, st.Mode) == mode {
+	if effectiveMode(tabs, st.Source, st.Mode) == mode {
 		return "" // уже выбран: перерисовывать нечего
 	}
 	st.Mode = mode
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
-	if ref := b.render(ctx, s, cur, b.waitView(s, st, sources, def)); ref.ID != 0 {
+	if ref := b.render(ctx, s, cur, waitView(s, st, tabs)); ref.ID != 0 {
 		cur = ref
 	}
 	b.showSearchPage(ctx, s, cur, sid, 0)
 	return ""
-}
-
-// showLocalSearchPage — поиск по локальному каталогу: запасной путь, когда допущенных источников нет.
-func (b *Bot) showLocalSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, q string, page int) {
-	res, err := b.api.Search(ctx, q, perPage, int64((page-1)*perPage))
-	if err != nil {
-		if apiclient.IsCode(err, "invalid_payload") {
-			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk))))
-			return
-		}
-		b.render(ctx, s, cur, b.failView(s, err, ""))
-		return
-	}
-	b.render(ctx, s, cur, searchResultsView(s.Lang, q, res, page))
 }
 
 // routeSearch выполняет кнопки группы «поиск: страницы, источники, режим»; ok=false — это кнопка другой группы.

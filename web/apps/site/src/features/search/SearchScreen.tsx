@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAddFranchise } from '../diary/hooks';
 import { useOpenTitle } from '../diary/useOpenTitle';
-import { useAddSourceFranchise, useAddToDiary, useSearch, useSources } from './hooks';
+import { ANYWHERE, useAddSourceFranchise, useAddToDiary, useSearch, useSources } from './hooks';
 import { CATALOG, type Group, type Hit, MAX_QUERY, MIN_QUERY } from './model';
 import { Results } from './Results';
 import { SearchSkeleton } from './SearchSkeleton';
@@ -54,8 +54,9 @@ export function SearchScreen() {
   const canGroup = source === CATALOG || (list.find((s) => s.code === source)?.capabilities?.franchises ?? false);
   const search = useSearch(source, q, grouped && canGroup);
   const catalogEmpty = source === CATALOG && q.length >= MIN_QUERY && !search.isFetching && !search.isPlaceholderData && search.data?.pages.at(-1)?.status === 'empty';
-  // в каталоге пусто — тот же запрос сам идёт к источнику по умолчанию (когда набор закончен, а не на каждой букве)
-  const fallback = useSearch(catalogEmpty && fallbackCode && trimmed === q && settled === q ? fallbackCode : '', q, false);
+  // в каталоге пусто — тот же запрос уходит без источника, и API сам решает, где искать дальше. Только когда набор закончен: на каждой букве он
+  // тратил бы лимит чужого сайта
+  const fallback = useSearch(catalogEmpty && fallbackCode && trimmed === q && settled === q ? ANYWHERE : '', q, false);
   const add = useAddToDiary();
   const addFranchise = useAddSourceFranchise();
   const addCatalogFranchise = useAddFranchise();

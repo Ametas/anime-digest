@@ -1,4 +1,4 @@
-//! Живой поиск по выбранному источнику (`GET /v1/catalog/source-search`) и список допущенных источников (`GET /v1/catalog/sources`).
+//! Поиск для сайта и ботов (`GET /v1/catalog/source-search`; где искать, решает `entry`), живой поиск по источнику и список допущенных источников (`GET /v1/catalog/sources`).
 //!
 //! Запрос пользователя уходит в источник в реальном времени и **не пополняет каталог**: в Postgres ничего не пишется. Результаты
 //! кешируются только в Redis (нормализованные записи, без сырых ответов) на срок из политики источника. Порядок обработки:
@@ -6,9 +6,9 @@
 //! `status` и не затрагивает остальные. 18+ скрывается одним осторожным правилом (`merge::hidden_in_live_search`).
 
 use super::{
-    MAX_PAGE_SIZE, MAX_QUERY_CHARS, MIN_QUERY_CHARS,
+    self as catalog, MAX_PAGE_SIZE, MAX_QUERY_CHARS, MIN_QUERY_CHARS, SearchItem,
     admission::{Need, admit},
-    merge, visibility,
+    merge, personal, visibility,
 };
 use crate::{
     error::ApiError,
@@ -30,19 +30,21 @@ use sqlx::PgPool;
 use std::time::Duration;
 use utoipa::ToSchema;
 
-pub async fn search(
+/// Живой поиск в одном источнике.
+async fn live(
     state: &AppState,
     user_id: i64,
-    req: Request<'_>,
+    source: &str,
+    req: &Request<'_>,
 ) -> Result<SourceSearchPage, ApiError> {
     let cfg = state.providers.config();
-    if req.source == "all" {
+    if source == "all" {
         return Err(ApiError::invalid(
             "source=all is reserved and not available yet",
         ));
     }
     // Допуск: недопущенный, выключенный и неизвестный источники неотличимы — их нет.
-    let (settings, provider) = admit(state, cfg, req.source, Need::Search)?;
+    let (settings, provider) = admit(state, cfg, source, Need::Search)?;
 
     let norm = normalize(req.query);
     let chars = norm.chars().count();
@@ -51,13 +53,7 @@ pub async fn search(
             "query must be {MIN_QUERY_CHARS}..{MAX_QUERY_CHARS} characters"
         )));
     }
-    let page = req.page.unwrap_or(1);
-    let limit = req.limit.unwrap_or(DEFAULT_PAGE_SIZE);
-    if !(1..=MAX_PAGE).contains(&page) || !(1..=MAX_PAGE_SIZE).contains(&limit) {
-        return Err(ApiError::invalid(format!(
-            "page must be 1..{MAX_PAGE} and limit 1..{MAX_PAGE_SIZE}"
-        )));
-    }
+    let (page, limit) = req.window()?;
 
     let ttl = settings.cache_ttl;
     let key = cache_key(&state.config.rate.prefix, settings.code, &norm, page, limit);
@@ -177,7 +173,7 @@ pub async fn search(
         retryable: false,
         retry_after_secs: None,
         page,
-        has_more,
+        has_more: has_more && page < MAX_PAGE,
         cached: cached_hit,
         attribution: settings.attribution.clone(),
         franchises: group_by_franchise(&hits, {
@@ -188,6 +184,8 @@ pub async fn search(
     })
 }
 
+mod entry;
+pub use entry::*;
 mod types;
 #[allow(unused_imports)]
 pub use types::*;

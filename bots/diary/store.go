@@ -38,7 +38,7 @@ const (
 type SearchState struct {
 	ID     string         `json:"id"`
 	Query  string         `json:"q"`
-	Source string         `json:"s,omitempty"`
+	Source string         `json:"s,omitempty"` // пусто — API ещё не ответил, где искать
 	Mode   string         `json:"m,omitempty"` // режим выдачи: "t" по тайтлам (по умолчанию) или "f" по франшизам
 	Pages  map[string]int `json:"p,omitempty"`
 }

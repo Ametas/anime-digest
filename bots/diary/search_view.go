@@ -40,6 +40,9 @@ func sourceName(sources []apiclient.SourceInfo, code string) string {
 
 // supportsFranchises — отдаёт ли источник франшизы (по заявленным возможностям из списка источников).
 func supportsFranchises(sources []apiclient.SourceInfo, code string) bool {
+	if code == "" { // первым API ищет в каталоге, а он франшизы знает
+		return true
+	}
 	for _, s := range sources {
 		if s.Code == code {
 			return s.Capabilities.Franchises
@@ -160,6 +163,9 @@ func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button
 			name = i18n.T(lang, "diary.franchise_group", "name", spa.TruncateMiddle(g.Name, nameMaxWide-utf8.RuneCountInString(tag)))
 		}
 		b = btn(name, actFranchiseCard, g.Source, g.ExternalId, strconv.Itoa(searchPage))
+		if g.FranchiseId != nil { // франшиза каталога: состав открывается по ней, а не у источника
+			b = btn(name, actFranchiseView, strconv.FormatInt(*g.FranchiseId, 10), backSearch(searchPage))
+		}
 	case g.TitleId != nil:
 		b = btn(spa.TruncateMiddle(g.Name, nameMaxWide), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
 	default:
@@ -330,6 +336,9 @@ func searchScreenView(sc searchScreen) View {
 		message = i18n.T(sc.Lang, "diary.search_empty", "q", head)
 	case res.Status == apiclient.SearchStatusUnavailable:
 		message = i18n.T(sc.Lang, "diary.source_unavailable", "source", name)
+		if sc.Active == "" {
+			message = i18n.T(sc.Lang, "diary.search_unavailable")
+		}
 	case res.Status == apiclient.SearchStatusRateLimited:
 		secs := int64(10)
 		if res.RetryAfterSecs != nil {

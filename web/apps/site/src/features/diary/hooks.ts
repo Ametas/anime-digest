@@ -157,6 +157,8 @@ export function useSaveDiarySettings() {
     },
     onSuccess: (settings) => {
       queryClient.setQueryData([...KEY, 'settings'], settings);
+      // выбранный источник задаёт и то, где искать дальше каталога
+      void queryClient.invalidateQueries({ queryKey: ['search'] });
       return queryClient.invalidateQueries({ queryKey: KEY, predicate: (q) => q.queryKey[1] !== 'settings' });
     },
   });

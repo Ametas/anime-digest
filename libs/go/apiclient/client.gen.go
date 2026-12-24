@@ -2573,8 +2573,11 @@ type FranchiseCoverage struct {
 // FranchiseGroup Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
 // тайтл без франшизы — группа из одного тайтла (`group_key = null`). Порядок — по первому появлению на странице.
 type FranchiseGroup struct {
-	ExternalId string  `json:"external_id"`
-	GroupKey   *string `json:"group_key"`
+	ExternalId string `json:"external_id"`
+
+	// FranchiseId Франшиза каталога, если искали в каталоге: состав открывается по ней.
+	FranchiseId *int64  `json:"franchise_id"`
+	GroupKey    *string `json:"group_key"`
 
 	// InDiary Сколько из них уже в дневнике.
 	InDiary int64 `json:"in_diary"`
@@ -4633,7 +4636,7 @@ type SourceInfo struct {
 
 // SourceList defines model for SourceList.
 type SourceList struct {
-	// DefaultSource Источник по умолчанию (`null`, если список пуст).
+	// DefaultSource Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.
 	DefaultSource *string `json:"default_source"`
 
 	// Sources Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу).
@@ -4657,9 +4660,11 @@ type SourceSearchPage struct {
 	RetryAfterSecs *int64 `json:"retry_after_secs"`
 
 	// Retryable Стоит ли повторить запрос позже.
-	Retryable bool         `json:"retryable"`
-	Source    string       `json:"source"`
-	Status    SearchStatus `json:"status"`
+	Retryable bool `json:"retryable"`
+
+	// Source Где искали: код источника или `catalog`. С ним запрашивают следующие страницы.
+	Source string       `json:"source"`
+	Status SearchStatus `json:"status"`
 }
 
 // StartBatch defines model for StartBatch.
@@ -5971,8 +5976,9 @@ type GetSourceFranchiseParams struct {
 
 // SearchSourceParams defines parameters for SearchSource.
 type SearchSourceParams struct {
-	// Source Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
-	Source string `form:"source" json:"source"`
+	// Source Код источника из `GET /v1/catalog/sources` или `catalog` — свой каталог. Не указан — решает API: каталог, а если в нём пусто, источник
+	// из настроек пользователя (не выбран — общий); следующие страницы просят с `source` из ответа. `all` зарезервирован и пока отвечает 400.
+	Source *string `form:"source,omitempty" json:"source,omitempty"`
 
 	// Q Строка поиска, 2..100 символов; русский, английский, ромадзи, японский.
 	Q string `form:"q" json:"q"`
@@ -7553,7 +7559,8 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SearchCatalog Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// SearchCatalog Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+	// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 	// недоступность Shikimori на ответ не влияет.
 	//
@@ -7566,7 +7573,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
 	GetSourceFranchise(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SearchSource Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+	// SearchSource Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 	// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 	//
@@ -11062,7 +11069,8 @@ func (c *Client) RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestB
 	return c.Client.Do(req)
 }
 
-// SearchCatalog Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// SearchCatalog Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 // Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 // недоступность Shikimori на ответ не влияет.
 //
@@ -11095,7 +11103,7 @@ func (c *Client) GetSourceFranchise(ctx context.Context, params *GetSourceFranch
 	return c.Client.Do(req)
 }
 
-// SearchSource Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+// SearchSource Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 // Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 // `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 //
@@ -18918,12 +18926,16 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
+		if params.Source != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", *params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
 			}
+
 		}
 
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -25384,7 +25396,8 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelfWithResponse(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSelfResponse, error)
 
-	// SearchCatalogWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// SearchCatalogWithResponse Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+	// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 	// недоступность Shikimori на ответ не влияет.
 	//
@@ -25401,7 +25414,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
 	GetSourceFranchiseWithResponse(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*GetSourceFranchiseResponse, error)
 
-	// SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+	// SearchSourceWithResponse Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 	// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 	//
@@ -41536,7 +41549,8 @@ func (c *ClientWithResponses) RegisterSelfWithResponse(ctx context.Context, body
 	return ParseRegisterSelfResponse(rsp)
 }
 
-// SearchCatalogWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// SearchCatalogWithResponse Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 // Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 // недоступность Shikimori на ответ не влияет.
 //
@@ -41565,7 +41579,7 @@ func (c *ClientWithResponses) GetSourceFranchiseWithResponse(ctx context.Context
 	return ParseGetSourceFranchiseResponse(rsp)
 }
 
-// SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+// SearchSourceWithResponse Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 // Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 // `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 //

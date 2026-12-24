@@ -50,14 +50,6 @@ func (p EntryPatch) MarshalJSON() ([]byte, error) {
 	return json.Marshal(m)
 }
 
-func (h *Hub) Search(ctx context.Context, q string, limit, offset int64) (*SearchPage, error) {
-	r, err := h.c.SearchCatalogWithResponse(ctx, &SearchCatalogParams{Q: q, Limit: &limit, Offset: &offset})
-	if err != nil {
-		return nil, err
-	}
-	return decode[SearchPage](r.Body, r.StatusCode())
-}
-
 // SearchSources — источники, доступные пользователю для живого поиска (допущенные политикой), и источник по умолчанию.
 func (h *Hub) SearchSources(ctx context.Context) (*SourceList, error) {
 	r, err := h.c.ListSearchSourcesWithResponse(ctx)
@@ -67,10 +59,13 @@ func (h *Hub) SearchSources(ctx context.Context) (*SourceList, error) {
 	return decode[SourceList](r.Body, r.StatusCode())
 }
 
-// SearchSource — живой поиск в источнике. Сбой источника приходит как `200` со статусом в теле, а не ошибкой.
+// SearchSource — поиск по названию. Пустой source — где искать, решает API: каталог, а если там пусто, источник по умолчанию. Сбой источника приходит как `200` со статусом в теле, а не ошибкой.
 // group включает режим «по франшизам»: у источников без ключа франшизы в результатах строки одной франшизы склеиваются на стороне API.
 func (h *Hub) SearchSource(ctx context.Context, source, q string, page, limit int64, group bool) (*SourceSearchPage, error) {
-	p := &SearchSourceParams{Source: source, Q: q, Page: &page, Limit: &limit}
+	p := &SearchSourceParams{Q: q, Page: &page, Limit: &limit}
+	if source != "" {
+		p.Source = &source
+	}
 	if group {
 		p.Group = &group
 	}

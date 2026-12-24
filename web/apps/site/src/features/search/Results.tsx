@@ -10,7 +10,7 @@ import { RateLimitNote } from './RateLimitNote';
 import styles from './SearchScreen.module.css';
 
 interface Props {
-  search: UseInfiniteQueryResult<{ pages: (SearchResult & { next: number })[] }>;
+  search: UseInfiniteQueryResult<{ pages: (SearchResult)[] }>;
   q: string;
   /** Человек ещё печатает: показанное устарело и приглушается, пока не придёт ответ на новый запрос. */
   typing: boolean;

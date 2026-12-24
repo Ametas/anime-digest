@@ -245,7 +245,7 @@ func TestExtremelyLongNamesAndNotesStayWithinTelegramLimits(t *testing.T) {
 			t.Errorf("кнопка длиннее 60 символов: %q", b.Text)
 		}
 	}
-	sr := searchResultsView("ru", long, &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 1, Name: long, ReleaseStatus: "released"}}}, 1)
+	sr := catalogView(long, 1, false, catalogHit(1, long))
 	checkScreen(t, "search", sr, maxText)
 }
 
@@ -313,14 +313,10 @@ func TestListScreenHasEightRowsTabsSortAndPager(t *testing.T) {
 }
 
 func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *testing.T) {
-	page := &apiclient.SearchPage{
-		Items: []apiclient.SearchItem{
-			{Id: 1, Name: "Атака титанов", Kind: p("tv"), Year: p(int32(2013)), ReleaseStatus: "released"},
-			{Id: 2, Name: "Атака титанов: Финал", Kind: p("movie"), ReleaseStatus: "released", InDiary: p(apiclient.Completed)},
-		},
-		HasMore: true,
-	}
-	v := searchResultsView("ru", "атака", page, 1)
+	first, last := catalogHit(1, "Атака титанов"), catalogHit(2, "Атака титанов: Финал")
+	first.Kind, first.Year = p("tv"), p(int32(2013))
+	last.Kind, last.InDiary = p("movie"), p(apiclient.Completed)
+	v := catalogView("атака", 1, true, first, last)
 	checkScreen(t, "search", v, maxText)
 	got := texts(v)
 	for _, want := range []string{"Атака титанов · ТВ-сериал · 2013", "Атака титанов: Финал · Фильм", "атака"} {
@@ -328,7 +324,7 @@ func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *test
 			t.Errorf("нет %q:\n%s", want, got)
 		}
 	}
-	if !hasData(v, "t:1:s.1") || !hasData(v, "sp:2") {
+	if !hasData(v, "t:1:s.1") || !hasData(v, "sp:ab12c:2") {
 		t.Errorf("карточка помнит поиск, есть следующая страница: %v", allButtons(v))
 	}
 	// уже в дневнике — зелёная кнопка, без галочки в тексте
@@ -338,7 +334,7 @@ func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *test
 			t.Errorf("кнопка %q: стиль %q, галочка не нужна", b.Text, b.Style)
 		}
 	}
-	empty := searchResultsView("ru", "ъъъ", &apiclient.SearchPage{}, 1)
+	empty := catalogView("ъъъ", 1, false)
 	if !strings.Contains(empty.Text, "ничего не нашлось") || !hasData(empty, "sq") {
 		t.Errorf("пустой поиск: %q", empty.Text)
 	}
@@ -655,14 +651,6 @@ func TestCardTableKeepsEveryLineTheSameWidthAndWrapsLongNames(t *testing.T) {
 	}
 	if !strings.Contains(table, "…") {
 		t.Error("слишком длинное название обрезается многоточием")
-	}
-}
-
-func TestSearchWaitScreenHasNoButtonsAndNamesTheQuery(t *testing.T) {
-	v := searchWaitView("ru", "атака титанов")
-	checkScreen(t, "wait", v, maxText)
-	if !strings.Contains(v.Text, "Ищу «атака титанов»") || len(v.Rows) != 0 {
-		t.Errorf("%+v", v)
 	}
 }
 

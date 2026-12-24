@@ -34,6 +34,7 @@ pub(in super::super) fn group_by_franchise(
                     in_diary: i64::from(h.in_diary.is_some()),
                     source: h.source.clone(),
                     external_id: h.external_id.clone(),
+                    franchise_id: None,
                     title_id: h.title_id,
                     lookup: lookup && h.group_key.is_none(),
                 })

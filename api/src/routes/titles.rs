@@ -29,6 +29,7 @@ pub struct SearchParams {
     pub offset: Option<i64>,
 }
 
+/// Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
 /// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 /// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 /// недоступность Shikimori на ответ не влияет.
@@ -106,8 +107,9 @@ pub async fn similar(
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SourceSearchParams {
-    /// Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
-    pub source: String,
+    /// Код источника из `GET /v1/catalog/sources` или `catalog` — свой каталог. Не указан — решает API: каталог, а если в нём пусто, источник
+    /// из настроек пользователя (не выбран — общий); следующие страницы просят с `source` из ответа. `all` зарезервирован и пока отвечает 400.
+    pub source: Option<String>,
     /// Строка поиска, 2..100 символов; русский, английский, ромадзи, японский.
     pub q: String,
     /// Страница с 1 (по умолчанию 1, не больше 10).
@@ -132,11 +134,14 @@ pub struct SourceSearchParams {
         (status = 401, body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn sources(State(state): State<AppState>, _ctx: AuthContext) -> Json<SourceList> {
-    Json(source_search::sources(&state))
+pub async fn sources(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<SourceList>, ApiError> {
+    Ok(Json(source_search::sources(&state, ctx.user_id).await?))
 }
 
-/// Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+/// Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 /// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 /// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 #[utoipa::path(
@@ -163,7 +168,7 @@ pub async fn source_search(
             &state,
             ctx.user_id,
             source_search::Request {
-                source: &p.source,
+                source: p.source.as_deref(),
                 query: &p.q,
                 page: p.page,
                 limit: p.limit,

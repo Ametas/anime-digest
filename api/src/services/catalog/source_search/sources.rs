@@ -13,7 +13,8 @@ pub(in super::super) fn official_name(code: &str) -> &'static str {
     }
 }
 
-pub fn sources(state: &AppState) -> SourceList {
+/// Источники поиска. По умолчанию — тот, что человек выбрал в настройках; не выбрал или он сейчас не допущен — общий.
+pub async fn sources(state: &AppState, user_id: i64) -> Result<SourceList, ApiError> {
     let cfg = state.providers.config();
     let sources: Vec<SourceInfo> = cfg
         .searchable()
@@ -33,13 +34,15 @@ pub fn sources(state: &AppState) -> SourceList {
             })
         })
         .collect();
-    let default_source = cfg
-        .default_search()
-        .filter(|d| sources.iter().any(|s| s.code == d.code))
-        .map(|d| d.code.to_string())
+    let own = personal::load(&state.db, cfg, user_id).await?;
+    let default_source = [own.preferred(), cfg.default_search().map(|d| d.code)]
+        .into_iter()
+        .flatten()
+        .find(|code| sources.iter().any(|s| s.code == *code))
+        .map(str::to_string)
         .or_else(|| sources.first().map(|s| s.code.clone()));
-    SourceList {
+    Ok(SourceList {
         sources,
         default_source,
-    }
+    })
 }

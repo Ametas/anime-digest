@@ -195,7 +195,9 @@ func (f *fakeAPI) DiarySummary(context.Context) (*apiclient.Summary, error) {
 	s := f.summary
 	return &s, f.summaryErr
 }
-func (f *fakeAPI) Search(_ context.Context, q string, limit, offset int64) (*apiclient.SearchPage, error) {
+
+// catalog — ответ каталога, как его отдаёт общий поиск API.
+func (f *fakeAPI) catalog(q string, page int64) (*apiclient.SourceSearchPage, error) {
 	f.rec("Search")
 	if f.onSearch != nil {
 		f.onSearch()
@@ -203,7 +205,20 @@ func (f *fakeAPI) Search(_ context.Context, q string, limit, offset int64) (*api
 	f.mu.Lock()
 	f.searchQs = append(f.searchQs, q)
 	f.mu.Unlock()
-	return f.search, f.searchErr
+	if f.searchErr != nil {
+		return nil, f.searchErr
+	}
+	res := &apiclient.SourceSearchPage{Source: catalogSource, Status: apiclient.SearchStatusEmpty, Page: page}
+	if f.search == nil || len(f.search.Items) == 0 {
+		return res, nil
+	}
+	res.Status, res.HasMore = apiclient.SearchStatusOk, f.search.HasMore
+	for _, it := range f.search.Items {
+		res.Items = append(res.Items, apiclient.SourceHit{
+			Source: catalogSource, ExternalId: strconv.FormatInt(it.Id, 10), TitleId: &it.Id, DisplayName: it.Name, Kind: it.Kind, Year: it.Year, InDiary: it.InDiary,
+		})
+	}
+	return res, nil
 }
 func (f *fakeAPI) SearchSources(context.Context) (*apiclient.SourceList, error) {
 	f.rec("SearchSources")
@@ -213,6 +228,16 @@ func (f *fakeAPI) SearchSources(context.Context) (*apiclient.SourceList, error) 
 	return f.sources, f.sourcesErr
 }
 func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int64, group bool) (*apiclient.SourceSearchPage, error) {
+	if source == catalogSource {
+		return f.catalog(q, page)
+	}
+	if source == "" { // где искать, решает API: каталог, а если там пусто — источник по умолчанию
+		res, err := f.catalog(q, page)
+		if err != nil || res.Status == apiclient.SearchStatusOk || f.sources == nil || f.sources.DefaultSource == nil {
+			return res, err
+		}
+		source = *f.sources.DefaultSource
+	}
 	f.rec("SearchSource")
 	f.mu.Lock()
 	defer f.mu.Unlock()

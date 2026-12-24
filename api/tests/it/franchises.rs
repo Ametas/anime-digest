@@ -1658,3 +1658,50 @@ async fn catalog_search_results_carry_their_franchise_so_the_site_can_group_them
         "франшиза из одного тайтла не считается"
     );
 }
+
+#[sqlx::test]
+async fn the_common_search_answers_from_the_catalog_and_groups_its_franchises(pool: PgPool) {
+    let m = Mock::start().await;
+    let app = app(pool, &m).await;
+    app.user_id(USER).await;
+    let t = titles(&app, 4).await;
+    let f = link(&app, "shikimori", "a", &[t[0], t[1], t[2]])
+        .await
+        .unwrap();
+    let r = app
+        .get("/v1/catalog/source-search?q=Title&limit=3", TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    // источник не назван: нашлось в каталоге, к чужим сайтам не ходим
+    assert_eq!(
+        (&r.body["source"], &r.body["status"], &r.body["has_more"]),
+        (&json!("catalog"), &json!("ok"), &json!(true))
+    );
+    assert!(m.seen().is_empty(), "{:?}", m.seen());
+    let next = app
+        .get(
+            "/v1/catalog/source-search?source=catalog&q=Title&limit=3&page=2",
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    let ids: std::collections::BTreeSet<i64> = [&r, &next]
+        .iter()
+        .flat_map(|p| p.body["items"].as_array().unwrap())
+        .map(|i| i["title_id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, t.iter().copied().collect(), "страницы не повторяются");
+    let all = app
+        .get(
+            "/v1/catalog/source-search?q=Title&limit=20",
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    let groups = all.body["franchises"].as_array().unwrap();
+    assert_eq!(groups.len(), 2, "{groups:?}");
+    let franchise = groups.iter().find(|g| g["titles"] == 3).unwrap();
+    assert_eq!(franchise["franchise_id"], json!(f));
+    let single = groups.iter().find(|g| g["titles"] == 1).unwrap();
+    assert!(single["franchise_id"].is_null() && single["title_id"] == json!(t[3]));
+}

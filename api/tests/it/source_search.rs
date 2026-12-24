@@ -84,6 +84,46 @@ async fn count(app: &TestApp, sql: &'static str) -> i64 {
     app.count(sql).await
 }
 
+// ---------- где искать ----------
+
+#[sqlx::test]
+async fn an_empty_catalog_sends_the_query_to_the_default_source_only_when_none_is_named(
+    pool: PgPool,
+) {
+    let m = mock().await;
+    let app = app(pool, &m, &[]).await;
+    let named = ok(&app, "catalog", "bebop").await;
+    assert_eq!(
+        (&named["source"], &named["status"]),
+        (&json!("catalog"), &json!("empty"))
+    );
+    assert!(m.seen().is_empty(), "каталог просили явно");
+    let path = "/v1/catalog/source-search?q=bebop";
+    let r = app.get(path, TOK_DIARY, USER).await;
+    assert_eq!(
+        (&r.body["source"], &r.body["status"]),
+        (&json!("shikimori"), &json!("ok")),
+        "{:?}",
+        r.body
+    );
+    // человек выбрал в настройках другой источник: дальше каталога ищем в нём
+    let app = app_dev(app.pool.clone(), &m).await;
+    let r = app
+        .put("/v1/me/diary/settings", TOK_DIARY, USER, json!({"list_public": false, "notify_new_episodes": false, "preferred_source": "anilibria"}))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = app.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    assert_eq!(r.body["default_source"], "anilibria");
+    assert_eq!(
+        app.get(path, TOK_DIARY, USER).await.body["source"],
+        "anilibria"
+    );
+    let short = app
+        .get("/v1/catalog/source-search?q=b", TOK_DIARY, USER)
+        .await;
+    assert_eq!(short.status, StatusCode::BAD_REQUEST);
+}
+
 // ---------- допуск ----------
 
 #[sqlx::test]
