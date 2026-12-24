@@ -7,14 +7,15 @@ use super::{
     *,
 };
 use crate::services::channel_posts::still_posted;
-use crate::services::channel_voice::{Essay, Memory, escape, signature};
+use crate::services::channel_voice::{Essay, Memory, column, escape, signature};
 use anime_mascots::speech;
 
 /// Меньше голосов — итогов нет, проценты ничего не значат.
 const VOTES: i32 = 5;
 
-const THINK: &str = "Ты пишешь пост в рубрику «Мысли вслух» телеграм-канала об аниме. Порассуждай на тему из сообщения от своего лица, в своём характере. \
-Выбери сторону и держись её, а почему так думаешь, объясни на одной сценке из своей зрительской жизни, без названий. Довод другой стороны вспоминай, только если он \
+const THINK: &str = "Ты пишешь пост в рубрику «Мысли вслух» телеграм-канала об аниме. Скажи, что думаешь о теме из сообщения, так, как спорил бы о ней вслух с приятелем: от своего лица, в своём характере, с первой фразы. \
+Выбери сторону и держись её, а почему так думаешь, покажи на одной сценке из своей зрительской жизни, без названий. Сценка живая: что ты сделал, что сказал, кто это видел. \
+Общих рассуждений о зрителях и вывода на все случаи не нужно. Довод другой стороны вспоминай, только если он \
 правда тебя смущает, взвешивать всё поровну не нужно. Два-три коротких абзаца, разделённых пустой строкой, всего до восьмисот знаков, \
 по-русски. Текст интересен и без голосования, последняя фраза подводит к опросу, но не перечисляет варианты. Это мнение, а не справка: не приводи факты, \
 даты, цифры и названия тайтлов, не упоминай реальных людей и студии. Не здоровайся, не подписывайся, не повторяй вопрос дословно. \
@@ -241,7 +242,7 @@ pub(super) async fn prepare(
 ) -> anyhow::Result<Edition> {
     let Thought { topic } = Thought::deserialize(&job.facts)?;
     let facts = format!("Тема: {}\nВ чём спор: {}", topic.question, topic.angle);
-    let task = format!("{THINK} {}", opening(job));
+    let task = format!("{}{THINK} {}", column(job.mascot()?), opening(job));
     let cover = titles::cover(bin, job, ["Мысли", "вслух"], &topic.question, &[]);
     let (cover, text) = tokio::join!(cover, compose(db, llm, job, &task, facts, None, |_| true));
     let options = topic
@@ -269,7 +270,7 @@ pub(super) async fn prepare_recap(
         recap.text,
         results.join("\n")
     );
-    let task = format!("{REACT} {}", opening(job));
+    let task = format!("{}{REACT} {}", column(job.mascot()?), opening(job));
     let cover = titles::cover(bin, job, ["Итоги", "и реакции"], &recap.topic.question, &[]);
     let (cover, text) = tokio::join!(
         cover,
