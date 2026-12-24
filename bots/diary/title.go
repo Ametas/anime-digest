@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
@@ -51,6 +52,9 @@ func (b *Bot) showCardPages(ctx context.Context, s *botmw.Session, cur msgRef, i
 func (b *Bot) fillCardExtras(ctx context.Context, c *cardData) {
 	b.fillNeighbors(ctx, c)
 	b.fillWatchLink(ctx, c)
+	if c.ID > 0 {
+		c.AppURL = b.mw.AppLink(ctx, "anime-"+strconv.FormatInt(c.ID, 10))
+	}
 }
 
 // fillNeighbors спрашивает у API соседей записи по франшизе для кнопок «Пред / След». Только для записи дневника, у тайтла которой есть франшиза;

@@ -407,5 +407,9 @@ func appendShare(lang string, rows [][]Button, c cardData, id, back string) [][]
 	if c.ID <= 0 || c.SourceName != "" {
 		return rows
 	}
-	return append(rows, row(shareButton(lang, id, back)))
+	last := row(shareButton(lang, id, back))
+	if c.AppURL != "" {
+		last = append(last, Button{Text: i18n.T(lang, "diary.btn_app"), URL: c.AppURL})
+	}
+	return append(rows, last)
 }

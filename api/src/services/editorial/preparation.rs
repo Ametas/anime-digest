@@ -1,5 +1,6 @@
 use super::*;
 use crate::services::{
+    bots,
     channel_memory::{self, Echo},
     channel_pose::{self, Issue},
     channel_reaction,
@@ -352,6 +353,7 @@ pub async fn prepare_one(
     let Some(mut job) = selected else {
         return Ok(false);
     };
+    let app = bots::hub_app(db).await?;
     if job.rubric.talkative()
         && let Ok(author) = job.mascot()
     {
@@ -370,7 +372,7 @@ pub async fn prepare_one(
     let started = std::time::Instant::now();
     let edition = job
         .rubric
-        .prepare(db, llm, bin, site, &job)
+        .prepare(db, llm, bin, (site, app.as_deref()), &job)
         .await
         .unwrap_or_else(|err| {
             tracing::error!(id=job.id,error=%err,"editorial preparation failed");

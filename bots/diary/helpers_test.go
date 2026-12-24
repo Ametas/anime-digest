@@ -190,9 +190,6 @@ func (f *fakeAPI) BotState(_ context.Context, req apiclient.BotStateRequest) (*a
 	return &apiclient.BotState{BotCode: "diary", Status: "active"}, nil
 }
 func (f *fakeAPI) Bots(context.Context) ([]apiclient.BotInfo, error) { return f.bots, nil }
-func (f *fakeAPI) RegisterSelf(context.Context, string) (*apiclient.BotInfo, error) {
-	return &apiclient.BotInfo{}, nil
-}
 func (f *fakeAPI) DiarySummary(context.Context) (*apiclient.Summary, error) {
 	f.rec("DiarySummary")
 	s := f.summary

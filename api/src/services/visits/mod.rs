@@ -65,6 +65,9 @@ pub struct VisitBody {
     pub referrer: Option<String>,
     /// Метка из ссылки (`?from=`).
     pub from: Option<String>,
+    /// Сайт открыт миниаппом Telegram: в отчётах вместо браузера стоит Telegram.
+    #[serde(default)]
+    pub app: bool,
 }
 
 /// Считаем ли посещения этого браузера.

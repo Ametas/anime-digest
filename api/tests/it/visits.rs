@@ -143,6 +143,19 @@ async fn two_tabs_opened_at_once_make_one_visit(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn the_mini_app_is_told_apart_from_a_browser(db: PgPool) {
+    let app = TestApp::new(db.clone()).await;
+    let body =
+        json!({"events":[{"kind":"view","path":"/anime/5"}],"from":"channel-news","app":true});
+    app.visit(None, body).await;
+    let seen: (String, String) = sqlx::query_as("select source,browser from hub.site_visits")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(seen, ("channel".into(), "Telegram".into()));
+}
+
+#[sqlx::test]
 async fn signing_in_is_counted_by_source_but_never_ties_the_guest_to_the_account(db: PgPool) {
     let (app, _telegram) = app_with_telegram(db.clone()).await;
     let from = json!({"events":[{"kind":"view","path":"/"}],"from":"channel-news"});

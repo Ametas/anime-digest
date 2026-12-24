@@ -14,6 +14,7 @@ func init() {
 		"diary.btn_stats":               ":stats: Статистика",
 		"diary.btn_import":              ":import: Импорт",
 		"diary.btn_settings":            ":settings: Настройки",
+		"diary.btn_app":                 ":web: Открыть приложение",
 		"diary.btn_menu":                ":home: Меню",
 		"diary.grid_pick":               "Страница {page} из {total}. Выберите номер.",
 		"diary.btn_notify_all":          ":notify: Уведомления",

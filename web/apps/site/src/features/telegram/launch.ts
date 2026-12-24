@@ -1,5 +1,6 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { hasBridge, listen, openBridge, post } from './bridge';
+import { parseStart } from './start';
 
 const PARAM = 'tgWebAppData';
 /** Дольше вход не ждём: сайт откроется и сам скажет, что войти не вышло. */
@@ -14,7 +15,11 @@ export const inTelegram = () => inside;
 function takeLaunch(): string | null {
   const params = new URLSearchParams(window.location.hash.slice(1));
   const data = params.get(PARAM);
-  if (data !== null) window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+  if (data === null) return null;
+  const url = new URL(window.location.href);
+  url.hash = '';
+  url.searchParams.delete('tgWebAppStartParam');
+  window.history.replaceState(window.history.state, '', url);
   return data;
 }
 
@@ -60,11 +65,13 @@ function followLinks(): void {
  * Запуск внутри Telegram: вход по подписанным данным и настройка окна. В обычном браузере ничего не делает, даже если в адресе есть чужие данные
  * запуска: иначе по подсунутой ссылке человек вошёл бы в чужой аккаунт.
  *
+ * Возвращает метку ссылки, по которой открыли приложение, для аналитики.
+ *
  * Входим при каждом запуске, не глядя на cookie: аккаунтов Telegram на телефоне бывает несколько, а cookie у них общие.
  */
-export async function startInTelegram(): Promise<void> {
+export async function startInTelegram(): Promise<string | undefined> {
   const data = takeLaunch();
-  if (!hasBridge() || (data === null && !remembered())) return;
+  if (!hasBridge() || (data === null && !remembered())) return undefined;
   inside = true;
   remember();
   openBridge();
@@ -75,7 +82,11 @@ export async function startInTelegram(): Promise<void> {
   followTheme();
   followInsets();
   followLinks();
-  if (data) await signIn(data);
+  if (data === null) return 'miniapp';
+  const { path, tag = 'miniapp' } = parseStart(new URLSearchParams(data).get('start_param'));
+  if (path) window.history.replaceState(window.history.state, '', path);
+  await signIn(data);
+  return tag;
 }
 
 async function signIn(data: string): Promise<void> {

@@ -6,13 +6,12 @@ import '@anime-hub/ui/styles.css';
 import { mountApp } from '@anime-hub/shell';
 import { resources } from './app/resources';
 import { routes } from './app/routes';
-import { inTelegram, showInTelegram, startInTelegram } from './features/telegram';
+import { showInTelegram, startInTelegram } from './features/telegram';
 import { readArrival } from './features/visits';
 
 async function start() {
   // внутри Telegram вход происходит до первого экрана; в браузере это пустой шаг
-  await startInTelegram();
-  readArrival(inTelegram() ? 'miniapp' : undefined);
+  readArrival(await startInTelegram());
   await mountApp({ resources, routes });
   showInTelegram();
 }

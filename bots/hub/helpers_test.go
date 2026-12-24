@@ -136,10 +136,6 @@ func (f *fakeAPI) Plans(ctx context.Context) ([]apiclient.PlanInfo, error) {
 	f.rec(ctx, "Plans")
 	return f.plans, nil
 }
-func (f *fakeAPI) RegisterSelf(ctx context.Context, _ string) (*apiclient.BotInfo, error) {
-	f.rec(ctx, "RegisterSelf")
-	return &apiclient.BotInfo{}, nil
-}
 func (f *fakeAPI) CreateInvoice(ctx context.Context, plan string) (*apiclient.Invoice, error) {
 	f.rec(ctx, "CreateInvoice:"+plan)
 	return f.invoice, f.invoiceErr

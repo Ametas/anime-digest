@@ -1,5 +1,6 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { useEffect, useState } from 'react';
+import { inTelegram } from '../telegram';
 import { takeArrival } from './arrival';
 import { notice } from './notice';
 import { createTracker, REPORT_MS, type VisitEvent } from './tracker';
@@ -7,7 +8,7 @@ import { createTracker, REPORT_MS, type VisitEvent } from './tracker';
 /** Отправка не мешает странице: ответа не ждём, сбой ничего не меняет. `keepalive` доставляет отчёт и при закрытии вкладки. */
 function send(events: VisitEvent[]) {
   if (notice() === 'off') return;
-  createSiteClient().POST('/v1/public/visit', { body: { events, ...takeArrival() }, keepalive: true }).catch(() => {});
+  createSiteClient().POST('/v1/public/visit', { body: { events, ...(inTelegram() ? { app: true } : {}), ...takeArrival() }, keepalive: true }).catch(() => {});
 }
 
 const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'wheel'] as const;

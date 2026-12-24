@@ -491,6 +491,18 @@ async fn bot_registry_lists_bots_and_bots_register_their_own_username(pool: PgPo
         "https://t.me/anime_hub_bot",
         "ссылка на хаб видна всем ботам"
     );
+    // миниапп включили в BotFather: после перезапуска хаб сообщает об этом, и появляется ссылка
+    assert!(find(&r.body, "hub").unwrap()["app_url"].is_null());
+    let r = app
+        .call(
+            Method::PUT,
+            "/v1/bots/self",
+            Some(TOK_HUB),
+            None,
+            Some(json!({ "username": "anime_hub_bot", "mini_app": true })),
+        )
+        .await;
+    assert_eq!(r.body["app_url"], "https://t.me/anime_hub_bot?startapp");
     // скрытый бот из списка пропадает, но регистрируется как прежде
     sqlx::query("update hub.bots set visible = false where code = 'hub'")
         .execute(&app.pool)
