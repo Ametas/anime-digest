@@ -13,7 +13,8 @@ trap 'for c in "${cleanup[@]:-}"; do [[ -n "$c" ]] && docker rm -f "$c" >/dev/nu
 if [[ -z "${DATABASE_URL:-}" ]]; then
   image="${PG_IMAGE:-postgres:18-alpine}"
   name="anime-test-db-$$"
-  docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 "$image" >/dev/null
+  # база одноразовая: сбрасывать каждую запись на диск незачем
+  docker run -d --rm --name "$name" -e POSTGRES_PASSWORD=test -p 127.0.0.1::5432 "$image" -c fsync=off >/dev/null
   cleanup+=("$name")
 
   # Первичная инициализация перезапускает сервер: ждём её конца, а не первого pg_isready.
