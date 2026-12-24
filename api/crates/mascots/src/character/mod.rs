@@ -207,8 +207,8 @@ mod tests {
                 c.starts_with("Коротко: ") && c.contains("\n\nИтог: "),
                 "{m:?}"
             );
-            assert_eq!(c.matches("\n\n== ").count(), 2, "{m:?}");
-            assert_eq!(c.matches("\n- ").count(), 3, "{m:?}");
+            assert_eq!(c.matches("\n\n== ").count(), 1, "{m:?}");
+            assert!((2..=3).contains(&c.matches("\n- ").count()), "{m:?}");
             assert_eq!(m.tells(c), Tells::default(), "{m:?}");
         }
         assert!(Kai.character().column.matches('!').count() >= 5);

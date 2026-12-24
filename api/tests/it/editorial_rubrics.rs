@@ -393,7 +393,7 @@ async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
 /// Пост с мнением выходит частями, а на сплошной текст просим второй вариант. Нет и его — выходит первый.
 #[sqlx::test]
 async fn an_opinion_is_split_into_parts_and_solid_text_is_asked_again(db: PgPool) {
-    const PARTS: &str = "Коротко: опенинг я не мотаю никогда!\n\n== Соседи знают слова ==\n\nВчера пел так громко, что снизу начали подпевать! Пришлось включить второй раз.\n\n== Мои правила ==\n\n- Первый раз смотрим молча\n- Дальше поём вместе!\n\nИтог: А ты мотаешь?";
+    const PARTS: &str = "Коротко: опенинг я не мотаю никогда!\n\n== Соседи знают слова ==\n\nВчера пел так громко, что снизу начали подпевать! Пришлось включить второй раз.\n\n- Первый раз смотрим молча\n- Дальше поём вместе!\n\nИтог: А ты мотаешь?";
     for (answers, asked, split) in [
         (vec![THOUGHT, PARTS], 2, true),
         (vec![PARTS], 1, true),
@@ -429,7 +429,7 @@ async fn an_opinion_is_split_into_parts_and_solid_text_is_asked_again(db: PgPool
         .unwrap();
         let parts = rich.contains("> опенинг я не мотаю")
             && rich.contains("**Соседи знают слова**")
-            && rich.contains("- Первый раз смотрим молча")
+            && rich.contains("---\n\nПервый раз смотрим молча.\n\nДальше поём вместе")
             && rich.contains("*— А ты мотаешь?*");
         assert_eq!(parts, split, "{rich}");
         assert!(
