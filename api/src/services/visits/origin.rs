@@ -89,6 +89,8 @@ pub fn origin(referrer: Option<&str>, tag: Option<&str>, own: Option<&str>) -> O
     let tag = tag.map(clean_tag).unwrap_or_default();
     let source = if tag == "login" || host == "oauth.telegram.org" {
         "login"
+    } else if tag == "miniapp" {
+        "telegram"
     } else if tag.starts_with("channel") {
         "channel"
     } else if tag.starts_with("bot") {
@@ -174,6 +176,7 @@ mod tests {
             ("https://web.telegram.org/", "channel-news", "channel"),
             ("", "bot-diary", "bot"),
             ("", "login", "login"),
+            ("", "miniapp", "telegram"),
             ("https://forum.example/", "winter", "campaign"),
             ("not a url", "<script>", "direct"),
         ] {

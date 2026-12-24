@@ -3,6 +3,11 @@
   --award-common: #dac6fa;
   --award-uncommon: #83f5d0;
   --award-rare: #91d3ff;
+  /* отступы под вырезы и жесты; `--tg-*` задаёт мостик Telegram: в его окне `env()` бывает нулём */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-left, 0px));
   --award-epic: #d383ff;
   --award-legendary: #ffcb82;
   --award-mythic: #ff87af;

@@ -11,11 +11,11 @@ let arrival: Arrival = {};
 
 /**
  * Запоминает источник и убирает метки из адреса: иначе человек поделится ссылкой с чужой меткой. Вызывается до запуска приложения, пока адрес
- * не тронул маршрутизатор.
+ * не тронул маршрутизатор. `fallback` — метка, если в ссылке своей нет.
  */
-export function readArrival(): void {
+export function readArrival(fallback?: string): void {
   const url = new URL(window.location.href);
-  const from = TAGS.map((name) => url.searchParams.get(name)).find(Boolean);
+  const from = TAGS.map((name) => url.searchParams.get(name)).find(Boolean) ?? fallback;
   arrival = { ...(document.referrer ? { referrer: document.referrer } : {}), ...(from ? { from } : {}) };
   const before = url.search;
   [...TAGS, ...NOISE].forEach((name) => url.searchParams.delete(name));

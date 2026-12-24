@@ -1,4 +1,4 @@
-.garland { position: fixed; top: env(safe-area-inset-top, 0); right: 0; left: 0; z-index: 30; height: 48px; pointer-events: none; }
+.garland { position: fixed; top: var(--safe-top); right: 0; left: 0; z-index: 30; height: 48px; pointer-events: none; }
 
 .wire { fill: none; stroke: var(--bd); stroke-width: 1.5; }
 

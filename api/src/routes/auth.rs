@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use axum::{
     Json,
     extract::State,
-    http::{HeaderMap, Method, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{AppendHeaders, IntoResponse, Response},
 };
 use serde::{Deserialize, Serialize};
@@ -24,6 +24,7 @@ use utoipa::ToSchema;
 
 use crate::{
     auth::{
+        init_data,
         session::{self, IDLE_TTL_SECS},
         telegram_login,
         web::{self, LOGIN_STATE_COOKIE, SESSION_COOKIE},
@@ -169,6 +170,15 @@ async fn sign_in(
     let now = chrono::Utc::now().timestamp();
     let login = telegram_login::verify(token, &fields, now).map_err(|e| rejected(e.code()))?;
 
+    open_session(state, &login).await
+}
+
+/// Подпись проверена: заводит пользователя, если его ещё нет, и сессию. Второе значение — аккаунт только что создан.
+async fn open_session(
+    state: &AppState,
+    login: &telegram_login::TelegramLogin,
+) -> Result<(String, bool), ApiError> {
+    let rejected = |reason| ApiError::LoginRejected { reason };
     let sessions = state.sessions();
     // Одна подпись — один вход: повтор (в том числе из истории браузера) отклоняется.
     if !sessions.mark_login_seen(&login.hash).await? {
@@ -216,25 +226,89 @@ pub async fn login(
             return Err(err);
         }
     };
+    Ok(entered(
+        &state,
+        &headers,
+        &token,
+        created,
+        vec![web::clear_cookie(LOGIN_STATE_COOKIE)],
+    )
+    .await)
+}
+
+/// Ответ удачного входа: cookie сессии, номер гостя стёрт, `extra` — что ещё стереть.
+async fn entered(
+    state: &AppState,
+    headers: &HeaderMap,
+    token: &str,
+    created: bool,
+    extra: Vec<String>,
+) -> Response {
     // учёт посещений входу не мешает: сбой только в лог
-    if let Some(guest) = guest_of(&headers)
+    if let Some(guest) = guest_of(headers)
         && let Err(error) = visits::guest_signed_in(&state.db, guest, created).await
     {
         tracing::warn!(%error, "guest sign-in was not counted");
     }
-    Ok((
-        StatusCode::NO_CONTENT,
-        AppendHeaders([
-            (
-                header::SET_COOKIE,
-                web::set_cookie(SESSION_COOKIE, &token, IDLE_TTL_SECS),
-            ),
-            (header::SET_COOKIE, web::clear_cookie(LOGIN_STATE_COOKIE)),
-            (header::SET_COOKIE, web::clear_cookie(web::GUEST_COOKIE)),
-            (header::CACHE_CONTROL, "no-store".to_string()),
-        ]),
+    let mut cookies = vec![
+        web::set_cookie(SESSION_COOKIE, token, IDLE_TTL_SECS),
+        web::clear_cookie(web::GUEST_COOKIE),
+    ];
+    cookies.extend(extra);
+    let mut response = no_content_cookies(cookies);
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+/// Данные запуска миниаппа, как их передал Telegram.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct MiniAppLoginBody {
+    /// Строка `initData` целиком: подпись покрывает все её поля.
+    pub init_data: String,
+}
+
+/// Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+/// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+/// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+#[utoipa::path(
+    post,
+    path = "/v1/auth/telegram/miniapp",
+    tag = "auth",
+    security(),
+    request_body = MiniAppLoginBody,
+    responses(
+        (status = 204, description = "Вошли: cookie `__Host-session`, если сессии этого человека ещё не было"),
+        (status = 401, description = "Вход отклонён; `code = login_rejected`, причина в `extra.reason`", body = Problem, content_type = "application/problem+json"),
+        (status = 403, description = "Нет заголовка `X-Requested-With: anime-hub` или чужой Origin", body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
     )
-        .into_response())
+)]
+pub async fn miniapp(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(body): Json<MiniAppLoginBody>,
+) -> Result<Response, ApiError> {
+    web::check_csrf(&Method::POST, &headers)?;
+    let rejected = |reason| ApiError::LoginRejected { reason };
+    let token = hub_token(&state).map_err(|_| rejected("disabled"))?;
+    state
+        .limiter
+        .check("login", &web::client_ip(&headers), LOGIN_PER_MIN)
+        .await?;
+    let now = chrono::Utc::now().timestamp();
+    let login = init_data::verify(token, &body.init_data, now).map_err(|e| rejected(e.code()))?;
+    // обновление страницы присылает те же данные: с живой сессией того же человека повтор ничего не даёт и не мешает
+    if let Some(current) = web::cookie_value(&headers, SESSION_COOKIE)
+        && let Some(session) = state.sessions().resolve(current).await?
+        && session.telegram_id == login.telegram_id
+    {
+        return Ok(no_content_cookies(vec![]));
+    }
+    let (token, created) = open_session(&state, &login).await?;
+    Ok(entered(&state, &headers, &token, created, vec![]).await)
 }
 
 pub(super) fn no_content(cookie: String) -> Response {

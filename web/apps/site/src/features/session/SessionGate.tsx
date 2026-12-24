@@ -1,5 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { type ReactNode, useEffect } from 'react';
+import { inTelegram, ReopenScreen } from '../telegram';
 import { LOGIN_PAGE } from './paths';
 import { isUnauthorized, useProfile } from './useProfile';
 
@@ -11,12 +12,14 @@ export function SessionGate({ children, guest }: { children: ReactNode; guest?: 
   const { t } = useTranslation('site');
   const profile = useProfile();
   const unauthorized = isUnauthorized(profile.error);
-  const toLogin = unauthorized && guest === undefined;
+  // внутри Telegram страницы входа и гостя нет: войти заново значит открыть приложение заново
+  const toLogin = unauthorized && guest === undefined && !inTelegram();
   useEffect(() => {
     if (toLogin) window.location.assign(LOGIN_PAGE);
   }, [toLogin]);
 
   if (profile.isSuccess) return <>{children}</>;
+  if (unauthorized && inTelegram()) return <ReopenScreen />;
   if (unauthorized && guest !== undefined) return <>{guest}</>;
   if (profile.isError && !unauthorized) return <p role="alert">{t('session.error')}</p>;
   // пока проверяем вход, на экране ничего: надпись «Проверяем вход…» мигала при каждом открытии и после долгого сна вкладки

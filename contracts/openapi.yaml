@@ -3401,6 +3401,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
       security: []
+  /v1/auth/telegram/miniapp:
+    post:
+      tags:
+      - auth
+      summary: |-
+        Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+        устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+        Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+      operationId: miniapp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MiniAppLoginBody'
+        required: true
+      responses:
+        '204':
+          description: 'Вошли: cookie `__Host-session`, если сессии этого человека ещё не было'
+        '401':
+          description: Вход отклонён; `code = login_rejected`, причина в `extra.reason`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
   /v1/bots:
     get:
       tags:
@@ -12143,6 +12179,16 @@ components:
           type: string
         ru:
           type: string
+    MiniAppLoginBody:
+      type: object
+      description: Данные запуска миниаппа, как их передал Telegram.
+      required:
+      - init_data
+      properties:
+        init_data:
+          type: string
+          description: 'Строка `initData` целиком: подпись покрывает все её поля.'
+      additionalProperties: false
     MissingNote:
       type: object
       required:
