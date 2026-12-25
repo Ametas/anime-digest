@@ -25,7 +25,7 @@
 
 ## API
 
-- `GET /v1/me/profile` — свой профиль (`get_my_profile`).
+- `GET /v1/me/profile` — свой профиль (`get_my_profile`); `media=manga` у него и у профиля друга — блоки по манге, достижения общие.
 - `GET /v1/me/friends/{link_id}/profile` — профиль друга (`get_friend_profile`).
 - `GET`/`PUT /v1/me/profile/settings` — выключатели блоков (`get_profile_settings`, `put_profile_settings`); `PUT` частичный.
 

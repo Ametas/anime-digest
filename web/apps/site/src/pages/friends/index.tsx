@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { PageHeader } from '@anime-hub/ui';
 import { Navigate, useParams } from 'react-router';
 import { FriendDiary, FriendsScreen, useFriend } from '../../features/friends';
+import { MediaSwitch } from '../../features/media';
 import { FriendProfile } from '../../features/profile';
 import { profileSlots } from '../profile/slots';
 
@@ -25,6 +26,7 @@ export function FriendPage() {
   return (
     <main>
       <PageHeader title={friend.data?.name ?? t('nav.friends')} caption={t('friends.diary.caption')} />
+      <MediaSwitch />
       <FriendProfile linkId={linkId} slots={profileSlots} />
       <FriendDiary linkId={linkId} />
     </main>

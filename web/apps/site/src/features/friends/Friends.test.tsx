@@ -7,9 +7,11 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { MediaSwitch } from '../media';
 import { startInTelegram } from '../telegram';
 import { FriendDiary } from './FriendDiary';
 import { FriendsScreen } from './FriendsScreen';
+import { ShareTitle } from './ShareTitle';
 import { TitleFriends } from './TitleFriends';
 
 interface Call { method: string; path: string; body: unknown; query: URLSearchParams }
@@ -95,7 +97,7 @@ describe('дневник друга', () => {
       'GET /v1/me/friends/5/diary': page('Аниме два', { progress: 2 }, 1),
       'GET /v1/me/friends/5/diary?media=manga': page('Берсерк', { progress: 386, progress_volumes: 0 }, 3),
     });
-    await mount(<FriendDiary linkId={5} />);
+    await mount(<><MediaSwitch /><FriendDiary linkId={5} /></>);
     expect(await screen.findByRole('button', { name: 'Аниме два' })).toBeInTheDocument();
     expect(screen.getByText('2 серии')).toBeInTheDocument();
     await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
@@ -103,6 +105,45 @@ describe('дневник друга', () => {
     expect(screen.getByText('386 глав')).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Читаю · 3' })).toBeInTheDocument();
     expect(calls.at(-1)?.query.get('media')).toBe('manga');
+  });
+});
+
+describe('посоветовать другу', () => {
+  it('друзья загружаются по нажатию, отправленное видно на кнопке', async () => {
+    const calls = stub({ ...base, 'POST /v1/me/friends/5/shares': { share_id: 1, created: true } });
+    await mount(<ShareTitle titleId={7} />);
+    expect(calls).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Посоветовать другу' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Посоветовать: Аня' }));
+    expect(await screen.findByRole('button', { name: 'Отправлено: Аня' })).toBeDisabled();
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ title_id: 7 });
+  });
+
+  it('без друзей ведёт к приглашению, отказ API объясняется словами', async () => {
+    stub({ ...base, 'GET /v1/me/friends': { items: [], used: 0, limit: 10 } });
+    const { unmount } = await mount(<ShareTitle titleId={7} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Посоветовать другу' }));
+    expect(await screen.findByRole('link', { name: 'Пригласить друга' })).toHaveAttribute('href', '/friends');
+    unmount();
+    stub(base); // отправка отвечает 404
+    await mount(<ShareTitle titleId={7} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Посоветовать другу' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Посоветовать: Аня' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не получилось');
+  });
+
+  it('присланное берут в дневник или убирают', async () => {
+    const share = (id: number, name: string) => ({ id, from_name: 'Аня', created_at: '2026-01-01T00:00:00Z', title: { id, name, kind: 'manga', sources: [], manga: {} } });
+    const calls = stub({ ...base, 'GET /v1/me/friends/shares': [share(3, 'Берсерк'), share(4, 'Бродяга')], 'POST /v1/me/friends/shares/3/accept': { title_id: 3, added: true }, 'POST /v1/me/friends/shares/4/decline': {} });
+    await mount(<FriendsScreen />);
+    expect(await screen.findByRole('heading', { name: 'Друзья советуют' })).toBeInTheDocument();
+    expect(screen.getAllByText('советует Аня')).toHaveLength(2);
+    const loaded = () => calls.filter((c) => c.method === 'GET' && c.path === '/v1/me/friends/shares').length;
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить в дневник: Берсерк' }));
+    await vi.waitFor(() => expect(loaded()).toBe(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать рекомендацию: Бродяга' }));
+    await vi.waitFor(() => expect(loaded()).toBe(3));
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual(['/v1/me/friends/shares/3/accept', '/v1/me/friends/shares/4/decline']);
   });
 });
 

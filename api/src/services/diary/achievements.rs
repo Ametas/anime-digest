@@ -1,6 +1,6 @@
 //! Достижения. Прогресс считается из дневника и событий, выданное не пропадает (`diary.achievement_unlocks`),
 //! решение администратора важнее (`diary.achievement_overrides`). Два семейства наград:
-//! привычка (дни подряд и по месяцам, за год или за всё время) и правила из БД (`custom`): конкретные тайтлы, жанры, поведение,
+//! привычка (дни подряд и по месяцам, за год или за всё время; серии аниме и главы манги вместе) и правила из БД (`custom`): конкретные тайтлы, жанры, поведение,
 //! «Любимец маскота» (досмотрено по его совету) и собранные награды. Секретность — настройка правила.
 //! Простых «посмотрел N серий» нет: решение владельца от 14.12.2026 (`docs/achievements.md`).
 mod art;
@@ -11,10 +11,7 @@ pub mod picker;
 pub mod rules_admin;
 pub mod shelf;
 use super::activity;
-use crate::{
-    error::ApiError,
-    services::{mascot_picks, providers::MediaType},
-};
+use crate::{error::ApiError, services::mascot_picks};
 use anime_mascots::Mascot;
 pub(crate) use art::custom_svg;
 pub use art::{AchievementRarity, frames};
@@ -272,7 +269,7 @@ pub(crate) async fn rules(
     user_id: i64,
     q: AchievementQuery,
 ) -> Result<(String, Vec<Rule>), ApiError> {
-    let (timezone, today, days) = activity::daily(db, user_id, MediaType::Anime).await?;
+    let (timezone, today, days) = activity::daily(db, user_id, None).await?;
     if q.year.is_some_and(|y| !(1900..=today.year()).contains(&y)) {
         return Err(ApiError::invalid("year outside supported range"));
     }

@@ -1106,6 +1106,42 @@ func (e GetFriendHistoryParamsMedia) Valid() bool {
 	}
 }
 
+// Defines values for GetFriendProfileParamsMedia.
+const (
+	GetFriendProfileParamsMediaAnime GetFriendProfileParamsMedia = "anime"
+	GetFriendProfileParamsMediaManga GetFriendProfileParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetFriendProfileParamsMedia enum.
+func (e GetFriendProfileParamsMedia) Valid() bool {
+	switch e {
+	case GetFriendProfileParamsMediaAnime:
+		return true
+	case GetFriendProfileParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetMyProfileParamsMedia.
+const (
+	GetMyProfileParamsMediaAnime GetMyProfileParamsMedia = "anime"
+	GetMyProfileParamsMediaManga GetMyProfileParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetMyProfileParamsMedia enum.
+func (e GetMyProfileParamsMedia) Valid() bool {
+	switch e {
+	case GetMyProfileParamsMediaAnime:
+		return true
+	case GetMyProfileParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptResult defines model for AcceptResult.
 type AcceptResult struct {
 	// Created `false` — вы уже были друзьями, ничего не изменилось.
@@ -3930,7 +3966,7 @@ type ProfileStats struct {
 	AverageRating *float64 `json:"average_rating"`
 	Completed     int64    `json:"completed"`
 
-	// Episodes Отмеченных серий всего.
+	// Episodes Отмеченных серий всего; у манги — глав.
 	Episodes int64 `json:"episodes"`
 
 	// Rated Оценённых тайтлов и средняя оценка (только с уровня `ratings`).
@@ -6433,11 +6469,29 @@ type GetFriendHistoryParams struct {
 // GetFriendHistoryParamsMedia defines parameters for GetFriendHistory.
 type GetFriendHistoryParamsMedia string
 
+// GetFriendProfileParams defines parameters for GetFriendProfile.
+type GetFriendProfileParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetFriendProfileParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetFriendProfileParamsMedia defines parameters for GetFriendProfile.
+type GetFriendProfileParamsMedia string
+
 // IdentifyFrameParams defines parameters for IdentifyFrame.
 type IdentifyFrameParams struct {
 	// Cropped Кадр обрезан на устройстве (убраны подписи и интерфейс плеера): только для ответа и статистики.
 	Cropped *bool `form:"cropped,omitempty" json:"cropped,omitempty"`
 }
+
+// GetMyProfileParams defines parameters for GetMyProfile.
+type GetMyProfileParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetMyProfileParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetMyProfileParamsMedia defines parameters for GetMyProfile.
+type GetMyProfileParamsMedia string
 
 // GetRecommendationsParams defines parameters for GetRecommendations.
 type GetRecommendationsParams struct {
@@ -8505,7 +8559,7 @@ type ClientInterface interface {
 	// и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
 	//
 	// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-	GetFriendProfile(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetFriendProfile(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SendFriendShareWithBody Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
@@ -8602,7 +8656,7 @@ type ClientInterface interface {
 	// GetMyProfile Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
 	//
 	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-	GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetMyProfile(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetProfileSettings Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
 	//
@@ -13005,8 +13059,8 @@ func (c *Client) PutFriendPrefs(ctx context.Context, linkId int64, body PutFrien
 // и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
 //
 // Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-func (c *Client) GetFriendProfile(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetFriendProfileRequest(c.Server, linkId)
+func (c *Client) GetFriendProfile(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendProfileRequest(c.Server, linkId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13252,8 +13306,8 @@ func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body S
 // GetMyProfile Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
 //
 // Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-func (c *Client) GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetMyProfileRequest(c.Server)
+func (c *Client) GetMyProfile(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMyProfileRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -22417,7 +22471,7 @@ func NewPutFriendPrefsRequestWithBody(server string, linkId int64, contentType s
 }
 
 // NewGetFriendProfileRequest constructs an http.Request for the GetFriendProfile method
-func NewGetFriendProfileRequest(server string, linkId int64) (*http.Request, error) {
+func NewGetFriendProfileRequest(server string, linkId int64, params *GetFriendProfileParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -22440,6 +22494,33 @@ func NewGetFriendProfileRequest(server string, linkId int64) (*http.Request, err
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -22837,7 +22918,7 @@ func NewSubscribeTitleNotifyRequestWithBody(server string, titleId int64, conten
 }
 
 // NewGetMyProfileRequest constructs an http.Request for the GetMyProfile method
-func NewGetMyProfileRequest(server string) (*http.Request, error) {
+func NewGetMyProfileRequest(server string, params *GetMyProfileParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -22853,6 +22934,33 @@ func NewGetMyProfileRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -26600,7 +26708,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-	GetFriendProfileWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error)
+	GetFriendProfileWithResponse(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error)
 
 	// SendFriendShareWithBodyWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
@@ -26709,7 +26817,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-	GetMyProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error)
+	GetMyProfileWithResponse(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error)
 
 	// GetProfileSettingsWithResponse Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
 	//
@@ -43347,8 +43455,8 @@ func (c *ClientWithResponses) PutFriendPrefsWithResponse(ctx context.Context, li
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-func (c *ClientWithResponses) GetFriendProfileWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error) {
-	rsp, err := c.GetFriendProfile(ctx, linkId, reqEditors...)
+func (c *ClientWithResponses) GetFriendProfileWithResponse(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error) {
+	rsp, err := c.GetFriendProfile(ctx, linkId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -43546,8 +43654,8 @@ func (c *ClientWithResponses) SubscribeTitleNotifyWithResponse(ctx context.Conte
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-func (c *ClientWithResponses) GetMyProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error) {
-	rsp, err := c.GetMyProfile(ctx, reqEditors...)
+func (c *ClientWithResponses) GetMyProfileWithResponse(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error) {
+	rsp, err := c.GetMyProfile(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

@@ -6057,6 +6057,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -6408,6 +6418,17 @@ paths:
       - profile
       summary: 'Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.'
       operationId: get_my_profile
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -13355,7 +13376,7 @@ components:
         episodes:
           type: integer
           format: int64
-          description: Отмеченных серий всего.
+          description: Отмеченных серий всего; у манги — глав.
         rated:
           type:
           - integer

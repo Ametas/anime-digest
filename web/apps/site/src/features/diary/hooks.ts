@@ -362,7 +362,7 @@ export function useRemoveWatchLink(titleId: number) {
 }
 
 /** Что обновить после смены источника данных: название, обложка и описание тайтла берутся из выбранного источника, поэтому перезапрашиваем записи и карточки. */
-function refreshAfterSource(queryClient: QueryClient) {
+export function refreshAfterSource(queryClient: QueryClient) {
   return queryClient.invalidateQueries({ queryKey: KEY, predicate: (q) => !['settings', 'list-view'].includes(String(q.queryKey[1])) });
 }
 

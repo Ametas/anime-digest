@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Section } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
 import { TitleCover, useOpenTitle } from '../diary';
+import { mediaOf, wordsFor } from '../media';
 import type { Profile } from './hooks';
 import styles from './Blocks.module.css';
 
@@ -14,8 +15,9 @@ export function FavoritesBlock({ items, aside }: { items: Profile['favorites']; 
     <Section title={t('profile.favorites')} aside={aside}>
       <ol className={styles.ranks}>
         {items.map(({ title, rating }, i) => {
+          const total = title.manga ? title.manga.chapters_total : title.episodes_total;
           const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
-          const meta = [kind, title.year, title.episodes_total ? t('profile.episode', { count: title.episodes_total }) : null].filter(Boolean).join(' · ');
+          const meta = [kind, title.year, total ? t('profile.episode', { count: total, context: wordsFor(mediaOf(title)) }) : null].filter(Boolean).join(' · ');
           return (
             <li key={title.id} data-row className={styles.rank}>
               <span className={styles.place} aria-hidden="true">{number.format(i + 1)}</span>

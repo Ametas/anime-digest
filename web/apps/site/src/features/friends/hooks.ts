@@ -1,5 +1,6 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refreshAfterSource } from '../diary/hooks';
 import { type Media, mediaQuery } from '../media/model';
 import type { InviteTargets } from './model';
 
@@ -158,6 +159,37 @@ export function useAcceptInvite() {
   return useMutation({
     mutationFn: async (code: string) => (await createSiteClient().POST('/v1/me/friends/invites/accept', { body: { code } })).data!,
     onSuccess: refresh,
+  });
+}
+
+/** Посоветовать тайтл другу. `created: false` — такая рекомендация уже ждёт ответа, лимит не тратится. */
+export function useSendShare(titleId: number) {
+  return useMutation({
+    mutationFn: async (linkId: number) => (await createSiteClient().POST('/v1/me/friends/{link_id}/shares', { params: { path: { link_id: linkId } }, body: { title_id: titleId } })).data!,
+  });
+}
+
+/** Что советуют мне друзья и ещё ждёт ответа. */
+export function useIncomingShares() {
+  return useQuery({
+    queryKey: [...KEY, 'shares'],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/friends/shares', { signal })).data!,
+  });
+}
+
+/** Ответ на рекомендацию: взять в дневник («в планах») или убрать. Отправитель об отказе не узнаёт. */
+export function useAnswerShare() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, accept }: { id: number; accept: boolean }) => {
+      const params = { params: { path: { id } } };
+      if (accept) await createSiteClient().POST('/v1/me/friends/shares/{id}/accept', params);
+      else await createSiteClient().POST('/v1/me/friends/shares/{id}/decline', params);
+    },
+    onSuccess: (_, { accept }) => {
+      if (accept) void refreshAfterSource(queryClient);
+      return queryClient.invalidateQueries({ queryKey: [...KEY, 'shares'] });
+    },
   });
 }
 

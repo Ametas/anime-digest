@@ -2,7 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, Select } from '@anime-hub/ui';
 import { useState } from 'react';
 import { useAddToDiary, useSources } from '../search';
-import { TitleFriends } from '../friends';
+import { ShareTitle, TitleFriends } from '../friends';
 import { mediaOf, wordsFor } from '../media';
 import { FranchiseBlock } from './FranchiseBlock';
 import { usePutTitleSource, useTitleCard } from './hooks';
@@ -45,6 +45,7 @@ export function CatalogPreview({ id }: { id: number }) {
       <UpcomingEpisodes items={title.upcoming} />
       <FranchiseBlock id={title.franchise_id} currentId={title.id} />
       <TitleFriends titleId={id} />
+      <ShareTitle titleId={id} />
     </TitlePreview>
   );
 }

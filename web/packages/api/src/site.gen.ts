@@ -3955,7 +3955,7 @@ export interface components {
             completed: number;
             /**
              * Format: int64
-             * @description Отмеченных серий всего.
+             * @description Отмеченных серий всего; у манги — глав.
              */
             episodes: number;
             /**
@@ -8335,7 +8335,10 @@ export interface operations {
     };
     get_friend_profile: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path: {
                 /** @description идентификатор связи */
@@ -8754,7 +8757,10 @@ export interface operations {
     };
     get_my_profile: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;

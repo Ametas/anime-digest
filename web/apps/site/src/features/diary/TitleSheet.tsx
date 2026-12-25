@@ -1,7 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
-import { TitleFriends } from '../friends';
+import { ShareTitle, TitleFriends } from '../friends';
 import { CatalogPreview } from './CatalogPreview';
 import { EntryPanel } from './EntryPanel';
 import { FranchiseNav } from './FranchiseNav';
@@ -72,7 +72,8 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
       )}
       <FranchiseBlock id={entry.title.franchise_id} currentId={id} {...at(6)} />
       <TitleFriends titleId={id} {...at(7)} />
-      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(8)}>{t('diary.sheet.remove')}</Button>
+      <ShareTitle titleId={id} {...at(8)} />
+      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(9)}>{t('diary.sheet.remove')}</Button>
     </div>
   );
 }
