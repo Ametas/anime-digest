@@ -683,6 +683,7 @@ pub fn parse_list(json: &Value) -> Result<Page<ListEntry>, ProviderError> {
                 .unwrap_or(0.0)
                 .round() as i64;
             Ok(ListEntry {
+                volumes: 0,
                 external_id: id.to_string(),
                 status,
                 progress: entry

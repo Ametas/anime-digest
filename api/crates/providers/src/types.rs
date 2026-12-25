@@ -65,6 +65,13 @@ impl MediaType {
     }
 }
 
+/// Для строк базы (`sqlx`: `try_from = "String"`).
+impl From<String> for MediaType {
+    fn from(s: String) -> Self {
+        Self::from_column(&s)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReleaseStatus {
@@ -289,7 +296,10 @@ pub struct ListEntry {
     /// Идентификатор тайтла у провайдера (строка).
     pub external_id: String,
     pub status: ListStatus,
+    /// Просмотрено серий; у манги — прочитано глав.
     pub progress: i32,
+    /// Прочитано томов (у аниме 0).
+    pub volumes: i32,
     /// Оценка 1–10; `None` — без оценки.
     pub rating: Option<i16>,
     pub note: Option<String>,

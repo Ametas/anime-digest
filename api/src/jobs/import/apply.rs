@@ -31,7 +31,7 @@ pub(super) async fn apply_batch(
         entitlements::consume_up_to_conn(
             &mut tx,
             job.user_id,
-            MAX_ENTRIES_FEATURE,
+            entries_feature(job.media),
             candidates.len() as i64,
         )
         .await
@@ -39,7 +39,7 @@ pub(super) async fn apply_batch(
     };
     let conflicts = add_entries(&mut tx, job, &candidates, granted, &mut states).await?;
     if conflicts > 0 {
-        entitlements::release_conn(&mut tx, job.user_id, MAX_ENTRIES_FEATURE, conflicts)
+        entitlements::release_conn(&mut tx, job.user_id, entries_feature(job.media), conflicts)
             .await
             .map_err(|e| anyhow::anyhow!("limit: {e}"))?;
     }
@@ -130,8 +130,8 @@ async fn add_entries(
         }
         let s = entry_state(item, facts, now);
         let entry_id: Option<i64> = sqlx::query_scalar(
-            "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)
+            "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at, progress_volumes)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              on conflict (user_id, title_id) do nothing returning id",
         )
         .bind(job.user_id)
@@ -142,6 +142,7 @@ async fn add_entries(
         .bind(&s.note)
         .bind(s.started_at)
         .bind(s.finished_at)
+        .bind(s.volumes)
         .fetch_optional(&mut *tx)
         .await?;
         let Some(entry_id) = entry_id else {

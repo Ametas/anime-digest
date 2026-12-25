@@ -14,7 +14,7 @@ use sqlx::PgPool;
 use std::collections::BTreeSet;
 use utoipa::OpenApi;
 
-const USER: i64 = 7940;
+pub(crate) const USER: i64 = 7940;
 const NAME: &str = "Лазутчик";
 
 /// Все ручки чтения для людей из спецификации: новая попадёт в проверку сама. Админские пропускаем: администратору видно всё.
@@ -147,7 +147,7 @@ async fn manga_is_invisible_everywhere_until_it_is_asked_for(pool: PgPool) {
 
 const FROM_SOURCE: &str = "/v1/me/diary/entries/from-source";
 
-fn manga(id: i64, name: &str, russian: &str) -> Value {
+pub(crate) fn manga(id: i64, name: &str, russian: &str) -> Value {
     json!({
         "id": id.to_string(), "malId": id.to_string(), "name": name, "russian": russian, "kind": "manga", "score": 9.4,
         "status": "ongoing", "chapters": 0, "volumes": 0, "airedOn": {"date": "1989-08-25"}, "isCensored": false,
@@ -156,7 +156,7 @@ fn manga(id: i64, name: &str, russian: &str) -> Value {
 }
 
 /// Приложение с включённой мангой. На Shikimori под номером 2 есть и аниме, и манга: это разные тайтлы.
-async fn reader(pool: &PgPool, mock: &MockShiki) -> TestApp {
+pub(crate) async fn reader(pool: &PgPool, mock: &MockShiki) -> TestApp {
     mock.add(Fixture::new(2, "Anime Two", "Аниме два", "released"));
     mock.state
         .lock()

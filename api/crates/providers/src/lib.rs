@@ -123,6 +123,27 @@ pub trait MangaCatalog: Send + Sync {
         call: Call,
         ids: &[String],
     ) -> Result<Page<SourceTitle>, ProviderError>;
+
+    /// Публичный список манги пользователя целиком (`ListEntry::progress` — главы).
+    async fn manga_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError>;
+}
+
+/// Записи источника по номерам в нужном разделе. Единственное место выбора между аниме и мангой для таких запросов.
+pub async fn fetch(
+    provider: &dyn Provider,
+    media: MediaType,
+    call: Call,
+    ids: &[String],
+) -> Result<Page<SourceTitle>, ProviderError> {
+    match media {
+        MediaType::Anime => provider.get_many(call, ids).await,
+        MediaType::Manga => {
+            let manga = provider
+                .manga()
+                .ok_or(ProviderError::Unsupported("manga"))?;
+            manga.get_manga(call, ids).await
+        }
+    }
 }
 
 #[async_trait]

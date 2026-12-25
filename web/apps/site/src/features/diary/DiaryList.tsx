@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 import { DiaryItems } from './DiaryItems';
 import { type Media, withMedia, wordsFor } from '../media';
 import cards from './cards.module.css';
-import { useRows } from './hooks';
+import { useImportSheet } from '../import';
+import { useRows, useSummary } from './hooks';
 import type { ListView, ViewMode } from './model';
 
 interface Props {
@@ -14,10 +15,13 @@ interface Props {
   grouped: boolean;
 }
 
+/** Пусто: найти тайтл, а если в дневнике ещё ничего нет — перенести готовый список. */
 function Empty({ media }: { media: Media }) {
   const { t } = useTranslation('site');
+  const { search } = useImportSheet();
+  const fresh = useSummary(media).data?.total === 0;
   return (
-    <EmptyState title={t('diary.empty.title')} action={<Button asChild variant="fill"><Link to={withMedia('/search', media)}>{t('diary.empty.action', { context: wordsFor(media) })}</Link></Button>}>
+    <EmptyState title={t('diary.empty.title')} action={<><Button asChild variant="fill"><Link to={withMedia('/search', media)}>{t('diary.empty.action', { context: wordsFor(media) })}</Link></Button>{fresh && <Button asChild><Link to={{ search }}>{t('import.title')}</Link></Button>}</>}>
       {t('diary.empty.hint')}
     </EmptyState>
   );
