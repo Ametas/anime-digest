@@ -8,7 +8,8 @@ import (
 	"github.com/ametas/anime-digest/libs/go/i18n"
 )
 
-func menuView(lang string, s *apiclient.Summary) View {
+// menuView — главное меню; read — счётчики манги (nil — раздел выключен).
+func menuView(lang string, s, read *apiclient.Summary) View {
 	text := i18n.T(lang, "diary.menu_title")
 	var rows [][]Button
 	if s != nil {
@@ -34,6 +35,9 @@ func menuView(lang string, s *apiclient.Summary) View {
 		open := btn(i18n.T(lang, "diary.btn_my_list", "total", s.Total), actListMem)
 		open.Style = stylePrimary
 		rows = append(rows, row(open))
+		if read != nil {
+			rows = append(rows, row(btn(i18n.T(lang, "diary.btn_my_manga", "total", read.Total), actMangaMem)))
+		}
 	}
 	rows = append(rows,
 		row(btn(i18n.T(lang, "diary.btn_search"), actSearchAsk), btn(i18n.T(lang, "diary.btn_stats"), actStats, "a")),

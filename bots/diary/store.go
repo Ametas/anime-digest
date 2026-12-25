@@ -11,6 +11,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
@@ -21,7 +22,8 @@ const (
 	fsmLink    = "link"    // ждём ссылку для просмотра (TitleID, Back)
 	fsmNick    = "nick"    // ждём ник для импорта
 	fsmFile    = "file"    // ждём файл списка для импорта (документ в чате)
-	fsmEpisode = "episode" // ждём номер серии (TitleID, Back)
+	fsmEpisode = "episode" // ждём номер серии или главы (TitleID, Back)
+	fsmVolume  = "volume"  // ждём номер тома (TitleID, Back)
 	fsmLead    = "lead"    // ждём время уведомления текстом, Pro (TitleID, Back)
 
 	fsmTTL = 10 * time.Minute
@@ -31,6 +33,8 @@ const (
 	searchTTL = 30 * time.Minute
 	// Стек экранов «Назад» живёт столько же, сколько сообщение остаётся актуальным.
 	navTTL = 24 * time.Hour
+	// Вид списка манги помним долго: человек возвращается к своей вкладке.
+	mangaViewTTL = 90 * 24 * time.Hour
 )
 
 // SearchState — текущий поиск пользователя. ID короткий и лежит в callback_data кнопок экрана: нажатие на кнопку устаревшего экрана
@@ -38,9 +42,18 @@ const (
 type SearchState struct {
 	ID     string         `json:"id"`
 	Query  string         `json:"q"`
-	Source string         `json:"s,omitempty"` // пусто — API ещё не ответил, где искать
-	Mode   string         `json:"m,omitempty"` // режим выдачи: "t" по тайтлам (по умолчанию) или "f" по франшизам
+	Source string         `json:"s,omitempty"`  // пусто — API ещё не ответил, где искать
+	Media  string         `json:"md,omitempty"` // раздел: пусто — аниме, `manga` — манга
+	Mode   string         `json:"m,omitempty"`  // режим выдачи: "t" по тайтлам (по умолчанию) или "f" по франшизам
 	Pages  map[string]int `json:"p,omitempty"`
+}
+
+// Section — раздел поиска.
+func (s SearchState) Section() apiclient.MediaType {
+	if s.Media == string(manga) {
+		return manga
+	}
+	return anime
 }
 
 // Page — страница, на которой пользователь остановился в источнике (1, если не листал).
@@ -108,6 +121,10 @@ type Store interface {
 	// Подписка на озвучку по тайтлу (последнее, что сообщил API при показе карточки): чтобы кнопка не пропадала на экранах, собранных из записи дневника.
 	SetDub(ctx context.Context, user, title int64, available, subscribed bool) error
 	Dub(ctx context.Context, user, title int64) (available, subscribed, ok bool, err error)
+
+	// Вид списка манги (вкладка, сортировка, фильтры) в JSON: вид списка аниме хранит API.
+	SetMangaView(ctx context.Context, user int64, v string) error
+	MangaView(ctx context.Context, user int64) (string, bool, error)
 
 	// Навигация: адрес текущего экрана и стек предыдущих (nav.go).
 	NavStore
@@ -194,6 +211,14 @@ func (r redisStore) SetCursor(ctx context.Context, u int64, view string, page in
 
 func (r redisStore) Cursor(ctx context.Context, u int64, view string, page int) (string, bool, error) {
 	return r.get(ctx, fmt.Sprintf("diary:cur:%d:%s:%d", u, view, page))
+}
+
+func (r redisStore) SetMangaView(ctx context.Context, u int64, v string) error {
+	return r.c.Set(ctx, fmt.Sprintf("diary:mview:%d", u), v, mangaViewTTL).Err()
+}
+
+func (r redisStore) MangaView(ctx context.Context, u int64) (string, bool, error) {
+	return r.get(ctx, fmt.Sprintf("diary:mview:%d", u))
 }
 
 // ---------- навигация (nav.go) ----------
@@ -302,13 +327,15 @@ type memStore struct {
 	q   map[int64]SearchState
 	cur map[string]string
 	dub map[string]string
+	// вид списка манги
+	mview map[int64]string
 	// навигация: стек (верх — первый) и адрес текущего экрана
 	nav    map[int64][]string
 	navCur map[int64]string
 }
 
 func newMemStore() *memStore {
-	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]SearchState{}, cur: map[string]string{}, dub: map[string]string{}, nav: map[int64][]string{}, navCur: map[int64]string{}}
+	return &memStore{MemStore: spa.NewMemStore(), fsm: map[int64]FSM{}, q: map[int64]SearchState{}, cur: map[string]string{}, dub: map[string]string{}, mview: map[int64]string{}, nav: map[int64][]string{}, navCur: map[int64]string{}}
 }
 
 func (m *memStore) SetFSM(_ context.Context, u int64, f FSM) error {
@@ -339,6 +366,18 @@ func (m *memStore) Search(_ context.Context, u int64) (SearchState, bool, error)
 	defer m.mu.Unlock()
 	st, ok := m.q[u]
 	return st, ok && st.ID != "", nil
+}
+func (m *memStore) SetMangaView(_ context.Context, u int64, v string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mview[u] = v
+	return nil
+}
+func (m *memStore) MangaView(_ context.Context, u int64) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	v, ok := m.mview[u]
+	return v, ok, nil
 }
 func (m *memStore) SetDub(_ context.Context, u, title int64, available, subscribed bool) error {
 	m.mu.Lock()

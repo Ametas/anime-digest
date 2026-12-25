@@ -28,7 +28,7 @@ const (
 
 // appendNotify добавляет кнопку «Уведомления» в карточку: у завершённого тайтла подписываться не на что.
 func appendNotify(lang string, rows [][]Button, c cardData, id, back string) [][]Button {
-	if c.ID <= 0 || c.ReleaseStatus == "released" {
+	if c.ID <= 0 || c.ReleaseStatus == "released" || c.Media == manga { // о главах манги пока не уведомляем
 		return rows
 	}
 	return append(rows, row(btn(i18n.T(lang, "diary.btn_notify"), actNotifyMenu, id, back)))

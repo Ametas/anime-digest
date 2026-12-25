@@ -65,10 +65,13 @@ func hasSource(list []apiclient.SourceInfo, code string) bool {
 func (b *Bot) runSearch(ctx context.Context, s *botmw.Session, cur msgRef, query string) {
 	prev, _, _ := b.store.Search(ctx, s.TelegramID)
 	st := SearchState{ID: newSID(), Query: query, Mode: prev.Mode}
+	if prev.Section() == manga && b.mangaOn(ctx) { // раздел, как и режим, сохраняется от прошлого поиска
+		st.Media = string(manga)
+	}
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
-	tabs := b.searchTabs(ctx, s.Lang)
+	tabs := b.searchTabs(ctx, s.Lang, st.Section())
 	if utf8.RuneCountInString(strings.TrimSpace(query)) >= minSearchRunes {
-		if ref := b.render(ctx, s, cur, waitView(s, st, tabs)); ref.ID != 0 {
+		if ref := b.render(ctx, s, cur, waitView(s, st, tabs, b.mangaOn(ctx))); ref.ID != 0 {
 			cur = ref
 		}
 	}
@@ -88,9 +91,10 @@ func activeSource(sources []apiclient.SourceInfo, def, want string) string {
 }
 
 // waitView — экран ожидания поиска: таблица с запросом и «Ищу…», кнопки источников и режима остаются (их не убираем, пока идёт запрос).
-func waitView(s *botmw.Session, st SearchState, tabs []apiclient.SourceInfo) View {
+func waitView(s *botmw.Session, st SearchState, tabs []apiclient.SourceInfo, sections bool) View {
 	return searchScreenView(searchScreen{
 		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: tabs, Active: st.Source, Mode: st.Mode, Page: st.Page(st.Source), Waiting: true,
+		Media: st.Section(), Sections: sections,
 	})
 }
 
@@ -103,7 +107,7 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
 		return
 	}
-	tabs := b.searchTabs(ctx, s.Lang)
+	tabs := b.searchTabs(ctx, s.Lang, st.Section())
 	if st.Source != "" {
 		st.Source = activeSource(tabs, catalogSource, st.Source) // источник вышел из допуска: возвращаемся в каталог
 	}
@@ -118,7 +122,7 @@ func (b *Bot) showSearchPage(ctx context.Context, s *botmw.Session, cur msgRef, 
 // search запрашивает страницу и рисует ответ, в том числе сбой. Пустой st.Source — ответа ещё не было: где
 // искать, решает API, а где нашлось, говорит его ответ.
 func (b *Bot) search(ctx context.Context, s *botmw.Session, cur msgRef, tabs []apiclient.SourceInfo, st SearchState, page int) {
-	res, err := b.api.SearchSource(ctx, st.Source, st.Query, int64(page), perPage, effectiveMode(tabs, st.Source, st.Mode) == modeFranchises)
+	res, err := b.api.SearchSource(ctx, st.Section(), st.Source, st.Query, int64(page), perPage, effectiveMode(tabs, st.Source, st.Mode) == modeFranchises)
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
 			b.render(ctx, s, cur, simpleView(i18n.T(s.Lang, "diary.search_short"), row(btn(i18n.T(s.Lang, "diary.btn_search"), actSearchAsk))))
@@ -134,7 +138,7 @@ func (b *Bot) search(ctx context.Context, s *botmw.Session, cur msgRef, tabs []a
 	}
 	// Пока шёл запрос, пользователь мог нажать другой источник, режим или страницу (кнопки на экране ожидания остаются): устаревший ответ
 	// не должен затереть более свежий экран.
-	if now, ok, _ := b.store.Search(ctx, s.TelegramID); ok && (now.ID != st.ID || now.Source != st.Source || now.Mode != st.Mode || now.Page(st.Source) != page) {
+	if now, ok, _ := b.store.Search(ctx, s.TelegramID); ok && (now.ID != st.ID || now.Source != st.Source || now.Mode != st.Mode || now.Media != st.Media || now.Page(st.Source) != page) {
 		return
 	}
 	if res.Source != st.Source {
@@ -144,6 +148,7 @@ func (b *Bot) search(ctx context.Context, s *botmw.Session, cur msgRef, tabs []a
 	}
 	b.render(ctx, s, cur, searchScreenView(searchScreen{
 		Lang: s.Lang, Query: st.Query, SID: st.ID, Sources: tabs, Active: st.Source, Mode: st.Mode, Page: page, Result: res,
+		Media: st.Section(), Sections: b.mangaOn(ctx),
 	}))
 }
 
@@ -155,13 +160,40 @@ func (b *Bot) switchSource(ctx context.Context, s *botmw.Session, cur msgRef, si
 		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
 		return ""
 	}
-	tabs := b.searchTabs(ctx, s.Lang)
+	tabs := b.searchTabs(ctx, s.Lang, st.Section())
 	if !hasSource(tabs, code) {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
 	st.Source = code
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
-	if ref := b.render(ctx, s, cur, waitView(s, st, tabs)); ref.ID != 0 {
+	if ref := b.render(ctx, s, cur, waitView(s, st, tabs, b.mangaOn(ctx))); ref.ID != 0 {
+		cur = ref
+	}
+	b.showSearchPage(ctx, s, cur, sid, 0)
+	return ""
+}
+
+// switchMedia переключает раздел поиска «Аниме / Манга»: запрос тот же, источник и страницы — заново (у разделов они свои).
+func (b *Bot) switchMedia(ctx context.Context, s *botmw.Session, cur msgRef, sid, code string) string {
+	st, ok, _ := b.store.Search(ctx, s.TelegramID)
+	if !ok || sid != st.ID {
+		b.render(ctx, s, cur, searchExpiredView(s.Lang))
+		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
+		return ""
+	}
+	media, tab := sectionOf(code)
+	if tab != "a" || (media == manga && !b.mangaOn(ctx)) {
+		return i18n.T(s.Lang, "diary.stale_button")
+	}
+	if st.Section() == media {
+		return "" // уже выбран: перерисовывать нечего
+	}
+	st.Media, st.Source, st.Pages = "", "", nil
+	if media == manga {
+		st.Media = string(manga)
+	}
+	_ = b.store.SetSearch(ctx, s.TelegramID, st)
+	if ref := b.render(ctx, s, cur, waitView(s, st, b.searchTabs(ctx, s.Lang, media), true)); ref.ID != 0 {
 		cur = ref
 	}
 	b.showSearchPage(ctx, s, cur, sid, 0)
@@ -176,7 +208,7 @@ func (b *Bot) switchMode(ctx context.Context, s *botmw.Session, cur msgRef, sid,
 		_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmSearch, MsgID: cur.ID})
 		return ""
 	}
-	tabs := b.searchTabs(ctx, s.Lang)
+	tabs := b.searchTabs(ctx, s.Lang, st.Section())
 	if (mode != modeTitles && mode != modeFranchises) || (mode == modeFranchises && !supportsFranchises(tabs, st.Source)) {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
@@ -185,7 +217,7 @@ func (b *Bot) switchMode(ctx context.Context, s *botmw.Session, cur msgRef, sid,
 	}
 	st.Mode = mode
 	_ = b.store.SetSearch(ctx, s.TelegramID, st)
-	if ref := b.render(ctx, s, cur, waitView(s, st, tabs)); ref.ID != 0 {
+	if ref := b.render(ctx, s, cur, waitView(s, st, tabs, b.mangaOn(ctx))); ref.ID != 0 {
 		cur = ref
 	}
 	b.showSearchPage(ctx, s, cur, sid, 0)
@@ -202,6 +234,8 @@ func (b *Bot) routeSearch(ctx context.Context, s *botmw.Session, cur msgRef, cb 
 		b.showSearchPage(ctx, s, cur, cb.Arg(0), max(page, 1))
 	case actSourceSw:
 		return b.switchSource(ctx, s, cur, cb.Arg(0), cb.Arg(1)), true
+	case actSearchMedia:
+		return b.switchMedia(ctx, s, cur, cb.Arg(0), cb.Arg(1)), true
 	case actSearchMode:
 		return b.switchMode(ctx, s, cur, cb.Arg(0), cb.Arg(1)), true
 	default:

@@ -10,8 +10,9 @@ import (
 )
 
 func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, sortCode string, page int) {
+	media, name, _ := listCode(code)
 	var status *apiclient.Status
-	if name := statusCodes[code]; name != "" {
+	if name != "" {
 		st := apiclient.Status(name)
 		status = &st
 	}
@@ -20,9 +21,9 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 	if sortCode == "n" {
 		sort, apiSort = apiclient.Name, apiclient.Name
 	}
-	// Вид списка помнит API: вкладка, сортировка и жанр. Жанр берём оттуда; сменились вкладка или сортировка — запоминаем их.
+	// Вид списка помним: вкладка, сортировка и фильтры. Фильтры берём оттуда; сменились вкладка или сортировка — запоминаем их.
 	var genre, rating int64
-	saved, err := b.api.DiaryListView(ctx)
+	saved, err := b.listMemory(ctx, s, media)
 	if err == nil && saved != nil {
 		if saved.GenreId != nil {
 			genre = *saved.GenreId
@@ -31,13 +32,15 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 			rating = int64(*saved.Rating)
 		}
 		if !sameStatus(saved.Status, status) || saved.Sort != apiSort {
-			_, _ = b.api.DiarySetListView(ctx, apiclient.ListView{Status: status, Sort: apiSort, GenreId: saved.GenreId, Rating: saved.Rating})
+			_ = b.rememberList(ctx, s, media, apiclient.ListView{Status: status, Sort: apiSort, GenreId: saved.GenreId, Rating: saved.Rating})
 		}
 	}
-	// Группировка по франшизам включена настройкой (по умолчанию да). Курсоры списков разные, поэтому у режимов свой ключ.
+	// Группировка по франшизам включена настройкой (по умолчанию да); у манги франшиз нет. Курсоры списков разные, поэтому у режимов свой ключ.
 	grouped := false
-	if cfg, err := b.api.DiarySettings(ctx); err == nil && cfg != nil {
-		grouped = cfg.GroupFranchises
+	if media == anime {
+		if cfg, err := b.api.DiarySettings(ctx); err == nil && cfg != nil {
+			grouped = cfg.GroupFranchises
+		}
 	}
 	viewKey := code + "." + sortCode + ".x" + strconv.FormatInt(genre, 10) + ".r" + strconv.FormatInt(rating, 10)
 	if grouped {
@@ -55,8 +58,8 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 	if status != nil {
 		st = string(*status)
 	}
-	facets, _ := b.api.DiaryFacets(ctx, status, genre) // жанры для фильтров; без них список всё равно показываем
-	ex := listExtra{Genre: genre, Rating: rating, Facets: facets}
+	facets, _ := b.api.DiaryFacets(ctx, media, status, genre) // жанры для фильтров; без них список всё равно показываем
+	ex := listExtra{Genre: genre, Rating: rating, Facets: facets, Media: media, Sections: b.mangaOn(ctx)}
 	if grouped {
 		res, err := b.api.DiaryGroups(ctx, status, sort, genre, rating, cursor, listPerPage)
 		if err != nil {
@@ -66,11 +69,11 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 		if res.NextCursor != nil {
 			_ = b.store.SetCursor(ctx, s.TelegramID, viewKey, page+1, *res.NextCursor)
 		}
-		sum, _ := b.api.DiarySummary(ctx)
+		sum, _ := b.api.DiarySummary(ctx, media)
 		b.render(ctx, s, cur, groupedListView(s.Lang, st, sortCode, page, res, sum, ex))
 		return
 	}
-	res, err := b.api.DiaryList(ctx, status, sort, genre, rating, cursor, listPerPage)
+	res, err := b.api.DiaryList(ctx, media, status, sort, genre, rating, cursor, listPerPage)
 	if err != nil {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
@@ -78,7 +81,7 @@ func (b *Bot) showList(ctx context.Context, s *botmw.Session, cur msgRef, code, 
 	if res.NextCursor != nil {
 		_ = b.store.SetCursor(ctx, s.TelegramID, viewKey, page+1, *res.NextCursor)
 	}
-	sum, _ := b.api.DiarySummary(ctx) // счётчики; без них список всё равно показываем
+	sum, _ := b.api.DiarySummary(ctx, media) // счётчики; без них список всё равно показываем
 	b.render(ctx, s, cur, listView(s.Lang, st, sortCode, page, res, sum, ex))
 }
 
@@ -90,10 +93,10 @@ func sameStatus(a, b *apiclient.Status) bool {
 }
 
 // showListFromMemory — «Дневник» с главной: список в том виде, в каком пользователь его оставил (вкладка, сортировка, жанр).
-func (b *Bot) showListFromMemory(ctx context.Context, s *botmw.Session, cur msgRef) {
+func (b *Bot) showListFromMemory(ctx context.Context, s *botmw.Session, cur msgRef, media apiclient.MediaType) {
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
 	code, sortCode := "a", "r"
-	if v, err := b.api.DiaryListView(ctx); err == nil && v != nil {
+	if v, err := b.listMemory(ctx, s, media); err == nil && v != nil {
 		if v.Status != nil {
 			code = statusCode(string(*v.Status))
 		}
@@ -101,12 +104,12 @@ func (b *Bot) showListFromMemory(ctx context.Context, s *botmw.Session, cur msgR
 			sortCode = "n"
 		}
 	}
-	b.showList(ctx, s, cur, code, sortCode, 1)
+	b.showList(ctx, s, cur, inSection(media, code), sortCode, 1)
 }
 
 // applyListView запоминает вид списка и показывает его первую страницу в этой вкладке и сортировке.
-func (b *Bot) applyListView(ctx context.Context, s *botmw.Session, cur msgRef, v apiclient.ListView) string {
-	if _, err := b.api.DiarySetListView(ctx, v); err != nil {
+func (b *Bot) applyListView(ctx context.Context, s *botmw.Session, cur msgRef, media apiclient.MediaType, v apiclient.ListView) string {
+	if err := b.rememberList(ctx, s, media, v); err != nil {
 		return i18n.T(s.Lang, "diary.source_busy")
 	}
 	code, sortCode := "a", "r"
@@ -117,13 +120,13 @@ func (b *Bot) applyListView(ctx context.Context, s *botmw.Session, cur msgRef, v
 		sortCode = "n"
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
-	b.showList(ctx, s, cur, code, sortCode, 1)
+	b.showList(ctx, s, cur, inSection(media, code), sortCode, 1)
 	return ""
 }
 
 // setListGenre запоминает жанр (0 — все жанры); остальное в виде списка не меняется.
-func (b *Bot) setListGenre(ctx context.Context, s *botmw.Session, cur msgRef, genre int64) string {
-	v, err := b.api.DiaryListView(ctx)
+func (b *Bot) setListGenre(ctx context.Context, s *botmw.Session, cur msgRef, media apiclient.MediaType, genre int64) string {
+	v, err := b.listMemory(ctx, s, media)
 	if err != nil || v == nil {
 		return i18n.T(s.Lang, "diary.source_busy")
 	}
@@ -131,12 +134,12 @@ func (b *Bot) setListGenre(ctx context.Context, s *botmw.Session, cur msgRef, ge
 	if genre > 0 {
 		next.GenreId = &genre
 	}
-	return b.applyListView(ctx, s, cur, next)
+	return b.applyListView(ctx, s, cur, media, next)
 }
 
 // setListRating запоминает фильтр по своей оценке (0 — любые); остальное в виде списка не меняется.
-func (b *Bot) setListRating(ctx context.Context, s *botmw.Session, cur msgRef, rating int64) string {
-	v, err := b.api.DiaryListView(ctx)
+func (b *Bot) setListRating(ctx context.Context, s *botmw.Session, cur msgRef, media apiclient.MediaType, rating int64) string {
+	v, err := b.listMemory(ctx, s, media)
 	if err != nil || v == nil {
 		return i18n.T(s.Lang, "diary.source_busy")
 	}
@@ -145,12 +148,13 @@ func (b *Bot) setListRating(ctx context.Context, s *botmw.Session, cur msgRef, r
 		r := int32(rating)
 		next.Rating = &r
 	}
-	return b.applyListView(ctx, s, cur, next)
+	return b.applyListView(ctx, s, cur, media, next)
 }
 
 // drillList — переход из статистики в список: чистый вид (все статусы, по недавним) с одним фильтром: жанр (`g`), оценка (`r`) или статус (`s`).
 func (b *Bot) drillList(ctx context.Context, s *botmw.Session, cur msgRef, kind, value string) string {
 	v := apiclient.ListView{Sort: apiclient.Recent}
+	media, kind := sectionOf(kind)
 	switch kind {
 	case "g":
 		id, err := strconv.ParseInt(value, 10, 64)
@@ -175,7 +179,7 @@ func (b *Bot) drillList(ctx context.Context, s *botmw.Session, cur msgRef, kind,
 	default:
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
-	return b.applyListView(ctx, s, cur, v)
+	return b.applyListView(ctx, s, cur, media, v)
 }
 
 // routeList выполняет кнопки группы «вкладки, фильтры списка дневника и статистика»; ok=false — это кнопка другой группы.
@@ -183,19 +187,22 @@ func (b *Bot) routeList(ctx context.Context, s *botmw.Session, cur msgRef, cb ca
 	switch cb.Action {
 	case actList:
 		page, ok := cb.Int(2)
-		if _, known := statusCodes[cb.Arg(0)]; !known || !ok || (cb.Arg(1) != "r" && cb.Arg(1) != "n") {
+		if _, _, known := listCode(cb.Arg(0)); !known || !ok || (cb.Arg(1) != "r" && cb.Arg(1) != "n") {
 			return staleToast(s), true
 		}
 		_ = b.store.ClearFSM(ctx, s.TelegramID)
 		b.showList(ctx, s, cur, cb.Arg(0), cb.Arg(1), page)
 	case actListMem:
-		b.showListFromMemory(ctx, s, cur)
+		b.showListFromMemory(ctx, s, cur, anime)
+	case actMangaMem:
+		b.showListFromMemory(ctx, s, cur, manga)
 	case actListRating:
 		n, ok := cb.Int(0)
 		if !ok || n < 0 || n > 10 {
 			return staleToast(s), true
 		}
-		return b.setListRating(ctx, s, cur, int64(n)), true
+		media, _ := sectionOf(cb.Arg(1))
+		return b.setListRating(ctx, s, cur, media, int64(n)), true
 	case actStatsDrill:
 		return b.drillList(ctx, s, cur, cb.Arg(0), cb.Arg(1)), true
 	case actStatsView:
@@ -208,7 +215,8 @@ func (b *Bot) routeList(ctx context.Context, s *botmw.Session, cur msgRef, cb ca
 		if !ok || g < 0 {
 			return staleToast(s), true
 		}
-		return b.setListGenre(ctx, s, cur, int64(g)), true
+		media, _ := sectionOf(cb.Arg(1))
+		return b.setListGenre(ctx, s, cur, media, int64(g)), true
 	case actStats:
 		if !validStatsPeriod(cb.Arg(0)) {
 			return staleToast(s), true

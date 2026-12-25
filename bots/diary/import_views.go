@@ -15,11 +15,18 @@ var importSources = []string{"shikimori", "kitsu", "yummyanime"}
 // importFileSource — код источника задачи импорта из файла (так его называет API).
 const importFileSource = "file"
 
-func importSourceOrDefault(source string) string {
-	if source == "" {
-		return "shikimori"
+// importMangaSource — «источник» списка манги в ожидании ника: сам список отдаёт Shikimori, у него манга и аниме — разные списки одного профиля.
+const importMangaSource = "manga"
+
+// importTarget — раздел и источник по ожиданию ника; пустое ожидание — прежняя кнопка Shikimori.
+func importTarget(arg string) (apiclient.MediaType, string) {
+	switch arg {
+	case importMangaSource:
+		return manga, "shikimori"
+	case "":
+		return anime, "shikimori"
 	}
-	return source
+	return anime, arg
 }
 
 // importSourceName — название источника для текстов (неизвестный код показывается как есть). У файла — родительный падеж: он стоит в «Импорт из …».
@@ -54,10 +61,13 @@ func importSourceAction(source string) string {
 	return actImportSrc
 }
 
-func importSourceView(lang string) View {
+func importSourceView(lang string, sections bool) View {
 	rows := [][]Button{}
 	for _, src := range importSources {
 		rows = append(rows, row(btn(i18n.T(lang, "diary.btn_src_"+src), importSourceAction(src))))
+	}
+	if sections {
+		rows = append(rows, row(btn(i18n.T(lang, "diary.btn_src_manga"), actImportManga)))
 	}
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_src_file"), actImportFile)))
 	rows = append(rows, row(btn(i18n.T(lang, "diary.btn_src_other"), actImportHelp)))
@@ -104,15 +114,19 @@ func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 	id := j.Id.String()
 	nick := spa.Truncate(j.Username, 40)
 	source := importSourceName(j.Source)
+	retry := importSourceAction(j.Source)
+	if j.Media == manga && j.Source != importFileSource {
+		retry = actImportManga
+	}
 	if j.Status == "failed" {
 		return View{Text: spa.FitText(importErrorText(lang, derefStr(j.Error), nick, j.Source), maxText),
-			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_retry_import"), importSourceAction(j.Source)))}}
+			Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_retry_import"), retry))}}
 	}
 	var lines []string
 	if j.Status == "done" {
-		lines = append(lines, i18n.T(lang, "diary.import_done", "nick", nick))
+		lines = append(lines, words(lang, j.Media, "diary.import_done", "nick", nick))
 	} else {
-		lines = append(lines, i18n.T(lang, "diary.import_running", "source", source, "nick", nick))
+		lines = append(lines, words(lang, j.Media, "diary.import_running", "source", source, "nick", nick))
 	}
 	switch {
 	case j.Total == 0:
@@ -129,7 +143,7 @@ func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 	}
 	if j.Status == "done" {
 		if j.Added > 0 {
-			rows = append(rows, row(btn(i18n.T(lang, "diary.btn_my_lists"), actList, "a", "r", "1")))
+			rows = append(rows, row(btn(i18n.T(lang, "diary.btn_my_lists"), actList, inSection(j.Media, "a"), "r", "1")))
 		}
 	} else {
 		rows = append(rows, row(btn(i18n.T(lang, "diary.btn_refresh"), actImportRef, id)))

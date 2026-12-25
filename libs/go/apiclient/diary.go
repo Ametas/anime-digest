@@ -24,12 +24,23 @@ func Value[T any](v T) Optional[T] { return Optional[T]{set: true, val: &v} }
 // Clear — очистить поле на сервере (в тело уйдёт null).
 func Clear[T any]() Optional[T] { return Optional[T]{set: true} }
 
+// inMedia — раздел для запроса: аниме — значение по умолчанию, его не пишем.
+func inMedia[T ~string](m MediaType) *T {
+	if m == MediaTypeManga {
+		v := T(m)
+		return &v
+	}
+	return nil
+}
+
 // EntryPatch — изменение записи дневника абсолютными значениями. Нулевое значение поля = «не менять».
 type EntryPatch struct {
 	Status   *Status
 	Progress *int32
-	Rating   Optional[int32]
-	Note     Optional[string]
+	// Volumes — тома манги (главы — Progress).
+	Volumes *int32
+	Rating  Optional[int32]
+	Note    Optional[string]
 }
 
 // MarshalJSON пишет только заданные поля.
@@ -40,6 +51,9 @@ func (p EntryPatch) MarshalJSON() ([]byte, error) {
 	}
 	if p.Progress != nil {
 		m["progress"] = *p.Progress
+	}
+	if p.Volumes != nil {
+		m["progress_volumes"] = *p.Volumes
 	}
 	if p.Rating.set {
 		m["rating"] = p.Rating.val
@@ -61,8 +75,8 @@ func (h *Hub) SearchSources(ctx context.Context) (*SourceList, error) {
 
 // SearchSource — поиск по названию. Пустой source — где искать, решает API: каталог, а если там пусто, источник по умолчанию. Сбой источника приходит как `200` со статусом в теле, а не ошибкой.
 // group включает режим «по франшизам»: у источников без ключа франшизы в результатах строки одной франшизы склеиваются на стороне API.
-func (h *Hub) SearchSource(ctx context.Context, source, q string, page, limit int64, group bool) (*SourceSearchPage, error) {
-	p := &SearchSourceParams{Q: q, Page: &page, Limit: &limit}
+func (h *Hub) SearchSource(ctx context.Context, media MediaType, source, q string, page, limit int64, group bool) (*SourceSearchPage, error) {
+	p := &SearchSourceParams{Q: q, Page: &page, Limit: &limit, Media: inMedia[SearchSourceParamsMedia](media)}
 	if source != "" {
 		p.Source = &source
 	}
@@ -93,8 +107,9 @@ func (h *Hub) Title(ctx context.Context, id int64) (*TitleCard, error) {
 	return decode[TitleCard](r.Body, r.StatusCode())
 }
 
-func (h *Hub) DiarySummary(ctx context.Context) (*Summary, error) {
-	r, err := h.c.DiarySummaryWithResponse(ctx, nil)
+// DiarySummary — счётчики и лимит раздела.
+func (h *Hub) DiarySummary(ctx context.Context, media MediaType) (*Summary, error) {
+	r, err := h.c.DiarySummaryWithResponse(ctx, &DiarySummaryParams{Media: inMedia[DiarySummaryParamsMedia](media)})
 	if err != nil {
 		return nil, err
 	}
@@ -102,8 +117,8 @@ func (h *Hub) DiarySummary(ctx context.Context) (*Summary, error) {
 }
 
 // DiaryList — страница записей. status == nil — все статусы; cursor пустой — первая страница.
-func (h *Hub) DiaryList(ctx context.Context, status *Status, sort Sort, genre, rating int64, cursor string, limit int64) (*EntryPage, error) {
-	p := &ListDiaryEntriesParams{Status: status, Sort: &sort, Limit: &limit}
+func (h *Hub) DiaryList(ctx context.Context, media MediaType, status *Status, sort Sort, genre, rating int64, cursor string, limit int64) (*EntryPage, error) {
+	p := &ListDiaryEntriesParams{Status: status, Sort: &sort, Limit: &limit, Media: inMedia[ListDiaryEntriesParamsMedia](media)}
 	if rating > 0 {
 		r := int32(rating)
 		p.Rating = &r
@@ -160,8 +175,8 @@ func (h *Hub) DiarySetListView(ctx context.Context, v ListView) (*ListView, erro
 }
 
 // DiaryFacets — жанры для фильтров списка и сколько тайтлов в каждом (с учётом статуса); выбранный жанр (genre > 0) присутствует всегда.
-func (h *Hub) DiaryFacets(ctx context.Context, status *Status, genre int64) (*DiaryFacets, error) {
-	p := &GetDiaryFacetsParams{Status: status}
+func (h *Hub) DiaryFacets(ctx context.Context, media MediaType, status *Status, genre int64) (*DiaryFacets, error) {
+	p := &GetDiaryFacetsParams{Status: status, Media: inMedia[GetDiaryFacetsParamsMedia](media)}
 	if genre > 0 {
 		p.GenreId = &genre
 	}
@@ -220,8 +235,8 @@ func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, err
 }
 
 // SourceTitle — карточка результата живого поиска (в БД ничего не пишется).
-func (h *Hub) SourceTitle(ctx context.Context, source, externalID string) (*SourceCard, error) {
-	r, err := h.c.GetSourceTitleWithResponse(ctx, source, externalID, nil)
+func (h *Hub) SourceTitle(ctx context.Context, media MediaType, source, externalID string) (*SourceCard, error) {
+	r, err := h.c.GetSourceTitleWithResponse(ctx, source, externalID, &GetSourceTitleParams{Media: inMedia[GetSourceTitleParamsMedia](media)})
 	if err != nil {
 		return nil, err
 	}
@@ -300,8 +315,8 @@ func (h *Hub) DiaryDelete(ctx context.Context, titleID int64) error {
 }
 
 // DiaryStats — статистика за период (All, Year или Month).
-func (h *Hub) DiaryStats(ctx context.Context, period Period) (*Stats, error) {
-	r, err := h.c.DiaryStatsWithResponse(ctx, &DiaryStatsParams{Period: &period})
+func (h *Hub) DiaryStats(ctx context.Context, media MediaType, period Period) (*Stats, error) {
+	r, err := h.c.DiaryStatsWithResponse(ctx, &DiaryStatsParams{Period: &period, Media: inMedia[DiaryStatsParamsMedia](media)})
 	if err != nil {
 		return nil, err
 	}
@@ -328,8 +343,8 @@ func (h *Hub) DiarySetSettings(ctx context.Context, req PutDiarySettings) (*Diar
 
 // ImportStart запускает импорт публичного списка из источника source (`shikimori`, `kitsu`; работу делает воркер, ответ приходит сразу).
 // Нет флага тарифа: IsCode(err, "feature_disabled"); уже идёт другой импорт: IsCode(err, "conflict").
-func (h *Hub) ImportStart(ctx context.Context, source, username string) (*ImportJob, error) {
-	r, err := h.c.StartDiaryImportWithResponse(ctx, StartImport{Source: source, Username: username})
+func (h *Hub) ImportStart(ctx context.Context, media MediaType, source, username string) (*ImportJob, error) {
+	r, err := h.c.StartDiaryImportWithResponse(ctx, StartImport{Source: source, Username: username, Media: inMedia[MediaType](media)})
 	if err != nil {
 		return nil, err
 	}

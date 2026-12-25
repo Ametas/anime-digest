@@ -45,7 +45,8 @@ func monthLabel(lang, ym string) string {
 // statsView — панель статистики в сообщении: заголовок, переключатели периода и раздела (кнопки внутри сообщения, активные зелёные), разделитель и тело
 // выбранного раздела таблицей со столбиками из блоков. Названия жанров, оценки и статусы — кнопки: они открывают дневник с этим фильтром.
 // Без Rich остаётся текстовая сводка и те же переключатели обычной клавиатурой.
-func statsView(lang string, st *apiclient.Stats, section string) View {
+func statsView(lang string, st *apiclient.Stats, section string, ex ...listExtra) View {
+	media, sections := sectionOr(first(ex).Media), first(ex).Sections
 	period, titleKey := "a", "diary.stats_title_all"
 	switch st.Period {
 	case apiclient.Year:
@@ -68,25 +69,33 @@ func statsView(lang string, st *apiclient.Stats, section string) View {
 		}
 		return out
 	}
-	periodRow := chips(statsPeriods, period, func(code string) []string { return []string{code, section} })
-	sectionRow := chips(statsSections, section, func(code string) []string { return []string{period, code} })
+	periodRow := chips(statsPeriods, period, func(code string) []string { return []string{inSection(media, code), section} })
+	sectionRow := chips(statsSections, section, func(code string) []string { return []string{inSection(media, period), code} })
 
 	var rich strings.Builder
 	rich.WriteString(spa.RichParagraph(i18n.T(lang, titleKey)))
+	var sectionSwitch []Button
+	if sections {
+		sectionSwitch = mediaRow(lang, media, func(m apiclient.MediaType) string { return cbData(actStatsView, inSection(m, period), section) })
+		rich.WriteString(spa.RichButtons("center", sectionSwitch...))
+	}
 	rich.WriteString(spa.RichButtons("center", periodRow...))
 	rich.WriteString(spa.RichButtons("center", sectionRow...))
 	rich.WriteString(spa.RichDivider)
 	if st.Total == 0 {
-		rich.WriteString(spa.RichParagraph(i18n.T(lang, "diary.stats_empty")))
+		rich.WriteString(spa.RichParagraph(words(lang, media, "diary.stats_empty")))
 	} else {
-		rich.WriteString(statsBody(lang, st, section))
+		rich.WriteString(statsBody(lang, media, st, section))
 	}
-	v := View{Text: spa.FitText(statsText(lang, st, titleKey), maxText), Rich: rich.String()}
+	v := View{Text: spa.FitText(statsText(lang, media, st, titleKey), maxText), Rich: rich.String()}
 	v.Inline = [][]Button{periodRow, sectionRow}
+	if sectionSwitch != nil {
+		v.Inline = append([][]Button{sectionSwitch}, v.Inline...)
+	}
 	return v
 }
 
-func statsBody(lang string, st *apiclient.Stats, section string) string {
+func statsBody(lang string, media apiclient.MediaType, st *apiclient.Stats, section string) string {
 	two := func(rows ...[]spa.RichCell) string { return spa.RichTable(rows...) }
 	label := func(k, v string) []spa.RichCell {
 		return []spa.RichCell{{Text: k, Bold: true}, textCell(v)}
@@ -100,7 +109,7 @@ func statsBody(lang string, st *apiclient.Stats, section string) string {
 		var rows [][]spa.RichCell
 		for i := len(st.RatingDistribution) - 1; i >= 0; i-- {
 			if n := st.RatingDistribution[i]; n > 0 {
-				b := btn(strconv.Itoa(i+1), actStatsDrill, "r", strconv.Itoa(i+1))
+				b := btn(strconv.Itoa(i+1), actStatsDrill, inSection(media, "r"), strconv.Itoa(i+1))
 				rows = append(rows, []spa.RichCell{buttonCell(b), textCell(statsBar(n, max, 8) + " " + strconv.FormatInt(n, 10))})
 			}
 		}
@@ -119,11 +128,11 @@ func statsBody(lang string, st *apiclient.Stats, section string) string {
 		}
 		var rows [][]spa.RichCell
 		for _, g := range st.TopGenres {
-			b := btn(spa.Truncate(g.Name, 24), actStatsDrill, "g", strconv.FormatInt(g.Id, 10))
+			b := btn(spa.Truncate(g.Name, 24), actStatsDrill, inSection(media, "g"), strconv.FormatInt(g.Id, 10))
 			rows = append(rows, []spa.RichCell{buttonCell(b), textCell(statsBar(g.Count, max, 8) + " " + strconv.FormatInt(g.Count, 10))})
 		}
 		if len(rows) == 0 {
-			return spa.RichParagraph(i18n.T(lang, "diary.stats_no_genres"))
+			return spa.RichParagraph(words(lang, media, "diary.stats_no_genres"))
 		}
 		return two(rows...)
 	case "d":
@@ -141,8 +150,12 @@ func statsBody(lang string, st *apiclient.Stats, section string) string {
 	// обзор: сводка и статусы с переходом в список
 	rows := [][]spa.RichCell{
 		label(i18n.T(lang, "diary.stats_l_titles"), strconv.FormatInt(st.Total, 10)),
-		label(i18n.T(lang, "diary.stats_l_episodes"), strconv.FormatInt(st.Episodes, 10)),
-		label(i18n.T(lang, "diary.stats_l_time"), "≈ "+humanTime(lang, st.Minutes)),
+		label(words(lang, media, "diary.stats_l_episodes"), strconv.FormatInt(st.Episodes, 10)),
+	}
+	if st.Volumes != nil { // у манги вместо времени — тома: сколько читают главу, источники не знают
+		rows = append(rows, label(i18n.T(lang, "diary.stats_l_volumes"), strconv.FormatInt(*st.Volumes, 10)))
+	} else {
+		rows = append(rows, label(i18n.T(lang, "diary.stats_l_time"), "≈ "+humanTime(lang, st.Minutes)))
 	}
 	if st.AvgRating != nil {
 		rows = append(rows, label(i18n.T(lang, "diary.stats_l_avg"), fmt.Sprintf("%.1f", *st.AvgRating)))
@@ -156,7 +169,7 @@ func statsBody(lang string, st *apiclient.Stats, section string) string {
 	var statusRows [][]spa.RichCell
 	for _, s := range statusOrder {
 		if n := countFor(sum, s); n > 0 {
-			b := btn(statusLabel(lang, s), actStatsDrill, "s", statusCode(string(s)))
+			b := btn(statusIn(lang, media, s), actStatsDrill, inSection(media, "s"), statusCode(string(s)))
 			statusRows = append(statusRows, []spa.RichCell{buttonCell(b), textCell(statsBar(n, max, 8) + " " + strconv.FormatInt(n, 10))})
 		}
 	}
@@ -171,21 +184,25 @@ func maxInt64(a, b int64) int64 {
 }
 
 // statsText — текстовая сводка (запасной вариант без Rich).
-func statsText(lang string, st *apiclient.Stats, titleKey string) string {
+func statsText(lang string, media apiclient.MediaType, st *apiclient.Stats, titleKey string) string {
 	lines := []string{i18n.T(lang, titleKey)}
 	if st.Total == 0 {
-		lines = append(lines, "", i18n.T(lang, "diary.stats_empty"))
+		lines = append(lines, "", words(lang, media, "diary.stats_empty"))
 	} else {
 		var parts []string
 		for _, s := range statusOrder {
 			if n := countFor(&apiclient.Summary{Counts: st.ByStatus}, s); n > 0 {
-				parts = append(parts, fmt.Sprintf("%s %d", strings.ToLower(statusLabel(lang, s)), n))
+				parts = append(parts, fmt.Sprintf("%s %d", strings.ToLower(statusIn(lang, media, s)), n))
 			}
 		}
 		lines = append(lines, "",
 			i18n.T(lang, "diary.stats_titles", "total", st.Total, "statuses", strings.Join(parts, " · ")),
-			i18n.T(lang, "diary.stats_episodes", "episodes", st.Episodes),
-			i18n.T(lang, "diary.stats_time", "time", humanTime(lang, st.Minutes)))
+			words(lang, media, "diary.stats_episodes", "episodes", st.Episodes))
+		if st.Volumes != nil {
+			lines = append(lines, i18n.T(lang, "diary.stats_volumes", "volumes", *st.Volumes))
+		} else {
+			lines = append(lines, i18n.T(lang, "diary.stats_time", "time", humanTime(lang, st.Minutes)))
+		}
 		if st.AvgRating != nil {
 			lines = append(lines, i18n.T(lang, "diary.stats_avg", "avg", fmt.Sprintf("%.1f", *st.AvgRating)))
 		}

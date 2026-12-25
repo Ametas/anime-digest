@@ -84,7 +84,7 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 	})
 	ctx := WithUser(context.Background(), 1)
 
-	if _, err := h.SearchSource(ctx, "", "атака титанов", 2, 8, false); err != nil {
+	if _, err := h.SearchSource(ctx, MediaTypeAnime, "", "атака титанов", 2, 8, false); err != nil {
 		t.Fatal(err)
 	}
 	path, q := query(t, uri)
@@ -93,7 +93,7 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 	}
 
 	st := Watching
-	page, err := h.DiaryList(ctx, &st, Name, 0, 0, "cur sor", 8)
+	page, err := h.DiaryList(ctx, MediaTypeManga, &st, Name, 0, 0, "cur sor", 8)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +104,7 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 	if page.NextCursor == nil || *page.NextCursor != "abc" {
 		t.Errorf("курсор: %+v", page)
 	}
-	if _, err := h.DiaryList(ctx, nil, Recent, 0, 0, "", 8); err != nil {
+	if _, err := h.DiaryList(ctx, MediaTypeAnime, nil, Recent, 0, 0, "", 8); err != nil {
 		t.Fatal(err)
 	}
 	_, q = query(t, uri)
@@ -116,7 +116,7 @@ func TestDiaryCallsUseTheDocumentedPathsAndParameters(t *testing.T) {
 	if err != nil || !res.Created {
 		t.Fatalf("добавление: %+v %v", res, err)
 	}
-	sum, err := h.DiarySummary(ctx)
+	sum, err := h.DiarySummary(ctx, MediaTypeAnime)
 	if err != nil || sum.Counts.Watching != 2 || sum.Remaining == nil || *sum.Remaining != 294 {
 		t.Fatalf("сводка: %+v %v", sum, err)
 	}
@@ -168,7 +168,7 @@ func TestImportCallsParseJobsAndTheActiveSlot(t *testing.T) {
 	})
 	ctx := WithUser(context.Background(), 1)
 
-	j, err := h.ImportStart(ctx, "shikimori", "morr")
+	j, err := h.ImportStart(ctx, MediaTypeAnime, "shikimori", "morr")
 	if err != nil || method != "POST" || body != `{"source":"shikimori","username":"morr"}` {
 		t.Fatalf("старт: %v %s %s", err, method, body)
 	}

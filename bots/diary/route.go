@@ -6,6 +6,7 @@ import (
 
 	"github.com/go-telegram/bot/models"
 
+	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 )
@@ -41,7 +42,9 @@ func (b *Bot) onMessage(ctx context.Context, m *models.Message) {
 	case fsmLead:
 		b.saveLead(ctx, s, m, fsm, text)
 	case fsmEpisode:
-		b.saveEpisode(ctx, s, m, fsm, text)
+		b.saveNumber(ctx, s, m, fsm, episodes, text)
+	case fsmVolume:
+		b.saveNumber(ctx, s, m, fsm, volumes, text)
 	default:
 		// Ждём поиск или ничего не ждём: любой текст — это поиск по названию.
 		b.screen().Forget(ctx, s.ChatID, m.ID)
@@ -159,13 +162,17 @@ func (b *Bot) routeCore(ctx context.Context, s *botmw.Session, cur msgRef, cb ca
 func staleToast(s *botmw.Session) string { return i18n.T(s.Lang, "diary.stale_button") }
 
 func (b *Bot) showMenu(ctx context.Context, s *botmw.Session, cur msgRef) {
-	sum, err := b.api.DiarySummary(ctx)
+	sum, err := b.api.DiarySummary(ctx, anime)
 	if err != nil {
 		b.render(ctx, s, cur, b.failView(s, err, ""))
 		return
 	}
 	b.navReset(ctx, s, actMenu)
-	v := menuView(s.Lang, sum)
+	var read *apiclient.Summary
+	if b.mangaOn(ctx) {
+		read, _ = b.api.DiarySummary(ctx, manga)
+	}
+	v := menuView(s.Lang, sum, read)
 	if url := b.mw.AppLink(ctx, "diary"); url != "" {
 		v.Rows = append(v.Rows, row(Button{Text: i18n.T(s.Lang, "diary.btn_app"), URL: url}))
 	}

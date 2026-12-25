@@ -38,12 +38,15 @@ type fakeAPI struct {
 	// states — что бот сообщил хабу о состоянии пользователей (`BotState`).
 	states []apiclient.BotStateRequest
 
-	summary    apiclient.Summary
-	summaryErr error
-	search     *apiclient.SearchPage
-	searchErr  error
-	searchQs   []string
-	onSearch   func() // вызывается в начале Search: проверить, что уже показано
+	summary apiclient.Summary
+	// манга: счётчики раздела и какие разделы спрашивал бот («метод:раздел»)
+	mangaSummary apiclient.Summary
+	mangaCalls   []string
+	summaryErr   error
+	search       *apiclient.SearchPage
+	searchErr    error
+	searchQs     []string
+	onSearch     func() // вызывается в начале Search: проверить, что уже показано
 	// поиск по источникам: список источников, ответы по коду источника, вызовы
 	sources     *apiclient.SourceList
 	sourcesErr  error
@@ -171,6 +174,15 @@ func (f *fakeAPI) rec(name string) {
 	f.calls = append(f.calls, name)
 }
 
+// section запоминает обращения к разделу «Манга».
+func (f *fakeAPI) section(name string, media apiclient.MediaType) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if media == manga {
+		f.mangaCalls = append(f.mangaCalls, name)
+	}
+}
+
 func (f *fakeAPI) called(name string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -190,9 +202,12 @@ func (f *fakeAPI) BotState(_ context.Context, req apiclient.BotStateRequest) (*a
 	return &apiclient.BotState{BotCode: "diary", Status: "active"}, nil
 }
 func (f *fakeAPI) Bots(context.Context) ([]apiclient.BotInfo, error) { return f.bots, nil }
-func (f *fakeAPI) DiarySummary(context.Context) (*apiclient.Summary, error) {
+func (f *fakeAPI) DiarySummary(_ context.Context, media apiclient.MediaType) (*apiclient.Summary, error) {
 	f.rec("DiarySummary")
 	s := f.summary
+	if media == manga {
+		s = f.mangaSummary
+	}
 	return &s, f.summaryErr
 }
 
@@ -227,7 +242,8 @@ func (f *fakeAPI) SearchSources(context.Context) (*apiclient.SourceList, error) 
 	}
 	return f.sources, f.sourcesErr
 }
-func (f *fakeAPI) SearchSource(_ context.Context, source, q string, page, _ int64, group bool) (*apiclient.SourceSearchPage, error) {
+func (f *fakeAPI) SearchSource(_ context.Context, media apiclient.MediaType, source, q string, page, _ int64, group bool) (*apiclient.SourceSearchPage, error) {
+	f.section("SearchSource", media)
 	if source == catalogSource {
 		return f.catalog(q, page)
 	}
@@ -269,8 +285,9 @@ func (f *fakeAPI) SourceFranchise(_ context.Context, source, id string, page, _ 
 	}
 	return &apiclient.FranchisePage{Source: source, Status: apiclient.SearchStatusEmpty, Page: page}, nil
 }
-func (f *fakeAPI) SourceTitle(_ context.Context, source, id string) (*apiclient.SourceCard, error) {
+func (f *fakeAPI) SourceTitle(_ context.Context, media apiclient.MediaType, source, id string) (*apiclient.SourceCard, error) {
 	f.rec("SourceTitle")
+	f.section("SourceTitle", media)
 	f.mu.Lock()
 	f.srcCardReqs = append(f.srcCardReqs, [2]string{source, id})
 	f.mu.Unlock()
@@ -305,8 +322,9 @@ func (f *fakeAPI) Title(context.Context, int64) (*apiclient.TitleCard, error) {
 	f.rec("Title")
 	return f.card, f.cardErr
 }
-func (f *fakeAPI) DiaryList(_ context.Context, st *apiclient.Status, sort apiclient.Sort, genre, rating int64, cursor string, _ int64) (*apiclient.EntryPage, error) {
+func (f *fakeAPI) DiaryList(_ context.Context, media apiclient.MediaType, st *apiclient.Status, sort apiclient.Sort, genre, rating int64, cursor string, _ int64) (*apiclient.EntryPage, error) {
 	f.rec("DiaryList")
+	f.section("DiaryList", media)
 	c := listCall{Sort: sort, Cursor: cursor, Genre: genre, Rating: rating}
 	if st != nil {
 		c.Status = string(*st)
@@ -343,8 +361,9 @@ func (f *fakeAPI) DiaryDelete(_ context.Context, id int64) error {
 	return f.delErr
 }
 
-func (f *fakeAPI) DiaryStats(_ context.Context, period apiclient.Period) (*apiclient.Stats, error) {
+func (f *fakeAPI) DiaryStats(_ context.Context, media apiclient.MediaType, period apiclient.Period) (*apiclient.Stats, error) {
 	f.rec("DiaryStats")
+	f.section("DiaryStats", media)
 	f.mu.Lock()
 	f.statsPeriod = append(f.statsPeriod, period)
 	f.mu.Unlock()
@@ -424,8 +443,9 @@ func (f *fakeAPI) DiaryFranchise(_ context.Context, id int64) (*apiclient.Franch
 	return f.franchiseView, f.franchiseViewErr
 }
 
-func (f *fakeAPI) ImportStart(_ context.Context, source, username string) (*apiclient.ImportJob, error) {
+func (f *fakeAPI) ImportStart(_ context.Context, media apiclient.MediaType, source, username string) (*apiclient.ImportJob, error) {
 	f.rec("ImportStart")
+	f.section("ImportStart", media)
 	f.mu.Lock()
 	f.importStarts = append(f.importStarts, username)
 	f.importSources = append(f.importSources, source)
@@ -885,7 +905,7 @@ func (f *fakeAPI) DiarySetListView(_ context.Context, v apiclient.ListView) (*ap
 	return &v, nil
 }
 
-func (f *fakeAPI) DiaryFacets(_ context.Context, st *apiclient.Status, genre int64) (*apiclient.DiaryFacets, error) {
+func (f *fakeAPI) DiaryFacets(_ context.Context, _ apiclient.MediaType, st *apiclient.Status, genre int64) (*apiclient.DiaryFacets, error) {
 	f.rec("DiaryFacets")
 	f.mu.Lock()
 	defer f.mu.Unlock()
