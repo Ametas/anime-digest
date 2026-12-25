@@ -1111,3 +1111,46 @@ async fn the_anilibria_18_plus_rating_does_not_hide_a_title_and_old_marks_heal_o
             .unwrap();
     assert!(hidden);
 }
+
+/// Тайтл, скрытый только из-за отметки `isCensored`, после миграции 0090 перепроверяется и возвращается; настоящий 18+ остаётся скрытым.
+#[sqlx::test]
+async fn a_title_hidden_by_a_censored_mark_alone_comes_back(pool: PgPool) {
+    use crate::common::{
+        TestApp,
+        shiki::{Fixture, MockShiki},
+    };
+    use anime_api::jobs::catalog::{CatalogConfig, sync_pending_details};
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool.clone(), &mock).await;
+    let note = Fixture::new(1535, "Death Note", "Тетрадь смерти", "released").rating("r");
+    let real = Fixture::new(1536, "Adult", "Взрослое", "released").rating("rx");
+    mock.add(note.clone()).add(real.clone());
+    let (note, real) = (app.seed(&note).await, app.seed(&real).await);
+    // как было до исправления: источник проголосовал «18+» одной отметкой
+    sqlx::query("update catalog.source_records set payload = jsonb_set(payload, '{adult}', 'true') where title_id = $1")
+        .bind(note)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(note)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../migrations/0090_not_adult_by_mistake.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
+    sync_pending_details(&pool, &app.providers, &CatalogConfig::default())
+        .await
+        .unwrap();
+    let visible: Vec<i64> = sqlx::query_scalar(
+        "select id from catalog.titles where not is_adult and synced_at is not null",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(visible, [note], "взрослый {real} остался скрытым");
+}

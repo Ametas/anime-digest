@@ -38,6 +38,7 @@ mod hub_payments;
 mod hub_worker;
 mod identify;
 mod import_file;
+mod import_invariants;
 mod import_kitsu;
 mod import_sources;
 mod import_yummyanime;

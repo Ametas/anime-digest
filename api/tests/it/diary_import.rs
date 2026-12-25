@@ -96,14 +96,18 @@ fn counts(j: &Value) -> [i64; 8] {
 // ---------- API ----------
 
 #[sqlx::test]
-async fn import_is_a_pro_feature_one_job_at_a_time_and_validates_input(pool: PgPool) {
+async fn import_depends_on_the_plan_one_job_at_a_time_and_validates_input(pool: PgPool) {
     let mock = MockShiki::start().await;
     let app = TestApp::with_shiki(pool, &mock).await;
     mock.add_user("morr", 1, vec![RateFixture::new(1, "planned", 0, 0)], false);
     mock.add(released(1, 12));
 
-    // Free: флаг тарифа выключен
+    // тариф без импорта (сейчас он открыт всем, но это настройка)
     app.user_id(U).await;
+    sqlx::query("update billing.plan_features set enabled = false where plan_code = 'free' and feature_key = 'diary.import'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
     let r = start(&app, U, "morr").await;
     assert_eq!(
         (r.status, r.code()),
