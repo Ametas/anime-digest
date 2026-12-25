@@ -14,7 +14,7 @@
 
 # Строгая политика приложения: без сторонних скриптов (docs/web-design.md, §6.5).
 # У плеера один разрешённый origin. Для постеров источников с `*_IMAGES=hotlink`: их хосты перечислены в `IMG_HOSTS` (через пробел, из .env).
-# Хеши в style-src — CSS тостов sonner (проверяет web/scripts/csp.test.mjs); других inline-стилей нет.
+# Хеши в style-src — CSS тостов sonner (проверяет web/scripts/csp.test.mjs). Стиль блокировки прокрутки из Radix заменён правилом в base.css; других inline-стилей нет.
 # Нарушения браузер сам присылает в API (S1, docs/web-design.md §6.5а): `report-uri` — для Firefox и старых браузеров, `report-to` —
 # Reporting API (адрес из `Reporting-Endpoints`, только https и свой хост). Отчёты идут без cookie; шум расширений API отбрасывает.
 (app_csp) {
