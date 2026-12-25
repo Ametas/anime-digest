@@ -48,6 +48,7 @@ mod kitsu_franchise;
 mod llm_usage;
 mod manga;
 mod manga_import;
+mod manga_social;
 mod mascot_favorites;
 mod miniapp;
 mod notify;

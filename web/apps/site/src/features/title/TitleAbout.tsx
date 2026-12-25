@@ -76,7 +76,7 @@ export function TitleAbout({ card, guest }: { card: Card; guest: boolean }) {
       </div>
       <aside className={styles.side}>
         <Details card={card} />
-        {!guest && !title.manga && <TitleFriends titleId={title.id} />}
+        {!guest && <TitleFriends titleId={title.id} />}
       </aside>
     </div>
   );

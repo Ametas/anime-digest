@@ -4164,6 +4164,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5290,6 +5300,16 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Period'
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5914,6 +5934,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5953,6 +5983,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -11457,6 +11497,13 @@ components:
         progress:
           type: integer
           format: int32
+          description: Серия, у манги — глава.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; только у манги.
         rating:
           type:
           - integer
@@ -15325,11 +15372,11 @@ components:
         episodes:
           type: integer
           format: int64
-          description: Просмотрено серий.
+          description: Просмотрено серий; у манги — прочитано глав.
         minutes:
           type: integer
           format: int64
-          description: 'Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.'
+          description: 'Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога. У манги всегда ноль: сколько читают главу, источники не знают.'
         minutes_is_estimate:
           type: boolean
           description: 'Всегда `true`: время считается приблизительно.'
@@ -15350,6 +15397,12 @@ components:
           type: integer
           format: int64
           description: Тайтлов в выборке периода.
+        volumes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Прочитано томов; только у манги, у аниме поля нет.
     Status:
       type: string
       description: Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
@@ -16530,6 +16583,13 @@ components:
         progress:
           type: integer
           format: int32
+          description: Серия, у манги — глава.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; только у манги.
         rating:
           type:
           - integer

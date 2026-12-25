@@ -11,7 +11,10 @@ pub mod picker;
 pub mod rules_admin;
 pub mod shelf;
 use super::activity;
-use crate::{error::ApiError, services::mascot_picks};
+use crate::{
+    error::ApiError,
+    services::{mascot_picks, providers::MediaType},
+};
 use anime_mascots::Mascot;
 pub(crate) use art::custom_svg;
 pub use art::{AchievementRarity, frames};
@@ -269,7 +272,7 @@ pub(crate) async fn rules(
     user_id: i64,
     q: AchievementQuery,
 ) -> Result<(String, Vec<Rule>), ApiError> {
-    let (timezone, today, days) = activity::daily(db, user_id).await?;
+    let (timezone, today, days) = activity::daily(db, user_id, MediaType::Anime).await?;
     if q.year.is_some_and(|y| !(1900..=today.year()).contains(&y)) {
         return Err(ApiError::invalid("year outside supported range"));
     }

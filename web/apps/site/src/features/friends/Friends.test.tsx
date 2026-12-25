@@ -8,20 +8,23 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { startInTelegram } from '../telegram';
+import { FriendDiary } from './FriendDiary';
 import { FriendsScreen } from './FriendsScreen';
 import { TitleFriends } from './TitleFriends';
 
-interface Call { method: string; path: string; body: unknown }
+interface Call { method: string; path: string; body: unknown; query: URLSearchParams }
 
 /** Подменяет API друзей: ответы по пути и методу, журнал вызовов. */
 function stub(routes: Record<string, unknown>) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
-    const path = new URL(req.url).pathname.replace('/api', '');
+    const url = new URL(req.url);
+    const path = url.pathname.replace('/api', '');
     const body = req.method === 'GET' || req.method === 'DELETE' ? null : await req.json().catch(() => null);
-    calls.push({ method: req.method, path, body });
-    const hit = routes[`${req.method} ${path}`];
+    calls.push({ method: req.method, path, body, query: url.searchParams });
+    const media = url.searchParams.get('media');
+    const hit = routes[`${req.method} ${path}${media ? `?media=${media}` : ''}`];
     if (hit === undefined) return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
     return new Response(JSON.stringify(hit), { status: 200, headers: { 'content-type': 'application/json' } });
   });
@@ -64,12 +67,42 @@ describe('блок «У друзей» в шторке тайтла', () => {
     expect(within(screen.getByText('Боря').closest('li')!).queryByLabelText(/Оценка друга/)).toBeNull();
   });
 
+  it('у манги — главы, тома и «Читаю»', async () => {
+    stub({ 'GET /v1/me/friends/by-title/7': { items: [{ link_id: 1, name: 'Аня', access: 'list', status: 'watching', progress: 386, progress_volumes: 42 }] } });
+    await mount(<TitleFriends titleId={7} />);
+    expect(await screen.findByText('Читаю')).toBeInTheDocument();
+    expect(screen.getByText('386 глав · 42 тома')).toBeInTheDocument();
+  });
+
   it('без друзей с этим тайтлом ничего не рисует', async () => {
     const calls = stub({ 'GET /v1/me/friends/by-title/7': { items: [] } });
     await mount(<TitleFriends titleId={7} />);
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(screen.queryByRole('heading')).toBeNull();
+  });
+});
+
+describe('дневник друга', () => {
+  it('переключается на мангу: свои записи, счётчики и слова', async () => {
+    const page = (name: string, extra: object, watching: number) => ({
+      access: 'list', next_cursor: null, counts: { planned: 0, watching, completed: 0, on_hold: 0, dropped: 0 },
+      items: [{ title: { id: 7, name, kind: 'tv', sources: [] }, status: 'watching', updated_at: '2026-01-01T00:00:00Z', ...extra }],
+    });
+    const calls = stub({
+      'GET /v1/me/friends/5': friend,
+      'GET /v1/catalog/sources': { manga: true, default_source: 'shikimori', sources: [] },
+      'GET /v1/me/friends/5/diary': page('Аниме два', { progress: 2 }, 1),
+      'GET /v1/me/friends/5/diary?media=manga': page('Берсерк', { progress: 386, progress_volumes: 0 }, 3),
+    });
+    await mount(<FriendDiary linkId={5} />);
+    expect(await screen.findByRole('button', { name: 'Аниме два' })).toBeInTheDocument();
+    expect(screen.getByText('2 серии')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
+    expect(await screen.findByRole('button', { name: 'Берсерк' })).toBeInTheDocument();
+    expect(screen.getByText('386 глав')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Читаю · 3' })).toBeInTheDocument();
+    expect(calls.at(-1)?.query.get('media')).toBe('manga');
   });
 });
 

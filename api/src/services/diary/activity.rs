@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::stats::{episode_delta, not_imported};
-use crate::error::ApiError;
+use crate::{error::ApiError, services::providers::MediaType};
 
 /// Сколько недель показывать по умолчанию и не больше скольких можно запросить.
 pub const DEFAULT_WEEKS: i64 = 18;
@@ -82,10 +82,11 @@ fn monday(d: NaiveDate) -> NaiveDate {
         .unwrap_or(d)
 }
 
-/// Общая история по локальным дням для карты и достижений.
+/// Общая история раздела по локальным дням для карты и достижений.
 pub(super) async fn daily(
     db: &PgPool,
     user_id: i64,
+    media: MediaType,
 ) -> Result<(String, NaiveDate, Vec<(NaiveDate, i64)>), ApiError> {
     let (timezone, today): (String, NaiveDate) = sqlx::query_as(
         "select timezone, (now() at time zone timezone)::date from hub.users where id = $1",
@@ -100,7 +101,7 @@ pub(super) async fn daily(
          from diary.events ev
          join hub.users u on u.id = ev.user_id
          join catalog.titles t on t.id = ev.title_id and ",
-        visible!("t"),
+        visible_media!("t", "$2"),
         " where ev.user_id = $1 and ev.kind in ('added', 'progress') and ",
         not_imported!("ev"),
         "
@@ -111,17 +112,23 @@ pub(super) async fn daily(
          order by 1"
     ))
     .bind(user_id)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     Ok((timezone, today, rows))
 }
 
-pub async fn activity(db: &PgPool, user_id: i64, weeks: Option<i64>) -> Result<Activity, ApiError> {
+pub async fn activity(
+    db: &PgPool,
+    user_id: i64,
+    weeks: Option<i64>,
+    media: MediaType,
+) -> Result<Activity, ApiError> {
     let weeks = weeks.unwrap_or(DEFAULT_WEEKS);
     if !(1..=MAX_WEEKS).contains(&weeks) {
         return Err(ApiError::invalid(format!("weeks must be 1..{MAX_WEEKS}")));
     }
-    let (timezone, today, rows) = daily(db, user_id).await?;
+    let (timezone, today, rows) = daily(db, user_id, media).await?;
     let by_day: BTreeMap<NaiveDate, i64> = rows.iter().copied().collect();
     let from = monday(today)
         .checked_sub_days(Days::new(((weeks - 1) * 7) as u64))

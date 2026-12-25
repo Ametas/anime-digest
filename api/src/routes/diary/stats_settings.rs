@@ -5,6 +5,10 @@ use super::*;
 pub struct StatsParams {
     /// `all` (по умолчанию) или `year`.
     pub period: Option<Period>,
+    /// Раздел: `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
 }
 
 /// Статистика: тайтлы по статусам, серии, примерное время, средняя оценка, жанры, распределение оценок.
@@ -24,7 +28,13 @@ pub async fn stats(
     ApiQuery(p): ApiQuery<StatsParams>,
 ) -> Result<Json<Stats>, ApiError> {
     Ok(Json(
-        stats::stats(&state.db, ctx.user_id, p.period.unwrap_or(Period::All)).await?,
+        stats::stats(
+            &state.db,
+            ctx.user_id,
+            p.period.unwrap_or(Period::All),
+            p.media,
+        )
+        .await?,
     ))
 }
 
@@ -69,6 +79,10 @@ pub async fn put_settings(
 pub struct ActivityParams {
     /// Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника.
     pub weeks: Option<i64>,
+    /// Раздел: `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
 }
 
 /// Активность по дням (тепловая карта) и серия дней подряд: в какие дни отмечены серии. Дни — по часовому поясу пользователя, по журналу дневника;
@@ -92,6 +106,6 @@ pub async fn activity(
     ApiQuery(p): ApiQuery<ActivityParams>,
 ) -> Result<Json<Activity>, ApiError> {
     Ok(Json(
-        activity::activity(&state.db, ctx.user_id, p.weeks).await?,
+        activity::activity(&state.db, ctx.user_id, p.weeks, p.media).await?,
     ))
 }

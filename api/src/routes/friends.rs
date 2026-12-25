@@ -262,6 +262,10 @@ pub struct FriendDiaryParams {
     pub cursor: Option<String>,
     /// Размер страницы, 1..30 (по умолчанию 10).
     pub limit: Option<i64>,
+    /// Раздел: `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: crate::services::providers::MediaType,
 }
 
 #[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
@@ -269,6 +273,10 @@ pub struct FriendDiaryParams {
 pub struct FriendHistoryParams {
     pub cursor: Option<String>,
     pub limit: Option<i64>,
+    /// Раздел: `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: crate::services::providers::MediaType,
 }
 
 /// Дневник друга по выданному им уровню (`list` и выше). При уровне `none` ответ пустой без счётчиков; оценки — с уровня `ratings`; заметок нет никогда.
@@ -288,6 +296,7 @@ pub async fn friend_diary(
             &state.db,
             ctx.user_id,
             link,
+            p.media,
             p.status,
             p.cursor.as_deref(),
             p.limit,
@@ -308,7 +317,15 @@ pub async fn friend_history(
     ApiQuery(p): ApiQuery<FriendHistoryParams>,
 ) -> Result<Json<FriendHistory>, ApiError> {
     Ok(Json(
-        view::history(&state.db, ctx.user_id, link, p.cursor.as_deref(), p.limit).await?,
+        view::history(
+            &state.db,
+            ctx.user_id,
+            link,
+            p.media,
+            p.cursor.as_deref(),
+            p.limit,
+        )
+        .await?,
     ))
 }
 

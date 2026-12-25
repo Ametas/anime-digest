@@ -962,6 +962,24 @@ func (e GetSourceTitleParamsMedia) Valid() bool {
 	}
 }
 
+// Defines values for DiaryActivityParamsMedia.
+const (
+	DiaryActivityParamsMediaAnime DiaryActivityParamsMedia = "anime"
+	DiaryActivityParamsMediaManga DiaryActivityParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the DiaryActivityParamsMedia enum.
+func (e DiaryActivityParamsMedia) Valid() bool {
+	switch e {
+	case DiaryActivityParamsMediaAnime:
+		return true
+	case DiaryActivityParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListDiaryEntriesParamsMedia.
 const (
 	ListDiaryEntriesParamsMediaAnime ListDiaryEntriesParamsMedia = "anime"
@@ -1016,6 +1034,24 @@ func (e ListDiaryGroupsParamsMedia) Valid() bool {
 	}
 }
 
+// Defines values for DiaryStatsParamsMedia.
+const (
+	DiaryStatsParamsMediaAnime DiaryStatsParamsMedia = "anime"
+	DiaryStatsParamsMediaManga DiaryStatsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the DiaryStatsParamsMedia enum.
+func (e DiaryStatsParamsMedia) Valid() bool {
+	switch e {
+	case DiaryStatsParamsMediaAnime:
+		return true
+	case DiaryStatsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiarySummaryParamsMedia.
 const (
 	DiarySummaryParamsMediaAnime DiarySummaryParamsMedia = "anime"
@@ -1028,6 +1064,42 @@ func (e DiarySummaryParamsMedia) Valid() bool {
 	case DiarySummaryParamsMediaAnime:
 		return true
 	case DiarySummaryParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetFriendDiaryParamsMedia.
+const (
+	GetFriendDiaryParamsMediaAnime GetFriendDiaryParamsMedia = "anime"
+	GetFriendDiaryParamsMediaManga GetFriendDiaryParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetFriendDiaryParamsMedia enum.
+func (e GetFriendDiaryParamsMedia) Valid() bool {
+	switch e {
+	case GetFriendDiaryParamsMediaAnime:
+		return true
+	case GetFriendDiaryParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetFriendHistoryParamsMedia.
+const (
+	GetFriendHistoryParamsMediaAnime GetFriendHistoryParamsMedia = "anime"
+	GetFriendHistoryParamsMediaManga GetFriendHistoryParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetFriendHistoryParamsMedia enum.
+func (e GetFriendHistoryParamsMedia) Valid() bool {
+	switch e {
+	case GetFriendHistoryParamsMediaAnime:
+		return true
+	case GetFriendHistoryParamsMediaManga:
 		return true
 	default:
 		return false
@@ -2895,7 +2967,11 @@ type FriendDiary struct {
 
 // FriendEntry defines model for FriendEntry.
 type FriendEntry struct {
+	// Progress Серия, у манги — глава.
 	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; только у манги.
+	ProgressVolumes *int32 `json:"progress_volumes"`
 
 	// Rating Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.
 	Rating *int32 `json:"rating"`
@@ -4893,10 +4969,10 @@ type Stats struct {
 	ByMonth  []MonthPoint `json:"by_month"`
 	ByStatus StatusCounts `json:"by_status"`
 
-	// Episodes Просмотрено серий.
+	// Episodes Просмотрено серий; у манги — прочитано глав.
 	Episodes int64 `json:"episodes"`
 
-	// Minutes Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+	// Minutes Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога. У манги всегда ноль: сколько читают главу, источники не знают.
 	Minutes int64 `json:"minutes"`
 
 	// MinutesIsEstimate Всегда `true`: время считается приблизительно.
@@ -4911,6 +4987,9 @@ type Stats struct {
 
 	// Total Тайтлов в выборке периода.
 	Total int64 `json:"total"`
+
+	// Volumes Прочитано томов; только у манги, у аниме поля нет.
+	Volumes *int64 `json:"volumes"`
 }
 
 // Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
@@ -5463,8 +5542,13 @@ type TitleFriend struct {
 	LinkId int64 `json:"link_id"`
 
 	// Name Как человек называется у друзей: его alias, иначе имя из хаба.
-	Name     string `json:"name"`
-	Progress int32  `json:"progress"`
+	Name string `json:"name"`
+
+	// Progress Серия, у манги — глава.
+	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; только у манги.
+	ProgressVolumes *int32 `json:"progress_volumes"`
 
 	// Rating Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
 	Rating *int32 `json:"rating"`
@@ -6196,7 +6280,13 @@ type MyAchievementsParams struct {
 type DiaryActivityParams struct {
 	// Weeks Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника.
 	Weeks *int64 `form:"weeks,omitempty" json:"weeks,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *DiaryActivityParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// DiaryActivityParamsMedia defines parameters for DiaryActivity.
+type DiaryActivityParamsMedia string
 
 // ListDiaryEntriesParams defines parameters for ListDiaryEntries.
 type ListDiaryEntriesParams struct {
@@ -6296,7 +6386,13 @@ type StartDiaryImportFileParams struct {
 type DiaryStatsParams struct {
 	// Period `all` (по умолчанию) или `year`.
 	Period *Period `form:"period,omitempty" json:"period,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *DiaryStatsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// DiaryStatsParamsMedia defines parameters for DiaryStats.
+type DiaryStatsParamsMedia string
 
 // DiarySummaryParams defines parameters for DiarySummary.
 type DiarySummaryParams struct {
@@ -6317,13 +6413,25 @@ type GetFriendDiaryParams struct {
 
 	// Limit Размер страницы, 1..30 (по умолчанию 10).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *GetFriendDiaryParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// GetFriendDiaryParamsMedia defines parameters for GetFriendDiary.
+type GetFriendDiaryParamsMedia string
 
 // GetFriendHistoryParams defines parameters for GetFriendHistory.
 type GetFriendHistoryParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *GetFriendHistoryParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// GetFriendHistoryParamsMedia defines parameters for GetFriendHistory.
+type GetFriendHistoryParamsMedia string
 
 // IdentifyFrameParams defines parameters for IdentifyFrame.
 type IdentifyFrameParams struct {
@@ -19831,6 +19939,18 @@ func NewDiaryActivityRequest(server string, params *DiaryActivityParams) (*http.
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -21245,6 +21365,18 @@ func NewDiaryStatsRequest(server string, params *DiaryStatsParams) (*http.Reques
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -22126,6 +22258,18 @@ func NewGetFriendDiaryRequest(server string, linkId int64, params *GetFriendDiar
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -22190,6 +22334,18 @@ func NewGetFriendHistoryRequest(server string, linkId int64, params *GetFriendHi
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

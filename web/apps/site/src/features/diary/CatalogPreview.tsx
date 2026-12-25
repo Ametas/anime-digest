@@ -44,7 +44,7 @@ export function CatalogPreview({ id }: { id: number }) {
       <TitleMarkup card={card.data} />
       <UpcomingEpisodes items={title.upcoming} />
       <FranchiseBlock id={title.franchise_id} currentId={title.id} />
-      {!title.manga && <TitleFriends titleId={id} />}
+      <TitleFriends titleId={id} />
     </TitlePreview>
   );
 }

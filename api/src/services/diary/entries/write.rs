@@ -63,10 +63,7 @@ pub async fn create_with(
         user_id,
         facts.id,
         "added",
-        match provider {
-            Some(p) => json!({"status": s.status, "progress": s.progress, "rating": s.rating, "provider": p}),
-            None => json!({"status": s.status, "progress": s.progress, "rating": s.rating}),
-        },
+        added_payload(s, provider),
     )
     .await?;
     events::emit(
@@ -232,4 +229,16 @@ pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiE
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Что журнал помнит о добавлении: тома — только если они есть (манга), источник — если тайтл добавили из него.
+fn added_payload(s: &EntryState, provider: Option<&str>) -> Value {
+    let mut out = json!({"status": s.status, "progress": s.progress, "rating": s.rating});
+    if s.volumes > 0 {
+        out["volumes"] = json!(s.volumes);
+    }
+    if let Some(p) = provider {
+        out["provider"] = json!(p);
+    }
+    out
 }
