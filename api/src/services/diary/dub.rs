@@ -84,7 +84,8 @@ pub async fn list(
 ) -> Result<DubSubscriptions, ApiError> {
     ensure_enabled(cfg)?;
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "{SELECT} where s.user_id = $1 order by s.created_at desc, s.id desc limit 200"
+        "{SELECT} where s.user_id = $1 and {} order by s.created_at desc, s.id desc limit 200",
+        visible!("t")
     )))
     .bind(user_id)
     .fetch_all(db)

@@ -310,16 +310,17 @@ pub(super) async fn similar_titles(tx: &mut PgConnection, rec: &SourceTitle) -> 
     let rows = sqlx::query(
         "select distinct t.id, t.name_orig
          from catalog.title_names n join catalog.titles t on t.id = n.title_id
-         where n.name_norm = any($1)
+         where n.name_norm = any($1) and t.media_type = $4 -- манга и аниме часто одноимённые: это разные тайтлы
            and not exists (select 1 from catalog.title_external_ids e where e.title_id = t.id and e.provider = $2)
            -- решение человека «это разные тайтлы» (block) учитывается и при подборе кандидатов
            and not exists (select 1 from catalog.match_overrides b
-                           where b.kind = 'block' and b.provider = $2 and b.media_type = 'anime' and b.external_id = $3 and b.title_id = t.id)
+                           where b.kind = 'block' and b.provider = $2 and b.media_type = $4 and b.external_id = $3 and b.title_id = t.id)
          order by t.id limit 5",
     )
     .bind(&names)
     .bind(&rec.provider)
     .bind(&rec.external_id)
+    .bind(MEDIA)
     .fetch_all(tx)
     .await?;
     Ok(json!(
