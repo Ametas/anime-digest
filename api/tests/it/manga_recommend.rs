@@ -6,7 +6,7 @@ use crate::{
     manga::{manga, reader},
 };
 use anime_api::{
-    jobs::catalog::{CatalogConfig, sync_popular_page},
+    jobs::catalog::{CatalogConfig, sync_manga_sequels, sync_manga_titles, sync_popular_page},
     services::recommend::co_watch_sync,
 };
 use axum::http::{Method, StatusCode};
@@ -255,4 +255,188 @@ async fn a_started_story_and_a_dismissed_one_leave_the_picks(pool: PgPool) {
             .await;
         assert_eq!(r.body["items"].as_array().unwrap().len(), want, "{query}");
     }
+}
+
+/// «Гуль» (10) → «Гуль 2» (11) → «Гуль 3» (14, источник его знает, а обход популярного — нет) и спин-офф (12) той же истории.
+async fn ghoul(pool: &PgPool, mock: &MockShiki) -> TestApp {
+    let app = reader(pool, mock).await;
+    {
+        let mut st = mock.state.lock().unwrap();
+        for (id, name, next) in [
+            (10, "Гуль", Some("11")),
+            (11, "Гуль 2", Some("14")),
+            (12, "Гуль: Джек", None),
+        ] {
+            let mut m = title(id, name, Some("ghoul"), "Action", 100 * id);
+            m["status"] = json!("released");
+            m["related"] = next.map_or(json!([]), |n| {
+                json!([{"relationKind": "sequel", "manga": {"id": n}}, {"relationKind": "spin_off", "manga": {"id": "12"}}])
+            });
+            st.mangas.insert(id, m);
+        }
+    }
+    app.user_id(USER).await;
+    crawl(&app).await;
+    app
+}
+
+async fn mark(app: &TestApp, name: &str, body: Value) {
+    let id: i64 = sqlx::query_scalar("select id from catalog.titles where name_ru = $1")
+        .bind(name)
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+    let path = format!("/v1/me/diary/entries/{id}");
+    let mut r = call(app, Method::PATCH, &path, USER, Some(body.clone())).await;
+    if r.status == StatusCode::NOT_FOUND {
+        let mut body = body;
+        body["title_id"] = json!(id);
+        r = app
+            .post("/v1/me/diary/entries", TOK_DIARY, USER, body)
+            .await;
+    }
+    assert!(r.status.is_success(), "{name}: {:?}", r.body);
+}
+
+async fn continuations(app: &TestApp) -> Vec<(String, String, bool)> {
+    let r = app
+        .get(
+            &format!("{PATH}/continuations?media=manga"),
+            TOK_DIARY,
+            USER,
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let name = |v: &Value| v["name"].as_str().unwrap().to_string();
+    r.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| {
+            let going = i["in_progress"].as_bool().unwrap();
+            (name(&i["title"]), name(&i["after"]), going)
+        })
+        .collect()
+}
+
+/// Части истории «Гуль» в подборе с пометками.
+async fn parts(app: &TestApp, query: &str) -> Vec<(String, String)> {
+    picks(app, &format!("media=manga{query}"))
+        .await
+        .iter()
+        .filter(|i| i["title"]["name"].as_str().unwrap().starts_with("Гуль"))
+        .map(|i| {
+            let text = |v: &Value| v.as_str().unwrap().to_string();
+            (text(&i["title"]["name"]), text(&i["tag"]))
+        })
+        .collect()
+}
+
+fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+    list.iter()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect()
+}
+
+#[sqlx::test]
+async fn the_next_part_is_offered_after_the_one_you_read(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = ghoul(&pool, &mock).await;
+    mark(&app, "Гуль", json!({"status": "watching"})).await;
+    let next = |going| vec![("Гуль 2".to_string(), "Гуль".to_string(), going)];
+    assert_eq!(continuations(&app).await, next(true));
+    mark(&app, "Гуль", json!({"status": "completed"})).await;
+    assert_eq!(continuations(&app).await, next(false));
+    // спин-офф начатой истории не предлагается, соседняя часть — да
+    assert_eq!(parts(&app, "").await, pairs(&[("Гуль 2", "sequel")]));
+    // у аниме своих продолжений от этого не появилось
+    let r = app
+        .get(&format!("{PATH}/continuations"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(r.body["items"], json!([]));
+
+    // брошенное и нелюбимое продолжать не зовём
+    for body in [
+        json!({"status": "dropped"}),
+        json!({"status": "completed", "rating": 2}),
+    ] {
+        mark(&app, "Гуль", body.clone()).await;
+        assert!(continuations(&app).await.is_empty(), "{body}");
+        assert!(parts(&app, "").await.is_empty(), "{body}");
+    }
+}
+
+#[sqlx::test]
+async fn whoever_started_from_the_second_part_is_told_about_the_first(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = ghoul(&pool, &mock).await;
+    // в планах — ещё не начата: история предлагается целиком, одной записью
+    mark(&app, "Гуль 2", json!({"status": "planned"})).await;
+    assert_eq!(parts(&app, "").await.len(), 1);
+    mark(&app, "Гуль 2", json!({"status": "watching"})).await;
+    assert_eq!(parts(&app, "").await, pairs(&[("Гуль", "prequel")]));
+    assert!(parts(&app, "&include_prequels=false").await.is_empty());
+    assert!(continuations(&app).await.is_empty(), "это не продолжение");
+}
+
+#[sqlx::test]
+async fn a_sequel_missing_from_the_catalog_is_fetched_for_readers(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = ghoul(&pool, &mock).await;
+    let cfg = CatalogConfig {
+        refresh_after_secs: 0.0,
+        ..CatalogConfig::default()
+    };
+    let fetch = || sync_manga_sequels(&app.pool, &app.providers, &cfg);
+    let asked = || mock.count("/api/graphql");
+    let before = asked();
+    assert_eq!(fetch().await.unwrap(), 0);
+    assert_eq!(asked(), before, "никто не читает — не просим");
+
+    // источник номера не вернул: второй раз сразу не спрашиваем
+    mark(&app, "Гуль 2", json!({"status": "completed"})).await;
+    assert_eq!(fetch().await.unwrap(), 0);
+    assert_eq!(fetch().await.unwrap(), 0);
+    assert_eq!(asked(), before + 1);
+
+    // источник упал — отметка снимается, и следующий прогон забирает продолжение
+    sqlx::query("update catalog.manga_sequels set asked_at = now() - interval '31 days'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let mut third = title(14, "Гуль 3", Some("ghoul"), "Action", 5);
+    third["related"] = json!([]);
+    mock.state.lock().unwrap().mangas.insert(14, third);
+    mock.fail_next(5, 500, None);
+    assert_eq!(fetch().await.unwrap(), 0);
+    mock.fail_next(0, 500, None);
+    assert_eq!(fetch().await.unwrap(), 1);
+    assert_eq!(
+        continuations(&app).await,
+        [("Гуль 3".to_string(), "Гуль 2".to_string(), false)]
+    );
+
+    // запись, принятая до появления связей, перезапрашивается, даже если манга закончена; принятая после — нет
+    sqlx::query(
+        "update catalog.source_records set payload = payload - 'sequels' where external_id = '10'",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    sqlx::query("update catalog.titles set release_status = 'released'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        sync_manga_titles(&app.pool, &app.providers, &cfg)
+            .await
+            .unwrap(),
+        1
+    );
+    assert_eq!(
+        sync_manga_titles(&app.pool, &app.providers, &cfg)
+            .await
+            .unwrap(),
+        0
+    );
 }

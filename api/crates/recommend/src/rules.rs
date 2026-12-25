@@ -21,8 +21,8 @@ use std::collections::HashMap;
 use sqlx::{FromRow, PgPool};
 
 use super::taste::{self, Affinity};
-use anime_core::error::ApiError;
-use {anime_core::diary::Status, anime_providers::story::is_side};
+use anime_core::{diary::Status, error::ApiError, vocab::VOCAB_VERSION};
+use anime_providers::{MediaType, story::is_side};
 
 /// Настройки рекомендаций (переключатели на странице).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,7 +182,81 @@ struct Row {
     status: Option<Status>,
 }
 
-/// Решения по кандидатам для пользователя. Манга во франшизы не входит: она решается сама по себе (начатые истории убрал пул). Видимость и 18+ — единый предикат `visible_any!`: невидимый или неизвестный тайтл получает
+/// Манга дневника, связанная с кандидатом напрямую: он её продолжает (`sequel`) или идёт перед ней.
+#[derive(FromRow)]
+struct Neighbour {
+    candidate: i64,
+    title_id: i64,
+    sequel: bool,
+    status: Status,
+}
+
+/// То же решение для манги: порядок частей задают связи «следующая часть» (`catalog.v_manga_sequels`), а не франшиза. `near` — начатые соседние части.
+fn decide_manga(
+    base: Decision,
+    near: &[Neighbour],
+    affinity: &HashMap<i64, Affinity>,
+    opts: &Options,
+) -> Decision {
+    if base.verdict != Verdict::Show(Label::Fresh) || near.is_empty() {
+        return base;
+    }
+    let before = || near.iter().filter(|n| n.sequel);
+    let bad = |n: &Neighbour| {
+        n.status == Status::Dropped || affinity.get(&n.title_id) == Some(&Affinity::Disliked)
+    };
+    let going = |n: &Neighbour| matches!(n.status, Status::Watching | Status::OnHold);
+    let verdict = if before().any(bad) {
+        Verdict::Hide(HideReason::PreviousDisliked)
+    } else if let Some(prev) = before().min_by_key(|n| (going(n), n.title_id)) {
+        Verdict::Show(Label::Sequel {
+            after: prev.title_id,
+            in_progress: going(prev),
+        })
+    } else if opts.include_prequels {
+        Verdict::Show(Label::Prequel)
+    } else {
+        Verdict::Hide(HideReason::PrequelsHidden)
+    };
+    Decision { verdict, ..base }
+}
+
+/// Начатые пользователем части, соседние с кандидатами, и отношение к ним.
+async fn neighbours(
+    db: &PgPool,
+    user_id: i64,
+    candidates: &[i64],
+) -> Result<(HashMap<i64, Vec<Neighbour>>, HashMap<i64, Affinity>), ApiError> {
+    let rows: Vec<Neighbour> = sqlx::query_as(
+        "select l.next_id as candidate, l.title_id, true as sequel, e.status
+         from catalog.v_manga_sequels l join diary.entries e on e.title_id = l.title_id and e.user_id = $1 and e.status <> 'planned'
+         where l.next_id = any($2)
+         union all
+         select l.title_id, l.next_id, false, e.status
+         from catalog.v_manga_sequels l join diary.entries e on e.title_id = l.next_id and e.user_id = $1 and e.status <> 'planned'
+         where l.title_id = any($2)",
+    )
+    .bind(user_id)
+    .bind(candidates)
+    .fetch_all(db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(Default::default());
+    }
+    let profile = taste::load_of(db, user_id, &[MediaType::Manga], VOCAB_VERSION).await?;
+    let affinity = profile
+        .titles
+        .iter()
+        .map(|t| (t.title_id, t.affinity))
+        .collect();
+    let mut near: HashMap<i64, Vec<Neighbour>> = HashMap::new();
+    for r in rows {
+        near.entry(r.candidate).or_default().push(r);
+    }
+    Ok((near, affinity))
+}
+
+/// Решения по кандидатам для пользователя. Манга во франшизы не входит: её части связывает `decide_manga`. Видимость и 18+ — единый предикат `visible_any!`: невидимый или неизвестный тайтл получает
 /// `Hide(Unavailable)`. Порядок результата повторяет порядок `candidates`.
 pub async fn evaluate(
     db: &PgPool,
@@ -231,11 +305,14 @@ pub async fn evaluate(
             }),
         });
     }
+    let (near, manga_affinity) = neighbours(db, user_id, candidates).await?;
     Ok(candidates
         .iter()
         .map(|id| {
             let franchise = by_candidate.get(id).map(Vec::as_slice).unwrap_or(&[]);
-            (*id, decide(*id, franchise, opts))
+            let decision = decide(*id, franchise, opts);
+            let near = near.get(id).map(Vec::as_slice).unwrap_or(&[]);
+            (*id, decide_manga(decision, near, &manga_affinity, opts))
         })
         .collect())
 }

@@ -20,7 +20,7 @@ const FIELDS: &str = "id malId name russian english japanese synonyms kind ratin
 /// То же для манги: главы и тома вместо серий, возрастного рейтинга и расписания нет.
 const MANGA_FIELDS: &str = "id malId name russian english japanese synonyms kind score status chapters volumes \
     airedOn { date } isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
-    statusesStats { status count } franchise";
+    statusesStats { status count } franchise related { relationKind manga { id } }";
 const PAGE: u32 = 50;
 const RATES_PAGE: u32 = 5000;
 const MAX_RATES_PAGES: u32 = 20;
@@ -193,6 +193,18 @@ pub fn parse_news(json: &Value, base: &str) -> Result<Vec<NewsItem>, String> {
             })
         })
         .collect())
+}
+
+/// Номера манги, которая продолжает эту (`related { relationKind manga { id } }`).
+fn sequels(related: &[Value]) -> Vec<String> {
+    let mut ids: Vec<String> = related
+        .iter()
+        .filter(|r| r["relationKind"] == "sequel")
+        .filter_map(|r| s(r.get("manga")?, "id").map(str::to_string))
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    ids
 }
 
 /// Имя списка в GraphQL.
@@ -901,6 +913,10 @@ pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<Source
             })
             .unwrap_or_default(),
         franchise: s(el, "franchise").map(str::to_string),
+        sequels: (media == MediaType::Manga)
+            .then(|| el.get("related").and_then(Value::as_array))
+            .flatten()
+            .map(|r| sequels(r)),
         url: Some(match media {
             MediaType::Anime => format!("{base}/animes/{id}"),
             MediaType::Manga => format!("{base}/mangas/{id}"),
@@ -1165,7 +1181,8 @@ mod tests {
     fn manga_is_parsed_with_chapters_volumes_and_its_own_kinds() {
         let json = json!({"data": {"mangas": [
             {"id": "2", "malId": "2", "name": "Berserk", "russian": "Берсерк", "kind": "manga", "score": 9.46, "status": "ongoing",
-             "chapters": 0, "volumes": 0, "airedOn": {"date": "1989-08-25"}, "isCensored": false, "genres": []},
+             "chapters": 0, "volumes": 0, "airedOn": {"date": "1989-08-25"}, "isCensored": false, "genres": [],
+             "related": [{"relationKind": "sequel", "manga": {"id": "7"}}, {"relationKind": "spin_off", "manga": {"id": "8"}}, {"relationKind": "sequel", "manga": null}]},
             {"id": "656", "name": "Vagabond", "kind": "manga", "status": "paused", "chapters": 327, "volumes": 37, "isCensored": false},
             {"id": "669", "name": "HOTD", "kind": "tv", "status": "discontinued", "chapters": 33, "volumes": 7, "isCensored": true},
             {"id": "70261", "name": "Mushoku Tensei", "kind": "light_novel", "status": "released", "chapters": 330, "volumes": 26},
@@ -1175,6 +1192,8 @@ mod tests {
             panic!("{page:?}");
         };
         assert!(page.items.iter().all(|t| t.media == MediaType::Manga));
+        assert_eq!(berserk.sequels.as_deref(), Some(&["7".to_string()][..]));
+        assert_eq!(vagabond.sequels, None, "о связях источник не сказал");
         assert_eq!(
             (berserk.chapters_total, berserk.volumes_total),
             (None, None),

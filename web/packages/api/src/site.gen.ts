@@ -8996,6 +8996,8 @@ export interface operations {
     get_continuations: {
         parameters: {
             query?: {
+                /** @description Раздел: аниме (по умолчанию) или манга. */
+                media?: "anime" | "manga";
                 /** @description Сколько продолжений вернуть, 1–50 (по умолчанию 20). */
                 limit?: number;
             };

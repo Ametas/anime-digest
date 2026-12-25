@@ -107,13 +107,13 @@ export function useWatching() {
  * Продолжения того, что пользователь смотрит или досмотрел (рекомендации без нейросети). Пока функция выключена, API отвечает `404`: запрос
  * не повторяется, а блок просто не показывается.
  */
-export function useContinuations() {
+export function useContinuations(media: Media = 'anime') {
   return useQuery({
-    queryKey: [...KEY, 'continuations'],
+    queryKey: [...KEY, 'continuations', media],
     retry: false,
     staleTime: 60_000,
-    queryFn: async () => {
-      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/continuations');
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/continuations', { params: { query: { media: mediaQuery(media) } }, signal });
       if (!data) throw error ?? new Error('continuations');
       return data;
     },

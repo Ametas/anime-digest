@@ -11,7 +11,8 @@ use super::{
 use anime_core::{error::ApiError, vocab::VOCAB_VERSION};
 use anime_providers::MediaType;
 
-/// У манги вместо франшизы — слаг истории (`series_key`, у аниме пуст): начатая история целиком уходит из подбора, потому что порядка её частей источник не даёт.
+/// У манги вместо франшизы — слаг истории (`series_key`, у аниме пуст): из начатой истории остаются только соседние части
+/// (продолжение и приквел, решает `rules`), а спин-оффы и ранобэ того же сюжета уходят.
 /// Условия кандидата, общие у выборки и у счёта неразмеченных (тайтл — `t`; параметры `$1`–`$5`): видимость, ещё не смотрел, не скрыт кнопкой «Не интересно» (ни он, ни его франшиза), год, вид, жанры.
 macro_rules! base_filters {
     ($media:literal) => {
@@ -24,7 +25,11 @@ macro_rules! base_filters {
                 where a.title_id = d.title_id and b.title_id = t.id)
                 or exists (select 1 from catalog.titles x where x.id = d.title_id and x.series_key = t.series_key)))
            and (t.series_key is null or not exists (select 1 from diary.entries e join catalog.titles x on x.id = e.title_id
-                where e.user_id = $1 and x.series_key = t.series_key and x.id <> t.id and e.status <> 'planned'))
+                where e.user_id = $1 and x.series_key = t.series_key and x.id <> t.id and e.status <> 'planned')
+                or exists (select 1 from catalog.v_manga_sequels l join diary.entries e on e.title_id = l.title_id
+                           where l.next_id = t.id and e.user_id = $1 and e.status <> 'planned')
+                or exists (select 1 from catalog.v_manga_sequels l join diary.entries e on e.title_id = l.next_id
+                           where l.title_id = t.id and e.user_id = $1 and e.status <> 'planned'))
            and ($2::int is null or extract(year from t.aired_on) >= $2)
            and ($3::int is null or extract(year from t.aired_on) <= $3)
            and (cardinality($4::text[]) = 0 or t.kind = any($4))

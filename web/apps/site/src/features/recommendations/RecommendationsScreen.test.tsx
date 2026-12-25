@@ -295,7 +295,8 @@ describe('страница «Рекомендации»', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Фильтры' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Что показывать' }));
     expect(await screen.findByRole('switch', { name: 'Из моих планов' })).toBeInTheDocument();
-    expect(screen.queryByRole('switch', { name: 'Приквелы' })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Приквелы' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Побочные истории' })).not.toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
     await userEvent.click(await screen.findByRole('button', { name: 'Уже читал' }));
     await userEvent.click(screen.getByRole('radio', { name: '9' }));

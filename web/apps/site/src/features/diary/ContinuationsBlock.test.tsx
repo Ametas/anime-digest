@@ -19,12 +19,13 @@ const item = (id: number, after: number, extra: object = {}) => ({
 });
 
 function fakeApi(response: () => Response) {
-  const calls: { method: string; path: string; body: unknown }[] = [];
+  const calls: { method: string; path: string; media?: string | null; body: unknown }[] = [];
   const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
-    const path = new URL(req.url).pathname.replace('/api', '');
-    calls.push({ method: req.method, path, body: req.method === 'GET' ? null : await req.clone().json().catch(() => null) });
+    const url = new URL(req.url);
+    const path = url.pathname.replace('/api', '');
+    calls.push({ method: req.method, path, media: url.searchParams.get('media'), body: req.method === 'GET' ? null : await req.clone().json().catch(() => null) });
     if (path === '/v1/me') return ok({ user_id: 1, timezone: 'UTC' });
     if (path === '/v1/me/recommendations/continuations') return response();
     if (path === '/v1/me/diary/entries' && req.method === 'POST') return new Response('{}', { status: 201, headers: { 'content-type': 'application/json' } });
@@ -33,12 +34,12 @@ function fakeApi(response: () => Response) {
   return { calls, ok };
 }
 
-async function renderBlock() {
+async function renderBlock(media?: 'manga') {
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><MemoryRouter><ContinuationsBlock /></MemoryRouter></UiProvider>
+        <UiProvider><MemoryRouter><ContinuationsBlock media={media} /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -70,5 +71,20 @@ describe('блок «Продолжения»', () => {
       unmount();
       vi.unstubAllGlobals();
     }
+  });
+
+  it('манга: свой раздел API, свои слова и статус вместо счёта серий', async () => {
+    const manga = { kind: 'manga', manga: { chapters_total: null, volumes_total: null }, episodes_aired: 0, episodes_total: null };
+    const api = fakeApi(() => new Response(JSON.stringify({ items: [
+      { ...item(2, 1, { in_progress: true }), title: brief(2, 'Перерождение', { ...manga, release_status: 'released' }) },
+      { ...item(4, 3), title: brief(4, 'Боруто', { ...manga, release_status: 'ongoing' }) },
+    ] }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    await renderBlock('manga');
+    expect(await screen.findByRole('region', { name: 'Продолжения прочитанного' })).toBeInTheDocument();
+    expect(api.calls.find((c) => c.path.endsWith('/continuations'))?.media).toBe('manga');
+    expect(screen.getByText('Продолжение того, что вы читаете: Сезон 1')).toBeInTheDocument();
+    expect(screen.getByText('Продолжение: Сезон 3')).toBeInTheDocument();
+    expect(screen.getByText('Завершена')).toBeInTheDocument();
+    expect(screen.getByText('Выходит')).toBeInTheDocument();
   });
 });

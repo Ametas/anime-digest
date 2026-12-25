@@ -1160,6 +1160,24 @@ func (e GetRecommendationsParamsMedia) Valid() bool {
 	}
 }
 
+// Defines values for GetContinuationsParamsMedia.
+const (
+	GetContinuationsParamsMediaAnime GetContinuationsParamsMedia = "anime"
+	GetContinuationsParamsMediaManga GetContinuationsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetContinuationsParamsMedia enum.
+func (e GetContinuationsParamsMedia) Valid() bool {
+	switch e {
+	case GetContinuationsParamsMediaAnime:
+		return true
+	case GetContinuationsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ListRecommendationDismissedParamsMedia.
 const (
 	ListRecommendationDismissedParamsMediaAnime ListRecommendationDismissedParamsMedia = "anime"
@@ -6601,9 +6619,15 @@ type GetRecommendationsParamsMedia string
 
 // GetContinuationsParams defines parameters for GetContinuations.
 type GetContinuationsParams struct {
+	// Media Раздел: аниме (по умолчанию) или манга.
+	Media *GetContinuationsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+
 	// Limit Сколько продолжений вернуть, 1–50 (по умолчанию 20).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// GetContinuationsParamsMedia defines parameters for GetContinuations.
+type GetContinuationsParamsMedia string
 
 // ListRecommendationDismissedParams defines parameters for ListRecommendationDismissed.
 type ListRecommendationDismissedParams struct {
@@ -23423,6 +23447,18 @@ func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Limit != nil {
 
