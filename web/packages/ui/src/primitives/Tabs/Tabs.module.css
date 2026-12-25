@@ -33,9 +33,6 @@
 .hint { display: none; }
 
 @media (pointer: coarse) {
-  /* сдвинутая страница не должна растягивать экран; поля оставляют место теням карточек */
-  .track { overflow-x: clip; margin-inline: -16px; padding-inline: 16px; }
-
   /* коротким списком тоже можно листать, проведя ниже него */
   .page { min-height: 50dvh; touch-action: pan-y pinch-zoom; }
 

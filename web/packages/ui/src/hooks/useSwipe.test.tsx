@@ -96,6 +96,22 @@ describe('листание вкладок', () => {
     expect(edge).toHaveBeenCalledExactlyOnceWith(1);
   });
 
+  it('новая вкладка въезжает со своей стороны, чем бы её ни переключили; при первом показе анимации нет', () => {
+    // тестовое окружение просит уменьшить движение: здесь проверяем как раз движение
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const animate = vi.fn();
+    Object.assign(HTMLElement.prototype, { animate });
+    const { rerender } = render(pages('б', () => {}));
+    expect(animate).not.toHaveBeenCalled();
+    rerender(pages('в', () => {}));
+    expect(animate.mock.lastCall![0][0].transform).toBe('translateX(48px)');
+    rerender(pages('а', () => {}));
+    expect(animate.mock.lastCall![0][0].transform).toBe('translateX(-48px)');
+    expect(animate).toHaveBeenCalledTimes(2);
+    Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    vi.unstubAllGlobals();
+  });
+
   it('внутри шторки листает вкладки, а с первой вкладки тот же жест закрывает шторку', () => {
     const [change, close] = [vi.fn(), vi.fn()];
     const sheet = (value: string) => <Sheet open title="Неделя" closeLabel="Закрыть" onOpenChange={close}>{pages(value, change)}</Sheet>;

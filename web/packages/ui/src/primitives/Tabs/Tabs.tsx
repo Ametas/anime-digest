@@ -1,6 +1,7 @@
 import * as RadixTabs from '@radix-ui/react-tabs';
 import clsx from 'clsx';
 import { type ComponentProps, type ReactNode, useCallback, useRef } from 'react';
+import { useSlideIn } from '../../hooks/useSlideIn';
 import { useSlider } from '../../hooks/useSlider';
 import { useSwipe } from '../../hooks/useSwipe';
 import styles from './Tabs.module.css';
@@ -57,6 +58,7 @@ export interface TabsPagesProps {
 /** Содержимое вкладок, которое на сенсорном экране листается свайпом вбок. Одно на все вкладки: меняется вместе с `value`. */
 export function TabsPages({ values, value, onValueChange, onEdge, onSwipe, hint, children }: TabsPagesProps) {
   const page = useRef<HTMLDivElement>(null);
+  useSlideIn(page, value, values);
   const beside = (step: 1 | -1) => values[values.indexOf(value) + step];
   const swipe = useSwipe({
     direction: 'sideways', distance: 64, pull: 0.35,
@@ -76,7 +78,7 @@ export function TabsPages({ values, value, onValueChange, onEdge, onSwipe, hint,
     return swipe(el);
   }, [swipe]);
   return (
-    <div className={styles.track}>
+    <div data-slide-track>
       {hint && <p className={styles.hint} aria-hidden="true">{hint}</p>}
       <RadixTabs.Content ref={attach} value={value} className={styles.page}>{children}</RadixTabs.Content>
     </div>

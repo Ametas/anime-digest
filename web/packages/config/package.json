@@ -6,6 +6,7 @@
   "exports": {
     "./eslint": "./eslint.js",
     "./stylelint": "./stylelint.js",
+    "./vite": { "types": "./vite.d.ts", "default": "./vite.js" },
     "./tsconfig.react.json": "./tsconfig.react.json"
   },
   "devDependencies": {

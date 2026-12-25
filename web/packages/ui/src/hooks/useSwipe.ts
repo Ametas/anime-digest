@@ -31,8 +31,6 @@ const CLOSE_WAIT_MS = 250;
 const BUSY = 'input, textarea, select, video, iframe, [contenteditable]';
 
 const SIGN = { right: 1, down: 1, up: -1, sideways: 0 } as const;
-/** Откуда выезжает новая вкладка, px. */
-const ARRIVE = 48;
 
 interface Drag { id: number; x: number; y: number; sign: 1 | -1; active: boolean; shift: number; speed: number; last: number; at: number }
 
@@ -75,17 +73,11 @@ function attach(el: HTMLElement, read: () => SwipeOptions): () => void {
     const easing = getComputedStyle(el).getPropertyValue('--spring').trim() || 'ease-out';
     el.animate([{ transform: from }, { transform: 'none' }], { duration: 450, easing });
   };
-  /** Вкладка сменилась: новая выезжает с той стороны, куда листали. */
-  const arrive = (step: 1 | -1) => {
-    el.style.transform = '';
-    if (reducedMotion() || typeof el.animate !== 'function') return;
-    el.animate([{ transform: `translateX(${step * ARRIVE}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'ease-out' });
-  };
   const finish = (d: Drag) => {
     const { onSwipe, direction, distance = size() / 3 } = read();
     if (d.shift < distance && !(d.speed > FLICK && d.shift > FLICK_MIN)) return settle();
     const step = d.sign === 1 ? -1 : 1;
-    if (direction === 'sideways') { onSwipe(step); return arrive(step); }
+    if (direction === 'sideways') { el.style.transform = ''; onSwipe(step); return; } // новое содержимое въезжает само (`useSlideIn`)
     const dialog = el.dataset.state === 'open';
     if (dialog) {
       el.dataset.swiped = '';

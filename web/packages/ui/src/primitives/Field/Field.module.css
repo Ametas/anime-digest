@@ -4,17 +4,17 @@
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.input { min-height: 44px; padding: 0 16px; border: 1px solid var(--bd); border-radius: var(--r-pill); background: transparent; color: var(--fg); font: inherit; transition: border-color var(--dur); }
+.input { min-height: 44px; padding: 0 16px; border: 1px solid var(--bd); border-radius: var(--r-pill); background: transparent; color: var(--fg); font: inherit; transition: border-color var(--dur), box-shadow var(--dur); }
 
 .multiline { min-height: 96px; padding: 12px 16px; border-radius: var(--r-md); line-height: 1.45; resize: vertical; }
 
 .grow { min-height: 44px; max-height: 12rem; overflow-y: hidden; resize: none; }
 
 .input::placeholder { color: var(--faint); }
-.input:focus-visible { border-color: var(--accent); outline-offset: 2px; }
+.input:focus-visible { border-color: var(--accent); outline: none; box-shadow: var(--focus-soft); }
 
 /* рамку и фокус рисует блок вокруг; правило стоит после общего фокуса, иначе он его перебивает */
-.bare, .bare:focus-visible { border-color: transparent; outline: none; }
+.bare, .bare:focus-visible { border-color: transparent; outline: none; box-shadow: none; }
 
 .input[aria-invalid='true'] { border-color: var(--bad); }
 

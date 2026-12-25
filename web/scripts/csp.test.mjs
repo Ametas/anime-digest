@@ -25,6 +25,13 @@ function sonnerCss() {
 /** Директива `style-src` каждой из политик Caddyfile. */
 const styleSrcs = [...caddyfile.matchAll(/Content-Security-Policy "[^"]*?style-src ([^;"]*)/g)].map((m) => m[1]);
 
+test('стиль блокировки прокрутки под диалогом лежит в нашем CSS, а вставка из зависимости убрана в обоих приложениях', () => {
+  for (const app of ['site', 'admin']) {
+    assert.match(readFileSync(join(here, `../apps/${app}/vite.config.ts`), 'utf8'), /resolve: \{ alias \}/, `${app}: без подмены react-style-singleton диалог вставит <style>`);
+  }
+  assert.match(readFileSync(join(here, '../packages/ui/src/base.css'), 'utf8'), /body\[data-scroll-locked\] \{ overflow: hidden;/);
+});
+
 test('в Caddyfile одна политика со style-src: у входа и админки политика приложения', () => {
   assert.equal(styleSrcs.length, 1);
 });

@@ -28,6 +28,12 @@ body {
   line-height: 1.5;
 }
 
+/* дорожка для въезжающего сбоку (`useSlideIn`, `useSwipe`): сдвинутое не растягивает экран, а поля оставляют место теням и обводкам */
+[data-slide-track] { overflow-x: clip; margin-inline: -16px; padding-inline: 16px; }
+
+/* страница под открытым диалогом стоит (атрибут ставит Radix); место под полосу прокрутки держит `scrollbar-gutter`, поэтому ничего не прыгает */
+body[data-scroll-locked] { overflow: hidden; overscroll-behavior: contain; }
+
 h1, h2, h3, h4 { font-family: var(--display); margin: 0; text-wrap: balance; }
 
 ::selection { background: var(--fill); color: var(--on-fill); }

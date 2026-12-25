@@ -72,6 +72,7 @@
   /* стекло: полупрозрачная подложка блоков, сквозь неё виден фон страницы (маскот, снег); блик по верхней кромке */
   --glass: color-mix(in srgb, var(--s1) 52%, transparent);
   --glass-blur: blur(2.5px) saturate(1.6);
+  --focus-soft: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   --glass-edge: inset 0 1px 0 color-mix(in srgb, var(--fg) 9%, transparent);
 
   /* подложка кнопки с рамкой: плотная, чтобы кнопка не сливалась с фоном */
