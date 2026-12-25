@@ -134,10 +134,20 @@ pub(super) fn settings(
     let token = (d.code == "annict")
         .then(|| env.var("ANNICT_TOKEN").map(Secret))
         .flatten();
+    let contact = (d.code == "mangaupdates")
+        .then(|| env.var("MANGAUPDATES_CONTACT"))
+        .flatten()
+        .map(|c| c.trim().to_string());
+    if contact.as_deref().is_some_and(|c| !valid_contact(c)) {
+        bail!("MANGAUPDATES_CONTACT must be an https:// address or an e-mail");
+    }
     let denied = !status.grants_access() && !common.allow_unconfirmed;
     let unavailable = if denied {
         Some(ProviderUnavailable::Policy)
-    } else if (d.code == "mal" && client_id.is_none()) || (d.code == "annict" && token.is_none()) {
+    } else if (d.code == "mal" && client_id.is_none())
+        || (d.code == "annict" && token.is_none())
+        || (d.code == "mangaupdates" && contact.is_none())
+    {
         Some(ProviderUnavailable::Credentials)
     } else {
         None
@@ -168,6 +178,9 @@ pub(super) fn settings(
                     .unwrap_or_else(|| "anime-hub-diary".into()),
                 env!("CARGO_PKG_VERSION")
             )
+        } else if let Some(contact) = &contact {
+            // Требование MangaUpdates: название приложения и как с нами связаться.
+            format!("AnimeHub/{} (+{contact})", env!("CARGO_PKG_VERSION"))
         } else {
             common.user_agent.clone()
         },
@@ -179,6 +192,17 @@ pub(super) fn settings(
     })
 }
 
+/// Контакт уходит в заголовок запроса: адрес страницы или почта, без пробелов и управляющих знаков.
+fn valid_contact(c: &str) -> bool {
+    let clean = c.len() <= 200
+        && c.bytes()
+            .all(|b| b.is_ascii_graphic() && b != b'(' && b != b')');
+    clean
+        && (c.starts_with("https://")
+            || c.split_once('@')
+                .is_some_and(|(a, b)| !a.is_empty() && b.contains('.')))
+}
+
 /// Включённому источнику нужны его секреты: без них он не запустится.
 pub(super) fn check_secrets(providers: &[ProviderSettings]) -> Result<()> {
     if let Some(mal) = providers.iter().find(|s| s.code == "mal")
@@ -186,6 +210,12 @@ pub(super) fn check_secrets(providers: &[ProviderSettings]) -> Result<()> {
         && mal.client_id.is_none()
     {
         bail!("MAL_CLIENT_ID is required when mal is enabled in CATALOG_PROVIDERS");
+    }
+    if let Some(mu) = providers.iter().find(|s| s.code == "mangaupdates")
+        && mu.enabled.get()
+        && mu.unavailable == Some(ProviderUnavailable::Credentials)
+    {
+        bail!("MANGAUPDATES_CONTACT is required when mangaupdates is enabled in CATALOG_PROVIDERS");
     }
     if let Some(annict) = providers.iter().find(|s| s.code == "annict")
         && annict.enabled.get()

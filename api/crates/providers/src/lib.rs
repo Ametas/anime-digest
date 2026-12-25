@@ -22,6 +22,7 @@ pub mod kitsu;
 pub mod kitsu_franchise;
 pub mod limiter;
 pub mod mal;
+pub mod mangaupdates;
 pub mod names;
 pub mod shikimori;
 pub mod story;
@@ -157,6 +158,11 @@ pub async fn fetch(
 pub trait Provider: Send + Sync {
     /// Каталог манги; `None` — источник знает только аниме.
     fn manga(&self) -> Option<&dyn MangaCatalog> {
+        None
+    }
+
+    /// Лента вышедших глав манги; `None` — источник её не ведёт.
+    fn chapters(&self) -> Option<&dyn mangaupdates::ChapterFeed> {
         None
     }
 
@@ -321,6 +327,10 @@ impl Registry {
                 "yummyanime" => {
                     Arc::new(yummyanime::YummyAnimeProvider::new(settings.clone(), gate)?)
                 }
+                "mangaupdates" => Arc::new(mangaupdates::MangaUpdatesProvider::new(
+                    settings.clone(),
+                    gate,
+                )?),
                 other => anyhow::bail!("unknown provider {other}"),
             };
             providers.push(provider);

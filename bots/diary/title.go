@@ -52,6 +52,10 @@ func (b *Bot) showCardPages(ctx context.Context, s *botmw.Session, cur msgRef, i
 func (b *Bot) fillCardExtras(ctx context.Context, c *cardData) {
 	b.fillNeighbors(ctx, c)
 	b.fillWatchLink(ctx, c)
+	if c.Media == manga {
+		list, err := b.api.SearchSources(ctx)
+		c.Chapters = err == nil && list != nil && list.Chapters
+	}
 	if c.ID > 0 {
 		c.AppURL = b.mw.AppLink(ctx, "anime-"+strconv.FormatInt(c.ID, 10))
 	}

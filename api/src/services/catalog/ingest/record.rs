@@ -66,6 +66,9 @@ pub(super) async fn try_ingest(
             if let Some(next) = &rec.sequels {
                 store_sequels(tx, title_id, next).await?;
             }
+            if let Some(series) = rec.chapters_id.as_deref().filter(|s| !s.is_empty()) {
+                super::super::chapters::link(tx, title_id, series, true).await?;
+            }
         }
         _ => {}
     }

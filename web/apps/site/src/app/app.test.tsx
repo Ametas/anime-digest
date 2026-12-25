@@ -98,12 +98,14 @@ describe('вход и выход', () => {
     await renderAt('/manga/7-berserk', (input) => {
       const path = new URL((input as Request).url).pathname.replace('/api', '');
       paths.push(path);
-      if (path === '/v1/public/titles/7') return json(200, { title: manga(7, 'Берсерк', 'berserk'), entry: null, dub_subscribed: false, dub_subscription_available: false, tags: [], levels: [] });
+      if (path === '/v1/public/titles/7') return json(200, { title: { ...manga(7, 'Берсерк', 'berserk'), latest_chapter: { number: 386, at: '2026-07-09T12:00:00Z', url: null }, links: [{ provider: 'mangaupdates', url: 'https://www.mangaupdates.com/series/njeqwry' }] }, entry: null, dub_subscribed: false, dub_subscription_available: false, tags: [], levels: [] });
       if (path === '/v1/public/titles/7/similar') return json(200, { items: [manga(8, 'Клеймор', 'claymore')] });
       return json(401, { status: 401, title: 'Unauthorized' });
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'Берсерк' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 2, name: 'Нравится тем же читателям' })).toBeInTheDocument();
+    expect(screen.getByText('386, вышла 9 июля на английском')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'MangaUpdates' })).toHaveAttribute('href', 'https://www.mangaupdates.com/series/njeqwry');
     expect(screen.getByRole('link', { name: 'Клеймор' })).toHaveAttribute('href', '/manga/8-claymore');
     expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();

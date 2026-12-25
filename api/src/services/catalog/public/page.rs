@@ -170,6 +170,9 @@ fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTi
         t.episodes_total.map(|n| format!("Серий: {n}")),
         manga(|m| m.chapters_total).map(|n| format!("Глав: {n}")),
         manga(|m| m.volumes_total).map(|n| format!("Томов: {n}")),
+        t.latest_chapter
+            .as_ref()
+            .map(|c| format!("Последняя глава на английском: {}", c.number)),
     ];
     b.push_str("<ul>");
     for f in facts.into_iter().flatten() {
@@ -203,7 +206,15 @@ fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTi
             .iter()
             .map(|m| (m.id, m.slug.clone(), m.name.clone())),
     );
-    b.push_str("<p>Данные каталога: Shikimori</p></article>");
+    b.push_str("<p>Данные каталога: Shikimori</p>");
+    if let Some(url) = t.latest_chapter.as_ref().and_then(|c| c.url.as_deref()) {
+        let _ = write!(
+            b,
+            r#"<p>Вышедшие главы: <a href="{}" rel="noopener noreferrer">MangaUpdates</a></p>"#,
+            esc(url)
+        );
+    }
+    b.push_str("</article>");
     b
 }
 

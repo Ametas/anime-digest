@@ -890,7 +890,7 @@ paths:
       parameters:
       - name: code
         in: path
-        description: 'Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime'
+        description: 'Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime, mangaupdates'
         required: true
         schema:
           type: string
@@ -12095,6 +12095,26 @@ components:
           type:
           - string
           - 'null'
+    LatestChapter:
+      type: object
+      description: Последняя официально вышедшая глава на английском.
+      required:
+      - number
+      - at
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: Когда источник её записал.
+        number:
+          type: number
+          format: double
+          description: Номер; дробный у дополнительных глав (57.5).
+        url:
+          type:
+          - string
+          - 'null'
+          description: 'Страница серии на MangaUpdates: источник данных обязательно показываем со ссылкой.'
     Level:
       type: string
       description: 'Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.'
@@ -15288,7 +15308,11 @@ components:
       required:
       - sources
       - manga
+      - chapters
       properties:
+        chapters:
+          type: boolean
+          description: 'Источник вышедших глав включён: у манги есть уведомления о новых главах.'
         default_source:
           type:
           - string
@@ -16585,6 +16609,11 @@ components:
           type:
           - string
           - 'null'
+        latest_chapter:
+          oneOf:
+          - $ref: '#/components/schemas/LatestChapter'
+            description: 'Манга: последняя официальная глава на английском (MangaUpdates). Поля нет — таких релизов не знаем.'
+          - type: 'null'
         links:
           type: array
           items:
@@ -16728,7 +16757,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Почему нельзя: `finished` (тайтл завершён) или `not_found`.'
+          description: 'Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`.'
         with_dub:
           type: boolean
     TitleSource:

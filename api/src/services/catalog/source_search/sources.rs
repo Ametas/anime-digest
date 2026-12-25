@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::catalog::chapters;
 
 pub(in super::super) fn official_name(code: &str) -> &'static str {
     match code {
@@ -9,6 +10,7 @@ pub(in super::super) fn official_name(code: &str) -> &'static str {
         "annict" => "Annict",
         "kitsu" => "Kitsu",
         "yummyanime" => "YummyAnime",
+        "mangaupdates" => "MangaUpdates",
         _ => "",
     }
 }
@@ -68,5 +70,6 @@ pub async fn sources(state: &AppState, user_id: i64) -> Result<SourceList, ApiEr
         sources,
         default_source,
         manga: cfg.manga.get(),
+        chapters: chapters::is_enabled(cfg),
     })
 }

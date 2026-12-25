@@ -10,7 +10,7 @@ use std::{
 };
 
 /// Известные источники (порядок — приоритет по умолчанию).
-pub const KNOWN: [&str; 7] = [
+pub const KNOWN: [&str; 8] = [
     "shikimori",
     "anilist",
     "mal",
@@ -18,6 +18,7 @@ pub const KNOWN: [&str; 7] = [
     "annict",
     "kitsu",
     "yummyanime",
+    "mangaupdates",
 ];
 
 /// Группы полей, для которых задаётся свой список приоритета.
@@ -121,7 +122,7 @@ impl Switch {
 pub enum ProviderUnavailable {
     /// Политика источников его не допускает (`<P>_STATUS`, `docs/sources-policy.md`).
     Policy,
-    /// Не заданы его учётные данные (MAL: `MAL_CLIENT_ID`, Annict: `ANNICT_TOKEN`).
+    /// Не заданы его учётные данные (MAL: `MAL_CLIENT_ID`, Annict: `ANNICT_TOKEN`, MangaUpdates: `MANGAUPDATES_CONTACT`).
     Credentials,
 }
 

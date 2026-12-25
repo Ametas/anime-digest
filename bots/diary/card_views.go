@@ -25,6 +25,8 @@ type cardData struct {
 	Poster        *string
 	// DubAvailable — у тайтла есть русская озвучка и подписка на её выход возможна; DubSubscribed — пользователь подписан.
 	DubAvailable, DubSubscribed bool
+	// Chapters — у манги есть уведомления о новых главах (источник глав включён в API).
+	Chapters bool
 	// SourceName — название источника для карточки результата поиска (пусто — прежняя подпись карточки каталога).
 	SourceName string
 	// Sources — названия источников, давших данные тайтла каталога (пусто — прежняя подпись «Shikimori»).

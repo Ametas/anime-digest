@@ -35,6 +35,8 @@ pub struct SourceList {
     pub default_source: Option<String>,
     /// Манга включена: экраны показывают раздел «Манга».
     pub manga: bool,
+    /// Источник вышедших глав включён: у манги есть уведомления о новых главах.
+    pub chapters: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]

@@ -28,7 +28,7 @@ const (
 
 // appendNotify добавляет кнопку «Уведомления» в карточку: у завершённого тайтла подписываться не на что.
 func appendNotify(lang string, rows [][]Button, c cardData, id, back string) [][]Button {
-	if c.ID <= 0 || c.ReleaseStatus == "released" || c.Media == manga { // о главах манги пока не уведомляем
+	if c.ID <= 0 || c.ReleaseStatus == "released" || (c.Media == manga && !c.Chapters) { // за главами следим, только пока включён их источник
 		return rows
 	}
 	return append(rows, row(btn(i18n.T(lang, "diary.btn_notify"), actNotifyMenu, id, back)))
@@ -71,11 +71,13 @@ func leadText(lang string, minutes int32) string {
 
 // ---------- подменю тайтла ----------
 
-func (b *Bot) notifyName(ctx context.Context, id int64) string {
-	if t, err := b.api.Title(ctx, id); err == nil && t != nil {
-		return t.Title.Name
+// notifyTitle — о чём меню: название, раздел и последняя глава манги.
+func (b *Bot) notifyTitle(ctx context.Context, id int64) notifySubject {
+	t, err := b.api.Title(ctx, id)
+	if err != nil || t == nil {
+		return notifySubject{}
 	}
-	return ""
+	return notifySubject{Name: t.Title.Name, Media: mediaOf(t.Title.Manga), Latest: t.Title.LatestChapter}
 }
 
 func (b *Bot) showNotifyMenu(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
@@ -88,7 +90,7 @@ func (b *Bot) showNotifyMenu(ctx context.Context, s *botmw.Session, cur msgRef, 
 		b.render(ctx, s, cur, b.failView(s, err, "m"))
 		return ""
 	}
-	b.render(ctx, s, cur, notifyMenuView(s.Lang, b.notifyName(ctx, id), st, strconv.FormatInt(id, 10), back))
+	b.render(ctx, s, cur, notifyMenuView(s.Lang, b.notifyTitle(ctx, id), st, strconv.FormatInt(id, 10), back))
 	return ""
 }
 
@@ -212,6 +214,8 @@ type notifyData struct {
 	ChatID int64  `json:"chat_id"`
 	Lang   string `json:"lang"`
 	Tz     string `json:"tz"`
+	// Media — раздел: у манги «серия» — это глава, и она всегда уже вышла.
+	Media apiclient.MediaType `json:"media"`
 }
 
 // withApp ставит первой кнопку, открывающую тайтл в миниаппе. Номер уведомления едет в ссылке: сайт отметит, что человек откликнулся, и

@@ -7,6 +7,7 @@
 //! * [`deletion`] — каркас двухшагового удаления аккаунтов (по умолчанию выключен, ничего не удаляет).
 
 pub mod catalog;
+pub mod chapters;
 pub mod cleanup;
 pub mod config;
 pub mod deletion;
@@ -332,6 +333,21 @@ pub async fn run(
             || j.with_sources(async {
                 let titles = catalog::sync_manga_titles(db, registry, &cfg.catalog).await?;
                 Ok(titles + catalog::sync_manga_sequels(db, registry, &cfg.catalog).await?)
+            })
+        ),
+        j.every(
+            "chapter_feed",
+            Duration::from_secs(1800),
+            &stats.catalog,
+            || j.with_sources(chapters::sync_feed(db, registry))
+        ),
+        j.every(
+            "chapter_series",
+            cfg.catalog_details_interval,
+            &stats.catalog,
+            || j.with_sources(async {
+                let linked = chapters::link_series(db, registry).await?;
+                Ok(linked + chapters::load_history(db, registry).await?)
             })
         ),
         j.every(

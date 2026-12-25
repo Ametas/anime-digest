@@ -3,6 +3,8 @@
 //! Сервисный слой: подписка на тайтл, время уведомления (тариф), реакция на уведомление. Расписание, постановка в очередь, отправка, жизненный цикл
 //! подписки и напоминание — в воркере ([`crate::jobs::notify`]). Бот и сайт только спрашивают этот слой: правил в них нет.
 //!
+//! У манги та же подписка сообщает о вышедших главах (`docs/manga/chapters.md`): время «за N минут» к ней не относится, глава уже вышла.
+//!
 //! Подписка не требует записи в дневнике и доступна, пока тайтл не завершён (`release_status <> released`). Завершённый тайтл воркер снимает с суточной выборки сам,
 //! но запись остаётся (`finishing` → `done`), чтобы напомнить, если человек не отреагировал на последнее уведомление.
 
@@ -15,7 +17,7 @@ use utoipa::ToSchema;
 
 use super::{
     catalog::brief::{TitleBrief, TitleBriefRow},
-    catalog::visibility,
+    catalog::{chapters, visibility},
     diary::dub,
     entitlements,
     providers::ProvidersConfig,
@@ -94,7 +96,7 @@ pub struct TitleNotify {
     pub title_id: i64,
     /// Подписаться можно: тайтл виден и не завершён.
     pub available: bool,
-    /// Почему нельзя: `finished` (тайтл завершён) или `not_found`.
+    /// Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`.
     pub unavailable_reason: Option<String>,
     pub subscribed: bool,
     pub with_dub: bool,
@@ -226,6 +228,23 @@ struct SubRow {
     state: String,
 }
 
+/// Есть ли о чём уведомлять у манги: источник глав включён и хотя бы одну официальную главу мы видели.
+async fn has_chapters<'e>(
+    db: impl sqlx::PgExecutor<'e>,
+    cfg: &ProvidersConfig,
+    title_id: i64,
+) -> Result<bool, ApiError> {
+    if !chapters::is_enabled(cfg) {
+        return Ok(false);
+    }
+    Ok(sqlx::query_scalar(
+        "select exists (select 1 from catalog.schedule_events where title_id = $1 and kind = 'chapter_en')",
+    )
+    .bind(title_id)
+    .fetch_one(db)
+    .await?)
+}
+
 /// Состояние уведомлений по тайтлу для подменю.
 pub async fn title_state(
     db: &PgPool,
@@ -233,9 +252,9 @@ pub async fn title_state(
     user_id: i64,
     title_id: i64,
 ) -> Result<TitleNotify, ApiError> {
-    let facts: Option<String> = sqlx::query_scalar(concat!(
-        "select t.release_status from catalog.titles t where t.id = $1 and ",
-        visible!("t")
+    let facts: Option<(String, bool)> = sqlx::query_as(concat!(
+        "select t.release_status, t.media_type = 'manga' from catalog.titles t where t.id = $1 and ",
+        visible_any!("t")
     ))
     .bind(title_id)
     .fetch_optional(db)
@@ -251,16 +270,17 @@ pub async fn title_state(
         Some((state, w)) => (matches!(state.as_str(), "active" | "finishing"), *w),
         None => (false, false),
     };
-    let (available, reason) = match facts.as_deref() {
-        None => (false, Some("not_found")),
-        Some("released") => (false, Some("finished")),
-        Some(_) => (true, None),
+    let reason = match &facts {
+        None => Some("not_found"),
+        Some((status, _)) if status == "released" => Some("finished"),
+        Some((_, true)) if !has_chapters(db, cfg, title_id).await? => Some("no_chapters"),
+        Some(_) => None,
     };
     let dub_available = dub::is_enabled(cfg) && dub::title_has_dub(db, title_id).await?;
     let dub_subscribed = dub_available && dub::is_subscribed(db, user_id, title_id).await?;
     Ok(TitleNotify {
         title_id,
-        available,
+        available: reason.is_none(),
         unavailable_reason: reason.map(str::to_string),
         subscribed,
         with_dub: subscribed && with_dub,
@@ -285,7 +305,7 @@ pub async fn subscribe(
         ));
     }
     let mut tx = db.begin().await?;
-    let facts = visibility::require_visible(&mut tx, title_id).await?;
+    let facts = visibility::require_visible_any(&mut tx, title_id).await?;
     let existing: Option<SubRow> = sqlx::query_as(
         "select id, state from notify.subscriptions where user_id = $1 and title_id = $2 and kind = 'release' for update",
     )
@@ -299,6 +319,11 @@ pub async fn subscribe(
     if !active_now && facts.release_status == "released" {
         return Err(ApiError::Conflict(
             "notify_unavailable: the title is finished".into(),
+        ));
+    }
+    if !active_now && !facts.media().is_anime() && !has_chapters(&mut *tx, cfg, title_id).await? {
+        return Err(ApiError::Conflict(
+            "notify_unavailable: no official chapters are known".into(),
         ));
     }
     match existing {
@@ -385,17 +410,22 @@ struct ListRow {
     subscribed_at: DateTime<Utc>,
 }
 
-pub async fn list(db: &PgPool, user_id: i64) -> Result<Subscriptions, ApiError> {
+pub async fn list(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    user_id: i64,
+) -> Result<Subscriptions, ApiError> {
     let rows: Vec<ListRow> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
         ", s.state, s.with_dub, s.created_at as subscribed_at
          from notify.subscriptions s join catalog.titles t on t.id = s.title_id
          where s.user_id = $1 and s.kind = 'release' and s.state in ('active', 'finishing') and ",
-        visible!("t"),
-        " order by s.created_at desc, s.id desc limit 200"
+        visible_any!("t"),
+        " and (t.media_type = 'anime' or $2) order by s.created_at desc, s.id desc limit 200"
     ))
     .bind(user_id)
+    .bind(cfg.manga.get())
     .fetch_all(db)
     .await?;
     let f = entitlements::feature(db, user_id, FEATURE_SUBSCRIPTIONS).await?;

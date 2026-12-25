@@ -301,7 +301,7 @@
       "reset": "Как в .env",
       "unavailable": {
         "policy": "политика не допускает",
-        "credentials": "нужен ключ"
+        "credentials": "не настроен в .env"
       }
     },
     "quarantine": {
