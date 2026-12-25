@@ -2016,7 +2016,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/public/pages/anime/{id}": {
+    "/v1/public/pages/{media}/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2024,7 +2024,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+         * HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
          *     (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
          */
         get: operations["get_public_title_page"];
@@ -9944,6 +9944,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description Раздел адреса; тайтл другого раздела — как отсутствующий */
+                media: "anime" | "manga";
                 /** @description id тайтла в каталоге */
                 id: number;
             };

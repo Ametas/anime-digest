@@ -1214,6 +1214,24 @@ func (e GetRecommendationFacetsParamsMedia) Valid() bool {
 	}
 }
 
+// Defines values for GetPublicTitlePageParamsMedia.
+const (
+	GetPublicTitlePageParamsMediaAnime GetPublicTitlePageParamsMedia = "anime"
+	GetPublicTitlePageParamsMediaManga GetPublicTitlePageParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetPublicTitlePageParamsMedia enum.
+func (e GetPublicTitlePageParamsMedia) Valid() bool {
+	switch e {
+	case GetPublicTitlePageParamsMediaAnime:
+		return true
+	case GetPublicTitlePageParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptResult defines model for AcceptResult.
 type AcceptResult struct {
 	// Created `false` — вы уже были друзьями, ничего не изменилось.
@@ -6671,6 +6689,9 @@ type GetPublicFranchiseParams struct {
 	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
 }
 
+// GetPublicTitlePageParamsMedia defines parameters for GetPublicTitlePage.
+type GetPublicTitlePageParamsMedia string
+
 // SearchPublicTitlesParams defines parameters for SearchPublicTitles.
 type SearchPublicTitlesParams struct {
 	// Q Строка поиска: 2..100 знаков.
@@ -9014,11 +9035,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
 	GetPublicFranchise(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
-	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-	GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+	GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicPlans Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
 	//
@@ -14064,12 +14085,12 @@ func (c *Client) GetPublicFranchise(ctx context.Context, id int64, params *GetPu
 	return c.Client.Do(req)
 }
 
-// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
-// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-func (c *Client) GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicTitlePageRequest(c.Server, id)
+// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+func (c *Client) GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitlePageRequest(c.Server, media, id)
 	if err != nil {
 		return nil, err
 	}
@@ -24415,12 +24436,19 @@ func NewGetPublicFranchiseRequest(server string, id int64, params *GetPublicFran
 }
 
 // NewGetPublicTitlePageRequest constructs an http.Request for the GetPublicTitlePage method
-func NewGetPublicTitlePageRequest(server string, id int64) (*http.Request, error) {
+func NewGetPublicTitlePageRequest(server string, media GetPublicTitlePageParamsMedia, id int64) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "media", media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
 	if err != nil {
 		return nil, err
 	}
@@ -24430,7 +24458,7 @@ func NewGetPublicTitlePageRequest(server string, id int64) (*http.Request, error
 		return nil, err
 	}
 
-	operationPath := "/v1/public/pages/anime/" + pathParam0
+	operationPath := "/v1/public/pages/" + pathParam0 + "/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -27289,13 +27317,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
 	GetPublicFranchiseWithResponse(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*GetPublicFranchiseResponse, error)
 
-	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-	GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
+	// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+	GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
 
 	// GetPublicPlansWithResponse Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
 	//
@@ -44366,14 +44394,14 @@ func (c *ClientWithResponses) GetPublicFranchiseWithResponse(ctx context.Context
 	return ParseGetPublicFranchiseResponse(rsp)
 }
 
-// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error) {
-	rsp, err := c.GetPublicTitlePage(ctx, id, reqEditors...)
+// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error) {
+	rsp, err := c.GetPublicTitlePage(ctx, media, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

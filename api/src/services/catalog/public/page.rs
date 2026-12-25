@@ -1,4 +1,4 @@
-//! HTML страницы тайтла для поисковиков и превью ссылок: то, что Caddy подставляет в оболочку сайта (`deploy/Caddyfile`, `/anime/*`).
+//! HTML страницы тайтла для поисковиков и превью ссылок: то, что Caddy подставляет в оболочку сайта (`deploy/Caddyfile`, `/anime/*` и `/manga/*`).
 //! Ответ — две части через `PAGE_SPLIT`: в `<head>` (заголовок, описание, канонический адрес, Open Graph) и в `<div id="root">`
 //! (название, факты, описание, жанры, ссылки на франшизу и похожие). React после загрузки рисует страницу поверх.
 //!
@@ -7,8 +7,10 @@
 
 use std::fmt::Write;
 
-use super::super::{card::TitleCard, excerpt, similar::SimilarTitles};
-use crate::services::diary::groups::FranchiseView;
+use anime_core::text::plural;
+
+use super::super::{brief::MangaBrief, card::TitleCard, excerpt, similar::SimilarTitles};
+use crate::services::{diary::groups::FranchiseView, providers::MediaType};
 
 /// Разделитель частей `<head>` и тела; Caddy делит ответ по нему.
 pub const PAGE_SPLIT: &str = "<!--body-->";
@@ -33,12 +35,22 @@ pub fn esc(s: &str) -> String {
     out
 }
 
-/// Адрес страницы тайтла (как `titlePath` на сайте).
-pub fn path(id: i64, slug: &str) -> String {
-    if slug.is_empty() {
-        format!("/anime/{id}")
+/// Раздел тайтла: главы и тома карточка отдаёт только у манги.
+pub fn media_of(card: &TitleCard) -> MediaType {
+    if card.title.manga.is_some() {
+        MediaType::Manga
     } else {
-        format!("/anime/{id}-{slug}")
+        MediaType::Anime
+    }
+}
+
+/// Адрес страницы тайтла (как `titlePath` на сайте).
+pub fn path(media: MediaType, id: i64, slug: &str) -> String {
+    let section = media.as_str();
+    if slug.is_empty() {
+        format!("/{section}/{id}")
+    } else {
+        format!("/{section}/{id}-{slug}")
     }
 }
 
@@ -50,6 +62,13 @@ fn kind_word(kind: Option<&str>) -> &'static str {
         Some("ona") => "ONA",
         Some("special" | "tv_special") => "спецвыпуск",
         Some("music" | "pv" | "cm") => "клип",
+        Some("manga") => "манга",
+        Some("manhwa") => "манхва",
+        Some("manhua") => "маньхуа",
+        Some("light_novel") => "ранобэ",
+        Some("novel") => "роман",
+        Some("one_shot") => "манга, ваншот",
+        Some("doujin") => "додзинси",
         _ => "аниме",
     }
 }
@@ -57,16 +76,15 @@ fn kind_word(kind: Option<&str>) -> &'static str {
 fn head(card: &TitleCard) -> String {
     let t = &card.title;
     let year = t.year.map(|y| format!(" ({y})")).unwrap_or_default();
-    let episodes = t
-        .episodes_total
-        .filter(|n| *n > 1)
-        .map(|n| format!(", {n} серий"))
-        .unwrap_or_default();
-    let title = format!(
-        "{}{year} — {}{episodes}",
-        t.name,
-        kind_word(t.kind.as_deref())
-    );
+    // объём: серии у аниме, главы у манги (у выходящей источник их числа не знает)
+    let size = match &t.manga {
+        None => t.episodes_total.map(|n| (n, ["серия", "серии", "серий"])),
+        Some(m) => m.chapters_total.map(|n| (n, ["глава", "главы", "глав"])),
+    }
+    .filter(|(n, _)| *n > 1)
+    .map(|(n, w)| format!(", {n} {}", plural(i64::from(n), w[0], w[1], w[2])))
+    .unwrap_or_default();
+    let title = format!("{}{year} — {}{size}", t.name, kind_word(t.kind.as_deref()));
     let description = t
         .description
         .as_deref()
@@ -82,11 +100,16 @@ fn head(card: &TitleCard) -> String {
     let _ = write!(
         h,
         r#"<link rel="canonical" href="{}">"#,
-        esc(&path(t.id, &t.slug))
+        esc(&path(media_of(card), t.id, &t.slug))
     );
     let _ = write!(
         h,
-        r#"<meta property="og:type" content="video.tv_show"><meta property="og:title" content="{}">"#,
+        r#"<meta property="og:type" content="{}"><meta property="og:title" content="{}">"#,
+        if t.manga.is_some() {
+            "book"
+        } else {
+            "video.tv_show"
+        },
         esc(&title)
     );
     let _ = write!(
@@ -104,7 +127,12 @@ fn head(card: &TitleCard) -> String {
     h
 }
 
-fn links(out: &mut String, label: &str, items: impl Iterator<Item = (i64, String, String)>) {
+fn links(
+    out: &mut String,
+    media: MediaType,
+    label: &str,
+    items: impl Iterator<Item = (i64, String, String)>,
+) {
     let items: Vec<_> = items.collect();
     if items.is_empty() {
         return;
@@ -119,7 +147,7 @@ fn links(out: &mut String, label: &str, items: impl Iterator<Item = (i64, String
         let _ = write!(
             out,
             r#"<li><a href="{}">{}</a></li>"#,
-            esc(&path(id, &slug)),
+            esc(&path(media, id, &slug)),
             esc(&name)
         );
     }
@@ -128,6 +156,8 @@ fn links(out: &mut String, label: &str, items: impl Iterator<Item = (i64, String
 
 fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTitles) -> String {
     let t = &card.title;
+    let media = media_of(card);
+    let manga = |f: fn(&MangaBrief) -> Option<i32>| t.manga.as_ref().and_then(f);
     let mut b = String::from("<article>");
     let _ = write!(b, "<h1>{}</h1>", esc(&t.name));
     if t.name_orig != t.name {
@@ -138,6 +168,8 @@ fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTi
         Some(kind_word(t.kind.as_deref()).to_string()),
         t.year.map(|y| format!("Год: {y}")),
         t.episodes_total.map(|n| format!("Серий: {n}")),
+        manga(|m| m.chapters_total).map(|n| format!("Глав: {n}")),
+        manga(|m| m.volumes_total).map(|n| format!("Томов: {n}")),
     ];
     b.push_str("<ul>");
     for f in facts.into_iter().flatten() {
@@ -156,11 +188,16 @@ fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTi
             .iter()
             .filter(|m| m.id != t.id)
             .map(|m| (m.id, m.slug.clone(), m.name.clone()));
-        links(&mut b, "Франшиза", others);
+        links(&mut b, media, "Франшиза", others);
     }
     links(
         &mut b,
-        "С этим смотрят",
+        media,
+        if media.is_anime() {
+            "С этим смотрят"
+        } else {
+            "Нравится тем же читателям"
+        },
         similar
             .items
             .iter()
@@ -185,7 +222,7 @@ pub fn render(
 
 #[cfg(test)]
 mod tests {
-    use super::{esc, path};
+    use super::{MediaType, esc, path};
 
     #[test]
     fn data_cannot_become_markup_or_a_caddy_template() {
@@ -201,7 +238,11 @@ mod tests {
 
     #[test]
     fn the_page_path_drops_an_empty_slug() {
-        assert_eq!(path(5, ""), "/anime/5");
-        assert_eq!(path(5, "steins-gate"), "/anime/5-steins-gate");
+        assert_eq!(path(MediaType::Anime, 5, ""), "/anime/5");
+        assert_eq!(
+            path(MediaType::Anime, 5, "steins-gate"),
+            "/anime/5-steins-gate"
+        );
+        assert_eq!(path(MediaType::Manga, 7, "berserk"), "/manga/7-berserk");
     }
 }

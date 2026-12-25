@@ -10,6 +10,7 @@ use crate::services::catalog::{
     public::page::{self, esc},
     slug::slug,
 };
+use crate::services::providers::MediaType;
 
 /// Наш сайт, миниапп хаба (если включён) и метка рубрики: по ней аналитика узнаёт, какой пост привёл человека (Telegram этого не сообщает).
 #[derive(Clone, Copy)]
@@ -28,7 +29,7 @@ impl Site<'_> {
             None => format!(
                 "{}{}?from=channel-{}",
                 self.base,
-                page::path(id, &slug(orig)),
+                page::path(MediaType::Anime, id, &slug(orig)),
                 self.rubric
             ),
         }

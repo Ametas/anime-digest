@@ -64,7 +64,7 @@ fn names(items: &[Value]) -> Vec<&str> {
 }
 
 /// Каталог наполнен, списки похожих загружены, у «Аниме два» та же история, что у «Берсерка».
-async fn ready(pool: &PgPool, mock: &MockShiki) -> TestApp {
+pub(crate) async fn ready(pool: &PgPool, mock: &MockShiki) -> TestApp {
     let app = reader(pool, mock).await;
     fill(mock);
     let body = json!({"source": "shikimori", "external_id": "2", "media": "anime", "status": "completed", "rating": 9});

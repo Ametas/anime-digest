@@ -4,6 +4,7 @@
 pub mod diary;
 pub mod error;
 pub mod stats;
+pub mod text;
 pub mod vocab;
 pub mod vocab_v3;
 #[macro_use]
