@@ -209,7 +209,7 @@ fn drop_adult(page: &mut Page<SourceTitle>) {
     page.items.retain(|t| t.adult != Some(true));
 }
 
-/// Голос «18+»: взрослый жанр или рейтинг `rx`. Отметке `isCensored` верим, только когда судить не по чему: жанров нет вовсе, а у манги ещё и нет
+/// Голос «18+»: взрослый жанр (эротика у аниме — по рейтингу, `adult::hidden_by_genres`) или рейтинг `rx`. Отметке `isCensored` верим, только когда судить не по чему: жанров нет вовсе, а у манги ещё и нет
 /// оценок (у свежей манхвы жанры — заглушка вроде «приключения, романтика», среди неё бывает хентай). `r_plus` не голос: его учитывает слияние
 /// по настройке. Проверено на 2700 тайтлах 25.12.2026: взрослых жанров без отметки нет, отметка без них — у обычных тайтлов.
 fn adult_vote(
@@ -219,10 +219,7 @@ fn adult_vote(
     censored: bool,
     rated: bool,
 ) -> bool {
-    let explicit = genres
-        .iter()
-        .filter_map(|g| g.name_en.as_deref())
-        .any(crate::adult::is_adult_genre);
+    let explicit = crate::adult::hidden_by_genres(media, genres, rating);
     let unknown = genres.is_empty() || (!media.is_anime() && !rated);
     explicit || rating == Some("rx") || (censored && unknown)
 }

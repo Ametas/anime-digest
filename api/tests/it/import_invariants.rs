@@ -468,9 +468,10 @@ async fn live_import_of_a_public_profile(pool: PgPool) {
     )
     .await;
     app.user_id(U).await;
-    // отметка о цензуре у «Тетради смерти» есть, взрослых жанров нет: поиск её показывает, а хентай — нет
+    // отметка о цензуре у «Тетради смерти» есть, взрослых жанров нет: поиск её показывает; эротика до R+ открыта, хентай — нет
     for (query, id, shown) in [
         ("тетрадь+смерти", "1535", true),
+        ("межвидовые+рецензенты", "40010", true),
         ("euphoria", "10851", false),
     ] {
         let path = format!("/v1/catalog/source-search?source=shikimori&q={query}");

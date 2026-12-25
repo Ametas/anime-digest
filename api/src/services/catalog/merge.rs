@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::services::providers::{
     GenreEntry, MediaType, NameKind, ProvidersConfig, ReleaseStatus, SourceTitle,
-    adult::is_adult_genre,
+    adult::hidden_by_genres,
 };
 
 /// Канонический код жанра: латинский слаг английского названия.
@@ -123,11 +123,7 @@ fn pick<'a, T>(
 pub fn adult_vote(r: &SourceTitle, cfg: &ProvidersConfig) -> bool {
     // флаг AniLiberty (`R18_PLUS`) ставят и этти, и насилию, а 18+ в экосистеме — только хентай (решение владельца): его флаг не голос
     let flag = r.adult == Some(true) && !UNRELIABLE_ADULT_FLAG.contains(&r.provider.as_str());
-    let by_genre = r
-        .genres
-        .iter()
-        .filter_map(|g| g.name_en.as_deref())
-        .any(is_adult_genre);
+    let by_genre = hidden_by_genres(r.media, &r.genres, r.age_rating.as_deref());
     let by_rating = cfg.hide_r_plus && r.age_rating.as_deref() == Some("r_plus");
     flag || by_genre || by_rating
 }

@@ -956,6 +956,7 @@ async fn sync_marks_adult_titles_by_rating_and_genre_and_keeps_them_invisible(po
     mock.add(Fixture::new(10, "Ok Show", "Нормальное шоу", "ongoing").members(5));
     mock.add(
         Fixture::new(11, "Sneaky", "Хитрое", "ongoing")
+            .rating("rx")
             .genre(539, "Erotica", "Эротика")
             .members(4),
     );
