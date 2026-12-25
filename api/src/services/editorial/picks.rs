@@ -38,6 +38,7 @@ const THEMES: &[Theme] = &[
             "thriller",
             "drama",
             "ecchi",
+            "erotica",
             "gore",
         ],
     },
@@ -46,49 +47,49 @@ const THEMES: &[Theme] = &[
         title: "загадки на два вечера",
         mood: "детективы и психологические истории, где приходится думать",
         any: &["mystery", "detective", "psychological"],
-        none: &["ecchi", "harem", "slice_of_life"],
+        none: &["ecchi", "erotica", "harem", "slice_of_life"],
     },
     Theme {
         code: "road",
         title: "дальняя дорога",
         mood: "приключения и путешествия по чужим мирам",
         any: &["adventure"],
-        none: &["horror", "ecchi", "harem", "gore"],
+        none: &["horror", "ecchi", "erotica", "harem", "gore"],
     },
     Theme {
         code: "love",
         title: "истории о любви",
         mood: "романтика, где чувства важнее недоразумений",
         any: &["romance"],
-        none: &["horror", "ecchi", "harem", "gore"],
+        none: &["horror", "ecchi", "erotica", "harem", "gore"],
     },
     Theme {
         code: "future",
         title: "взгляд в будущее",
         mood: "научная фантастика, техника и космос",
         any: &["sci_fi", "space", "mecha"],
-        none: &["ecchi", "harem"],
+        none: &["ecchi", "erotica", "harem"],
     },
     Theme {
         code: "tears",
         title: "повод достать платок",
         mood: "драмы, после которых хочется помолчать",
         any: &["drama"],
-        none: &["comedy", "ecchi", "harem", "horror"],
+        none: &["comedy", "ecchi", "erotica", "harem", "horror"],
     },
     Theme {
         code: "nerves",
         title: "для крепких нервов",
         mood: "ужасы и триллеры, которые лучше не смотреть в одиночку",
         any: &["horror", "suspense", "thriller"],
-        none: &["ecchi", "harem", "comedy"],
+        none: &["ecchi", "erotica", "harem", "comedy"],
     },
     Theme {
         code: "sport",
         title: "спортивный азарт",
         mood: "спорт, соревнования и командный дух",
         any: &["sports", "team_sports", "combat_sports", "racing"],
-        none: &["ecchi", "harem"],
+        none: &["ecchi", "erotica", "harem"],
     },
 ];
 
@@ -197,7 +198,7 @@ pub(super) async fn hidden(
 ) -> Result<Option<Snapshot>, sqlx::Error> {
     let filter = Filter {
         any: &[],
-        none: &["ecchi", "harem"],
+        none: &["ecchi", "erotica", "harem"],
         score: 7.2,
         // самый низ не берём: у оценки слишком мало голосов
         popularity: (0.15, 0.6),
