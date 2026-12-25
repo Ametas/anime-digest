@@ -94,7 +94,7 @@ func (h *Hub) Title(ctx context.Context, id int64) (*TitleCard, error) {
 }
 
 func (h *Hub) DiarySummary(ctx context.Context) (*Summary, error) {
-	r, err := h.c.DiarySummaryWithResponse(ctx)
+	r, err := h.c.DiarySummaryWithResponse(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -221,7 +221,7 @@ func (h *Hub) DiaryAdd(ctx context.Context, req CreateEntry) (*CreateResult, err
 
 // SourceTitle — карточка результата живого поиска (в БД ничего не пишется).
 func (h *Hub) SourceTitle(ctx context.Context, source, externalID string) (*SourceCard, error) {
-	r, err := h.c.GetSourceTitleWithResponse(ctx, source, externalID)
+	r, err := h.c.GetSourceTitleWithResponse(ctx, source, externalID, nil)
 	if err != nil {
 		return nil, err
 	}

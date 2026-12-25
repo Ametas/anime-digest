@@ -478,16 +478,16 @@ func (e Mascot) Valid() bool {
 
 // Defines values for MediaType.
 const (
-	Anime MediaType = "anime"
-	Manga MediaType = "manga"
+	MediaTypeAnime MediaType = "anime"
+	MediaTypeManga MediaType = "manga"
 )
 
 // Valid indicates whether the value is a known member of the MediaType enum.
 func (e MediaType) Valid() bool {
 	switch e {
-	case Anime:
+	case MediaTypeAnime:
 		return true
-	case Manga:
+	case MediaTypeManga:
 		return true
 	default:
 		return false
@@ -920,6 +920,114 @@ func (e AdminVisitReportParamsWho) Valid() bool {
 	case AdminVisitReportParamsWhoGuest:
 		return true
 	case AdminVisitReportParamsWhoUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchSourceParamsMedia.
+const (
+	SearchSourceParamsMediaAnime SearchSourceParamsMedia = "anime"
+	SearchSourceParamsMediaManga SearchSourceParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the SearchSourceParamsMedia enum.
+func (e SearchSourceParamsMedia) Valid() bool {
+	switch e {
+	case SearchSourceParamsMediaAnime:
+		return true
+	case SearchSourceParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSourceTitleParamsMedia.
+const (
+	GetSourceTitleParamsMediaAnime GetSourceTitleParamsMedia = "anime"
+	GetSourceTitleParamsMediaManga GetSourceTitleParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetSourceTitleParamsMedia enum.
+func (e GetSourceTitleParamsMedia) Valid() bool {
+	switch e {
+	case GetSourceTitleParamsMediaAnime:
+		return true
+	case GetSourceTitleParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListDiaryEntriesParamsMedia.
+const (
+	ListDiaryEntriesParamsMediaAnime ListDiaryEntriesParamsMedia = "anime"
+	ListDiaryEntriesParamsMediaManga ListDiaryEntriesParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the ListDiaryEntriesParamsMedia enum.
+func (e ListDiaryEntriesParamsMedia) Valid() bool {
+	switch e {
+	case ListDiaryEntriesParamsMediaAnime:
+		return true
+	case ListDiaryEntriesParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetDiaryFacetsParamsMedia.
+const (
+	GetDiaryFacetsParamsMediaAnime GetDiaryFacetsParamsMedia = "anime"
+	GetDiaryFacetsParamsMediaManga GetDiaryFacetsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetDiaryFacetsParamsMedia enum.
+func (e GetDiaryFacetsParamsMedia) Valid() bool {
+	switch e {
+	case GetDiaryFacetsParamsMediaAnime:
+		return true
+	case GetDiaryFacetsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListDiaryGroupsParamsMedia.
+const (
+	ListDiaryGroupsParamsMediaAnime ListDiaryGroupsParamsMedia = "anime"
+	ListDiaryGroupsParamsMediaManga ListDiaryGroupsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the ListDiaryGroupsParamsMedia enum.
+func (e ListDiaryGroupsParamsMedia) Valid() bool {
+	switch e {
+	case ListDiaryGroupsParamsMediaAnime:
+		return true
+	case ListDiaryGroupsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiarySummaryParamsMedia.
+const (
+	DiarySummaryParamsMediaAnime DiarySummaryParamsMedia = "anime"
+	DiarySummaryParamsMediaManga DiarySummaryParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the DiarySummaryParamsMedia enum.
+func (e DiarySummaryParamsMedia) Valid() bool {
+	switch e {
+	case DiarySummaryParamsMediaAnime:
+		return true
+	case DiarySummaryParamsMediaManga:
 		return true
 	default:
 		return false
@@ -2317,8 +2425,11 @@ type EntryData struct {
 	// Note До 1000 символов.
 	Note *string `json:"note"`
 
-	// Progress На какой серии пользователь остановился.
+	// Progress На какой серии (у манги — главе) пользователь остановился.
 	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; поля нет — это аниме.
+	ProgressVolumes *int32 `json:"progress_volumes"`
 
 	// Rating 1..10; `null`, если не оценено. У `planned` оценки не бывает.
 	Rating    *int32     `json:"rating"`
@@ -4422,6 +4533,8 @@ type SchedulePlan struct {
 
 // SearchItem defines model for SearchItem.
 type SearchItem struct {
+	// ChaptersTotal Глав и томов (только манга).
+	ChaptersTotal *int32 `json:"chapters_total"`
 	EpisodesAired int32  `json:"episodes_aired"`
 	EpisodesTotal *int32 `json:"episodes_total"`
 
@@ -4442,6 +4555,7 @@ type SearchItem struct {
 	// ReleaseStatus `anons`, `ongoing`, `released`.
 	ReleaseStatus string   `json:"release_status"`
 	Score         *float64 `json:"score"`
+	VolumesTotal  *int32   `json:"volumes_total"`
 	Year          *int32   `json:"year"`
 }
 
@@ -4595,12 +4709,13 @@ type SourceCard struct {
 	GroupKey *string  `json:"group_key"`
 
 	// ImageUrl Адрес изображения источника, только если политика разрешает показ.
-	ImageUrl *string   `json:"image_url"`
-	InDiary  *Status   `json:"in_diary"`
-	Kind     *string   `json:"kind"`
-	Names    []HitName `json:"names"`
+	ImageUrl *string     `json:"image_url"`
+	InDiary  *Status     `json:"in_diary"`
+	Kind     *string     `json:"kind"`
+	Manga    *MangaBrief `json:"manga"`
+	Names    []HitName   `json:"names"`
 
-	// ReleaseStatus `anons`, `ongoing`, `released` (если источник сообщил).
+	// ReleaseStatus `anons`, `ongoing`, `released`, у манги ещё `paused` и `discontinued` (если источник сообщил).
 	ReleaseStatus *string  `json:"release_status"`
 	Score         *float64 `json:"score"`
 	Source        string   `json:"source"`
@@ -4640,10 +4755,11 @@ type SourceHit struct {
 	GroupKey *string `json:"group_key"`
 
 	// ImageUrl Адрес изображения источника, только если политика разрешает показ (`images`).
-	ImageUrl *string   `json:"image_url"`
-	InDiary  *Status   `json:"in_diary"`
-	Kind     *string   `json:"kind"`
-	Names    []HitName `json:"names"`
+	ImageUrl *string     `json:"image_url"`
+	InDiary  *Status     `json:"in_diary"`
+	Kind     *string     `json:"kind"`
+	Manga    *MangaBrief `json:"manga"`
+	Names    []HitName   `json:"names"`
 
 	// SideStory Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
 	// франшизы (`source-franchise`); в результатах поиска всегда `false`.
@@ -4668,6 +4784,9 @@ type SourceInfo struct {
 	// Images Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает).
 	Images bool `json:"images"`
 
+	// Manga Есть ли у источника каталог манги (и включена ли манга).
+	Manga bool `json:"manga"`
+
 	// Name Официальное название источника (данные, а не оформление).
 	Name string `json:"name"`
 
@@ -4685,6 +4804,9 @@ type SourceInfo struct {
 type SourceList struct {
 	// DefaultSource Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.
 	DefaultSource *string `json:"default_source"`
+
+	// Manga Манга включена: экраны показывают раздел «Манга».
+	Manga bool `json:"manga"`
 
 	// Sources Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу).
 	Sources []SourceInfo `json:"sources"`
@@ -5304,6 +5426,7 @@ type TitleDetails struct {
 
 	// Links Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
 	Links    []TitleLink `json:"links"`
+	Manga    *MangaBrief `json:"manga"`
 	Name     string      `json:"name"`
 	NameOrig string      `json:"name_orig"`
 
@@ -6040,7 +6163,22 @@ type SearchSourceParams struct {
 	// Group Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
 	// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
 	Group *bool `form:"group,omitempty" json:"group,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404.
+	Media *SearchSourceParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// SearchSourceParamsMedia defines parameters for SearchSource.
+type SearchSourceParamsMedia string
+
+// GetSourceTitleParams defines parameters for GetSourceTitle.
+type GetSourceTitleParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetSourceTitleParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetSourceTitleParamsMedia defines parameters for GetSourceTitle.
+type GetSourceTitleParamsMedia string
 
 // MyAchievementsParams defines parameters for MyAchievements.
 type MyAchievementsParams struct {
@@ -6076,7 +6214,13 @@ type ListDiaryEntriesParams struct {
 
 	// Limit Размер страницы, 1..50 (по умолчанию 8).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *ListDiaryEntriesParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// ListDiaryEntriesParamsMedia defines parameters for ListDiaryEntries.
+type ListDiaryEntriesParamsMedia string
 
 // GetDiaryFacetsParams defines parameters for GetDiaryFacets.
 type GetDiaryFacetsParams struct {
@@ -6085,7 +6229,13 @@ type GetDiaryFacetsParams struct {
 
 	// GenreId Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей.
 	GenreId *int64 `form:"genre_id,omitempty" json:"genre_id,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *GetDiaryFacetsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// GetDiaryFacetsParamsMedia defines parameters for GetDiaryFacets.
+type GetDiaryFacetsParamsMedia string
 
 // ListDiaryFranchisesParams defines parameters for ListDiaryFranchises.
 type ListDiaryFranchisesParams struct {
@@ -6122,7 +6272,13 @@ type ListDiaryGroupsParams struct {
 
 	// Limit Размер страницы, 1..50 (по умолчанию 8).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *ListDiaryGroupsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// ListDiaryGroupsParamsMedia defines parameters for ListDiaryGroups.
+type ListDiaryGroupsParamsMedia string
 
 // StartDiaryImportFileParams defines parameters for StartDiaryImportFile.
 type StartDiaryImportFileParams struct {
@@ -6135,6 +6291,15 @@ type DiaryStatsParams struct {
 	// Period `all` (по умолчанию) или `year`.
 	Period *Period `form:"period,omitempty" json:"period,omitempty"`
 }
+
+// DiarySummaryParams defines parameters for DiarySummary.
+type DiarySummaryParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *DiarySummaryParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// DiarySummaryParamsMedia defines parameters for DiarySummary.
+type DiarySummaryParamsMedia string
 
 // GetFriendDiaryParams defines parameters for GetFriendDiary.
 type GetFriendDiaryParams struct {
@@ -7632,7 +7797,7 @@ type ClientInterface interface {
 	// `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
 	//
 	// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-	GetSourceTitle(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetSourceTitle(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSearchSources Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
@@ -8031,7 +8196,7 @@ type ClientInterface interface {
 	// DiarySummary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 	//
 	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-	DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DiarySummary(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutTitleSourceWithBody Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
 	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
@@ -11172,8 +11337,8 @@ func (c *Client) SearchSource(ctx context.Context, params *SearchSourceParams, r
 // `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
 //
 // Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-func (c *Client) GetSourceTitle(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetSourceTitleRequest(c.Server, source, externalId)
+func (c *Client) GetSourceTitle(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSourceTitleRequest(c.Server, source, externalId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12201,8 +12366,8 @@ func (c *Client) DiaryStats(ctx context.Context, params *DiaryStatsParams, reqEd
 // DiarySummary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 //
 // Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-func (c *Client) DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDiarySummaryRequest(c.Server)
+func (c *Client) DiarySummary(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiarySummaryRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -19030,6 +19195,18 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -19045,7 +19222,7 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 }
 
 // NewGetSourceTitleRequest constructs an http.Request for the GetSourceTitle method
-func NewGetSourceTitleRequest(server string, source string, externalId string) (*http.Request, error) {
+func NewGetSourceTitleRequest(server string, source string, externalId string, params *GetSourceTitleParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -19075,6 +19252,33 @@ func NewGetSourceTitleRequest(server string, source string, externalId string) (
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -19842,6 +20046,18 @@ func NewListDiaryEntriesRequest(server string, params *ListDiaryEntriesParams) (
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -20252,6 +20468,18 @@ func NewGetDiaryFacetsRequest(server string, params *GetDiaryFacetsParams) (*htt
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -20618,6 +20846,18 @@ func NewListDiaryGroupsRequest(server string, params *ListDiaryGroupsParams) (*h
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -21014,7 +21254,7 @@ func NewDiaryStatsRequest(server string, params *DiaryStatsParams) (*http.Reques
 }
 
 // NewDiarySummaryRequest constructs an http.Request for the DiarySummary method
-func NewDiarySummaryRequest(server string) (*http.Request, error) {
+func NewDiarySummaryRequest(server string, params *DiarySummaryParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -21030,6 +21270,33 @@ func NewDiarySummaryRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -25477,7 +25744,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-	GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error)
+	GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error)
 
 	// ListSearchSourcesWithResponse Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
@@ -25936,7 +26203,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-	DiarySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error)
+	DiarySummaryWithResponse(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error)
 
 	// PutTitleSourceWithBodyWithResponse Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
 	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
@@ -41648,8 +41915,8 @@ func (c *ClientWithResponses) SearchSourceWithResponse(ctx context.Context, para
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-func (c *ClientWithResponses) GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error) {
-	rsp, err := c.GetSourceTitle(ctx, source, externalId, reqEditors...)
+func (c *ClientWithResponses) GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error) {
+	rsp, err := c.GetSourceTitle(ctx, source, externalId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42485,8 +42752,8 @@ func (c *ClientWithResponses) DiaryStatsWithResponse(ctx context.Context, params
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-func (c *ClientWithResponses) DiarySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error) {
-	rsp, err := c.DiarySummary(ctx, reqEditors...)
+func (c *ClientWithResponses) DiarySummaryWithResponse(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error) {
+	rsp, err := c.DiarySummary(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

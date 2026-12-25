@@ -23,6 +23,8 @@ pub struct SourceInfo {
     pub store_on_add: bool,
     /// Размер страницы по умолчанию.
     pub page_size: i64,
+    /// Есть ли у источника каталог манги (и включена ли манга).
+    pub manga: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -31,6 +33,8 @@ pub struct SourceList {
     pub sources: Vec<SourceInfo>,
     /// Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.
     pub default_source: Option<String>,
+    /// Манга включена: экраны показывают раздел «Манга».
+    pub manga: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -86,6 +90,9 @@ pub struct SourceHit {
     /// Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
     /// франшизы (`source-franchise`); в результатах поиска всегда `false`.
     pub side_story: bool,
+    /// Главы и тома; поля нет — это аниме.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manga: Option<MangaBrief>,
 }
 
 /// Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
@@ -139,6 +146,8 @@ pub struct Request<'a> {
     /// Режим «по франшизам»: у источника, не называющего франшизу в результатах поиска, строки одной франшизы склеиваются, узнав её состав
     /// (не больше [`RESOLVE_LOOKUPS`] запросов состава на страницу, кеш Redis).
     pub group_franchises: bool,
+    /// Аниме или манга.
+    pub media: MediaType,
 }
 
 impl Request<'_> {

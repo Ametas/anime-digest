@@ -129,6 +129,8 @@ pub struct EntryNeighbors {
 /// Фильтры списков дневника: вкладка (статус), жанр каталога, оценка и «только отслеживаемые». Пустые поля — «все».
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ListFilter {
+    /// Раздел дневника: аниме (по умолчанию) или манга.
+    pub media: MediaType,
     pub status: Option<Status>,
     pub genre: Option<i64>,
     pub rating: Option<i16>,

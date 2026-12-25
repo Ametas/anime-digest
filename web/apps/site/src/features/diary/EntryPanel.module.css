@@ -12,3 +12,7 @@
 .pc { margin-left: auto; color: var(--muted); font-size: 0.75rem; }
 
 .bar { height: 6px; }
+
+.number { display: flex; align-items: end; gap: 12px; max-width: 22rem; }
+
+.numberField { flex: 1; min-width: 0; }

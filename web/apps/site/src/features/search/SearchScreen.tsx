@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAddFranchise } from '../diary/hooks';
 import { useOpenTitle } from '../diary/useOpenTitle';
+import { MediaSwitch, useMedia, withMedia, wordsFor } from '../media';
 import { ANYWHERE, useAddSourceFranchise, useAddToDiary, useSearch, useSources } from './hooks';
 import { CATALOG, type Group, type Hit, MAX_QUERY, MIN_QUERY } from './model';
 import { Results } from './Results';
@@ -34,42 +35,45 @@ export function SearchScreen() {
   const navigate = useNavigate();
   const { openTitle, openFranchise, openSource, openSourceFranchise } = useOpenTitle();
   const sources = useSources();
+  const { media } = useMedia();
+  const manga = media === 'manga';
   const [text, setText] = useState('');
   const [forced, setForced] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
   const [grouped, setGrouped] = useState(false);
   const trimmed = text.trim();
-  const list = sources.data?.sources ?? [];
+  // у манги спрашиваем только источники, у которых она есть
+  const list = (sources.data?.sources ?? []).filter((s) => !manga || s.manga);
   // сначала свой каталог: он мгновенный и без лимитов; источник — отдельным чипом, по кнопке «Не нашли?» или сам, если в каталоге пусто
-  const source = chosen ?? CATALOG;
+  const source = list.some((s) => s.code === chosen) ? chosen! : CATALOG;
   const paused = useDebounce(trimmed, source === CATALOG ? CATALOG_PAUSE_MS : SOURCE_PAUSE_MS);
   const settled = useDebounce(trimmed, SOURCE_PAUSE_MS);
   // Enter отправляет запрос сразу; пока текст тот же, пауза не нужна
   const q = trimmed.length < MIN_QUERY || forced === trimmed ? trimmed : paused;
   const typing = trimmed !== q && trimmed.length >= MIN_QUERY;
   const [recent, remember] = useRecent();
-  const fallbackCode = sources.data?.default_source ?? list[0]?.code ?? null;
+  const fallbackCode = list.find((s) => s.code === sources.data?.default_source)?.code ?? list[0]?.code ?? null;
   const fallbackName = list.find((s) => s.code === fallbackCode)?.name ?? '';
   // «По франшизам» есть у каталога всегда, у источника — если он знает франшизы
-  const canGroup = source === CATALOG || (list.find((s) => s.code === source)?.capabilities?.franchises ?? false);
-  const search = useSearch(source, q, grouped && canGroup);
+  const canGroup = !manga && (source === CATALOG || (list.find((s) => s.code === source)?.capabilities?.franchises ?? false));
+  const search = useSearch(source, q, grouped && canGroup, media);
   const catalogEmpty = source === CATALOG && q.length >= MIN_QUERY && !search.isFetching && !search.isPlaceholderData && search.data?.pages.at(-1)?.status === 'empty';
   // в каталоге пусто — тот же запрос уходит без источника, и API сам решает, где искать дальше. Только когда набор закончен: на каждой букве он
   // тратил бы лимит чужого сайта
-  const fallback = useSearch(catalogEmpty && fallbackCode && trimmed === q && settled === q ? ANYWHERE : '', q, false);
+  const fallback = useSearch(catalogEmpty && fallbackCode && trimmed === q && settled === q ? ANYWHERE : '', q, false, media);
   const add = useAddToDiary();
   const addFranchise = useAddSourceFranchise();
   const addCatalogFranchise = useAddFranchise();
   const [adding, setAdding] = useState<string | null>(null);
 
-  const examples = t('search.typer', { returnObjects: true }) as string[];
+  const examples = t('search.typer', { returnObjects: true, context: wordsFor(media) }) as string[];
   const ready = q.length >= MIN_QUERY;
   const pages = search.data?.pages ?? [];
   const found = ready && !search.isPlaceholderData && pages.at(-1)?.status === 'ok' && pages.some((p) => p.hits.length > 0);
   // запрос запоминается, когда по нему что-то нашлось
   useEffect(() => { if (found) remember(q); }, [found, q]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const toDiary = { action: { label: t('search.goDiary'), onClick: () => void navigate('/diary') } };
+  const toDiary = { action: { label: t('search.goDiary'), onClick: () => void navigate(withMedia('/diary', media)) } };
   const onAdd = (hit: Hit) => {
     setAdding(hit.key);
     add.mutate(hit.target, {
@@ -95,11 +99,12 @@ export function SearchScreen() {
   };
   const onOpen = (hit: Hit) => {
     if (hit.titleId != null) openTitle(hit.titleId);
-    else if (hit.source) openSource(hit.source.code, hit.source.externalId);
+    else if (hit.source) openSource(hit.source.code, hit.source.externalId, hit.media);
   };
 
   return (
     <div>
+      <MediaSwitch />
       {/* экран поиска открывают, чтобы искать: курсор сразу в строке */}
       <SearchField
         focusOnMount
@@ -113,7 +118,7 @@ export function SearchScreen() {
           {canGroup && <Chip pressed={grouped} onPressedChange={setGrouped}>{t('search.grouped')}</Chip>}
         </div>
       )}
-      {!ready && !typing && <Suggestions recent={recent} onPick={(value) => { setText(value); setForced(value); }} />}
+      {!ready && !typing && <Suggestions media={media} recent={recent} onPick={(value) => { setText(value); setForced(value); }} />}
       {(ready && search.isPending) || (typing && pages.length === 0) ? <SearchSkeleton /> : null}
       {ready && !search.isPending && (
         <Results

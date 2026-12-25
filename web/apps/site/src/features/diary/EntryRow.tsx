@@ -2,6 +2,7 @@ import { memo } from 'react';
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Progress, useRise } from '@anime-hub/ui';
 import { MascotSign } from '../look';
+import { mediaOf, wordsFor } from '../media';
 import { EntryStepper } from './EntryStepper';
 import { RatingBadge } from './RatingBadge';
 import { type Entry, episodesTotal, percent } from './model';
@@ -14,6 +15,7 @@ import styles from './rows.module.css';
 export const EntryRow = memo(function EntryRow({ saving, entry, showStatus }: { saving: boolean; entry: Entry; showStatus: boolean }) {
   const { t } = useTranslation('site');
   const total = episodesTotal(entry);
+  const context = wordsFor(mediaOf(entry.title));
   const { openTitle } = useOpenTitle();
   const rise = useRise();
   return (
@@ -27,10 +29,10 @@ export const EntryRow = memo(function EntryRow({ saving, entry, showStatus }: { 
           {entry.advised_by && <MascotSign id={entry.advised_by} size="sm" advised />}
         </span>
       </div>
-      {showStatus && <Badge className={styles.status}>{t(`diary.status.${entry.status}`)}</Badge>}
+      {showStatus && <Badge className={styles.status}>{t(`diary.status.${entry.status}`, { context })}</Badge>}
       <div data-row-fixed className={styles.progress}>
-        <span>{total === null ? t('diary.episodes.open', { count: entry.progress }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
-        <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name })} />
+        <span>{total === null ? t('diary.episodes.open', { count: entry.progress, context }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
+        <Progress value={percent(entry)} aria-label={t('diary.progressOf', { name: entry.title.name, context })} />
       </div>
       <span className={styles.actions}>{entry.status === 'watching' && <EntryStepper saving={saving} entry={entry} variant="outline" />}</span>
     </li>

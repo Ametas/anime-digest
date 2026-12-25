@@ -22,13 +22,17 @@ pub(super) async fn decorate(
     operation_id = "diary_summary",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
+    params(MediaParams),
     responses((status = 200, body = Summary), (status = 401, body = Problem, content_type = "application/problem+json"))
 )]
 pub async fn summary(
     State(state): State<AppState>,
     ctx: AuthContext,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<Summary>, ApiError> {
-    Ok(Json(entries::summary(&state.db, ctx.user_id).await?))
+    Ok(Json(
+        entries::summary(&state.db, ctx.user_id, p.media).await?,
+    ))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -48,6 +52,10 @@ pub struct ListParams {
     pub cursor: Option<String>,
     /// Размер страницы, 1..50 (по умолчанию 8).
     pub limit: Option<i64>,
+    /// Раздел: `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
 }
 
 /// Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
@@ -73,6 +81,7 @@ pub async fn list(
         &state.db,
         ctx.user_id,
         ListFilter {
+            media: p.media,
             status: p.status,
             genre: p.genre_id,
             rating: p.rating,

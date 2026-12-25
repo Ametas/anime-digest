@@ -15,8 +15,19 @@ use crate::{
         source_add::{self, SourceCard},
         source_search::{self, SourceList, SourceSearchPage},
     },
+    services::providers::MediaType,
     state::AppState,
 };
+
+/// Раздел: аниме или манга.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct MediaParams {
+    /// `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
+}
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -53,7 +64,15 @@ pub async fn search(
     ApiQuery(p): ApiQuery<SearchParams>,
 ) -> Result<Json<SearchPage>, ApiError> {
     Ok(Json(
-        catalog::search(&state, ctx.user_id, &p.q, p.limit, p.offset).await?,
+        catalog::search(
+            &state,
+            ctx.user_id,
+            MediaType::Anime,
+            &p.q,
+            p.limit,
+            p.offset,
+        )
+        .await?,
     ))
 }
 
@@ -119,6 +138,10 @@ pub struct SourceSearchParams {
     /// Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
     /// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
     pub group: Option<bool>,
+    /// Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
 }
 
 /// Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
@@ -173,6 +196,7 @@ pub async fn source_search(
                 page: p.page,
                 limit: p.limit,
                 group_franchises: p.group.unwrap_or(false),
+                media: p.media,
             },
         )
         .await?,
@@ -243,6 +267,7 @@ pub async fn source_franchise(
     params(
         ("source" = String, Path, description = "код источника из `GET /v1/catalog/sources`"),
         ("external_id" = String, Path, description = "идентификатор тайтла у источника"),
+        MediaParams,
     ),
     responses(
         (status = 200, body = SourceCard),
@@ -256,8 +281,9 @@ pub async fn source_title(
     State(state): State<AppState>,
     ctx: AuthContext,
     ApiPath((source, external_id)): ApiPath<(String, String)>,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<SourceCard>, ApiError> {
     Ok(Json(
-        source_add::card(&state, ctx.user_id, &source, &external_id).await?,
+        source_add::card(&state, ctx.user_id, &source, p.media, &external_id).await?,
     ))
 }

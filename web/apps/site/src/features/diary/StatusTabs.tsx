@@ -2,11 +2,13 @@ import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Tabs, TabsList, TabsPages, TabsTrigger } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
 import { useGestureHint } from '../gestures';
+import { type Media, wordsFor } from '../media';
 import { ALL, type ListView, STATUSES, type Status } from './model';
 import { useSummary } from './hooks';
 import styles from './StatusTabs.module.css';
 
 interface Props {
+  media?: Media;
   view: ListView;
   onStatus: (status: Status | null) => void;
   /** Элементы справа от вкладок в той же строке (вид списка). */
@@ -17,10 +19,10 @@ interface Props {
 const TABS = [ALL, ...STATUSES];
 
 /** Вкладки статусов с крупными счётчиками из `GET /me/diary/summary`; содержимое — один список под активной вкладкой, листается свайпом. */
-export function StatusTabs({ view, onStatus, tools, children }: Props) {
+export function StatusTabs({ media = 'anime', view, onStatus, tools, children }: Props) {
   const { t } = useTranslation('site');
   const { number } = useFormat();
-  const summary = useSummary();
+  const summary = useSummary(media);
   const current = view.status ?? ALL;
   const hint = useGestureHint('tabs', true);
   const choose = (next: string) => onStatus(next === ALL ? null : (next as Status));
@@ -34,7 +36,7 @@ export function StatusTabs({ view, onStatus, tools, children }: Props) {
         <TabsList bare aria-label={t('diary.tabs')}>
           {TABS.map((tab) => (
             <TabsTrigger key={tab} value={tab} count={count(tab)}>
-              {t(`diary.status.${tab}`)}
+              {t(`diary.status.${tab}`, { context: wordsFor(media) })}
             </TabsTrigger>
           ))}
         </TabsList>

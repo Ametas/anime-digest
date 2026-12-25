@@ -4,6 +4,7 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
+    routes::titles::MediaParams,
     services::catalog::{
         self,
         franchise_add::{self, AddAll, AddAllResult, AddFromSourceFranchise},
@@ -26,6 +27,7 @@ use crate::{
         settings::{self, DiarySettings, PutDiarySettings},
         stats::{self, Period, Stats},
     },
+    services::providers::MediaType,
     state::AppState,
 };
 use axum::{Json, body::Bytes, extract::State, http::StatusCode};

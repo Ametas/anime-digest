@@ -12,6 +12,7 @@ use utoipa::ToSchema;
 
 use super::{
     admission::allowed,
+    brief::MangaBrief,
     ingest, merge,
     source_search::{self, HitName, cache_record, load_record},
     visibility,
@@ -42,7 +43,7 @@ pub struct SourceCard {
     pub display_name: String,
     pub names: Vec<HitName>,
     pub kind: Option<String>,
-    /// `anons`, `ongoing`, `released` (если источник сообщил).
+    /// `anons`, `ongoing`, `released`, у манги ещё `paused` и `discontinued` (если источник сообщил).
     pub release_status: Option<String>,
     pub year: Option<i32>,
     pub episodes_total: Option<i32>,
@@ -65,20 +66,35 @@ pub struct SourceCard {
     pub dub_subscription_available: bool,
     pub attribution: Option<Attribution>,
     pub group_key: Option<String>,
+    /// Главы и тома; поля нет — это аниме.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manga: Option<MangaBrief>,
 }
 
 pub async fn card(
     state: &AppState,
     user_id: i64,
     source: &str,
+    media: MediaType,
     external_id: &str,
 ) -> Result<SourceCard, ApiError> {
     let cfg = state.providers.config();
+    if media == MediaType::Manga && !cfg.manga.get() {
+        return Err(ApiError::NotFound("title not found".into()));
+    }
     let settings = allowed(cfg, source)?;
-    let record = load_record(state, user_id, settings, MediaType::Anime, external_id).await?;
+    let record = load_record(state, user_id, settings, media, external_id).await?;
     let lang = language(state, user_id).await;
-    let mut hits =
-        source_search::decorate(state, cfg, settings, user_id, &lang, vec![record.clone()]).await?;
+    let mut hits = source_search::decorate(
+        state,
+        cfg,
+        settings,
+        user_id,
+        &lang,
+        media,
+        vec![record.clone()],
+    )
+    .await?;
     // 18+ (в том числе без флага источника) и скрытые тайтлы каталога карточки не имеют
     let hit = hits
         .pop()
@@ -119,6 +135,7 @@ pub async fn card(
         dub_subscription_available: hit.dub_subscription_available,
         attribution: settings.attribution.clone(),
         group_key: None,
+        manga: hit.manga,
     })
 }
 

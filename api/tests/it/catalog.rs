@@ -265,6 +265,7 @@ async fn search_uses_the_trigram_index_on_a_realistic_catalog(pool: PgPool) {
             .bind(1_i64)
             .bind(9_i64)
             .bind(0_i64)
+            .bind("anime")
             .fetch_all(&mut *tx)
             .await
             .unwrap();

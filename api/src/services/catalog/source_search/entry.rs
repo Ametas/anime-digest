@@ -12,6 +12,9 @@ pub async fn search(
     user_id: i64,
     req: Request<'_>,
 ) -> Result<SourceSearchPage, ApiError> {
+    if req.media == MediaType::Manga && !state.providers.config().manga.get() {
+        return Err(ApiError::NotFound("manga is not available".into()));
+    }
     if let Some(source) = req.source.filter(|s| *s != CATALOG) {
         return live(state, user_id, source, &req).await;
     }
@@ -19,7 +22,7 @@ pub async fn search(
     if req.source.is_none()
         && page.page == 1
         && page.status == SearchStatus::Empty
-        && let Some(source) = sources(state, user_id).await?.default_source
+        && let Some(source) = fallback(state, user_id, req.media).await?
     {
         return live(state, user_id, &source, &req).await;
     }
@@ -33,13 +36,21 @@ async fn in_catalog(
 ) -> Result<SourceSearchPage, ApiError> {
     let (page, limit) = req.window()?;
     let offset = (page - 1) * limit;
-    let found = catalog::search(state, user_id, req.query, Some(limit), Some(offset)).await?;
+    let found = catalog::search(
+        state,
+        user_id,
+        req.media,
+        req.query,
+        Some(limit),
+        Some(offset),
+    )
+    .await?;
     let franchises: HashMap<i64, i64> = found
         .items
         .iter()
         .filter_map(|i| Some((i.id, i.franchise_id?)))
         .collect();
-    let items: Vec<SourceHit> = found.items.into_iter().map(hit).collect();
+    let items: Vec<SourceHit> = found.items.into_iter().map(|i| hit(i, req.media)).collect();
     let mut groups = group_by_franchise(&items, false);
     for g in &mut groups {
         g.franchise_id = g.title_id.and_then(|id| franchises.get(&id).copied());
@@ -63,8 +74,12 @@ async fn in_catalog(
 }
 
 /// Тайтл каталога в виде результата источника. Озвучку здесь не проверяем: подписку предлагает карточка тайтла.
-fn hit(i: SearchItem) -> SourceHit {
+fn hit(i: SearchItem, media: MediaType) -> SourceHit {
     SourceHit {
+        manga: (media == MediaType::Manga).then_some(MangaBrief {
+            chapters_total: i.chapters_total,
+            volumes_total: i.volumes_total,
+        }),
         source: CATALOG.into(),
         external_id: i.id.to_string(),
         names: vec![HitName {

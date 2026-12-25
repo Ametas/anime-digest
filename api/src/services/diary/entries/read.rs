@@ -1,14 +1,19 @@
 use super::*;
 
 /// Счётчики записей пользователя по статусам (только видимые тайтлы). Тот же счёт видит друг на вкладках дневника.
-pub async fn status_counts(db: &PgPool, user_id: i64) -> Result<StatusCounts, ApiError> {
+pub async fn status_counts(
+    db: &PgPool,
+    user_id: i64,
+    media: MediaType,
+) -> Result<StatusCounts, ApiError> {
     let rows: Vec<(Status, i64)> = sqlx::query_as(concat!(
         "select e.status, count(*) from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and ",
-        visible!("t"),
+        visible_media!("t", "$2"),
         " group by e.status"
     ))
     .bind(user_id)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let count = |s: Status| rows.iter().find(|(st, _)| *st == s).map_or(0, |(_, n)| *n);
@@ -21,18 +26,20 @@ pub async fn status_counts(db: &PgPool, user_id: i64) -> Result<StatusCounts, Ap
     })
 }
 
-pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
-    let counts = status_counts(db, user_id).await?;
+/// Счётчики и лимит раздела.
+pub async fn summary(db: &PgPool, user_id: i64, media: MediaType) -> Result<Summary, ApiError> {
+    let counts = status_counts(db, user_id, media).await?;
     // строки списка по франшизам: у франшизы свой идентификатор группы, у записи вне франшизы — отрицательный id тайтла
     let grouped_rows: Vec<(Status, i64)> = sqlx::query_as(concat!(
         "select e.status, count(distinct coalesce(ft.franchise_id, -e.title_id))
          from diary.entries e join catalog.titles t on t.id = e.title_id
          left join catalog.franchise_titles ft on ft.title_id = e.title_id
          where e.user_id = $1 and ",
-        visible!("t"),
+        visible_media!("t", "$2"),
         " group by e.status"
     ))
     .bind(user_id)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let grouped_total: i64 = sqlx::query_scalar(concat!(
@@ -40,9 +47,10 @@ pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
          from diary.entries e join catalog.titles t on t.id = e.title_id
          left join catalog.franchise_titles ft on ft.title_id = e.title_id
          where e.user_id = $1 and ",
-        visible!("t")
+        visible_media!("t", "$2")
     ))
     .bind(user_id)
+    .bind(media.as_str())
     .fetch_one(db)
     .await?;
     let gcount = |s: Status| {
@@ -58,7 +66,7 @@ pub async fn summary(db: &PgPool, user_id: i64) -> Result<Summary, ApiError> {
         on_hold: gcount(Status::OnHold),
         dropped: gcount(Status::Dropped),
     };
-    let feature = entitlements::feature(db, user_id, MAX_ENTRIES_FEATURE).await?;
+    let feature = entitlements::feature(db, user_id, entries_feature(media)).await?;
     let (limit, used) = match feature {
         Some(f) if f.enabled => (f.limit, f.used.unwrap_or(0)),
         _ => (Some(0), 0),
@@ -83,7 +91,7 @@ pub(in super::super) async fn entries_by_titles(
     let rows: Vec<EntryRow> = sqlx::query_as(concat!(
         entry_select!(""),
         " where e.user_id = $1 and e.title_id = any($2) and ",
-        visible!("t")
+        visible_any!("t")
     ))
     .bind(user_id)
     .bind(title_ids)
@@ -189,7 +197,7 @@ pub async fn list(
             sqlx::query_as(concat!(
                 entry_select!(", to_char(e.updated_at at time zone 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as sort_key"),
                 " where e.user_id = $1 and ",
-                visible!("t"),
+                visible_media!("t", "$9"),
                 " and ($2::text is null or e.status = $2)
                   and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = t.id and tg.genre_id = $6))
                   and ($7::smallint is null or e.rating = $7)
@@ -205,13 +213,14 @@ pub async fn list(
             .bind(genre)
             .bind(rating)
             .bind(tracked)
+            .bind(filter.media.as_str())
             .fetch_all(db)
             .await?
         }
         Sort::Name => sqlx::query_as(concat!(
             entry_select!(", lower(coalesce(t.name_ru, t.name_orig)) as sort_key"),
             " where e.user_id = $1 and ",
-            visible!("t"),
+            visible_media!("t", "$9"),
             " and ($2::text is null or e.status = $2)
               and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = t.id and tg.genre_id = $6))
               and ($7::smallint is null or e.rating = $7)
@@ -227,6 +236,7 @@ pub async fn list(
         .bind(genre)
         .bind(rating)
         .bind(tracked)
+        .bind(filter.media.as_str())
         .fetch_all(db)
         .await?,
     };

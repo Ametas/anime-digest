@@ -120,7 +120,8 @@ struct GroupRow {
 /// Группы пользователя: одна строка на франшизу (если в ней 2+ записей) или на одиночную запись. Идентификатор группы: id франшизы
 /// у франшиз, `-id тайтла` у одиночных записей (не пересекаются).
 macro_rules! groups_cte {
-    () => {
+    // условия видимости записи и первого тайтла франшизы: раздел аниме или манги
+    ($visible:expr, $first:expr) => {
         concat!(
             "with base as (
         select e.title_id, e.updated_at, e.status, e.rating, ft.franchise_id,
@@ -134,7 +135,7 @@ macro_rules! groups_cte {
         join catalog.titles t on t.id = e.title_id
         left join catalog.franchise_titles ft on ft.title_id = e.title_id
         where e.user_id = $1 and ",
-            visible!("t"),
+            $visible,
             "
     ), grp as (
         select gid, max(franchise_id) as fid, count(*) as total,
@@ -155,7 +156,7 @@ macro_rules! groups_cte {
             from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
             where g.fid is not null and g.total >= 2 and f2.franchise_id = g.fid
               and ",
-            visible!("t2"),
+            $first,
             "
             order by (case when t2.kind = 'tv' then 0 when t2.kind in ('movie', 'ova', 'ona') then 1 else 2 end),
                      t2.aired_on nulls last, t2.id limit 1
@@ -224,7 +225,7 @@ pub async fn list(
                 None => None,
             };
             sqlx::query_as(concat!(
-                groups_cte!(),
+                groups_cte!(visible_media!("t", "$9"), visible_media!("t2", "$9")),
                 "
                  select gid, fid, total, completed, avg_rating, matched, last_at, rep_title, rep_poster, first_title, name,
                         to_char(last_at at time zone 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as sort_key
@@ -240,12 +241,13 @@ pub async fn list(
             .bind(genre)
             .bind(rating)
             .bind(tracked)
+            .bind(filter.media.as_str())
             .fetch_all(db)
             .await?
         }
         Sort::Name => {
             sqlx::query_as(concat!(
-                groups_cte!(),
+                groups_cte!(visible_media!("t", "$9"), visible_media!("t2", "$9")),
                 "
                  select gid, fid, total, completed, avg_rating, matched, last_at, rep_title, rep_poster, first_title, name, lower(name) as sort_key
                  from named
@@ -260,6 +262,7 @@ pub async fn list(
             .bind(genre)
             .bind(rating)
             .bind(tracked)
+            .bind(filter.media.as_str())
             .fetch_all(db)
             .await?
         }

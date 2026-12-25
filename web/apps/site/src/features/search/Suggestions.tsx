@@ -1,16 +1,18 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Section } from '@anime-hub/ui';
+import { type Media, wordsFor } from '../media/model';
 import styles from './SearchScreen.module.css';
 
 interface Props {
+  media: Media;
   recent: string[];
   onPick: (query: string) => void;
 }
 
 /** Пока строка пуста: «Попробуйте» (примеры из переводов) и «Недавно» (последние запросы этого устройства). Нажатие подставляет запрос. */
-export function Suggestions({ recent, onPick }: Props) {
+export function Suggestions({ media, recent, onPick }: Props) {
   const { t } = useTranslation('site');
-  const examples = t('search.examples', { returnObjects: true }) as string[];
+  const examples = t('search.examples', { returnObjects: true, context: wordsFor(media) }) as string[];
   const row = (items: string[]) => (
     <div className={styles.sugs}>
       {items.map((x) => <Button key={x} size="sm" onClick={() => onPick(x)}><span aria-hidden="true">&gt;</span> {x}</Button>)}

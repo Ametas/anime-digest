@@ -7,6 +7,10 @@ pub struct FacetParams {
     pub status: Option<Status>,
     /// Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей.
     pub genre_id: Option<i64>,
+    /// Раздел: `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
 }
 
 /// Список записей, сгруппированный по франшизам: франшиза с двумя и более записями пользователя — одна строка (`franchise`), остальные записи —
@@ -35,6 +39,7 @@ pub async fn list_groups(
             state.providers.config(),
             ctx.user_id,
             ListFilter {
+                media: p.media,
                 status: p.status,
                 genre: p.genre_id,
                 rating: p.rating,
@@ -101,7 +106,7 @@ pub async fn get_facets(
     ApiQuery(p): ApiQuery<FacetParams>,
 ) -> Result<Json<DiaryFacets>, ApiError> {
     Ok(Json(
-        list_view::facets(&state.db, ctx.user_id, p.status, p.genre_id).await?,
+        list_view::facets(&state.db, ctx.user_id, p.media, p.status, p.genre_id).await?,
     ))
 }
 

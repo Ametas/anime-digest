@@ -3009,9 +3009,14 @@ export interface components {
             note?: string | null;
             /**
              * Format: int32
-             * @description На какой серии пользователь остановился.
+             * @description На какой серии (у манги — главе) пользователь остановился.
              */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; поля нет — это аниме.
+             */
+            progress_volumes?: number | null;
             /**
              * Format: int32
              * @description 1..10; `null`, если не оценено. У `planned` оценки не бывает.
@@ -4192,6 +4197,11 @@ export interface components {
          */
         ScheduleKind: "air_jp" | "dub_ru";
         SearchItem: {
+            /**
+             * Format: int32
+             * @description Глав и томов (только манга).
+             */
+            chapters_total?: number | null;
             /** Format: int32 */
             episodes_aired: number;
             /** Format: int32 */
@@ -4215,6 +4225,8 @@ export interface components {
             release_status: string;
             /** Format: double */
             score?: number | null;
+            /** Format: int32 */
+            volumes_total?: number | null;
             /** Format: int32 */
             year?: number | null;
         };
@@ -4343,8 +4355,9 @@ export interface components {
             image_url?: string | null;
             in_diary?: components["schemas"]["Status"] | null;
             kind?: string | null;
+            manga?: components["schemas"]["MangaBrief"] | null;
             names: components["schemas"]["HitName"][];
-            /** @description `anons`, `ongoing`, `released` (если источник сообщил). */
+            /** @description `anons`, `ongoing`, `released`, у манги ещё `paused` и `discontinued` (если источник сообщил). */
             release_status?: string | null;
             /** Format: double */
             score?: number | null;
@@ -4382,6 +4395,7 @@ export interface components {
             image_url?: string | null;
             in_diary?: components["schemas"]["Status"] | null;
             kind?: string | null;
+            manga?: components["schemas"]["MangaBrief"] | null;
             names: components["schemas"]["HitName"][];
             /**
              * @description Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
@@ -4404,6 +4418,8 @@ export interface components {
             code: string;
             /** @description Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает). */
             images: boolean;
+            /** @description Есть ли у источника каталог манги (и включена ли манга). */
+            manga: boolean;
             /** @description Официальное название источника (данные, а не оформление). */
             name: string;
             /**
@@ -4419,6 +4435,8 @@ export interface components {
         SourceList: {
             /** @description Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто. */
             default_source?: string | null;
+            /** @description Манга включена: экраны показывают раздел «Манга». */
+            manga: boolean;
             /** @description Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу). */
             sources: components["schemas"]["SourceInfo"][];
         };
@@ -4827,6 +4845,7 @@ export interface components {
             kind?: string | null;
             /** @description Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`). */
             links: components["schemas"]["TitleLink"][];
+            manga?: components["schemas"]["MangaBrief"] | null;
             name: string;
             name_orig: string;
             /**
@@ -5693,6 +5712,8 @@ export interface operations {
                  *     (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
                  */
                 group?: boolean;
+                /** @description Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -5736,7 +5757,10 @@ export interface operations {
     };
     get_source_title: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path: {
                 /** @description код источника из `GET /v1/catalog/sources` */
@@ -6444,6 +6468,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Размер страницы, 1..50 (по умолчанию 8). */
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -6853,6 +6879,8 @@ export interface operations {
                 status?: components["schemas"]["Status"];
                 /** @description Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей. */
                 genre_id?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -7153,6 +7181,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Размер страницы, 1..50 (по умолчанию 8). */
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -7503,7 +7533,10 @@ export interface operations {
     };
     diary_summary: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;

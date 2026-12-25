@@ -263,7 +263,9 @@
       "planned": "В планах",
       "completed": "Просмотрено",
       "on_hold": "Отложено",
-      "dropped": "Брошено"
+      "dropped": "Брошено",
+      "watching_manga": "Читаю",
+      "completed_manga": "Прочитано"
     },
     "count": "записей: {{count}}",
     "genre": "Жанр",
@@ -278,7 +280,8 @@
     "empty": {
       "title": "Здесь пока пусто",
       "hint": "Добавьте тайтл через поиск или смените статус у уже добавленных.",
-      "action": "Найти аниме"
+      "action": "Найти аниме",
+      "action_manga": "Найти мангу"
     },
     "more": "Показать ещё",
     "quota": {
@@ -287,7 +290,9 @@
       "of": "{{used}} из {{limit}}",
       "full": "лимит исчерпан, новые тайтлы добавить нельзя",
       "label": "Занято записей",
-      "upgrade": "Снять лимиты — Pro"
+      "upgrade": "Снять лимиты — Pro",
+      "entries_manga": "записей манги",
+      "full_manga": "лимит исчерпан, новую мангу добавить нельзя"
     },
     "episodes": {
       "of": "{{current}} из {{total}}",
@@ -297,7 +302,17 @@
       "open_other": "{{count}} серии",
       "minus": "Серией меньше: {{name}}",
       "plus": "Серией больше: {{name}}",
-      "addOne": "+1 серия"
+      "addOne": "+1 серия",
+      "open_manga_one": "{{count}} глава",
+      "open_manga_few": "{{count}} главы",
+      "open_manga_many": "{{count}} глав",
+      "open_manga_other": "{{count}} главы",
+      "minus_manga": "Главой меньше: {{name}}",
+      "plus_manga": "Главой больше: {{name}}",
+      "addOne_manga": "+1 глава",
+      "minus_volumes": "Томом меньше: {{name}}",
+      "plus_volumes": "Томом больше: {{name}}",
+      "addOne_volumes": "+1 том"
     },
     "continuations": {
       "title": "Продолжения",
@@ -354,7 +369,15 @@
       "mark": "Отметить серию {{next}}",
       "unmark": "Снять серию",
       "openSearch": "Открыть поиск",
-      "open": "Открыть тайтл: {{name}}"
+      "open": "Открыть тайтл: {{name}}",
+      "next_manga": "Глава {{next}} из {{total}}",
+      "nextOpen_manga": "Глава {{next}}",
+      "caughtUp_manga": "Прочитано {{progress}} из {{total}}",
+      "caughtUpOpen_manga": "Прочитано {{progress}}",
+      "emptyTitle_manga": "Сейчас ничего не читаете",
+      "emptyHint_manga": "Найдите мангу в поиске и поставьте статус «Читаю».",
+      "mark_manga": "Отметить главу {{next}}",
+      "unmark_manga": "Снять главу"
     },
     "kind": {
       "tv": "ТВ",
@@ -365,7 +388,14 @@
       "tv_special": "ТВ-спешл",
       "music": "Клип",
       "pv": "Трейлер",
-      "cm": "Реклама"
+      "cm": "Реклама",
+      "manga": "Манга",
+      "manhwa": "Манхва",
+      "manhua": "Маньхуа",
+      "light_novel": "Ранобэ",
+      "novel": "Новелла",
+      "one_shot": "Ваншот",
+      "doujin": "Додзинси"
     },
     "facts": {
       "score": "оценка",
@@ -375,7 +405,9 @@
       "tags": "Теги",
       "levels": "Уровни",
       "level": "{{level}} из 3",
-      "ours": "По нашей разметке тегов, а не по данным источника."
+      "ours": "По нашей разметке тегов, а не по данным источника.",
+      "chapters": "глав",
+      "volumes": "томов"
     },
     "sheet": {
       "card": "Карточка тайтла",
@@ -414,7 +446,14 @@
       "episodes": "Серии",
       "pickOpen": "{{ratio}}: выбрать серию",
       "openPage": "Открыть страницу",
-      "swipe": "Смахните вправо, чтобы закрыть"
+      "swipe": "Смахните вправо, чтобы закрыть",
+      "episodes_manga": "Главы",
+      "episodes_volumes": "Тома",
+      "pickOpen_manga": "{{ratio}}: ввести номер главы",
+      "pickOpen_volumes": "{{ratio}}: ввести номер тома",
+      "number_manga": "На какой вы главе",
+      "number_volumes": "На каком вы томе",
+      "tooMany": "Всего их {{max}}"
     },
     "strip": {
       "label": "Тайтлы франшизы {{name}}",
@@ -428,7 +467,11 @@
       "episodes_one": "{{count}} серия",
       "episodes_few": "{{count}} серии",
       "episodes_many": "{{count}} серий",
-      "episodes_other": "{{count}} серии"
+      "episodes_other": "{{count}} серии",
+      "episodes_manga_one": "{{count}} глава",
+      "episodes_manga_few": "{{count}} главы",
+      "episodes_manga_many": "{{count}} глав",
+      "episodes_manga_other": "{{count}} главы"
     },
     "link": {
       "title": "Где смотрю",
@@ -451,7 +494,11 @@
       "approved": "Сайт проверен.",
       "bad": "Не похоже на подходящую ссылку. Нужен адрес сайта вроде https://example.com/…: без логина, IP-адресов и нестандартных портов.",
       "rejected": "Этот сайт не прошёл проверку модераторов, ссылку на него добавить нельзя. Укажите другой сайт.",
-      "error": "Не удалось сохранить ссылку. Попробуйте ещё раз."
+      "error": "Не удалось сохранить ссылку. Попробуйте ещё раз.",
+      "title_manga": "Где читаю",
+      "watch_manga": "Читать: {{host}}",
+      "watchShort_manga": "Читать",
+      "watchOf_manga": "Читать «{{name}}»: {{host}}"
     },
     "source": {
       "label": "Источник данных",
@@ -465,7 +512,8 @@
       "error": "Не удалось сменить источник. Попробуйте ещё раз."
     },
     "tracked": "С уведомлениями",
-    "swipe": "Вкладки можно листать свайпом"
+    "swipe": "Вкладки можно листать свайпом",
+    "progressOf_manga": "Прочитано: {{name}}"
   },
   "settings": {
     "admin": {
@@ -629,7 +677,24 @@
     },
     "catalog": "Каталог",
     "deeper": "Не нашли? Искать у источника {{name}}",
-    "fallback": "В каталоге такого нет, ищем у источника {{name}}."
+    "fallback": "В каталоге такого нет, ищем у источника {{name}}.",
+    "episodes_manga": "{{count}} гл.",
+    "examples_manga": [
+      "Берсерк",
+      "Ван-Пис",
+      "Поднятие уровня в одиночку",
+      "ベルセルク",
+      "Vagabond",
+      "Магическая битва"
+    ],
+    "typer_manga": [
+      "Берсерк",
+      "Solo Leveling",
+      "ワンピース",
+      "Бродяга",
+      "Chainsaw Man",
+      "Реинкарнация безработного"
+    ]
   },
   "plan": {
     "loading": "Загружаем тариф…",
@@ -660,7 +725,8 @@
         "import": "Импорт списков",
         "dub_subscriptions": "Подписки на озвучку",
         "notify_subscriptions": "Уведомления о сериях",
-        "notify_custom_lead": "Своё время уведомления"
+        "notify_custom_lead": "Своё время уведомления",
+        "max_manga_entries": "Записей манги в дневнике"
       },
       "friends": {
         "max_friends": "Друзей",
@@ -1204,12 +1270,16 @@
       "minutes_many": "{{count}} минут",
       "minutes_other": "{{count}} минуты",
       "age": "Возраст",
-      "sources": "Данные"
+      "sources": "Данные",
+      "aired_manga": "Начало выхода"
     },
     "status": {
       "anons": "Анонс",
       "ongoing": "Выходит",
-      "released": "Вышло"
+      "released": "Вышло",
+      "released_manga": "Завершена",
+      "paused": "Приостановлена",
+      "discontinued": "Прекращена"
     },
     "age": {
       "g": "0+",
@@ -1628,5 +1698,10 @@
       "add": "Добавить",
       "offer": "Поставить дневник на главный экран?"
     }
+  },
+  "media": {
+    "label": "Раздел",
+    "anime": "Аниме",
+    "manga": "Манга"
   }
 }

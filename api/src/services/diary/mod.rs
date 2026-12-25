@@ -28,8 +28,11 @@ pub use anime_core::diary::Status;
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct EntryData {
     pub status: Status,
-    /// На какой серии пользователь остановился.
+    /// На какой серии (у манги — главе) пользователь остановился.
     pub progress: i32,
+    /// Прочитано томов; поля нет — это аниме.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress_volumes: Option<i32>,
     /// 1..10; `null`, если не оценено. У `planned` оценки не бывает.
     pub rating: Option<i16>,
     /// До 1000 символов.

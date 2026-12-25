@@ -1,5 +1,7 @@
 import { Skeleton, SkeletonGroup } from '@anime-hub/ui';
 import { useTranslation } from '@anime-hub/i18n';
+import { useState } from 'react';
+import { MediaSwitch, useMedia } from '../media';
 import { TodaySlab } from '../schedule';
 import { ContinuationsBlock } from './ContinuationsBlock';
 import { ContinueSlab } from './ContinueSlab';
@@ -7,6 +9,7 @@ import { DiaryList, ListSkeleton } from './DiaryList';
 import { Filters } from './Filters';
 import { useDiarySettings, useListView, useSaveDiarySettings, useSaveListView } from './hooks';
 import { QuotaStrip } from './QuotaStrip';
+import type { ListView } from './model';
 import { StatusTabs } from './StatusTabs';
 import { useStoredMode } from './useStoredMode';
 import { ViewTools } from './ViewTools';
@@ -30,8 +33,39 @@ function DiarySkeleton({ mode }: { mode: ReturnType<typeof useStoredMode>[0] }) 
   );
 }
 
-/** Экран дневника: «Продолжить», вкладки, фильтры, список. Лимит тарифа берётся из API; клиент сам ничего не ограничивает. */
+const MANGA_VIEW: ListView = { status: null, sort: 'recent', genre_id: null, rating: null, tracked: false };
+
+/** Раздел манги: те же вкладки и список, но без расписания, продолжений, франшиз и уведомлений — их у манги нет. Вид списка живёт, пока открыт экран. */
+function MangaDiary() {
+  const [view, setView] = useState(MANGA_VIEW);
+  const [mode, setMode] = useStoredMode();
+  return (
+    <>
+      <QuotaStrip media="manga" />
+      <div className={styles.solo}><ContinueSlab media="manga" /></div>
+      <StatusTabs media="manga" view={view} onStatus={(status) => setView({ ...view, status })} tools={<ViewTools mode={mode} onMode={setMode} />}>
+        <div className={styles.filters}>
+          <Filters media="manga" view={view} onChange={setView} />
+        </div>
+        <DiaryList media="manga" view={view} mode={mode} grouped={false} />
+      </StatusTabs>
+    </>
+  );
+}
+
+/** Экран дневника с переключателем «Аниме / Манга». */
 export function DiaryScreen() {
+  const { media } = useMedia();
+  return (
+    <>
+      <MediaSwitch />
+      {media === 'manga' ? <MangaDiary /> : <AnimeDiary />}
+    </>
+  );
+}
+
+/** Раздел аниме: «Продолжить», вкладки, фильтры, список. Лимит тарифа берётся из API; клиент сам ничего не ограничивает. */
+function AnimeDiary() {
   const { t } = useTranslation('site');
   const listView = useListView();
   const save = useSaveListView();

@@ -3674,6 +3674,16 @@ paths:
         required: false
         schema:
           type: boolean
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -3719,6 +3729,16 @@ paths:
         required: true
         schema:
           type: string
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -4309,6 +4329,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -4670,6 +4700,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -4965,6 +5005,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5260,6 +5310,17 @@ paths:
       - diary
       summary: Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
       operationId: diary_summary
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -10502,7 +10563,13 @@ components:
         progress:
           type: integer
           format: int32
-          description: На какой серии пользователь остановился.
+          description: На какой серии (у манги — главе) пользователь остановился.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; поля нет — это аниме.
         rating:
           type:
           - integer
@@ -14538,6 +14605,12 @@ components:
       - release_status
       - episodes_aired
       properties:
+        chapters_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Глав и томов (только манга).
         episodes_aired:
           type: integer
           format: int32
@@ -14584,6 +14657,11 @@ components:
           - number
           - 'null'
           format: double
+        volumes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
         year:
           type:
           - integer
@@ -14910,6 +14988,11 @@ components:
           type:
           - string
           - 'null'
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         names:
           type: array
           items:
@@ -14918,7 +15001,7 @@ components:
           type:
           - string
           - 'null'
-          description: '`anons`, `ongoing`, `released` (если источник сообщил).'
+          description: '`anons`, `ongoing`, `released`, у манги ещё `paused` и `discontinued` (если источник сообщил).'
         score:
           type:
           - number
@@ -15003,6 +15086,11 @@ components:
           type:
           - string
           - 'null'
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         names:
           type: array
           items:
@@ -15035,6 +15123,7 @@ components:
       - images
       - store_on_add
       - page_size
+      - manga
       properties:
         attribution:
           oneOf:
@@ -15049,6 +15138,9 @@ components:
         images:
           type: boolean
           description: Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает).
+        manga:
+          type: boolean
+          description: Есть ли у источника каталог манги (и включена ли манга).
         name:
           type: string
           description: Официальное название источника (данные, а не оформление).
@@ -15066,12 +15158,16 @@ components:
       type: object
       required:
       - sources
+      - manga
       properties:
         default_source:
           type:
           - string
           - 'null'
           description: 'Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.'
+        manga:
+          type: boolean
+          description: 'Манга включена: экраны показывают раздел «Манга».'
         sources:
           type: array
           items:
@@ -16356,6 +16452,11 @@ components:
           items:
             $ref: '#/components/schemas/TitleLink'
           description: Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         name:
           type: string
         name_orig:

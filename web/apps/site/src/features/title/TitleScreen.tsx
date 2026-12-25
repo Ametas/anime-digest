@@ -3,6 +3,7 @@ import { EmptyState } from '@anime-hub/ui';
 import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { titlePath, useTitleCard } from '../diary';
+import { mediaOf } from '../media';
 import { useViewer } from '../session';
 import { TitleAbout } from './TitleAbout';
 import { TitleHero } from './TitleHero';
@@ -21,7 +22,7 @@ function useDocumentTitle(text: string | null) {
 }
 
 /**
- * Страница тайтла `/anime/{id}-{slug}`: всё, что знает каталог, и запись дневника. Тайтл ищется по id; адрес с другим словом
+ * Страница тайтла `/anime/{id}-{slug}` (у манги `/manga/…`): всё, что знает каталог, и запись дневника. Тайтл ищется по id; адрес с другим словом
  * заменяется каноническим (без новой записи в истории). Разметка — по прототипу страницы тайтла.
  */
 export function TitleScreen({ id }: { id: number }) {
@@ -37,7 +38,7 @@ function TitleView({ id, guest }: { id: number; guest: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
   const title = card.data?.title;
-  const canonical = title ? titlePath(title.id, title.slug) : null;
+  const canonical = title ? titlePath(title.id, title.slug, mediaOf(title)) : null;
   useEffect(() => {
     if (canonical && location.pathname !== canonical) navigate({ pathname: canonical, search: location.search }, { replace: true });
   }, [canonical, location.pathname, location.search, navigate]);
@@ -50,7 +51,7 @@ function TitleView({ id, guest }: { id: number; guest: boolean }) {
       <TitleHero card={card.data} guest={guest} />
       <TitleAbout card={card.data} guest={guest} />
       {card.data.title.franchise_id != null && <FranchiseRail franchiseId={card.data.title.franchise_id} currentId={id} guest={guest} />}
-      <SimilarRail id={id} guest={guest} />
+      {!title?.manga && <SimilarRail id={id} guest={guest} />}
     </article>
   );
 }

@@ -50,11 +50,18 @@ pub async fn search(
     cfg: &ProvidersConfig,
     norm: &str,
 ) -> Result<FoundTitles, ApiError> {
-    let ids: Vec<i64> = local_search(db, VIEWER, norm, LIMIT, 0)
-        .await?
-        .into_iter()
-        .map(|i| i.id)
-        .collect();
+    let ids: Vec<i64> = local_search(
+        db,
+        VIEWER,
+        crate::services::providers::MediaType::Anime,
+        norm,
+        LIMIT,
+        0,
+    )
+    .await?
+    .into_iter()
+    .map(|i| i.id)
+    .collect();
     if ids.is_empty() {
         return Ok(FoundTitles { items: Vec::new() });
     }

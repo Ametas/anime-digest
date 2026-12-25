@@ -8,6 +8,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::access::{self, Level};
+use crate::services::providers::MediaType;
 use crate::{
     error::ApiError,
     services::{
@@ -219,7 +220,7 @@ pub async fn diary(
     Ok(FriendDiary {
         access: r.level,
         next_cursor,
-        counts: entries::status_counts(db, r.other).await?,
+        counts: entries::status_counts(db, r.other, MediaType::Anime).await?,
         items: page
             .into_iter()
             .map(|e| FriendEntry {
