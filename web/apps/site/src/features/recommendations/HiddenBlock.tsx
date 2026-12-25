@@ -1,12 +1,13 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Accordion, AccordionItem, Button } from '@anime-hub/ui';
+import type { Media } from '../media';
 import { useDismissed, useRestore } from './hooks';
 import styles from './Recommendations.module.css';
 
 /** «Скрытое из подбора»: всё, что вы отметили «Не интересно», с кнопкой «Вернуть». Пока скрытого нет, блока нет. */
-export function HiddenBlock() {
+export function HiddenBlock({ media }: { media: Media }) {
   const { t } = useTranslation('site');
-  const dismissed = useDismissed();
+  const dismissed = useDismissed(media);
   const restore = useRestore();
   const items = dismissed.data?.items ?? [];
   if (items.length === 0) return null;

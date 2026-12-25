@@ -17,6 +17,7 @@ use sqlx::{FromRow, PgPool};
 
 use anime_core::diary::Status;
 use anime_core::error::ApiError;
+use anime_providers::MediaType;
 
 /// Сколько оценок нужно, чтобы доверять распределению пользователя; меньше — абсолютная шкала.
 pub const MIN_RATED: usize = 10;
@@ -328,21 +329,31 @@ pub async fn load_in(
     user_id: i64,
     vocab_version: &str,
 ) -> Result<TasteProfile, ApiError> {
+    load_of(db, user_id, &[MediaType::Anime], vocab_version).await
+}
+
+/// Профиль по записям перечисленных разделов.
+pub async fn load_of(
+    db: &PgPool,
+    user_id: i64,
+    media: &[MediaType],
+    vocab_version: &str,
+) -> Result<TasteProfile, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
-        "select e.title_id, coalesce(t.name_ru, t.name_orig) as name, ft.franchise_id as franchise, e.status, e.rating,
+        "select e.title_id, coalesce(t.name_ru, t.name_orig) as name, ", story_of!("t"), " as franchise, e.status, e.rating,
                 coalesce(array_agg(g.id order by g.id) filter (where g.id is not null), '{}') as genre_ids,
                 coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names
          from diary.entries e
          join catalog.titles t on t.id = e.title_id
-         left join catalog.franchise_titles ft on ft.title_id = t.id
          left join catalog.title_genres tg on tg.title_id = t.id
          left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
-         where e.user_id = $1 and ",
-        visible!("t"),
+         where e.user_id = $1 and t.media_type = any($2) and ",
+        visible_any!("t"),
         "
-         group by e.title_id, t.name_ru, t.name_orig, ft.franchise_id, e.status, e.rating"
+         group by t.id, e.title_id, e.status, e.rating"
     ))
     .bind(user_id)
+    .bind(media.iter().map(|m| m.as_str()).collect::<Vec<_>>())
     .fetch_all(db)
     .await?;
     let ids: Vec<i64> = rows.iter().map(|r| r.title_id).collect();

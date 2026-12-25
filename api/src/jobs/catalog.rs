@@ -21,7 +21,7 @@ use sqlx::PgPool;
 
 use crate::services::{
     catalog::ingest,
-    providers::{Call, MediaType, Page, ProviderError, Registry, SourceTitle},
+    providers::{Call, MediaType, Page, Provider, ProviderError, Registry, SourceTitle},
 };
 
 #[derive(Debug, Clone)]
@@ -30,6 +30,8 @@ pub struct CatalogConfig {
     pub ongoing_max_pages: u32,
     /// Сколько страниц популярного каталога обходим до возврата к началу.
     pub popular_max_pages: u32,
+    /// То же для манги: подбору хватает популярной части, а в хвосте в основном тайтлы без описаний.
+    pub popular_manga_max_pages: u32,
     /// Сколько тайтлов догружаем за прогон (не больше 50: предел пакета).
     pub details_per_run: usize,
     /// Сколько записей карантина разбираем за прогон.
@@ -46,6 +48,7 @@ impl Default for CatalogConfig {
         Self {
             ongoing_max_pages: 15,
             popular_max_pages: 200,
+            popular_manga_max_pages: 60,
             details_per_run: 50,
             quarantine_per_run: 100,
             popular_refresh_secs: 3600.0,
@@ -171,41 +174,71 @@ async fn is_filled(db: &PgPool, key: &str) -> Result<bool> {
     )
 }
 
-/// Одна страница популярного каталога у каждого провайдера, которому разрешён массовый обход.
+/// Ключ курсора обхода популярного: у аниме Shikimori остался прежний, чтобы обход не начинался заново после обновления.
+fn popular_key(provider: &str, media: MediaType) -> String {
+    match (provider, media) {
+        ("shikimori", MediaType::Anime) => "popular_page".into(),
+        (p, MediaType::Anime) => format!("{p}:popular_page"),
+        (p, MediaType::Manga) => format!("{p}:popular_manga_page"),
+    }
+}
+
+/// Страница популярного каталога у каждого провайдера, которому разрешён массовый обход: аниме и, пока манга включена, манга (материал для подбора).
 ///
 /// Пока первый полный круг (до `popular_max_pages` страниц) не пройден, страница берётся каждый прогон. Потом курсор по-прежнему ходит по кругу,
 /// но не чаще раза в `popular_refresh_secs`: эти записи уже в каталоге, обход только освежает оценки и популярность.
 pub async fn sync_popular_page(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
     let mut total = 0;
     for p in reg.with(|c| c.bulk_crawl) {
-        // Курсор Shikimori остался под прежним ключом, чтобы обход не начинался заново после обновления.
-        let key = if p.code() == "shikimori" {
-            "popular_page".to_string()
-        } else {
-            format!("{}:popular_page", p.code())
-        };
-        if is_filled(db, &key).await?
-            && cursor_age(db, &key)
-                .await?
-                .is_some_and(|age| age < cfg.popular_refresh_secs)
-        {
-            continue;
-        }
-        let page = cursor(db, &key).await?;
-        match p.list_popular(Call::worker(), page).await {
-            Ok(list) => {
-                total += ingest_page(db, reg, MediaType::Anime, p.code(), &list).await?;
-                let wrapped = !list.has_more || page >= cfg.popular_max_pages;
-                let next = if wrapped { 1 } else { page + 1 };
-                set_cursor(db, &key, next).await?;
-                if wrapped {
-                    mark_filled(db, &key).await?;
-                }
-            }
-            Err(err) => stop(p.code(), "catalog_popular", &err),
+        total += popular_page(db, reg, cfg, p.as_ref(), MediaType::Anime).await?;
+        if reg.config().manga.get() && p.manga().is_some() {
+            total += popular_page(db, reg, cfg, p.as_ref(), MediaType::Manga).await?;
         }
     }
     Ok(total)
+}
+
+async fn popular_page(
+    db: &PgPool,
+    reg: &Registry,
+    cfg: &CatalogConfig,
+    p: &dyn Provider,
+    media: MediaType,
+) -> Result<usize> {
+    let key = popular_key(p.code(), media);
+    if is_filled(db, &key).await?
+        && cursor_age(db, &key)
+            .await?
+            .is_some_and(|age| age < cfg.popular_refresh_secs)
+    {
+        return Ok(0);
+    }
+    let page = cursor(db, &key).await?;
+    let (list, last) = match (media, p.manga()) {
+        (MediaType::Manga, Some(m)) => (
+            m.popular_manga(Call::worker(), page).await,
+            cfg.popular_manga_max_pages,
+        ),
+        _ => (
+            p.list_popular(Call::worker(), page).await,
+            cfg.popular_max_pages,
+        ),
+    };
+    match list {
+        Ok(list) => {
+            let saved = ingest_page(db, reg, media, p.code(), &list).await?;
+            let wrapped = !list.has_more || page >= last;
+            set_cursor(db, &key, if wrapped { 1 } else { page + 1 }).await?;
+            if wrapped {
+                mark_filled(db, &key).await?;
+            }
+            Ok(saved)
+        }
+        Err(err) => {
+            stop(p.code(), "catalog_popular", &err);
+            Ok(0)
+        }
+    }
 }
 
 /// Детали для тайтлов без них (самые ранние первыми) и тайтлы, которых нет у Shikimori, пачкой по id.
@@ -341,7 +374,7 @@ pub async fn sync_unbulked_titles(
     Ok(saved)
 }
 
-/// Манга, которая ещё выходит: статус, главы и тома меняются, а массового обхода у манги нет. Запись запрашивается по номеру у источника,
+/// Манга, которая ещё выходит: статус, главы и тома меняются, а обход популярного до неё доходит редко. Запись запрашивается по номеру у источника,
 /// который её дал, самые давние первыми; невернувшаяся отмечается свежей, чтобы не занимать пачку каждый прогон.
 pub async fn sync_manga_titles(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
     let limit = cfg.details_per_run.clamp(1, 50) as i64;

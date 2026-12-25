@@ -169,6 +169,7 @@ pub(crate) async fn reader(pool: &PgPool, mock: &MockShiki) -> TestApp {
             ("SHIKIMORI_BASE_URL", mock.url.as_str()),
             ("SHIKIMORI_RPS", "5"),
             ("MANGA_ENABLED", "true"),
+            ("RECOMMENDATIONS_ENABLED", "true"),
         ],
     )
     .await

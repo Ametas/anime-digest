@@ -1,9 +1,11 @@
-//! Значения для фильтров страницы рекомендаций: виды тайтлов, диапазон лет и жанры каталога (только видимое, без 18+ через `visible!`).
+//! Значения для фильтров страницы рекомендаций: виды тайтлов, диапазон лет и жанры каталога (только видимое в разделе, без 18+).
 
 use crate::mood::{self, Mood};
 use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
+
+use anime_providers::MediaType;
 
 use anime_core::{
     error::ApiError,
@@ -45,19 +47,21 @@ pub struct Facets {
     pub moods: Vec<Mood>,
 }
 
-pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
+pub async fn load(db: &PgPool, media: MediaType) -> Result<Facets, ApiError> {
     let kinds: Vec<String> = sqlx::query_scalar(concat!(
         "select t.kind from catalog.titles t where ",
-        visible!("t"),
+        visible_media!("t", "$1"),
         " and t.kind is not null group by t.kind order by count(*) desc, t.kind"
     ))
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let (year_min, year_max): (Option<i32>, Option<i32>) = sqlx::query_as(concat!(
         "select min(extract(year from t.aired_on))::int, max(extract(year from t.aired_on))::int
          from catalog.titles t where ",
-        visible!("t")
+        visible_media!("t", "$1")
     ))
+    .bind(media.as_str())
     .fetch_one(db)
     .await?;
     let genres: Vec<(i64, String)> = sqlx::query_as(concat!(
@@ -65,26 +69,29 @@ pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
          join catalog.title_genres tg on tg.genre_id = g.id
          join catalog.titles t on t.id = tg.title_id
          where not g.is_adult and ",
-        visible!("t"),
+        visible_media!("t", "$1"),
         " group by g.id, g.name_ru order by count(*) desc, g.name_ru"
     ))
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let counts: Vec<(String, i64)> = sqlx::query_as(concat!(
         "select c.tag, count(*) from catalog.current_title_tags c join catalog.titles t on t.id = c.title_id
          where c.vocab_version = $1 and ",
-        visible!("t"),
+        visible_media!("t", "$2"),
         " group by c.tag"
     ))
     .bind(VOCAB_VERSION)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let (tagged_titles, visible_titles): (i64, i64) = sqlx::query_as(concat!(
         "select count(*) filter (where exists (select 1 from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $1)), count(*)
          from catalog.titles t where ",
-        visible!("t")
+        visible_media!("t", "$2")
     ))
     .bind(VOCAB_VERSION)
+    .bind(media.as_str())
     .fetch_one(db)
     .await?;
     let tags = vocab::TAGS
@@ -104,9 +111,14 @@ pub async fn load(db: &PgPool) -> Result<Facets, ApiError> {
             })
         })
         .collect();
+    // настроение считается по тегам: у манги разметки нет, переключатели ничего бы не меняли
+    let (tones, moods) = match media {
+        MediaType::Anime => (mood::TONES.to_vec(), mood::INDEPENDENT.to_vec()),
+        MediaType::Manga => (vec![], vec![]),
+    };
     Ok(Facets {
-        tones: mood::TONES.to_vec(),
-        moods: mood::INDEPENDENT.to_vec(),
+        tones,
+        moods,
         kinds,
         year_min,
         year_max,

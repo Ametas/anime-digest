@@ -399,6 +399,14 @@ impl MangaCatalog for ShikimoriProvider {
             .await
     }
 
+    async fn popular_manga(
+        &self,
+        call: Call,
+        page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        self.popular_of(MediaType::Manga, call, page).await
+    }
+
     async fn get_manga(
         &self,
         call: Call,
@@ -521,12 +529,21 @@ impl Provider for ShikimoriProvider {
             .collect())
     }
 
-    async fn similar(&self, call: Call, external_id: &str) -> Result<Vec<String>, ProviderError> {
+    async fn similar(
+        &self,
+        media: MediaType,
+        call: Call,
+        external_id: &str,
+    ) -> Result<Vec<String>, ProviderError> {
         if external_id.is_empty() || !external_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
             return Err(ProviderError::NotFound);
         }
         let json = self
-            .get_json(call, &format!("/api/animes/{external_id}/similar"), &[])
+            .get_json(
+                call,
+                &format!("/api/{}/{external_id}/similar", root(media)),
+                &[],
+            )
             .await?;
         parse_similar(&json).map_err(ProviderError::BadResponse)
     }
@@ -562,17 +579,7 @@ impl Provider for ShikimoriProvider {
         call: Call,
         page: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
-        if !self.settings.bulk_crawl {
-            return Err(ProviderError::Unsupported("bulk_crawl"));
-        }
-        let args = format!(
-            "order: popularity, page: {}, limit: {PAGE}, censored: false",
-            page.max(1)
-        );
-        let mut p = self.graphql(call, &args).await?;
-        p.has_more = p.items.len() + p.bad.len() >= PAGE as usize;
-        drop_adult(&mut p);
-        Ok(p)
+        self.popular_of(MediaType::Anime, call, page).await
     }
 
     async fn user_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError> {
@@ -581,6 +588,26 @@ impl Provider for ShikimoriProvider {
 }
 
 impl ShikimoriProvider {
+    /// Страница популярного в разделе, если массовый обход разрешён.
+    async fn popular_of(
+        &self,
+        media: MediaType,
+        call: Call,
+        page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        if !self.settings.bulk_crawl {
+            return Err(ProviderError::Unsupported("bulk_crawl"));
+        }
+        let args = format!(
+            "order: popularity, page: {}, limit: {PAGE}, censored: false",
+            page.max(1)
+        );
+        let mut p = self.graphql_of(media, call, &args).await?;
+        p.has_more = p.items.len() + p.bad.len() >= PAGE as usize;
+        drop_adult(&mut p);
+        Ok(p)
+    }
+
     /// Публичный список раздела по нику.
     async fn list_of(
         &self,

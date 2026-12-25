@@ -16,7 +16,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use anime_core::error::ApiError;
-use anime_providers::{Call, Provider, ProviderError, Registry};
+use anime_providers::{Call, MediaType, Provider, ProviderError, Registry};
 
 /// Через сколько дней список считается устаревшим и запрашивается заново.
 const REFRESH_DAYS: i32 = 30;
@@ -178,7 +178,7 @@ pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchSta
     });
     let db2 = db.clone();
     tokio::spawn(async move {
-        let done = fetch_all(&db2, shiki.as_ref(), pending, |r| {
+        let done = fetch_all(&db2, shiki.as_ref(), MediaType::Anime, pending, |r| {
             update(|p| {
                 p.processed += 1;
                 if let Err(e) = r {
@@ -215,10 +215,34 @@ pub async fn refresh(db: &PgPool, reg: &Registry, limit: i64) -> Result<usize, A
     .bind(limit.clamp(1, 500))
     .fetch_all(db)
     .await?;
-    if due.is_empty() {
+    Ok(fetch_all(db, shiki.as_ref(), MediaType::Anime, due, |_| {}).await)
+}
+
+/// То же для манги (пока она включена), но для всей манги каталога, самой известной первой: новичку подбирают по спискам первоисточников его аниме, а каких —
+/// заранее не известно (`docs/manga/recommendations.md`). Пока каталог не наполнен, ждём: в списке остаётся только то, что уже есть в каталоге.
+pub async fn refresh_manga(db: &PgPool, reg: &Registry, limit: i64) -> Result<usize, ApiError> {
+    let Some(shiki) = reg.get("shikimori").filter(|_| reg.is_enabled("shikimori")) else {
+        return Ok(0);
+    };
+    if !reg.config().manga.get() {
         return Ok(0);
     }
-    Ok(fetch_all(db, shiki.as_ref(), due, |_| {}).await)
+    let due: Vec<(i64, String)> = sqlx::query_as(concat!(
+        "select t.id, x.external_id from catalog.titles t
+         join catalog.title_external_ids x on x.title_id = t.id and x.provider = 'shikimori' and x.media_type = 'manga'
+         left join catalog.title_similar_state st on st.title_id = t.id
+         where t.media_type = 'manga' and ",
+        visible_any!("t"),
+        " and exists (select 1 from catalog.sync_state where key = 'shikimori:popular_manga_page:filled')
+          and (st.fetched_at is null or st.fetched_at <= now() - make_interval(days => $1))
+         order by st.fetched_at is not null, t.members desc, t.id
+         limit $2"
+    ))
+    .bind(REFRESH_DAYS)
+    .bind(limit.clamp(1, 500))
+    .fetch_all(db)
+    .await?;
+    Ok(fetch_all(db, shiki.as_ref(), MediaType::Manga, due, |_| {}).await)
 }
 
 /// Загружает списки по очереди и сообщает `report` о каждом тайтле; временный сбой (лимитер занят, 429, 5xx) повторяется до `ATTEMPTS` раз, остальные ошибки пишутся в ход загрузки и журнал
@@ -226,13 +250,14 @@ pub async fn refresh(db: &PgPool, reg: &Registry, limit: i64) -> Result<usize, A
 async fn fetch_all(
     db: &PgPool,
     shiki: &dyn Provider,
+    media: MediaType,
     titles: Vec<(i64, String)>,
     mut report: impl FnMut(Result<(), &Failure>),
 ) -> usize {
     let mut done = 0;
     let mut in_row = 0;
     for (title_id, external) in titles {
-        let result = match fetch_one(shiki, &external).await {
+        let result = match fetch_one(shiki, media, &external).await {
             Ok(ids) => store(db, title_id, &ids).await.map_err(|e| e.to_string()),
             Err(e) => Err(e.to_string()),
         };
@@ -267,10 +292,14 @@ struct Failure {
 }
 
 /// Список одного тайтла с повтором временных сбоев; тайтла нет у источника — пустой список.
-async fn fetch_one(shiki: &dyn Provider, external: &str) -> Result<Vec<String>, ProviderError> {
+async fn fetch_one(
+    shiki: &dyn Provider,
+    media: MediaType,
+    external: &str,
+) -> Result<Vec<String>, ProviderError> {
     let mut attempt = 0;
     loop {
-        match shiki.similar(Call::worker(), external).await {
+        match shiki.similar(media, Call::worker(), external).await {
             Ok(ids) => return Ok(ids),
             Err(ProviderError::NotFound) => return Ok(Vec::new()),
             Err(e) if e.is_transient() && attempt + 1 < ATTEMPTS => {
@@ -301,7 +330,8 @@ pub async fn store(db: &PgPool, title_id: i64, external_ids: &[String]) -> Resul
         "insert into catalog.title_similar (title_id, similar_id, rank)
          select $1, x.title_id, min(l.ord - 1)::smallint
          from unnest($2::text[]) with ordinality as l(external_id, ord)
-         join catalog.title_external_ids x on x.provider = 'shikimori' and x.media_type = 'anime' and x.external_id = l.external_id
+         join catalog.title_external_ids x on x.provider = 'shikimori' and x.external_id = l.external_id
+              and x.media_type = (select t.media_type from catalog.titles t where t.id = $1)
          where x.title_id <> $1 and l.ord <= 32000
          group by x.title_id
          on conflict do nothing",

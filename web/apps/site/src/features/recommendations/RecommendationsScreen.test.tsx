@@ -24,8 +24,8 @@ const taste = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': status === 200 ? 'application/json' : 'application/problem+json' } });
 
-function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean; untaggedHidden?: number | null; hidden?: unknown[] } = {}) {
-  const { enabled = true, items = [], pool = items.length, profileReady = true, untaggedHidden = null, hidden = [] } = opts;
+function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; profileReady?: boolean; untaggedHidden?: number | null; hidden?: unknown[]; manga?: boolean } = {}) {
+  const { enabled = true, items = [], pool = items.length, profileReady = true, untaggedHidden = null, hidden = [], manga = false } = opts;
   const queries: URLSearchParams[] = [];
   const calls: { method: string; path: string; body: unknown }[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -33,6 +33,8 @@ function fakeApi(opts: { enabled?: boolean; items?: unknown[]; pool?: number; pr
     const url = new URL(req.url);
     const path = url.pathname.replace('/api', '');
     if (req.method !== 'GET') calls.push({ method: req.method, path, body: await req.clone().json().catch(() => null) });
+    if (path === '/v1/catalog/sources') return json({ manga, sources: [] });
+    if (path === '/v1/me/recommendations/facets' && url.searchParams.get('media') === 'manga') return json({ ...facets, kinds: ['manga', 'manhwa'], tags: [], tones: [], moods: [] });
     if (path === '/v1/me/recommendations/facets') return enabled ? json(facets) : json({}, 404);
     if (path === '/v1/me/recommendations') { queries.push(url.searchParams); return json({ items, pool, offset: 0, truncated: false, profile_ready: profileReady, untagged_hidden: untaggedHidden }); }
     if (path === '/v1/me/diary/settings') return json({ list_public: false, notify_new_episodes: false, group_franchises: true, main_story_only: true });
@@ -275,5 +277,35 @@ describe('страница «Рекомендации»', () => {
     expect(screen.getByText('Скрытый тайтл')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Вернуть' }));
     await waitFor(() => expect(api.calls).toContainEqual(expect.objectContaining({ method: 'DELETE', path: '/v1/me/recommendations/dismissed/7' })));
+  });
+
+  it('раздел «Манга»: свой список и слова, без того, чего у манги нет', async () => {
+    const berserk = rec(7, { title: brief(7, 'Берсерк', { kind: 'manga', manga: { chapters_total: null, volumes_total: null } }), original_of: 'Берсерк (сериал)', watched_with: 'Клеймор' });
+    const { queries, calls } = fakeApi({ items: [berserk], manga: true, profileReady: false });
+    await renderScreen();
+    await userEvent.click(await screen.findByRole('button', { name: 'Романтика' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Манга' }));
+    await waitFor(() => expect(queries.at(-1)?.get('media')).toBe('manga'));
+    // настроение осталось в аниме
+    expect(queries.at(-1)?.get('moods')).toBeNull();
+    expect(await screen.findByText(/Та же история, что в аниме «Берсерк \(сериал\)» из вашего дневника\. Нравится тем же, кому «Клеймор»\./)).toBeInTheDocument();
+    expect(screen.getByText(/Прочитанного пока мало/)).toBeInTheDocument();
+    expect(screen.queryByText('Лучшее совпадение')).not.toBeInTheDocument();
+    for (const name of ['Мой вкус', 'Романтика']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Фильтры' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Что показывать' }));
+    expect(await screen.findByRole('switch', { name: 'Из моих планов' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'Приквелы' })).not.toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Уже читал' }));
+    await userEvent.click(screen.getByRole('radio', { name: '9' }));
+    expect(calls.at(-1)?.body).toMatchObject({ title_id: 7, status: 'completed', rating: 9 });
+  });
+
+  it('пока манга выключена, переключателя раздела нет', async () => {
+    fakeApi({ items: [rec(1)] });
+    await renderScreen();
+    expect(await screen.findByRole('button', { name: 'Тайтл 1' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Манга' })).not.toBeInTheDocument();
   });
 });

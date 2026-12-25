@@ -62,7 +62,7 @@ async fn still_visible(db: &PgPool, page: &Recommendations) -> Result<bool, ApiE
     ids.dedup();
     let visible: i64 = sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where t.id = any($1) and ",
-        visible!("t")
+        visible_any!("t")
     ))
     .bind(&ids)
     .fetch_one(db)

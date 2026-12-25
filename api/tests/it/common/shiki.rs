@@ -213,6 +213,8 @@ pub struct MockState {
     pub detail_fail: HashMap<i64, usize>,
     /// Списки «с этим смотрят» (`/api/animes/{id}/similar`) по id тайтла; нет записи — пустой список.
     pub similar: HashMap<i64, Vec<i64>>,
+    /// То же для манги (`/api/mangas/{id}/similar`).
+    pub manga_similar: HashMap<i64, Vec<i64>>,
 }
 
 #[derive(Clone)]
@@ -361,6 +363,14 @@ async fn graphql(
         let out: Vec<&Value> = ids
             .filter_map(|i| st.mangas.get(&i.parse().ok()?))
             .collect();
+        return Json(json!({"data": {"mangas": out}})).into_response();
+    }
+    if query.contains("mangas(order: popularity") {
+        // порядок — по номеру: популярность манги тесты задают числом людей в списках
+        let page: usize = args.get("page").and_then(|v| v.parse().ok()).unwrap_or(1);
+        let mut all: Vec<&Value> = st.mangas.values().collect();
+        all.sort_by_key(|m| m["id"].as_str().and_then(|i| i.parse::<i64>().ok()));
+        let out: Vec<&Value> = all.into_iter().skip((page - 1) * 50).take(50).collect();
         return Json(json!({"data": {"mangas": out}})).into_response();
     }
     if query.contains("mangas(search: ") {
@@ -524,25 +534,27 @@ async fn rates(
 
 async fn similar(
     State(st): State<Shared>,
-    axum::extract::Path(id): axum::extract::Path<i64>,
+    axum::extract::Path((list, id)): axum::extract::Path<(String, i64)>,
     h: HeaderMap,
 ) -> Response {
     record(
         &st,
-        &format!("/api/animes/{id}/similar"),
+        &format!("/api/{list}/{id}/similar"),
         &HashMap::new(),
         &h,
     );
     if let Some(resp) = maybe_fail(&st).await {
         return resp;
     }
-    let ids = st
-        .lock()
-        .unwrap()
-        .similar
-        .get(&id)
-        .cloned()
-        .unwrap_or_default();
+    let ids = {
+        let st = st.lock().unwrap();
+        let lists = if list == "mangas" {
+            &st.manga_similar
+        } else {
+            &st.similar
+        };
+        lists.get(&id).cloned().unwrap_or_default()
+    };
     let out: Vec<Value> = ids
         .iter()
         .map(|i| json!({"id": i, "name": format!("S{i}")}))
@@ -558,7 +570,7 @@ impl MockShiki {
             .route("/api/users/{nick}", get(user))
             .route("/api/users/{id}/anime_rates", get(rates))
             .route("/api/users/{id}/manga_rates", get(manga_rates))
-            .route("/api/animes/{id}/similar", get(similar))
+            .route("/api/{list}/{id}/similar", get(similar))
             .with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

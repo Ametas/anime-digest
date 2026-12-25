@@ -20,6 +20,7 @@ use anime_core::{
     stats::pearson,
     vocab::{self, VOCAB_VERSION, feature_key},
 };
+use anime_providers::MediaType;
 
 /// Насколько слабее соседний уровень (0–3) в векторе порядкового признака: уровни 2 и 3 близки, 0 и 3 нет.
 const LEVEL_SPREAD: f64 = 0.5;
@@ -729,47 +730,51 @@ impl Model {
 /// Сколько видимых тайтлов каталога несёт каждый признак и сколько видимых тайтлов всего. Жанр и тег об одном понятии (см. `canonical_genre`) считаются одним
 /// признаком; число берётся наибольшее из двух (точное объединение неизвестно).
 pub async fn load_df(db: &PgPool) -> Result<(HashMap<String, i64>, i64), ApiError> {
-    load_df_in(db, VOCAB_VERSION, None).await
+    load_df_in(db, MediaType::Anime, VOCAB_VERSION, None).await
 }
 
 /// То же для словаря заданной версии; `only_tagged_in` сужает каталог до тайтлов, размеченных боевым прогоном этой версии (пилот на выборке: частоты считаются по ней,
 /// иначе редкость признаков завышена).
 pub async fn load_df_in(
     db: &PgPool,
+    media: MediaType,
     vocab: &str,
     only_tagged_in: Option<&str>,
 ) -> Result<(HashMap<String, i64>, i64), ApiError> {
     let total: i64 = sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where ",
-        visible!("t"),
+        visible_media!("t", "$2"),
         " and ($1::text is null or ",
         tagged_in!("t", "$1"),
         ")"
     ))
     .bind(only_tagged_in)
+    .bind(media.as_str())
     .fetch_one(db)
     .await?;
     let genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
         "select tg.genre_id, g.name_ru, count(*) from catalog.title_genres tg join catalog.genres g on g.id = tg.genre_id and not g.is_adult
          join catalog.titles t on t.id = tg.title_id where ",
-        visible!("t"),
+        visible_media!("t", "$2"),
         " and ($1::text is null or ",
         tagged_in!("t", "$1"),
         ") group by tg.genre_id, g.name_ru"
     ))
     .bind(only_tagged_in)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let tags: Vec<(String, Option<i16>, i64)> = sqlx::query_as(concat!(
         "select c.tag, c.level, count(*) from catalog.current_title_tags c join catalog.titles t on t.id = c.title_id
          where c.vocab_version = $1 and ",
-        visible!("t"),
+        visible_media!("t", "$3"),
         " and ($2::text is null or ",
         tagged_in!("t", "$2"),
         ") group by c.tag, c.level"
     ))
     .bind(vocab)
     .bind(only_tagged_in)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let mut df: HashMap<String, i64> = HashMap::new();
@@ -788,9 +793,9 @@ pub async fn load_df_in(
     Ok((df, total))
 }
 
-/// Пространство признаков по текущему каталогу.
-pub async fn load_space(db: &PgPool) -> Result<Space, ApiError> {
-    let (df, total) = load_df(db).await?;
+/// Пространство признаков по текущему каталогу раздела.
+pub async fn load_space(db: &PgPool, media: MediaType) -> Result<Space, ApiError> {
+    let (df, total) = load_df_in(db, media, VOCAB_VERSION, None).await?;
     Ok(Space::from_df(df, total))
 }
 
@@ -800,7 +805,7 @@ pub async fn load_space_in(
     vocab: &'static str,
     only_tagged_in: Option<&str>,
 ) -> Result<Space, ApiError> {
-    let (df, total) = load_df_in(db, vocab, only_tagged_in).await?;
+    let (df, total) = load_df_in(db, MediaType::Anime, vocab, only_tagged_in).await?;
     Ok(Space::from_df(df, total).with_vocab(vocab))
 }
 

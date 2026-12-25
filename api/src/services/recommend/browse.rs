@@ -11,13 +11,17 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
+use anime_core::vocab::VOCAB_VERSION;
+
 use super::{
     co_watch::{self, CoWatch, Signal, key_of},
     diversity::diversify,
     mood::{self, Mood},
     order::{
-        Candidate, MatchedTag, dismissed_penalty, features_of, matched_genres, matched_tags, rank,
+        Candidate, MatchedTag, Weights, dismissed_penalty, features_of, matched_genres,
+        matched_tags, rank_with,
     },
+    originals::Originals,
     pool::{Popularity, candidates, dismissed, untagged_hidden},
     rules::{self, Decision, HideReason, Label, Options, Verdict},
     similar::{self, Item, Model, Space},
@@ -31,7 +35,7 @@ use crate::{
             brief::{TitleBrief, TitleBriefRow},
             personal,
         },
-        providers::ProvidersConfig,
+        providers::{MediaType, ProvidersConfig},
     },
 };
 
@@ -87,6 +91,8 @@ pub struct Recommendation {
     pub matched_tags: Vec<MatchedTag>,
     /// «С этим смотрят»: тайтл вашего дневника, вместе с которым его чаще смотрят на Shikimori (если этот сигнал заметно поднял карточку).
     pub watched_with: Option<String>,
+    /// Манга: аниме вашего дневника с той же историей (обычно экранизация).
+    pub original_of: Option<String>,
     /// Краткий сюжет из каталога.
     pub synopsis: Option<String>,
     /// Решение опиралось на догадку по виду тайтла (у части франшизы признак «побочная» ещё неизвестен).
@@ -150,6 +156,7 @@ struct Pick {
     approximate: bool,
     similar_to: Vec<String>,
     watched_with: Option<String>,
+    original_of: Option<String>,
     franchise: Option<i64>,
     item: Item,
 }
@@ -177,31 +184,46 @@ pub async fn recommend(
             "limit must be 1..{MAX_LIMIT} and offset 0..{MAX_OFFSET}"
         )));
     }
-    let profile: TasteProfile = taste::load(db, user_id).await?;
+    let media = filters.media;
+    let weights = Weights::of(media);
+    let profile: TasteProfile = taste::load_of(db, user_id, &[media], VOCAB_VERSION).await?;
+    let originals = match media {
+        MediaType::Anime => Originals::default(),
+        MediaType::Manga => Originals::load(db, &taste::load(db, user_id).await?.titles).await?,
+    };
     let hidden = if filters.tags.is_empty() {
         None
     } else {
         Some(untagged_hidden(db, user_id, filters).await?)
     };
-    let mut space: Space = similar::load_space(db).await?;
-    let model = Model::build(&mut space, &profile.titles);
-    let rejected: Vec<Item> = dismissed(db, user_id)
+    let mut space: Space = similar::load_space(db, media).await?;
+    let known = weights.taste(&profile.titles);
+    let model = Model::build(&mut space, known);
+    let rejected: Vec<Item> = dismissed(db, user_id, media)
         .await?
         .iter()
         .map(|c| space.candidate(features_of(c)))
         .collect();
     let mut cands = candidates(db, user_id, filters).await?;
-    Popularity::load(db).await?.apply(&mut cands);
+    Popularity::load(db, media).await?.apply(&mut cands);
     let truncated = cands.len() as i64 > MAX_CANDIDATES;
     cands.truncate(MAX_CANDIDATES as usize);
     let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();
 
-    let ids: Vec<i64> = profile.titles.iter().map(|t| t.title_id).collect();
-    let co_watch = CoWatch::load(db, &ids).await?.signals(&profile.titles);
+    let history: Vec<_> = profile
+        .titles
+        .iter()
+        .chain(&originals.history)
+        .cloned()
+        .collect();
+    let ids: Vec<i64> = history.iter().map(|t| t.title_id).collect();
+    let co_watch = CoWatch::load(db, &ids).await?.signals(&history);
     let taste = Taste {
         model: &model,
         rejected: &rejected,
         co_watch: &co_watch,
+        originals: &originals,
+        weights,
         moods: &filters.moods,
     };
     let picks = score(db, user_id, opts, &cands, &mut space, &taste).await?;
@@ -229,7 +251,7 @@ pub async fn recommend(
             pool,
             offset,
             truncated,
-            profile_ready: !profile.genres.is_empty(),
+            profile_ready: !known.is_empty() && !profile.genres.is_empty(),
             untagged_hidden: hidden,
         });
     }
@@ -239,7 +261,7 @@ pub async fn recommend(
         pool,
         offset,
         truncated,
-        profile_ready: !profile.genres.is_empty(),
+        profile_ready: !known.is_empty() && !profile.genres.is_empty(),
         untagged_hidden: hidden,
     })
 }
@@ -249,6 +271,8 @@ struct Taste<'a> {
     model: &'a Model,
     rejected: &'a [Item],
     co_watch: &'a HashMap<i64, Signal>,
+    originals: &'a Originals,
+    weights: Weights,
     moods: &'a [Mood],
 }
 
@@ -294,10 +318,16 @@ async fn score(
             let item = space.candidate(features_of(c));
             let a = taste.model.assess(&item, None);
             let signal = co.get(&id).copied().unwrap_or(0.0);
+            let original = taste.originals.of(c.franchise);
             picks.push(Pick {
                 id,
-                rank: rank(&a, c)
-                    + co_watch::bonus(signal, a.below_niche, co_watch::WEIGHT)
+                rank: rank_with(&a, c, taste.weights.popularity)
+                    + co_watch::bonus(signal, a.below_niche, taste.weights.co_watch)
+                    + if original.is_some() {
+                        taste.weights.original
+                    } else {
+                        0.0
+                    }
                     + mood::bonus(c, taste.moods)
                     - dismissed_penalty(
                         taste
@@ -320,6 +350,7 @@ async fn score(
                     .then(|| taste.co_watch.get(&key_of(c.franchise, c.id)))
                     .flatten()
                     .map(|s| s.from.clone()),
+                original_of: original.map(str::to_string),
                 franchise: c.franchise,
                 item,
             });
@@ -379,6 +410,7 @@ async fn page_items(
                 .get(&p.id)
                 .map_or_else(Vec::new, |c| matched_tags(model, c)),
             watched_with: p.watched_with,
+            original_of: p.original_of,
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });
