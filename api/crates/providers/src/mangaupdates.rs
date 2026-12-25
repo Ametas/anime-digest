@@ -60,6 +60,15 @@ pub struct SeriesHit {
     pub year: Option<i32>,
 }
 
+/// Что источник пишет об экранизации серии: до каких глав дошло аниме. Заметки людей, разбирает их каталог.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AnimeNotes {
+    pub start: String,
+    pub end: String,
+    /// Последняя глава, о которой источник знает (в том числе по любительским переводам).
+    pub latest_chapter: Option<i32>,
+}
+
 /// Лента вышедших глав ([`Provider::chapters`]).
 #[async_trait]
 pub trait ChapterFeed: Send + Sync {
@@ -75,6 +84,9 @@ pub trait ChapterFeed: Send + Sync {
 
     /// Серии по названию.
     async fn find_series(&self, call: Call, name: &str) -> Result<Vec<SeriesHit>, ProviderError>;
+
+    /// Экранизация серии.
+    async fn anime_notes(&self, call: Call, series_id: &str) -> Result<AnimeNotes, ProviderError>;
 }
 
 pub struct MangaUpdatesProvider {
@@ -162,6 +174,24 @@ impl ChapterFeed for MangaUpdatesProvider {
     async fn find_series(&self, call: Call, name: &str) -> Result<Vec<SeriesHit>, ProviderError> {
         let body = json!({"search": name, "per_page": 10});
         parse_series(&self.call(call, "/series/search", Some(body)).await?)
+    }
+
+    async fn anime_notes(&self, call: Call, series_id: &str) -> Result<AnimeNotes, ProviderError> {
+        let series = self
+            .call(call, &format!("/series/{series_id}"), None)
+            .await?;
+        let note = |key: &str| {
+            let text = series["anime"][key].as_str().unwrap_or_default();
+            text.trim().to_string()
+        };
+        Ok(AnimeNotes {
+            start: note("start"),
+            end: note("end"),
+            latest_chapter: series["latest_chapter"]
+                .as_i64()
+                .filter(|n| (1..=MAX_CHAPTER as i64).contains(n))
+                .map(|n| n as i32),
+        })
     }
 }
 

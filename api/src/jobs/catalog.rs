@@ -408,15 +408,17 @@ pub async fn sync_manga_titles(db: &PgPool, reg: &Registry, cfg: &CatalogConfig)
     Ok(saved)
 }
 
-/// Следующие части манги из дневников, которых ещё нет в каталоге: обход популярного до многих не доходит. Чего источник не вернул, просим снова через месяц.
-pub async fn sync_manga_sequels(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
+/// Манга, на которую ссылается каталог, а самой её в нём ещё нет: следующие части из дневников и первоисточники аниме. Обход популярного до многих
+/// не доходит. Чего источник не вернул, просим снова через месяц.
+pub async fn sync_linked_manga(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
     let Some(shiki) = reg.get("shikimori").filter(|p| reg.is_enabled(p.code())) else {
         return Ok(0);
     };
     let Some(manga) = shiki.manga().filter(|_| reg.config().manga.get()) else {
         return Ok(0);
     };
-    let ids: Vec<String> = sqlx::query_scalar(
+    let limit = cfg.details_per_run.clamp(1, 50) as i64;
+    let mut ids: Vec<String> = sqlx::query_scalar(
         "update catalog.manga_sequels s set asked_at = now()
          where s.next_external_id in (
              select q.next_external_id from catalog.manga_sequels q
@@ -427,22 +429,43 @@ pub async fn sync_manga_sequels(db: &PgPool, reg: &Registry, cfg: &CatalogConfig
              group by q.next_external_id order by q.next_external_id limit $1)
          returning s.next_external_id",
     )
-    .bind(cfg.details_per_run.clamp(1, 50) as i64)
+    .bind(limit)
     .fetch_all(db)
     .await?;
+    // сначала то, что смотрят у нас, потом самое известное
+    ids.extend(
+        sqlx::query_scalar::<_, String>(concat!(
+            "update catalog.anime_sources s set asked_at = now()
+             where s.source_external_id in (
+                 select q.source_external_id from catalog.anime_sources q join catalog.titles t on t.id = q.title_id
+                 where (q.asked_at is null or q.asked_at < now() - interval '30 days') and ",
+            visible!("t"),
+            "  and not exists (select 1 from catalog.title_external_ids x
+                                   where x.provider = 'shikimori' and x.media_type = 'manga' and x.external_id = q.source_external_id)
+                 group by q.source_external_id
+                 order by bool_or(exists (select 1 from diary.entries e where e.title_id = t.id)) desc, max(t.members) desc, q.source_external_id
+                 limit $1)
+             returning s.source_external_id"
+        ))
+        .bind(limit - (ids.len() as i64).min(limit))
+        .fetch_all(db)
+        .await?,
+    );
+    ids.sort_unstable();
+    ids.dedup();
     if ids.is_empty() {
         return Ok(0);
     }
     match manga.get_manga(Call::worker(), &ids).await {
         Ok(page) => ingest_page(db, reg, MediaType::Manga, "shikimori", &page).await,
         Err(err) => {
-            stop("shikimori", "catalog_manga_sequels", &err);
-            sqlx::query(
+            stop("shikimori", "catalog_linked_manga", &err);
+            for forget in [
                 "update catalog.manga_sequels set asked_at = null where next_external_id = any($1)",
-            )
-            .bind(&ids)
-            .execute(db)
-            .await?;
+                "update catalog.anime_sources set asked_at = null where source_external_id = any($1)",
+            ] {
+                sqlx::query(forget).bind(&ids).execute(db).await?;
+            }
             Ok(0)
         }
     }

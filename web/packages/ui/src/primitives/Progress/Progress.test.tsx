@@ -9,4 +9,13 @@ describe('Progress', () => {
     rerender(<Progress aria-label="Записей" value={250} />);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
   });
+
+  it('начало отрезка приглушает пройденное и не выходит за значение', () => {
+    const { container, rerender } = render(<Progress aria-label="Главы" value={55} from={40} />);
+    const before = () => container.querySelector('[aria-hidden]');
+    expect(before()).not.toBeNull();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '100');
+    rerender(<Progress aria-label="Главы" value={55} />);
+    expect(before()).toBeNull();
+  });
 });

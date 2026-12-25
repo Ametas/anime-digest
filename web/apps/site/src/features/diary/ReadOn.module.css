@@ -1,0 +1,21 @@
+.block { display: grid; gap: 10px; }
+
+.block h4 { margin: 0; }
+
+.list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.item { position: relative; display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: start; padding: 10px; border-radius: var(--r-md); background: var(--card); }
+
+.cover { overflow: hidden; border-radius: var(--r-sm); aspect-ratio: 2 / 3; }
+
+.text { display: grid; gap: 6px; min-width: 0; }
+
+.text p { margin: 0; }
+
+.name { font-weight: 600; overflow-wrap: anywhere; }
+
+.meta, .range, .note { color: var(--muted); font-size: 0.8125rem; }
+
+.note { margin: 0; }
+
+.next { font-size: 0.875rem; font-weight: 600; }

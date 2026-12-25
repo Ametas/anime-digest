@@ -184,6 +184,12 @@ pub struct SourceTitle {
     /// Манга: номера следующих частей у источника (пусто — продолжения нет). `None` — источник о связях не сообщал: аниме и записи до 25.12.2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequels: Option<Vec<String>>,
+    /// Аниме: номера манги и ранобэ, по которым оно снято. `None` — источник о связях не сообщал.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adapted_from: Option<Vec<String>>,
+    /// Аниме: откуда сюжет (`manga`, `light_novel`, `original`, ...), как у источника.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
     /// Манга: номер серии на MangaUpdates, откуда берём вышедшие главы. Пусто — источник на неё не сослался (или сослался по-старому), `None` — не спрашивали.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chapters_id: Option<String>,

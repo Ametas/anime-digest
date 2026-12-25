@@ -9,14 +9,17 @@ import { usePutTitleSource, useTitleCard } from './hooks';
 import { TitleSheetSkeleton } from './SheetSkeleton';
 import { COMMON_SOURCE } from './SourcePicker';
 import { OpenPageLink } from './OpenPageLink';
+import { ReadOn } from './ReadOn';
 import { FactTiles, TitleMarkup } from './TitleFacts';
 import { TitlePreview } from './TitlePreview';
 import { UpcomingEpisodes } from './UpcomingEpisodes';
+import { useOpenTitle } from './useOpenTitle';
 
 /** Шторка тайтла, которого нет в дневнике (например, открыт из расписания): карточка каталога и «В дневник». После добавления шторка сама переходит к записи. */
 export function CatalogPreview({ id }: { id: number }) {
   const { t } = useTranslation('site');
   const card = useTitleCard(id);
+  const { openTitle } = useOpenTitle();
   const add = useAddToDiary();
   const putSource = usePutTitleSource();
   const sources = useSources().data?.sources ?? [];
@@ -41,6 +44,7 @@ export function CatalogPreview({ id }: { id: number }) {
       {/* источник данных выбирается при добавлении: сначала запись, затем выбор источника для неё */}
       <Button variant="fill" loading={add.isPending} onClick={() => add.mutate({ kind: 'title', id }, { onSuccess: () => { if (pick !== COMMON_SOURCE) putSource.mutate({ titleId: id, source: pick }); } })}>{t('diary.preview.add')}</Button>
       {add.isError && <p role="alert">{t('diary.error')}</p>}
+      <ReadOn sources={title.adapted_from} onOpen={openTitle} />
       <TitleMarkup card={card.data} />
       <UpcomingEpisodes items={title.upcoming} />
       <FranchiseBlock id={title.franchise_id} currentId={title.id} />

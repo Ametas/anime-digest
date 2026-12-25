@@ -2,6 +2,9 @@
 
 .bar { width: 100%; height: 100%; background: var(--lav); border-radius: var(--r-sm); transition: transform var(--dur-slow) var(--out); }
 
+/* пройденное до выделенного отрезка лежит поверх полосы и приглушает её */
+.before { position: absolute; inset: 0; background: var(--card2); border-radius: var(--r-sm); opacity: 0.65; transition: transform var(--dur-slow) var(--out); }
+
 .warn { background: var(--warn); }
 .bad { background: var(--bad); }
 
@@ -13,5 +16,5 @@
 @media (prefers-reduced-motion: reduce) {
   :global(html[data-fest='1']) .bar { animation: none; }
 
-  .bar { transition: none; }
+  .bar, .before { transition: none; }
 }

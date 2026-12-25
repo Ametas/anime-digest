@@ -72,6 +72,9 @@ pub(super) async fn try_ingest(
         }
         _ => {}
     }
+    if let (Some(title_id), Some(sources)) = (outcome.title_id(), &rec.adapted_from) {
+        super::super::adaptation::store(tx, title_id, sources, rec.origin.as_deref()).await?;
+    }
     Ok(outcome)
 }
 
