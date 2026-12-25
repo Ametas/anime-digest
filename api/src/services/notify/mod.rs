@@ -391,8 +391,9 @@ pub async fn list(db: &PgPool, user_id: i64) -> Result<Subscriptions, ApiError> 
         title_brief_cols!("t"),
         ", s.state, s.with_dub, s.created_at as subscribed_at
          from notify.subscriptions s join catalog.titles t on t.id = s.title_id
-         where s.user_id = $1 and s.kind = 'release' and s.state in ('active', 'finishing')
-         order by s.created_at desc, s.id desc limit 200"
+         where s.user_id = $1 and s.kind = 'release' and s.state in ('active', 'finishing') and ",
+        visible!("t"),
+        " order by s.created_at desc, s.id desc limit 200"
     ))
     .bind(user_id)
     .fetch_all(db)

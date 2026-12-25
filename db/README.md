@@ -318,7 +318,7 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 | уникальный индекс `import_jobs_one_active_per_user` (`where status in ('queued','running')`) | не больше одной активной задачи импорта на пользователя (и на уровне БД) |
 | `diary.import_items (job_id, shikimori_id, status, progress, rating, note, state)` | снимок списка пользователя: обработка пачками и возобновление без дублей |
 
-**Видимость тайтлов.** `is_adult`, `is_hidden` и `synced_at is not null` вместе определяют, виден ли тайтл; этот предикат (`visible!` в Rust) обязан стоять во всех запросах
+**Видимость тайтлов.** `media_type`, `is_adult`, `is_hidden` и `synced_at is not null` вместе определяют, виден ли тайтл; этот предикат (`visible!` в Rust) обязан стоять во всех запросах
 каталога, дневника, статистики и импорта. Тайтл без деталей (`synced_at is null`) невидим, пока воркер не проверил рейтинг и жанры.
 
 **Лимит записей.** `billing.usage_counters` (`diary.max_entries`, период `none`) меняется в той же транзакции, что `diary.entries`: создание и импорт тратят, удаление
@@ -351,7 +351,7 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 **Повторный прогон и восстановление.** Файл идемпотентен (проверено тестами `migrations_are_idempotent` и `catalog_providers_migration_keeps_ids_links_and_data`). При ошибке транзакция откатывается целиком, база остаётся в состоянии `0009`;
 прежние столбцы `titles` не удалялись, поэтому прежний код продолжает работать. При неудаче уже применённой миграции — восстановление из ночного дампа (`backup`).
 
-**Видимость и 18+** по-прежнему определяют `is_adult`, `is_hidden` и `synced_at is not null` (предикат `visible!`); `is_adult` теперь считается при слиянии: тайтл скрыт, если за 18+ проголосовал любой источник (кроме AniLiberty: его флаг `R18_PLUS` не голос, `merge::adult_vote`).
+**Видимость и 18+** по-прежнему определяют `is_adult`, `is_hidden` и `synced_at is not null` (предикат `visible!`; с 25.12.2026 он пропускает только `media_type = 'anime'`, манга просит о себе явно); `is_adult` теперь считается при слиянии: тайтл скрыт, если за 18+ проголосовал любой источник (кроме AniLiberty: его флаг `R18_PLUS` не голос, `merge::adult_vote`).
 
 ## Решить до запуска
 

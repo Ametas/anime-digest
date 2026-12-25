@@ -167,18 +167,20 @@ struct Candidate {
 /// Ставит уведомления в очередь: серии, до выхода которых осталось не больше времени уведомления пользователя (Free — 15 минут, Pro — по выбору).
 /// Время фиксируется в строке на момент постановки. Серия, вышедшая до подписки, не уведомляет. Возвращает число новых строк.
 pub async fn enqueue(db: &PgPool, batch: i64) -> Result<usize> {
-    let rows: Vec<Candidate> = sqlx::query_as(
+    let rows: Vec<Candidate> = sqlx::query_as(concat!(
         "select distinct on (s.id, e.episode) s.id as sub_id, s.user_id, e.id as event_id, e.at
          from notify.subscriptions s
          join catalog.titles t on t.id = s.title_id
          join catalog.schedule_events e on e.title_id = s.title_id and e.kind = 'air_jp'
-         where s.state = 'active' and s.kind = 'release'
+         where s.state = 'active' and s.kind = 'release' and not ",
+        excluded!("t"),
+        "
            and e.at >= s.created_at and e.at > now() - interval '3 hours' and e.at <= now() + interval '181 minutes'
            and (t.episodes_total is null or e.episode <= t.episodes_total)
            and not exists (select 1 from notify.deliveries d where d.subscription_id = s.id and d.episode = e.episode)
          order by s.id, e.episode, case e.provider when 'shikimori' then 0 when 'annict' then 1 else 2 end, e.at
-         limit $1",
-    )
+         limit $1"
+    ))
     .bind(batch)
     .fetch_all(db)
     .await?;
