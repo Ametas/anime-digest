@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::*;
 use crate::services::providers;
 
@@ -80,14 +82,12 @@ pub(in super::super) async fn load_record(
         .await
         .map_err(|e| provider_error(&e))?;
     let mut items = page.items;
-    if media.is_anime() {
-        verify_adult(state, &mut items).await;
-    }
+    let checked = !media.is_anime() || verify_adult(state, &mut items).await;
     let record = items
         .into_iter()
         .find(|t| t.external_id == ext)
         .ok_or_else(|| ApiError::NotFound("title not found at the source".into()))?;
-    cache_record(state, settings, &record).await;
+    cache_record(state, settings, &record, checked).await;
     Ok(record)
 }
 
@@ -106,72 +106,82 @@ pub(in super::super) fn creation_candidates(t: &SourceTitle) -> Vec<(String, Str
     out
 }
 
-/// Источник без флага 18+ (Annict) надёжного ответа не даёт. Осторожное правило скрывает такие записи, если их «не 18+» нельзя подтвердить:
-/// по идентификатору MyAnimeList запись сверяется с каталогом (тайтл не 18+) или, если каталог его не знает, одним пакетным запросом с источником,
-/// у которого флаг есть (Shikimori, его id равны id MAL). Подтверждено «не 18+» — `adult = Some(false)`, 18+ — `Some(true)`, не подтвердилось — остаётся `None`
-/// (скрыто). Вердикт попадает в кеш вместе с записью, поэтому повторные показы источник не трогают.
-pub(in super::super) async fn verify_adult(state: &AppState, items: &mut [SourceTitle]) {
-    let cfg = state.providers.config();
-    let needs = |t: &SourceTitle| {
-        t.adult.is_none()
-            && state
-                .providers
-                .get(&t.provider)
-                .is_some_and(|p| !p.capabilities().adult_flag)
-    };
-    let mut mal_ids: Vec<String> = items
+/// Идентификатор, по которому запись узнаёт Shikimori: свой или равный ему id MyAnimeList.
+fn shikimori_id(t: &SourceTitle) -> Option<&str> {
+    t.cross_id("shikimori").or_else(|| t.cross_id("mal"))
+}
+
+/// Что скрываем, решает одно правило (`providers::adult`), а жанры для него знает только Shikimori: у Kitsu, YummyAnime, AniLiberty и Annict яой, юри и
+/// эротика никак не отмечены. Поэтому записи остальных источников сверяются с ним по идентификатору ([`hidden_by_id`]), и вердикт заменяет флаг источника.
+/// Свой голос «18+» источника остаётся в силе. Не подтвердилось (нет общего идентификатора, Shikimori недоступен) — остаётся флаг источника; у кого его
+/// нет (`None`), та запись скрыта. Вердикт попадает в кеш вместе с записью, поэтому повторные показы Shikimori не трогают. `false` — Shikimori не ответил:
+/// такой результат кешируют ненадолго ([`lifetime`]).
+pub(in super::super) async fn verify_adult(state: &AppState, items: &mut [SourceTitle]) -> bool {
+    let needs = |t: &SourceTitle| t.provider != "shikimori" && t.adult != Some(true);
+    let ids: Vec<String> = items
         .iter()
         .filter(|t| needs(t))
-        .filter_map(|t| t.cross_id("mal").map(str::to_string))
+        .filter_map(|t| shikimori_id(t).map(str::to_string))
         .collect();
-    mal_ids.sort();
-    mal_ids.dedup();
-    if mal_ids.is_empty() {
-        return;
+    let (verdict, complete) = hidden_by_id(state, ids).await;
+    for t in items.iter_mut().filter(|t| needs(t)) {
+        if let Some(hidden) = shikimori_id(t).and_then(|id| verdict.get(id)) {
+            t.adult = Some(*hidden);
+        }
     }
-    let mut verdict: std::collections::HashMap<String, bool> = std::collections::HashMap::new();
-    // 1. каталог уже знает тайтл
+    complete
+}
+
+/// Скрывать ли аниме с этими id Shikimori (равны id MyAnimeList): сначала по каталогу, остальное — одним пакетным запросом. Чего нет в ответе, о том
+/// ничего не известно. Второе значение — ответил ли Shikimori (`false` — вердикт неполный из-за сбоя).
+pub async fn hidden_by_id(state: &AppState, mut ids: Vec<String>) -> (HashMap<String, bool>, bool) {
+    let cfg = state.providers.config();
+    ids.sort();
+    ids.dedup();
+    let mut verdict = HashMap::new();
+    let mut complete = true;
+    if ids.is_empty() {
+        return (verdict, true);
+    }
+    // 1. каталог: тайтл уже скрыт или разобран по записи Shikimori
     if let Ok(rows) = sqlx::query_as::<_, (String, bool)>(concat!(
-        "select e.external_id, ",
+        "select e.external_id, bool_or(",
         excluded!("t"),
-        " from catalog.title_external_ids e join catalog.titles t on t.id = e.title_id
-         where e.provider = 'mal' and e.media_type = 'anime' and e.external_id = any($1)"
+        ") from catalog.title_external_ids e join catalog.titles t on t.id = e.title_id
+         where e.provider in ('shikimori', 'mal') and e.media_type = 'anime' and e.external_id = any($1) and (",
+        excluded!("t"),
+        " or exists (select 1 from catalog.source_records r where r.title_id = t.id and r.provider = 'shikimori' and r.media_type = 'anime'))
+         group by e.external_id"
     ))
-    .bind(&mal_ids)
+    .bind(&ids)
     .fetch_all(&state.db)
     .await
     {
         verdict.extend(rows);
     }
-    // 2. остальное — одним запросом к источнику с флагом
-    let rest: Vec<String> = mal_ids
-        .iter()
-        .filter(|m| !verdict.contains_key(*m))
-        .cloned()
+    // 2. остальное — одним запросом
+    let rest: Vec<String> = ids
+        .into_iter()
+        .filter(|id| !verdict.contains_key(id))
         .collect();
     if !rest.is_empty()
         && let Some(checker) = state
             .providers
             .get("shikimori")
-            .filter(|p| p.capabilities().batch_get && p.capabilities().adult_flag)
+            .filter(|p| p.capabilities().batch_get)
     {
         match checker.get_many(Call::api(), &rest).await {
             Ok(page) => {
                 for r in page.items {
-                    let adult = merge::adult_vote(&r, cfg);
-                    if adult || r.adult == Some(false) {
-                        verdict.insert(r.external_id, adult);
-                    }
+                    let hidden = merge::adult_vote(&r, cfg);
+                    verdict.insert(r.external_id, hidden);
                 }
             }
             Err(err) => {
-                tracing::warn!(error = %err, "cannot verify the age flag, records stay hidden")
+                complete = false;
+                tracing::warn!(error = %err, "cannot check the genres, the flags of the source stay")
             }
         }
     }
-    for t in items.iter_mut().filter(|t| needs(t)) {
-        if let Some(adult) = t.cross_id("mal").and_then(|m| verdict.get(m)) {
-            t.adult = Some(*adult);
-        }
-    }
+    (verdict, complete)
 }

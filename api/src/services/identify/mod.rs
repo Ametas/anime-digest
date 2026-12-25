@@ -20,6 +20,7 @@ use crate::{
     services::catalog::{
         brief::{TitleBrief, TitleBriefRow},
         personal,
+        source_search::hidden_by_id,
     },
     state::AppState,
 };
@@ -243,6 +244,9 @@ pub async fn identify(
     } else {
         catalog(state, &ids).await?
     };
+    // каталог тайтла не знает: сервис кадров отмечает только хентай, поэтому спрашиваем общее правило
+    let unknown = ids.iter().filter(|id| !known.contains_key(id));
+    let (hidden, _) = hidden_by_id(state, unknown.map(i64::to_string).collect()).await;
     // тайтл есть в БД, но показывать нельзя (взрослый, скрытый, не проверен): не показываем и не называем
     let mut items: Vec<IdentifyItem> = verdict
         .items
@@ -252,6 +256,13 @@ pub async fn identify(
             Some(Some(t)) => {
                 let t = t.clone();
                 Some(item(r, Some(t)))
+            }
+            None if r
+                .group
+                .mal_id
+                .is_some_and(|m| hidden.get(&m.to_string()) == Some(&true)) =>
+            {
+                None
             }
             None => Some(item(r, None)),
         })

@@ -14,7 +14,7 @@ use super::{
     admission::allowed,
     brief::MangaBrief,
     ingest, merge,
-    source_search::{self, HitName, cache_record, load_record},
+    source_search::{self, HitName, load_record},
     visibility,
 };
 use crate::{
@@ -374,7 +374,6 @@ async fn create_through_creatable(
         };
         match load_record(state, user_id, s, MediaType::Anime, &id).await {
             Ok(other) if !merge::hidden_in_live_search(&other, cfg) => {
-                cache_record(state, s, &other).await;
                 ingest_one(state, &other).await?;
                 return Ok(true);
             }

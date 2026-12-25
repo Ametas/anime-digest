@@ -85,12 +85,29 @@ pub(super) fn record_key(
     format!("{prefix}srcrec:{}:{external_id}", in_section(media, source))
 }
 
+/// Сколько живёт в кеше неполный ответ (жанры не проверены, связей франшизы нет): временный сбой не должен держаться весь срок кеша.
+const INCOMPLETE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Срок кеша ответа источника: полный или, если ответ неполный, не больше минуты.
+pub(in super::super) fn lifetime(
+    settings: &ProviderSettings,
+    complete: bool,
+) -> std::time::Duration {
+    if complete {
+        settings.cache_ttl
+    } else {
+        settings.cache_ttl.min(INCOMPLETE_TTL)
+    }
+}
+
 pub(in super::super) async fn cache_record(
     state: &AppState,
     settings: &ProviderSettings,
     t: &SourceTitle,
+    complete: bool,
 ) {
-    if settings.cache_ttl.is_zero() {
+    let ttl = lifetime(settings, complete);
+    if ttl.is_zero() {
         return;
     }
     if let Ok(raw) = serde_json::to_string(t) {
@@ -102,7 +119,7 @@ pub(in super::super) async fn cache_record(
             &t.external_id,
         );
         let _: Result<(), _> = conn
-            .set_ex::<_, _, ()>(&key, raw, settings.cache_ttl.as_secs().max(1))
+            .set_ex::<_, _, ()>(&key, raw, ttl.as_secs().max(1))
             .await;
     }
 }

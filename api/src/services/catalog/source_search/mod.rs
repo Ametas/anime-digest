@@ -142,9 +142,7 @@ async fn live(
                     has_more,
                     bad,
                 }) => {
-                    if manga.is_none() {
-                        verify_adult(state, &mut items).await;
-                    }
+                    let checked = manga.is_some() || verify_adult(state, &mut items).await;
                     if !bad.is_empty() {
                         // Запись, которую не удалось разобрать, пропускаем; в карантин живой поиск не пишет (каталог не пополняется).
                         tracing::warn!(
@@ -159,11 +157,15 @@ async fn live(
                     {
                         let mut conn = state.redis.clone();
                         let _: Result<(), _> = conn
-                            .set_ex::<_, _, ()>(&key, raw, ttl.as_secs().max(1))
+                            .set_ex::<_, _, ()>(
+                                &key,
+                                raw,
+                                lifetime(settings, checked).as_secs().max(1),
+                            )
                             .await;
                         // каждая запись отдельно: карточка и добавление не ходят в источник, пока кеш жив
                         for t in &c.items {
-                            cache_record(state, settings, t).await;
+                            cache_record(state, settings, t, checked).await;
                         }
                     }
                     found = Some(c);
