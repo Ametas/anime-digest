@@ -26,9 +26,6 @@ const startSupport = "support"
 // supportTTL — сколько после вопроса или ответа команды обычные сообщения уходят в поддержку.
 const supportTTL = 24 * time.Hour
 
-// reactionSent — человеку: сообщение добавлено к разговору.
-const reactionSent = "👌"
-
 // errSpam — человек отмечен как спам, его сообщение никому не передано.
 var errSpam = errors.New("support: the person is marked as spam")
 
@@ -143,11 +140,12 @@ func (h *Hub) sendToSupport(ctx context.Context, s *botmw.Session, from *models.
 		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, key), toMenu(s.Lang)))
 		return
 	}
+	// Сообщение бота всегда последнее в чате: прежнее «Доставлено» удаляется, новое приходит под сообщением человека.
+	key := "hub.support_delivered"
 	if started {
-		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.support_sent"), toMenu(s.Lang)))
-	} else {
-		h.react(ctx, s.ChatID, msgID, reactionSent)
+		key = "hub.support_sent"
 	}
+	h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, key), toMenu(s.Lang)))
 	if err := h.state.Set(ctx, s.TelegramID, state, supportTTL); err != nil {
 		h.log.Warn("support state", "request_id", s.RequestID, "err", err)
 	}
@@ -199,7 +197,7 @@ func (h *Hub) copyToTopic(ctx context.Context, s *botmw.Session, topic, msgID in
 	return nil
 }
 
-// react — тихий ответ «принято». Реакции в чате могут быть выключены, это не ошибка.
+// react — отметка команде, что ответ дошёл. Реакции в чате могут быть выключены, это не ошибка.
 func (h *Hub) react(ctx context.Context, chat int64, msgID int, emoji string) {
 	if _, err := h.tg.SetMessageReaction(ctx, &bot.SetMessageReactionParams{ChatID: chat, MessageID: msgID, Reaction: []models.ReactionType{{
 		Type:              models.ReactionTypeTypeEmoji,

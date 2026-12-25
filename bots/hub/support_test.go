@@ -71,16 +71,19 @@ func TestTheFirstQuestionOpensATopicWithACardAndTheNextOnesJoinIt(t *testing.T) 
 	if len(h.tg.copies) != 1 || h.tg.copies[0].MessageID != 31 || h.tg.copies[0].MessageThreadID != 5 {
 		t.Fatalf("сообщение копируется в топик: %+v", h.tg.copies)
 	}
-	if !strings.Contains(h.tg.lastText(), "Отправлено") || slices.Contains(h.tg.deleted, 31) {
+	if !strings.Contains(h.tg.lastText(), "Доставлено") || slices.Contains(h.tg.deleted, 31) {
 		t.Errorf("подтверждение %q, вопрос остаётся в чате: %v", h.tg.lastText(), h.tg.deleted)
 	}
 
-	sent := len(h.tg.sent)
+	first := 100 + h.tg.nextID // «Доставлено» под первым сообщением
 	photo := person(32, "")
 	photo.Message.Photo = []models.PhotoSize{{FileID: "f"}}
 	h.dispatch(h.ctx(), photo)
-	if len(h.tg.copies) != 2 || h.tg.copies[1].MessageThreadID != 5 || len(h.tg.sent) != sent || h.tg.reactions[0].MessageID != 32 {
-		t.Errorf("второе сообщение добавляется молча, с реакцией: %+v", h.tg.copies)
+	if len(h.tg.copies) != 2 || h.tg.copies[1].MessageThreadID != 5 || len(h.toTopic()) != 1 {
+		t.Errorf("второе сообщение идёт в тот же топик: %+v", h.tg.copies)
+	}
+	if h.tg.lastText() != "✅ Доставлено" || !slices.Contains(h.tg.deleted, first) || len(h.tg.reactions) != 0 {
+		t.Errorf("сообщение бота снова последнее, прежнее удалено, реакций нет: %q %v", h.tg.lastText(), h.tg.deleted)
 	}
 	if h.api.posts[1][1] != 32 || len(h.api.topics) != 1 {
 		t.Errorf("связь копии и сообщения: %v, топики %v", h.api.posts, h.api.topics)
