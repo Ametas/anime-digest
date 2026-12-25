@@ -43,6 +43,7 @@ function MangaDiary() {
     <>
       <QuotaStrip media="manga" />
       <div className={styles.solo}><ContinueSlab media="manga" /></div>
+      <ContinuationsBlock media="manga" />
       <StatusTabs media="manga" view={view} onStatus={(status) => setView({ ...view, status })} tools={<ViewTools mode={mode} onMode={setMode} />}>
         <div className={styles.filters}>
           <Filters media="manga" view={view} onChange={setView} />

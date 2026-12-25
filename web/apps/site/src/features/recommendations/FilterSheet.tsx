@@ -12,7 +12,7 @@ type Mode = 'need' | 'skip';
 type LevelChoice = 'any' | 'low' | 'high';
 
 interface Props {
-  /** У манги нет признаков «побочная» и «приквел»: этих правил для неё нет. */
+  /** У манги нет признака «побочная»: этого правила для неё нет. */
   media: Media;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -113,7 +113,7 @@ export function FilterSheet({ media, open, onOpenChange, facets, filters, set, s
         )}
         <AccordionItem value="rules" title={title('rules')}>
           {media === 'anime' && <SettingRow title={t('recommendations.rules.side')}><Switch aria-label={t('recommendations.rules.side')} checked={side} onCheckedChange={(v) => set({ side: v })} /></SettingRow>}
-          {media === 'anime' && <SettingRow title={t('recommendations.rules.prequels')}><Switch aria-label={t('recommendations.rules.prequels')} checked={filters.prequels} onCheckedChange={(prequels) => set({ prequels })} /></SettingRow>}
+          <SettingRow title={t('recommendations.rules.prequels')}><Switch aria-label={t('recommendations.rules.prequels')} checked={filters.prequels} onCheckedChange={(prequels) => set({ prequels })} /></SettingRow>
           <SettingRow title={t('recommendations.rules.planned')}><Switch aria-label={t('recommendations.rules.planned')} checked={filters.planned} onCheckedChange={(planned) => set({ planned })} /></SettingRow>
         </AccordionItem>
       </Accordion>

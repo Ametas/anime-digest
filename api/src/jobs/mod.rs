@@ -329,7 +329,10 @@ pub async fn run(
             "catalog_manga",
             cfg.catalog_details_interval,
             &stats.catalog,
-            || j.with_sources(catalog::sync_manga_titles(db, registry, &cfg.catalog))
+            || j.with_sources(async {
+                let titles = catalog::sync_manga_titles(db, registry, &cfg.catalog).await?;
+                Ok(titles + catalog::sync_manga_sequels(db, registry, &cfg.catalog).await?)
+            })
         ),
         j.every(
             "catalog_franchise_flags",

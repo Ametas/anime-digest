@@ -17,7 +17,7 @@ export function AlgoView() {
   return <><MediaSwitch /><Picks key={media} media={media} /></>;
 }
 
-/** Подбор раздела. У манги нет разметки тегами и порядка частей, поэтому настроения, «Мой вкус», продолжения и отложенное — только у аниме. */
+/** Подбор раздела. У манги нет разметки тегами, поэтому настроения, «Мой вкус» и отложенное — только у аниме. */
 function Picks({ media }: { media: Media }) {
   const { t } = useTranslation('site');
   const { number } = useFormat();
@@ -46,7 +46,8 @@ function Picks({ media }: { media: Media }) {
 
   return (
     <div className={styles.screen}>
-      {media === 'anime' && <><ContinuationsBlock /><OnHoldBlock /></>}
+      <ContinuationsBlock media={media} />
+      {media === 'anime' && <OnHoldBlock />}
       <Toolbar media={media} facets={facets.data} filters={filters} set={set} side={side ?? false} pool={head?.pool} />
 
       {list.isError ? (

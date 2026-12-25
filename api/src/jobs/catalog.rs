@@ -375,7 +375,7 @@ pub async fn sync_unbulked_titles(
 }
 
 /// Манга, которая ещё выходит: статус, главы и тома меняются, а обход популярного до неё доходит редко. Запись запрашивается по номеру у источника,
-/// который её дал, самые давние первыми; невернувшаяся отмечается свежей, чтобы не занимать пачку каждый прогон.
+/// который её дал, самые давние первыми; так же добираются записи, принятые до появления связей (`sequels`). Невернувшаяся отмечается свежей, чтобы не занимать пачку каждый прогон.
 pub async fn sync_manga_titles(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
     let limit = cfg.details_per_run.clamp(1, 50) as i64;
     let mut saved = 0;
@@ -385,7 +385,7 @@ pub async fn sync_manga_titles(db: &PgPool, reg: &Registry, cfg: &CatalogConfig)
         };
         let ids: Vec<String> = sqlx::query_scalar(
             "select r.external_id from catalog.source_records r join catalog.titles t on t.id = r.title_id
-             where r.provider = $1 and r.media_type = 'manga' and (t.release_status in ('anons', 'ongoing', 'paused') or t.synced_at is null)
+             where r.provider = $1 and r.media_type = 'manga' and (t.release_status in ('anons', 'ongoing', 'paused') or t.synced_at is null or r.payload -> 'sequels' is null)
                and r.fetched_at < now() - make_interval(secs => $2)
              order by r.fetched_at limit $3",
         )
@@ -406,6 +406,46 @@ pub async fn sync_manga_titles(db: &PgPool, reg: &Registry, cfg: &CatalogConfig)
         }
     }
     Ok(saved)
+}
+
+/// Следующие части манги из дневников, которых ещё нет в каталоге: обход популярного до многих не доходит. Чего источник не вернул, просим снова через месяц.
+pub async fn sync_manga_sequels(db: &PgPool, reg: &Registry, cfg: &CatalogConfig) -> Result<usize> {
+    let Some(shiki) = reg.get("shikimori").filter(|p| reg.is_enabled(p.code())) else {
+        return Ok(0);
+    };
+    let Some(manga) = shiki.manga().filter(|_| reg.config().manga.get()) else {
+        return Ok(0);
+    };
+    let ids: Vec<String> = sqlx::query_scalar(
+        "update catalog.manga_sequels s set asked_at = now()
+         where s.next_external_id in (
+             select q.next_external_id from catalog.manga_sequels q
+             where (q.asked_at is null or q.asked_at < now() - interval '30 days')
+               and exists (select 1 from diary.entries e where e.title_id = q.title_id and e.status <> 'planned')
+               and not exists (select 1 from catalog.title_external_ids x
+                               where x.provider = 'shikimori' and x.media_type = 'manga' and x.external_id = q.next_external_id)
+             group by q.next_external_id order by q.next_external_id limit $1)
+         returning s.next_external_id",
+    )
+    .bind(cfg.details_per_run.clamp(1, 50) as i64)
+    .fetch_all(db)
+    .await?;
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    match manga.get_manga(Call::worker(), &ids).await {
+        Ok(page) => ingest_page(db, reg, MediaType::Manga, "shikimori", &page).await,
+        Err(err) => {
+            stop("shikimori", "catalog_manga_sequels", &err);
+            sqlx::query(
+                "update catalog.manga_sequels set asked_at = null where next_external_id = any($1)",
+            )
+            .bind(&ids)
+            .execute(db)
+            .await?;
+            Ok(0)
+        }
+    }
 }
 
 /// Отмечает записи источника свежими.

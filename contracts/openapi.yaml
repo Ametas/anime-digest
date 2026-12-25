@@ -6683,6 +6683,16 @@ paths:
         являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
       operationId: get_continuations
       parameters:
+      - name: media
+        in: query
+        description: 'Раздел: аниме (по умолчанию) или манга.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       - name: limit
         in: query
         description: Сколько продолжений вернуть, 1–50 (по умолчанию 20).

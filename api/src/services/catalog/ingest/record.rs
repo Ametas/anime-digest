@@ -63,10 +63,32 @@ pub(super) async fn try_ingest(
                 .bind(key)
                 .execute(&mut *tx)
                 .await?;
+            if let Some(next) = &rec.sequels {
+                store_sequels(tx, title_id, next).await?;
+            }
         }
         _ => {}
     }
     Ok(outcome)
+}
+
+/// Следующие части манги: набор источника заменяет прежний, отметка о запросе у оставшихся сохраняется.
+async fn store_sequels(tx: &mut PgConnection, title_id: i64, next: &[String]) -> Result<()> {
+    sqlx::query(
+        "delete from catalog.manga_sequels where title_id = $1 and next_external_id <> all($2)",
+    )
+    .bind(title_id)
+    .bind(next)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "insert into catalog.manga_sequels (title_id, next_external_id) select $1, unnest($2::text[]) on conflict do nothing",
+    )
+    .bind(title_id)
+    .bind(next)
+    .execute(&mut *tx)
+    .await?;
+    Ok(())
 }
 
 /// Принимает одну запись источника: сопоставление с тайтлом → соответствия id → запись источника → пересборка и расписание.

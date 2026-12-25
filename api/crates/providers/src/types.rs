@@ -181,6 +181,9 @@ pub struct SourceTitle {
     pub cross_ids: Vec<CrossId>,
     /// Слаг франшизы у источника (для будущей группировки).
     pub franchise: Option<String>,
+    /// Манга: номера следующих частей у источника (пусто — продолжения нет). `None` — источник о связях не сообщал: аниме и записи до 25.12.2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequels: Option<Vec<String>>,
     /// Страница тайтла у источника.
     pub url: Option<String>,
 }

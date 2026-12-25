@@ -9,7 +9,7 @@ export function useWhy() {
   const tagName = (m: Recommendation['matched_tags'][number]) => (m.bucket ? t(`recommendations.tags.${m.bucket}`, { tag: m.ru }) : m.ru);
   /** Одна самая понятная причина для тесных мест: главная страница, «Ваш вечер». */
   const brief = (r: Recommendation): string | null => {
-    if (r.tag === 'sequel') return t(r.in_progress ? 'recommendations.why.brief.sequelWatching' : 'recommendations.why.brief.sequel');
+    if (r.tag === 'sequel') return t(r.in_progress ? 'recommendations.why.brief.sequelWatching' : 'recommendations.why.brief.sequel', { context: wordsFor(mediaOf(r.title)) });
     if (r.similar_to[0]) return t('recommendations.why.brief.similar', { title: r.similar_to[0] });
     if (r.watched_with) return t('recommendations.why.brief.watchedWith', { name: r.watched_with, context: wordsFor(mediaOf(r.title)) });
     if (r.original_of) return t('recommendations.why.brief.original', { name: r.original_of });
@@ -17,7 +17,7 @@ export function useWhy() {
     return favourite.length > 0 ? t('recommendations.why.brief.favourite', { list: list.format(favourite.slice(0, 2)) }) : null;
   };
   const full = (r: Recommendation): string | null => {
-    if (r.tag === 'sequel' && r.after) return t(r.in_progress ? 'recommendations.why.sequelWatching' : 'recommendations.why.sequel', { name: r.after.name });
+    if (r.tag === 'sequel' && r.after) return t(r.in_progress ? 'recommendations.why.sequelWatching' : 'recommendations.why.sequel', { name: r.after.name, context: wordsFor(mediaOf(r.title)) });
     const context = wordsFor(mediaOf(r.title));
     const parts = [
       r.original_of ? t('recommendations.why.original', { name: r.original_of }) : null,

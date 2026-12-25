@@ -151,7 +151,7 @@ pub(crate) fn manga(id: i64, name: &str, russian: &str) -> Value {
     json!({
         "id": id.to_string(), "malId": id.to_string(), "name": name, "russian": russian, "kind": "manga", "score": 9.4,
         "status": "ongoing", "chapters": 0, "volumes": 0, "airedOn": {"date": "1989-08-25"}, "isCensored": false,
-        "genres": [{"id": "56", "name": "Action", "russian": "Экшен", "kind": "genre"}], "franchise": "berserk"
+        "genres": [{"id": "56", "name": "Action", "russian": "Экшен", "kind": "genre"}], "franchise": "berserk", "related": []
     })
 }
 

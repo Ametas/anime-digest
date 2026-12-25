@@ -56,6 +56,10 @@ fn ensure_media(state: &AppState, media: MediaType) -> Result<(), ApiError> {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ContinuationsParams {
+    /// Раздел: аниме (по умолчанию) или манга.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
     /// Сколько продолжений вернуть, 1–50 (по умолчанию 20).
     pub limit: Option<i64>,
 }
@@ -80,12 +84,13 @@ pub async fn continuations(
     ctx: AuthContext,
     ApiQuery(p): ApiQuery<ContinuationsParams>,
 ) -> Result<Json<Continuations>, ApiError> {
-    ensure_enabled(&state)?;
+    ensure_media(&state, p.media)?;
     Ok(Json(
         continuations::list(
             &state.db,
             state.providers.config(),
             ctx.user_id,
+            p.media,
             p.limit.unwrap_or(continuations::DEFAULT_LIMIT),
         )
         .await?,
