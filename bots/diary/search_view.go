@@ -26,7 +26,10 @@ type searchScreen struct {
 	Mode    string // modeTitles или modeFranchises (действует, только если источник отдаёт франшизы)
 	Page    int
 	Result  *apiclient.SourceSearchPage // nil: результатов ещё нет (идёт запрос или экран ожидания)
-	Waiting bool                        // экран ожидания: в таблице «Ищу…», кнопки источников и режима остаются на месте
+	// Media — раздел поиска; Sections — показать переключатель «Аниме / Манга».
+	Media    apiclient.MediaType
+	Sections bool
+	Waiting  bool // экран ожидания: в таблице «Ищу…», кнопки источников и режима остаются на месте
 }
 
 func sourceName(sources []apiclient.SourceInfo, code string) string {
@@ -40,8 +43,8 @@ func sourceName(sources []apiclient.SourceInfo, code string) string {
 
 // supportsFranchises — отдаёт ли источник франшизы (по заявленным возможностям из списка источников).
 func supportsFranchises(sources []apiclient.SourceInfo, code string) bool {
-	if code == "" { // первым API ищет в каталоге, а он франшизы знает
-		return true
+	if code == "" { // первым API ищет в каталоге: он и отвечает, есть ли франшизы
+		code = catalogSource
 	}
 	for _, s := range sources {
 		if s.Code == code {
@@ -140,7 +143,11 @@ func hitButton(lang string, h apiclient.SourceHit, back string) Button {
 	if h.TitleId != nil {
 		b = btn(hitLine(lang, h), actTitle, strconv.FormatInt(*h.TitleId, 10), back)
 	} else {
-		b = btn(hitLine(lang, h), actSourceItem, h.Source, h.ExternalId, back)
+		item := actSourceItem
+		if h.Manga != nil {
+			item = actMangaItem
+		}
+		b = btn(hitLine(lang, h), item, h.Source, h.ExternalId, back)
 	}
 	if h.InDiary != nil {
 		b.Style = styleSuccess
@@ -374,6 +381,12 @@ func searchScreenView(sc searchScreen) View {
 		attribution = attributionText(res.Attribution)
 	}
 	srcs, modes := sourceButtons(sc), modeButtons(sc)
+	var sections []Button
+	if sc.Sections {
+		sections = mediaRow(sc.Lang, sectionOr(sc.Media), func(m apiclient.MediaType) string {
+			return cbData(actSearchMedia, sc.SID, inSection(m, "a"))
+		})
+	}
 
 	text := head
 	if message != "" {
@@ -391,11 +404,11 @@ func searchScreenView(sc searchScreen) View {
 	if attribution != "" {
 		rich.WriteString(spa.RichParagraph(attribution))
 	}
-	rich.WriteString(bubbleButtons(srcs, modes))
+	rich.WriteString(bubbleButtons(sections, srcs, modes))
 	v.Rich = rich.String()
 
 	// Без Rich Messages: те же кнопки обычной клавиатурой — источники и режим, затем результаты и страницы.
-	for _, r := range [][]Button{srcs, modes} {
+	for _, r := range [][]Button{sections, srcs, modes} {
 		if len(r) > 0 {
 			v.Inline = append(v.Inline, r)
 		}

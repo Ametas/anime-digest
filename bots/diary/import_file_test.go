@@ -57,7 +57,7 @@ func TestFileImportAsksForTheDocumentAndPassesItToTheAPI(t *testing.T) {
 	b.withFile("<myanimelist/>", nil)
 
 	b.press("im", 50, false)
-	if !hasData(importSourceView("ru"), "imf") {
+	if !hasData(importSourceView("ru", false), "imf") {
 		t.Fatal("на экране выбора нет кнопки «Из файла»")
 	}
 	b.press("imf", 50, false)

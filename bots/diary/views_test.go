@@ -77,7 +77,7 @@ func checkScreen(t *testing.T, name string, v View, limit int) {
 
 func TestMenuShowsCountsLimitAndOneTapLists(t *testing.T) {
 	sum := apiclient.Summary{Counts: apiclient.StatusCounts{Watching: 2, Planned: 1, Completed: 3}, Total: 6, Used: 6, Limit: p(int64(300))}
-	v := menuView("ru", &sum)
+	v := menuView("ru", &sum, nil)
 	checkScreen(t, "menu", v, maxText)
 	// счётчики по статусам — в тексте, а список открывается одной кнопкой «Мой дневник» (вкладки и фильтры — на экране списка)
 	for _, want := range []string{"Всего: 6", "занято 6 из 300", "Смотрю 2", "Запланировано 1", "Просмотрено 3", "Мой дневник (6)", "Поиск"} {
@@ -89,12 +89,12 @@ func TestMenuShowsCountsLimitAndOneTapLists(t *testing.T) {
 		t.Error("список открывается одной кнопкой по памяти, поиск — одним касанием, отдельных кнопок статусов на главной нет")
 	}
 	// без лимита (Pro) и пустой дневник
-	empty := menuView("ru", &apiclient.Summary{})
+	empty := menuView("ru", &apiclient.Summary{}, nil)
 	if !strings.Contains(empty.Text, "Пока пусто") || strings.Contains(empty.Text, "занято") {
 		t.Errorf("пустое меню: %q", empty.Text)
 	}
 	// без сводки (API недоступен) меню всё равно открывается и позволяет искать
-	if v := menuView("ru", nil); !hasData(v, "sq") {
+	if v := menuView("ru", nil, nil); !hasData(v, "sq") {
 		t.Error("меню без сводки должно содержать поиск")
 	}
 }
@@ -386,7 +386,7 @@ func TestEveryTextKeyUsedByTheViewsExists(t *testing.T) {
 	e.Note = p("n")
 	card := cardFromEntry(e)
 	for name, v := range map[string]View{
-		"menu":       menuView("ru", &apiclient.Summary{Total: 1, Limit: p(int64(3))}),
+		"menu":       menuView("ru", &apiclient.Summary{Total: 1, Limit: p(int64(3))}, nil),
 		"search":     searchPromptView("ru"),
 		"card":       cardView("ru", card, "m", cardOpts{}),
 		"done":       cardView("ru", card, "m", cardOpts{JustCompleted: true}),
@@ -494,7 +494,7 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 // ---------- импорт ----------
 
 func TestImportSourceScreenOffersShikimoriKitsuAndTheInstructionForOtherSites(t *testing.T) {
-	v := importSourceView("ru")
+	v := importSourceView("ru", false)
 	checkScreen(t, "import-source", v, maxText)
 	if !hasData(v, "ims") || !hasData(v, "imk") || !hasData(v, "imf") || !hasData(v, "imy") || !hasData(v, "imh") || !strings.Contains(texts(v), "Kitsu") {
 		t.Errorf("%v", allButtons(v))

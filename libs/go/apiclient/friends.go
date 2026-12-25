@@ -59,8 +59,8 @@ func (h *Hub) FriendPrefs(ctx context.Context, linkID int64, level *PrefLevel, a
 }
 
 // FriendDiary — дневник друга в пределах выданного им уровня; клиент не кеширует ответ.
-func (h *Hub) FriendDiary(ctx context.Context, linkID int64, status *Status, cursor string, limit int64) (*FriendDiary, error) {
-	p := &GetFriendDiaryParams{Limit: &limit, Status: status}
+func (h *Hub) FriendDiary(ctx context.Context, linkID int64, media MediaType, status *Status, cursor string, limit int64) (*FriendDiary, error) {
+	p := &GetFriendDiaryParams{Limit: &limit, Status: status, Media: inMedia[GetFriendDiaryParamsMedia](media)}
 	if cursor != "" {
 		p.Cursor = &cursor
 	}

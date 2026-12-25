@@ -23,7 +23,7 @@ func (b *Bot) showImport(ctx context.Context, s *botmw.Session, cur msgRef) {
 		return
 	}
 	if job == nil {
-		b.render(ctx, s, cur, importSourceView(s.Lang))
+		b.render(ctx, s, cur, importSourceView(s.Lang, b.mangaOn(ctx)))
 		return
 	}
 	ref := b.render(ctx, s, cur, importView(s.Lang, job, b.buyProRows(ctx, s)))
@@ -44,7 +44,9 @@ func (b *Bot) refreshImport(ctx context.Context, s *botmw.Session, cur msgRef, i
 
 // askNick: выбран источник — просим ник и ждём его текстом. Пустой источник — прежняя кнопка Shikimori.
 func (b *Bot) askNick(ctx context.Context, s *botmw.Session, cur msgRef, source string) {
-	source = importSourceOrDefault(source)
+	if source == "" {
+		source = "shikimori"
+	}
 	ref := b.render(ctx, s, cur, importAskView(s.Lang, source))
 	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmNick, MsgID: ref.ID, Arg: source})
 }
@@ -53,8 +55,8 @@ func (b *Bot) askNick(ctx context.Context, s *botmw.Session, cur msgRef, source 
 func (b *Bot) startImport(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, nick string) {
 	b.screen().Forget(ctx, s.ChatID, m.ID)
 	cur := b.liveOr(ctx, s, fsm.MsgID)
-	source := importSourceOrDefault(fsm.Arg)
-	job, err := b.api.ImportStart(ctx, source, nick)
+	media, source := importTarget(fsm.Arg)
+	job, err := b.api.ImportStart(ctx, media, source, nick)
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
 			b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick", "source", importSourceName(source)),
@@ -180,6 +182,8 @@ func (b *Bot) routeImport(ctx context.Context, s *botmw.Session, cur msgRef, cb 
 		b.askNick(ctx, s, cur, "kitsu")
 	case actImportYummy:
 		b.askNick(ctx, s, cur, "yummyanime")
+	case actImportManga:
+		b.askNick(ctx, s, cur, importMangaSource)
 	case actImportFile:
 		b.askFile(ctx, s, cur)
 	case actImportHelp:

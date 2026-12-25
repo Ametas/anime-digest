@@ -42,6 +42,11 @@ func statusLabel(lang string, status apiclient.Status) string {
 	return i18n.T(lang, "diary.status_"+string(status))
 }
 
+// statusIn — название статуса в разделе: у манги «Читаю» и «Прочитано».
+func statusIn(lang string, media apiclient.MediaType, status apiclient.Status) string {
+	return words(lang, media, "diary.status_"+string(status))
+}
+
 func kindLabel(lang string, kind *string) string {
 	if kind == nil || *kind == "" {
 		return ""

@@ -52,7 +52,7 @@ func init() {
 		"diary.rel_ongoing":     "выходит",
 		"diary.rel_released":    "вышел",
 		// поиск
-		"diary.search_prompt":      "Введите название аниме (по-русски или по-японски, опечатки не страшны):",
+		"diary.search_prompt":      "Введите название аниме или манги (по-русски или по-японски, опечатки не страшны):",
 		"diary.source_catalog":     "Каталог",
 		"diary.search_wait_short":  ":search: Ищу…",
 		"diary.mode_titles":        "По тайтлам",
@@ -238,7 +238,7 @@ func init() {
 		"diary.err_no_episode": "Следующая серия ещё не вышла.",
 		"diary.err_rate_limit": "Слишком много запросов, подождите минуту.",
 		"diary.stale_button":   "Кнопка устарела",
-		"diary.unknown_input":  "Не понял. Откройте меню или введите название аниме для поиска.",
+		"diary.unknown_input":  "Не понял. Откройте меню или введите название для поиска.",
 		// статистика
 		"diary.stats_title_month":  ":stats: Статистика · за месяц",
 		"diary.btn_period_month":   "Месяц",

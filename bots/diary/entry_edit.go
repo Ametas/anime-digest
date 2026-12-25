@@ -17,6 +17,9 @@ func (b *Bot) patchAndShow(ctx context.Context, s *botmw.Session, cur msgRef, id
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
 	e, err := b.api.DiaryPatch(ctx, id, p)
+	if p.Volumes != nil && apiclient.IsCode(err, "invalid_payload") {
+		return words(s.Lang, manga, "diary.err_no_episode")
+	}
 	if err != nil {
 		return b.entryFailed(ctx, s, cur, err, back)
 	}
@@ -88,8 +91,20 @@ func (b *Bot) pickRating(ctx context.Context, s *botmw.Session, cur msgRef, id i
 	b.render(ctx, s, cur, ratingView(s.Lang, cardFromEntry(e), back))
 }
 
-// askEpisode просит ввести номер серии текстом: быстрее, чем нажимать «+1» много раз.
-func (b *Bot) askEpisode(ctx context.Context, s *botmw.Session, cur msgRef, id int64, back string) string {
+// counter — что отмечают числом: серию (у манги главу) или том манги. Экран ввода, разбор и ответы у них общие.
+type counter struct {
+	fsm    string
+	prompt func(lang string, c cardData, back, hint string) View
+	patch  func(n int32) apiclient.EntryPatch
+}
+
+var (
+	episodes = counter{fsmEpisode, episodePromptView, func(n int32) apiclient.EntryPatch { return apiclient.EntryPatch{Progress: &n} }}
+	volumes  = counter{fsmVolume, volumePromptView, func(n int32) apiclient.EntryPatch { return apiclient.EntryPatch{Volumes: &n} }}
+)
+
+// askNumber просит ввести номер текстом: быстрее, чем нажимать «+1» много раз.
+func (b *Bot) askNumber(ctx context.Context, s *botmw.Session, cur msgRef, what counter, id int64, back string) string {
 	if id == 0 {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
@@ -97,42 +112,42 @@ func (b *Bot) askEpisode(ctx context.Context, s *botmw.Session, cur msgRef, id i
 	if err != nil {
 		return b.entryFailed(ctx, s, cur, err, back)
 	}
-	ref := b.render(ctx, s, cur, episodePromptView(s.Lang, cardFromEntry(e), back, ""))
-	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: fsmEpisode, MsgID: ref.ID, TitleID: id, Back: back})
+	ref := b.render(ctx, s, cur, what.prompt(s.Lang, cardFromEntry(e), back, ""))
+	_ = b.store.SetFSM(ctx, s.TelegramID, FSM{Kind: what.fsm, MsgID: ref.ID, TitleID: id, Back: back})
 	return ""
 }
 
-// saveEpisode: пришёл номер серии. Целевое значение уходит в API; допустимость (серия ещё не вышла, больше числа серий) решает он:
+// saveNumber: пришёл номер. Целевое значение уходит в API; допустимость (серия ещё не вышла, больше числа серий) решает он:
 // отказ — подсказка, ожидание сохраняется.
-func (b *Bot) saveEpisode(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, text string) {
+func (b *Bot) saveNumber(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, what counter, text string) {
 	b.screen().Forget(ctx, s.ChatID, m.ID)
 	cur := b.liveOr(ctx, s, fsm.MsgID)
-	n, err := strconv.Atoi(strings.TrimSpace(text))
-	if err != nil || n < 0 || n > 100000 {
-		e, derr := b.api.DiaryEntry(ctx, fsm.TitleID)
-		if derr != nil {
+	// снова экран ввода с подсказкой; записи уже нет — её ошибка
+	again := func(hint string) {
+		e, err := b.api.DiaryEntry(ctx, fsm.TitleID)
+		if err != nil {
 			_ = b.store.ClearFSM(ctx, s.TelegramID)
-			b.entryFailed(ctx, s, cur, derr, fsm.Back)
+			b.entryFailed(ctx, s, cur, err, fsm.Back)
 			return
 		}
-		b.render(ctx, s, cur, episodePromptView(s.Lang, cardFromEntry(e), fsm.Back, i18n.T(s.Lang, "diary.episode_nan")))
+		c := cardFromEntry(e)
+		b.render(ctx, s, cur, what.prompt(s.Lang, c, fsm.Back, words(s.Lang, c.Media, hint)))
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(text))
+	if err != nil || n < 0 || n > 100000 {
+		again("diary.episode_nan")
 		return
 	}
-	target := int32(n)
-	e, err := b.api.DiaryPatch(ctx, fsm.TitleID, apiclient.EntryPatch{Progress: &target})
-	if err != nil {
-		if apiclient.IsCode(err, "invalid_payload") {
-			cur2, derr := b.api.DiaryEntry(ctx, fsm.TitleID)
-			if derr == nil {
-				b.render(ctx, s, cur, episodePromptView(s.Lang, cardFromEntry(cur2), fsm.Back, i18n.T(s.Lang, "diary.err_no_episode")))
-				return
-			}
-		}
-		_ = b.store.ClearFSM(ctx, s.TelegramID)
-		b.entryFailed(ctx, s, cur, err, fsm.Back)
+	e, err := b.api.DiaryPatch(ctx, fsm.TitleID, what.patch(int32(n)))
+	if apiclient.IsCode(err, "invalid_payload") {
+		again("diary.err_no_episode")
 		return
 	}
 	_ = b.store.ClearFSM(ctx, s.TelegramID)
+	if err != nil {
+		b.entryFailed(ctx, s, cur, err, fsm.Back)
+		return
+	}
 	b.render(ctx, s, cur, b.entryView(ctx, s, e, fsm.Back))
 }
 
