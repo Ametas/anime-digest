@@ -11,7 +11,7 @@ use crate::{
         brief::{TitleBrief, TitleBriefRow},
         personal,
     },
-    services::providers::ProvidersConfig,
+    services::providers::{MediaType, ProvidersConfig},
 };
 
 /// Сколько скрытых тайтлов показываем списком (старые остаются скрытыми, но выше предела не выводятся).
@@ -40,7 +40,7 @@ struct Row {
 pub async fn dismiss(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiError> {
     let exists: bool = sqlx::query_scalar(concat!(
         "select exists (select 1 from catalog.titles t where t.id = $1 and ",
-        visible!("t"),
+        visible_any!("t"),
         ")"
     ))
     .bind(title_id)
@@ -69,22 +69,24 @@ pub async fn restore(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), Api
     Ok(())
 }
 
-/// Скрытые тайтлы, последние первыми.
+/// Скрытые тайтлы раздела, последние первыми.
 pub async fn list(
     db: &PgPool,
     cfg: &ProvidersConfig,
     user_id: i64,
+    media: MediaType,
 ) -> Result<DismissedList, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
         ", d.created_at from diary.recommendation_dismissals d join catalog.titles t on t.id = d.title_id
          where d.user_id = $1 and ",
-        visible!("t"),
+        visible_media!("t", "$3"),
         " order by d.created_at desc, t.id limit $2"
     ))
     .bind(user_id)
     .bind(LIST_LIMIT)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let mut items: Vec<Dismissed> = rows

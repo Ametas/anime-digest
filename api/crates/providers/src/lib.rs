@@ -124,6 +124,13 @@ pub trait MangaCatalog: Send + Sync {
         ids: &[String],
     ) -> Result<Page<SourceTitle>, ProviderError>;
 
+    /// Популярная манга, страница `page` (с 1): наполнение каталога для подбора. Только с разрешённым обходом (`bulk_crawl`).
+    async fn popular_manga(
+        &self,
+        call: Call,
+        page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError>;
+
     /// Публичный список манги пользователя целиком (`ListEntry::progress` — главы).
     async fn manga_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError>;
 }
@@ -239,7 +246,12 @@ pub trait Provider: Send + Sync {
     }
 
     /// «С этим смотрят»: внешние id тайтлов, похожих на `external_id`, в порядке источника (самые похожие первыми). Пустой список — похожих нет.
-    async fn similar(&self, _call: Call, _external_id: &str) -> Result<Vec<String>, ProviderError> {
+    async fn similar(
+        &self,
+        _media: MediaType,
+        _call: Call,
+        _external_id: &str,
+    ) -> Result<Vec<String>, ProviderError> {
         Err(ProviderError::Unsupported("similar"))
     }
 

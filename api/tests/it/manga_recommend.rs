@@ -1,0 +1,258 @@
+//! Подбор «Что почитать» (`docs/manga/recommendations.md`): каталог наполняет воркер, новичку советуют по его аниме. Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
+
+use crate::{
+    common::{TOK_DIARY, TestApp, shiki::MockShiki},
+    friends::call,
+    manga::{manga, reader},
+};
+use anime_api::{
+    jobs::catalog::{CatalogConfig, sync_popular_page},
+    services::recommend::co_watch_sync,
+};
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+const USER: i64 = 7970;
+const PATH: &str = "/v1/me/recommendations";
+
+/// Манга источника: слаг истории, жанр и сколько людей держит её в списках.
+fn title(id: i64, name: &str, series: Option<&str>, genre: &str, members: i64) -> Value {
+    let mut m = manga(id, name, name);
+    m["franchise"] = json!(series);
+    m["genres"] =
+        json!([{"id": genre.len().to_string(), "name": genre, "russian": genre, "kind": "genre"}]);
+    m["statusesStats"] = json!([{"status": "completed", "count": members}]);
+    m["score"] = json!(8.0);
+    m
+}
+
+/// Каталог источника: «Берсерк» (2) с побочной историей (3), похожий на него «Клеймор» (4), популярная «Нана» (5), «Бродяга» (6) и хентай (7).
+fn fill(mock: &MockShiki) {
+    let mut st = mock.state.lock().unwrap();
+    for m in [
+        title(2, "Берсерк", Some("berserk"), "Action", 500),
+        title(3, "Берсерк: пролог", Some("berserk"), "Action", 100),
+        title(4, "Клеймор", None, "Action", 300),
+        title(5, "Нана", Some("nana"), "Romance", 900),
+        title(6, "Бродяга", None, "Action", 200),
+        title(7, "Скрытое", None, "Hentai", 999),
+    ] {
+        st.mangas
+            .insert(m["id"].as_str().unwrap().parse().unwrap(), m);
+    }
+    st.manga_similar.insert(2, vec![4, 777]);
+}
+
+async fn crawl(app: &TestApp) -> usize {
+    sync_popular_page(&app.pool, &app.providers, &CatalogConfig::default())
+        .await
+        .unwrap()
+}
+
+async fn picks(app: &TestApp, query: &str) -> Vec<Value> {
+    let r = app.get(&format!("{PATH}?{query}"), TOK_DIARY, USER).await;
+    assert_eq!(r.status, StatusCode::OK, "{query}: {:?}", r.body);
+    r.body["items"].as_array().unwrap().clone()
+}
+
+fn names(items: &[Value]) -> Vec<&str> {
+    items
+        .iter()
+        .map(|i| i["title"]["name"].as_str().unwrap())
+        .collect()
+}
+
+/// Каталог наполнен, списки похожих загружены, у «Аниме два» та же история, что у «Берсерка».
+async fn ready(pool: &PgPool, mock: &MockShiki) -> TestApp {
+    let app = reader(pool, mock).await;
+    fill(mock);
+    let body = json!({"source": "shikimori", "external_id": "2", "media": "anime", "status": "completed", "rating": 9});
+    let r = app
+        .post("/v1/me/diary/entries/from-source", TOK_DIARY, USER, body)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    crawl(&app).await;
+    co_watch_sync::refresh_manga(&app.pool, &app.providers, 50)
+        .await
+        .unwrap();
+    sqlx::query(
+        "with f as (insert into catalog.franchises default values returning id),
+              k as (insert into catalog.franchise_keys (provider, key, franchise_id) select 'shikimori', 'berserk', id from f)
+         insert into catalog.franchise_titles (title_id, franchise_id)
+         select t.id, f.id from catalog.titles t, f where t.media_type = 'anime'",
+    )
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    app
+}
+
+#[sqlx::test]
+async fn the_worker_fills_the_catalog_and_then_loads_similar_lists(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = reader(&pool, &mock).await;
+    fill(&mock);
+    let refresh = || co_watch_sync::refresh_manga(&app.pool, &app.providers, 50);
+    assert_eq!(refresh().await.unwrap(), 0, "каталог пуст, списки рано");
+
+    // за проход — по странице каждого раздела: одно аниме и пять видимых манг
+    assert_eq!(crawl(&app).await, 6);
+    let series: Vec<(String, Option<String>)> = sqlx::query_as(
+        "select name_ru, series_key from catalog.titles where media_type = 'manga' order by members desc",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    let known: Vec<(&str, Option<&str>)> = series
+        .iter()
+        .map(|(n, s)| (n.as_str(), s.as_deref()))
+        .collect();
+    assert_eq!(
+        known,
+        [
+            ("Нана", Some("nana")),
+            ("Берсерк", Some("berserk")),
+            ("Клеймор", None),
+            ("Бродяга", None),
+            ("Берсерк: пролог", Some("berserk")),
+        ]
+    );
+    // во франшизы аниме манга не попала
+    let linked: i64 = sqlx::query_scalar(
+        "select count(*) from catalog.franchise_titles f join catalog.titles t on t.id = f.title_id where t.media_type = 'manga'",
+    )
+    .fetch_one(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(linked, 0);
+
+    // круг пройден: списки загружаются, повторно их не просят, номер 2 у аниме и манги не путается
+    assert_eq!(refresh().await.unwrap(), 5);
+    assert_eq!(refresh().await.unwrap(), 0);
+    assert_eq!(mock.count("/api/mangas/2/similar"), 1);
+    let links: Vec<(String, String)> = sqlx::query_as(
+        "select a.name_ru, b.name_ru from catalog.title_similar s join catalog.titles a on a.id = s.title_id join catalog.titles b on b.id = s.similar_id",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    assert_eq!(links, [("Берсерк".to_string(), "Клеймор".to_string())]);
+}
+
+#[sqlx::test]
+async fn without_the_manga_switch_nothing_is_loaded_or_shown(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    fill(&mock);
+    let app = TestApp::with_vars(
+        pool,
+        &[
+            ("SHIKIMORI_BASE_URL", mock.url.as_str()),
+            ("RECOMMENDATIONS_ENABLED", "true"),
+        ],
+    )
+    .await;
+    app.user_id(USER).await;
+    crawl(&app).await;
+    let titles: i64 =
+        sqlx::query_scalar("select count(*) from catalog.titles where media_type = 'manga'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    assert_eq!(titles, 0);
+    for path in ["", "/facets", "/dismissed"] {
+        let r = app
+            .get(&format!("{PATH}{path}?media=manga"), TOK_DIARY, USER)
+            .await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{path}");
+        let r = app.get(&format!("{PATH}{path}"), TOK_DIARY, USER).await;
+        assert_eq!(r.status, StatusCode::OK, "{path}");
+    }
+}
+
+#[sqlx::test]
+async fn an_anime_viewer_gets_the_original_and_what_is_like_it(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = ready(&pool, &mock).await;
+    let items = picks(&app, "media=manga").await;
+    let shown = names(&items);
+    assert_eq!(
+        shown.len(),
+        4,
+        "у истории одна запись, хентая нет: {shown:?}"
+    );
+    let place = |n: &str| shown.iter().position(|x| *x == n).unwrap();
+    assert!(place("Клеймор") < place("Бродяга"), "{shown:?}");
+    assert!(place("Берсерк") < place("Бродяга"), "{shown:?}");
+    let of = |n: &str| &items[place(n)];
+    assert_eq!(of("Берсерк")["original_of"], "Аниме два");
+    assert_eq!(of("Клеймор")["watched_with"], "Аниме два");
+    assert!(of("Нана")["original_of"].is_null() && of("Нана")["watched_with"].is_null());
+    assert!(of("Берсерк")["title"]["manga"].is_object());
+
+    // разделы не смешиваются
+    let anime = picks(&app, "").await;
+    assert!(
+        anime.iter().all(|i| i["title"]["manga"].is_null()),
+        "{anime:?}"
+    );
+    let f = app
+        .get(&format!("{PATH}/facets?media=manga"), TOK_DIARY, USER)
+        .await
+        .body;
+    assert_eq!(f["kinds"], json!(["manga"]));
+    assert_eq!((&f["moods"], &f["tones"]), (&json!([]), &json!([])));
+    assert_eq!(
+        names(&picks(&app, "media=manga&year_to=1980").await).len(),
+        0
+    );
+}
+
+#[sqlx::test]
+async fn a_started_story_and_a_dismissed_one_leave_the_picks(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = ready(&pool, &mock).await;
+    let items = picks(&app, "media=manga").await;
+    let id = |n: &str| {
+        let found = items.iter().find(|i| i["title"]["name"] == n);
+        found.unwrap()["title"]["id"].as_i64().unwrap()
+    };
+    let (berserk, nana) = (id("Берсерк"), id("Нана"));
+
+    // в планах — остаётся с пометкой, начата — уходит вместе с прологом
+    let body = json!({"title_id": berserk, "status": "planned"});
+    let r = app
+        .post("/v1/me/diary/entries", TOK_DIARY, USER, body)
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let items = picks(&app, "media=manga").await;
+    let planned = items.iter().find(|i| i["title"]["name"] == "Берсерк");
+    assert_eq!(planned.unwrap()["tag"], "in_plans");
+    let path = format!("/v1/me/diary/entries/{berserk}");
+    let r = call(
+        &app,
+        Method::PATCH,
+        &path,
+        USER,
+        Some(json!({"status": "watching"})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let items = picks(&app, "media=manga").await;
+    assert!(
+        !names(&items).iter().any(|n| n.starts_with("Берсерк")),
+        "{:?}",
+        names(&items)
+    );
+
+    let path = format!("{PATH}/dismissed/{nana}");
+    let r = call(&app, Method::PUT, &path, USER, None).await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    assert!(!names(&picks(&app, "media=manga").await).contains(&"Нана"));
+    for (query, want) in [("?media=manga", 1), ("", 0)] {
+        let r = app
+            .get(&format!("{PATH}/dismissed{query}"), TOK_DIARY, USER)
+            .await;
+        assert_eq!(r.body["items"].as_array().unwrap().len(), want, "{query}");
+    }
+}

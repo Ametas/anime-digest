@@ -3,6 +3,8 @@
 
 use anime_core::error::ApiError;
 
+use anime_providers::MediaType;
+
 use crate::{
     mood::{self, Mood},
     tag_filters::TagFilters,
@@ -13,6 +15,8 @@ pub const MAX_CANDIDATES: i64 = 2000;
 /// Жёсткие фильтры.
 #[derive(Debug, Clone, Default)]
 pub struct Filters {
+    /// Раздел: аниме или манга.
+    pub media: MediaType,
     pub year_from: Option<i32>,
     pub year_to: Option<i32>,
     /// Виды тайтла (`tv`, `movie`, `ova`…); пусто — любые.

@@ -9,12 +9,14 @@ use axum::{
 use serde::Deserialize;
 use utoipa::IntoParams;
 
+use super::titles::MediaParams;
 use crate::{
     auth::{AdminUser, AuthContext},
     error::{ApiError, Problem},
     http::extract::ApiQuery,
     services::{
         catalog::franchise::main_story_only,
+        providers::MediaType,
         recommend::{
             browse::{self, Filters, Recommendations},
             co_watch_sync::{self, CoWatchStatus},
@@ -35,6 +37,16 @@ use crate::{
 
 pub(super) fn ensure_enabled(state: &AppState) -> Result<(), ApiError> {
     if state.providers.config().recommendations.get() {
+        Ok(())
+    } else {
+        Err(ApiError::NotFound("not found".into()))
+    }
+}
+
+/// То же для раздела: манга включается ещё и своей функцией.
+fn ensure_media(state: &AppState, media: MediaType) -> Result<(), ApiError> {
+    ensure_enabled(state)?;
+    if media.is_anime() || state.providers.config().manga.get() {
         Ok(())
     } else {
         Err(ApiError::NotFound("not found".into()))
@@ -121,6 +133,10 @@ pub async fn on_hold(
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct BrowseParams {
+    /// Раздел: аниме (по умолчанию) или манга. У манги нет тегов и настроений: такие фильтры ничего не найдут.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
     /// Год выхода от (включительно).
     pub year_from: Option<i32>,
     /// Год выхода до (включительно).
@@ -182,8 +198,9 @@ pub async fn browse(
     ctx: AuthContext,
     ApiQuery(p): ApiQuery<BrowseParams>,
 ) -> Result<Json<Recommendations>, ApiError> {
-    ensure_enabled(&state)?;
+    ensure_media(&state, p.media)?;
     let filters = Filters {
+        media: p.media,
         year_from: p.year_from,
         year_to: p.year_to,
         kinds: csv(p.kinds.as_deref())?,
@@ -227,6 +244,7 @@ pub async fn browse(
     operation_id = "get_recommendation_facets",
     tag = "recommendations",
     security(("service_token" = [], "on_behalf_of" = [])),
+    params(MediaParams),
     responses(
         (status = 200, body = Facets),
         (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
@@ -235,9 +253,10 @@ pub async fn browse(
 pub async fn facets(
     State(state): State<AppState>,
     _ctx: AuthContext,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<Facets>, ApiError> {
-    ensure_enabled(&state)?;
-    Ok(Json(facets::load(&state.db).await?))
+    ensure_media(&state, p.media)?;
+    Ok(Json(facets::load(&state.db, p.media).await?))
 }
 
 /// Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.
@@ -287,6 +306,7 @@ pub async fn taste_export(
     operation_id = "list_recommendation_dismissed",
     tag = "recommendations",
     security(("service_token" = [], "on_behalf_of" = [])),
+    params(MediaParams),
     responses(
         (status = 200, body = DismissedList),
         (status = 404, description = "Функция выключена", body = Problem, content_type = "application/problem+json"),
@@ -295,10 +315,11 @@ pub async fn taste_export(
 pub async fn dismissed_list(
     State(state): State<AppState>,
     ctx: AuthContext,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<DismissedList>, ApiError> {
-    ensure_enabled(&state)?;
+    ensure_media(&state, p.media)?;
     Ok(Json(
-        dismissals::list(&state.db, state.providers.config(), ctx.user_id).await?,
+        dismissals::list(&state.db, state.providers.config(), ctx.user_id, p.media).await?,
     ))
 }
 

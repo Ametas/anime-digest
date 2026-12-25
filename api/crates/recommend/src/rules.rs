@@ -182,7 +182,7 @@ struct Row {
     status: Option<Status>,
 }
 
-/// Решения по кандидатам для пользователя. Видимость и 18+ — единый предикат `visible!`: невидимый или неизвестный тайтл получает
+/// Решения по кандидатам для пользователя. Манга во франшизы не входит: она решается сама по себе (начатые истории убрал пул). Видимость и 18+ — единый предикат `visible_any!`: невидимый или неизвестный тайтл получает
 /// `Hide(Unavailable)`. Порядок результата повторяет порядок `candidates`.
 pub async fn evaluate(
     db: &PgPool,
@@ -200,7 +200,7 @@ pub async fn evaluate(
         .map(|t| (t.title_id, t.affinity))
         .collect();
     let rows: Vec<Row> = sqlx::query_as(concat!(
-        "select c.id as candidate, t.id as title_id, ft.side_story, t.kind, e.status
+        "select c.id as candidate, t.id as title_id, case when t.media_type = 'manga' then false else ft.side_story end as side_story, t.kind, e.status
          from unnest($2::bigint[]) as c(id)
          left join catalog.franchise_titles cf on cf.title_id = c.id
          join lateral (
@@ -209,7 +209,7 @@ pub async fn evaluate(
              select c.id
          ) s(title_id) on true
          join catalog.titles t on t.id = s.title_id and ",
-        visible!("t"),
+        visible_any!("t"),
         "
          left join catalog.franchise_titles ft on ft.title_id = t.id
          left join diary.entries e on e.user_id = $1 and e.title_id = t.id

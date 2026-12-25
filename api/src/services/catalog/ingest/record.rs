@@ -52,10 +52,19 @@ pub(super) async fn try_ingest(
     let outcome = try_ingest_record(tx, cfg, enabled, rec).await?;
     // Франшиза, о которой сообщила сама запись (слаг Shikimori): тайтл привязывается к ней в той же транзакции, старые тайтлы подтягиваются.
     // Манга во франшизы не входит: слаг у неё общий с аниме, и состав, порядок и счётчики франшизы аниме исказились бы.
-    if let (Some(title_id), Some(key)) = (outcome.title_id(), rec.franchise.as_deref())
-        && rec.media.is_anime()
-    {
-        super::super::franchise_link::link(tx, &rec.provider, key, &[title_id]).await?;
+    // Подбору хватает самого слага: `story_of!`.
+    match (outcome.title_id(), rec.franchise.as_deref()) {
+        (Some(title_id), Some(key)) if rec.media.is_anime() => {
+            super::super::franchise_link::link(tx, &rec.provider, key, &[title_id]).await?;
+        }
+        (Some(title_id), key) if !rec.media.is_anime() => {
+            sqlx::query("update catalog.titles set series_key = $2 where id = $1 and series_key is distinct from $2")
+                .bind(title_id)
+                .bind(key)
+                .execute(&mut *tx)
+                .await?;
+        }
+        _ => {}
     }
     Ok(outcome)
 }

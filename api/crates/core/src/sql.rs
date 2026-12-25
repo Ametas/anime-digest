@@ -69,6 +69,23 @@ macro_rules! tagged_in {
     };
 }
 
+/// SQL-выражение «история тайтла» для подбора: франшиза каталога, а у манги (во франшизы она не входит) — франшиза её экранизации по общему слагу
+/// (`titles.series_key`) или, если экранизации в каталоге нет, минус наименьший id манги с тем же слагом. `null` — тайтл сам себе история.
+#[macro_export]
+macro_rules! story_of {
+    ($t:literal) => {
+        concat!(
+            "coalesce((select sf.franchise_id from catalog.franchise_titles sf where sf.title_id = ",
+            $t,
+            ".id), (select sk.franchise_id from catalog.franchise_keys sk where sk.provider = 'shikimori' and sk.key = ",
+            $t,
+            ".series_key), (select -min(ss.id) from catalog.titles ss where ss.series_key = ",
+            $t,
+            ".series_key))"
+        )
+    };
+}
+
 /// SQL-предикат «тайтл — голова своей франшизы»: самый ранний по дате выхода (затем по id) тайтл франшизы либо тайтл без франшизы (псевдоним `catalog.titles` — аргумент).
 /// Единственное место правила: по головам считаются кандидаты офлайн-оценки и выборка пилота разметки.
 #[macro_export]

@@ -6482,6 +6482,16 @@ paths:
         В ответе размер пула: сколько подходящего есть в этих рамках.
       operationId: get_recommendations
       parameters:
+      - name: media
+        in: query
+        description: 'Раздел: аниме (по умолчанию) или манга. У манги нет тегов и настроений: такие фильтры ничего не найдут.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       - name: year_from
         in: query
         description: Год выхода от (включительно).
@@ -6706,6 +6716,17 @@ paths:
       - recommendations
       summary: Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
       operationId: list_recommendation_dismissed
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -6778,6 +6799,17 @@ paths:
       - recommendations
       summary: 'Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.'
       operationId: get_recommendation_facets
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -14171,6 +14203,11 @@ components:
           items:
             $ref: '#/components/schemas/MatchedTag'
           description: Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
+        original_of:
+          type:
+          - string
+          - 'null'
+          description: 'Манга: аниме вашего дневника с той же историей (обычно экранизация).'
         similar_to:
           type: array
           items:

@@ -346,7 +346,10 @@ pub async fn run(
             cfg.catalog_details_interval,
             &stats.catalog,
             || j.with_sources(async {
-                Ok(co_watch_sync::refresh(db, registry, cfg.co_watch_per_run).await?)
+                let anime = co_watch_sync::refresh(db, registry, cfg.co_watch_per_run).await?;
+                let manga =
+                    co_watch_sync::refresh_manga(db, registry, cfg.co_watch_per_run).await?;
+                Ok(anime + manga)
             })
         ),
         j.every(

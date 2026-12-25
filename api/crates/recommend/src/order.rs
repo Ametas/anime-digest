@@ -2,11 +2,15 @@
 //! франшизах это позволила) и ограниченный бонус качества каталога. Здесь же «почему подходит» по характерным для истории признакам. Чистые функции без БД:
 //! кандидата читает `browse`, модель строит `similar`.
 
+use std::collections::HashSet;
+
+use anime_providers::MediaType;
 use serde::Serialize;
 use sqlx::FromRow;
 use utoipa::ToSchema;
 
 use super::similar::{Assessment, Model, genre_feature};
+use super::taste::TitleSignal;
 use anime_core::vocab::{self, feature_key, level_feature, split_feature};
 
 /// Вес надбавки за оценки похожих франшиз (она уже умножена на доверие, поэтому реальный вклад обычно меньше).
@@ -18,6 +22,52 @@ const QUALITY_WEIGHT: f64 = 0.12;
 pub const POPULARITY_WEIGHT: f64 = 0.30;
 /// Штраф за каждую единицу интереса ниже порога ниши: тайтл вне вкусовой области уходит вниз выдачи, но не пропадает совсем.
 pub const NICHE_PENALTY: f64 = 2.0;
+
+/// Веса сигналов порядка в разделе.
+#[derive(Debug, Clone, Copy)]
+pub struct Weights {
+    pub popularity: f64,
+    pub co_watch: f64,
+    /// Надбавка первоисточнику аниме из дневника (`originals`).
+    pub original: f64,
+    /// С какого числа историй в разделе учитывается вкус: по нескольким тайтлам без тегов он скорее мешает.
+    pub min_history: usize,
+}
+
+impl Weights {
+    /// Записи, по которым строится вкус: вся история или ничего, пока её мало.
+    pub fn taste<'a>(&self, titles: &'a [TitleSignal]) -> &'a [TitleSignal] {
+        let stories: HashSet<i64> = titles
+            .iter()
+            .map(|t| crate::co_watch::key_of(t.franchise, t.title_id))
+            .collect();
+        if stories.len() >= self.min_history {
+            titles
+        } else {
+            &[]
+        }
+    }
+
+    /// Аниме — по оценке на дневнике владельца. Манга — по спискам 60 читателей: разметки тегами у неё нет, одни жанры вкус почти не различают, поэтому
+    /// популярность и «похожие» весят больше (`docs/manga/recommendations.md`).
+    pub const fn of(media: MediaType) -> Self {
+        match media {
+            MediaType::Anime => Self {
+                popularity: POPULARITY_WEIGHT,
+                co_watch: crate::co_watch::WEIGHT,
+                original: 0.0,
+                min_history: 0,
+            },
+            MediaType::Manga => Self {
+                popularity: 1.0,
+                co_watch: 1.0,
+                original: 0.25,
+                min_history: 10,
+            },
+        }
+    }
+}
+
 /// Сглаживание оценки каталога: сколько «средних голосов» добавляется к числу участников, и среднее каталога.
 const QUALITY_PRIOR: f64 = 300.0;
 const QUALITY_MEAN: f64 = 7.0;

@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, useRise } from '@anime-hub/ui';
 import { useState } from 'react';
+import { mediaOf, wordsFor } from '../media';
 import { TitleCover, useOpenTitle } from '../diary';
 import { CardActions } from './CardActions';
 import { useDismiss, useRestore } from './hooks';
@@ -35,7 +36,7 @@ export function RecommendationCard({ rec, best }: { rec: Recommendation; best: b
   if (hidden) {
     return (
       <li className={styles.hiddenCard}>
-        <span>{t('recommendations.hidden.done', { name: title.name })}</span>
+        <span>{t('recommendations.hidden.done', { name: title.name, context: wordsFor(mediaOf(title)) })}</span>
         <Button size="sm" variant="ghost" loading={restore.isPending} onClick={() => restore.mutate(title.id, { onSuccess: () => setHidden(false) })}>{t('recommendations.hidden.undo')}</Button>
       </li>
     );

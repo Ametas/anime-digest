@@ -1142,6 +1142,60 @@ func (e GetMyProfileParamsMedia) Valid() bool {
 	}
 }
 
+// Defines values for GetRecommendationsParamsMedia.
+const (
+	GetRecommendationsParamsMediaAnime GetRecommendationsParamsMedia = "anime"
+	GetRecommendationsParamsMediaManga GetRecommendationsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetRecommendationsParamsMedia enum.
+func (e GetRecommendationsParamsMedia) Valid() bool {
+	switch e {
+	case GetRecommendationsParamsMediaAnime:
+		return true
+	case GetRecommendationsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListRecommendationDismissedParamsMedia.
+const (
+	ListRecommendationDismissedParamsMediaAnime ListRecommendationDismissedParamsMedia = "anime"
+	ListRecommendationDismissedParamsMediaManga ListRecommendationDismissedParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the ListRecommendationDismissedParamsMedia enum.
+func (e ListRecommendationDismissedParamsMedia) Valid() bool {
+	switch e {
+	case ListRecommendationDismissedParamsMediaAnime:
+		return true
+	case ListRecommendationDismissedParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecommendationFacetsParamsMedia.
+const (
+	GetRecommendationFacetsParamsMediaAnime GetRecommendationFacetsParamsMedia = "anime"
+	GetRecommendationFacetsParamsMediaManga GetRecommendationFacetsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetRecommendationFacetsParamsMedia enum.
+func (e GetRecommendationFacetsParamsMedia) Valid() bool {
+	switch e {
+	case GetRecommendationFacetsParamsMediaAnime:
+		return true
+	case GetRecommendationFacetsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptResult defines model for AcceptResult.
 type AcceptResult struct {
 	// Created `false` — вы уже были друзьями, ничего не изменилось.
@@ -4382,6 +4436,9 @@ type Recommendation struct {
 	// MatchedTags Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
 	MatchedTags []MatchedTag `json:"matched_tags"`
 
+	// OriginalOf Манга: аниме вашего дневника с той же историей (обычно экранизация).
+	OriginalOf *string `json:"original_of"`
+
 	// SimilarTo Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет.
 	SimilarTo []string `json:"similar_to"`
 
@@ -6495,6 +6552,9 @@ type GetMyProfileParamsMedia string
 
 // GetRecommendationsParams defines parameters for GetRecommendations.
 type GetRecommendationsParams struct {
+	// Media Раздел: аниме (по умолчанию) или манга. У манги нет тегов и настроений: такие фильтры ничего не найдут.
+	Media *GetRecommendationsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+
 	// YearFrom Год выхода от (включительно).
 	YearFrom *int32 `form:"year_from,omitempty" json:"year_from,omitempty"`
 
@@ -6536,11 +6596,32 @@ type GetRecommendationsParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetRecommendationsParamsMedia defines parameters for GetRecommendations.
+type GetRecommendationsParamsMedia string
+
 // GetContinuationsParams defines parameters for GetContinuations.
 type GetContinuationsParams struct {
 	// Limit Сколько продолжений вернуть, 1–50 (по умолчанию 20).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// ListRecommendationDismissedParams defines parameters for ListRecommendationDismissed.
+type ListRecommendationDismissedParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *ListRecommendationDismissedParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// ListRecommendationDismissedParamsMedia defines parameters for ListRecommendationDismissed.
+type ListRecommendationDismissedParamsMedia string
+
+// GetRecommendationFacetsParams defines parameters for GetRecommendationFacets.
+type GetRecommendationFacetsParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetRecommendationFacetsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetRecommendationFacetsParamsMedia defines parameters for GetRecommendationFacets.
+type GetRecommendationFacetsParamsMedia string
 
 // GetOnHoldParams defines parameters for GetOnHold.
 type GetOnHoldParams struct {
@@ -8713,7 +8794,7 @@ type ClientInterface interface {
 	// ListRecommendationDismissed Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
 	//
 	// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-	ListRecommendationDismissed(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListRecommendationDismissed(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RestoreRecommendation Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
 	//
@@ -8728,7 +8809,7 @@ type ClientInterface interface {
 	// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-	GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetRecommendationFacets(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOnHold «Вернуться к отложенному»: тайтлы дневника в статусе «отложено», сначала те, чья франшиза зашла лучше, потом по давности. Франшиза, которая явно не зашла, не предлагается.
 	//
@@ -13453,8 +13534,8 @@ func (c *Client) GetContinuations(ctx context.Context, params *GetContinuationsP
 // ListRecommendationDismissed Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
 //
 // Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-func (c *Client) ListRecommendationDismissed(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListRecommendationDismissedRequest(c.Server)
+func (c *Client) ListRecommendationDismissed(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRecommendationDismissedRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13498,8 +13579,8 @@ func (c *Client) DismissRecommendation(ctx context.Context, titleId int64, reqEd
 // GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 //
 // Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-func (c *Client) GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetRecommendationFacetsRequest(c.Server)
+func (c *Client) GetRecommendationFacets(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationFacetsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -23066,6 +23147,18 @@ func NewGetRecommendationsRequest(server string, params *GetRecommendationsParam
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.YearFrom != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "year_from", *params.YearFrom, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
@@ -23358,7 +23451,7 @@ func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (
 }
 
 // NewListRecommendationDismissedRequest constructs an http.Request for the ListRecommendationDismissed method
-func NewListRecommendationDismissedRequest(server string) (*http.Request, error) {
+func NewListRecommendationDismissedRequest(server string, params *ListRecommendationDismissedParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -23374,6 +23467,33 @@ func NewListRecommendationDismissedRequest(server string) (*http.Request, error)
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -23453,7 +23573,7 @@ func NewDismissRecommendationRequest(server string, titleId int64) (*http.Reques
 }
 
 // NewGetRecommendationFacetsRequest constructs an http.Request for the GetRecommendationFacets method
-func NewGetRecommendationFacetsRequest(server string) (*http.Request, error) {
+func NewGetRecommendationFacetsRequest(server string, params *GetRecommendationFacetsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -23469,6 +23589,33 @@ func NewGetRecommendationFacetsRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -26884,7 +27031,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-	ListRecommendationDismissedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error)
+	ListRecommendationDismissedWithResponse(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error)
 
 	// RestoreRecommendationWithResponse Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
 	//
@@ -26905,7 +27052,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-	GetRecommendationFacetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error)
+	GetRecommendationFacetsWithResponse(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error)
 
 	// GetOnHoldWithResponse «Вернуться к отложенному»: тайтлы дневника в статусе «отложено», сначала те, чья франшиза зашла лучше, потом по давности. Франшиза, которая явно не зашла, не предлагается.
 	//
@@ -43775,8 +43922,8 @@ func (c *ClientWithResponses) GetContinuationsWithResponse(ctx context.Context, 
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-func (c *ClientWithResponses) ListRecommendationDismissedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error) {
-	rsp, err := c.ListRecommendationDismissed(ctx, reqEditors...)
+func (c *ClientWithResponses) ListRecommendationDismissedWithResponse(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error) {
+	rsp, err := c.ListRecommendationDismissed(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -43814,8 +43961,8 @@ func (c *ClientWithResponses) DismissRecommendationWithResponse(ctx context.Cont
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-func (c *ClientWithResponses) GetRecommendationFacetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error) {
-	rsp, err := c.GetRecommendationFacets(ctx, reqEditors...)
+func (c *ClientWithResponses) GetRecommendationFacetsWithResponse(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error) {
+	rsp, err := c.GetRecommendationFacets(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

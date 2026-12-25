@@ -4071,6 +4071,8 @@ export interface components {
             matched_genres: string[];
             /** @description Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми. */
             matched_tags: components["schemas"]["MatchedTag"][];
+            /** @description Манга: аниме вашего дневника с той же историей (обычно экранизация). */
+            original_of?: string | null;
             /** @description Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет. */
             similar_to: string[];
             /** @description Краткий сюжет из каталога. */
@@ -8822,6 +8824,8 @@ export interface operations {
     get_recommendations: {
         parameters: {
             query?: {
+                /** @description Раздел: аниме (по умолчанию) или манга. У манги нет тегов и настроений: такие фильтры ничего не найдут. */
+                media?: "anime" | "manga";
                 /** @description Год выхода от (включительно). */
                 year_from?: number;
                 /** @description Год выхода до (включительно). */
@@ -9030,7 +9034,10 @@ export interface operations {
     };
     list_recommendation_dismissed: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9118,7 +9125,10 @@ export interface operations {
     };
     get_recommendation_facets: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;
