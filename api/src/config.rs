@@ -112,7 +112,7 @@ pub struct Config {
     pub rate: RateConfig,
     pub web: WebConfig,
     pub digest_channel_id: Option<i64>,
-    /// Канал поддержки (`HUB_SUPPORT_CHAT_ID`): туда бот хаба пересылает обращения. Пусто — поддержки через бота нет.
+    /// Группа поддержки (`HUB_SUPPORT_CHAT_ID`): там бот хаба заводит каждому человеку топик. Пусто — поддержки через бота нет.
     pub support_chat_id: Option<i64>,
     /// Клиенты языковых моделей (арена админки; позже чат рекомендаций и теги каталога).
     pub llm: LlmConfig,

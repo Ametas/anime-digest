@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -58,12 +59,13 @@ type fakeAPI struct {
 	puts    []apiclient.PutSettings
 	putErr  error
 
-	supportHead   int64 // шапка открытого обращения; 0 — её ещё нет
-	supportTopics []apiclient.SupportTopic
-	supportPosts  [][3]int64 // обращение, пост, сообщение человека
-	supportErr    error
-	recipient     *apiclient.SupportRecipient // nil — пост не из обращений
-	closed        []int64
+	thread    apiclient.SupportThread
+	threadErr error
+	topics    []int64                     // созданные топики
+	posts     [][2]int64                  // копия в топике, сообщение человека
+	recipient *apiclient.SupportRecipient // nil — здесь никто с поддержкой не говорит
+	asked     [][2]int64                  // топик, реплай
+	statuses  []string
 }
 
 type autoRenewCall struct {
@@ -188,34 +190,41 @@ func (f *fakeAPI) SetAutoRenew(ctx context.Context, auto bool, reason string) (*
 	return &apiclient.SubscriptionInfo{AutoRenew: auto}, f.autoRenewErr
 }
 
-func (f *fakeAPI) SupportOpen(ctx context.Context, topic apiclient.SupportTopic) (*apiclient.SupportTicket, error) {
-	f.rec(ctx, "SupportOpen")
-	f.supportTopics = append(f.supportTopics, topic)
-	t := &apiclient.SupportTicket{Id: 12}
-	if f.supportHead != 0 {
-		t.HeadMessageId = p(f.supportHead)
+func (f *fakeAPI) SupportMessage(ctx context.Context) (*apiclient.SupportThread, error) {
+	f.rec(ctx, "SupportMessage")
+	if f.threadErr != nil {
+		return nil, f.threadErr
 	}
-	return t, f.supportErr
+	t := f.thread
+	if t.State == "" {
+		t.State = apiclient.SupportStateStarted
+	}
+	f.thread.State = apiclient.SupportStateContinued
+	return &t, nil
 }
-func (f *fakeAPI) SupportAddPost(ctx context.Context, ticket, post, message int64) error {
-	f.rec(ctx, "SupportAddPost")
-	f.supportPosts = append(f.supportPosts, [3]int64{ticket, post, message})
-	if message == 0 {
-		f.supportHead = post
-	}
+func (f *fakeAPI) SupportPutTopic(ctx context.Context, topic int64) error {
+	f.rec(ctx, "SupportPutTopic")
+	f.topics = append(f.topics, topic)
+	f.thread.TopicId = &topic
 	return nil
 }
-func (f *fakeAPI) SupportRecipient(ctx context.Context, _ int64) (*apiclient.SupportRecipient, error) {
+func (f *fakeAPI) SupportAddPost(ctx context.Context, post, message int64) error {
+	f.rec(ctx, "SupportAddPost")
+	f.posts = append(f.posts, [2]int64{post, message})
+	return nil
+}
+func (f *fakeAPI) SupportRecipient(ctx context.Context, topic, reply int64) (*apiclient.SupportRecipient, error) {
 	f.rec(ctx, "SupportRecipient")
+	f.asked = append(f.asked, [2]int64{topic, reply})
 	if f.recipient == nil {
 		return nil, problem("not_found")
 	}
-	return f.recipient, f.supportErr
+	return f.recipient, nil
 }
-func (f *fakeAPI) SupportClose(ctx context.Context, ticket int64) error {
-	f.rec(ctx, "SupportClose")
-	f.closed = append(f.closed, ticket)
-	return f.supportErr
+func (f *fakeAPI) SupportPutStatus(ctx context.Context, topic int64, status apiclient.SupportStatus) error {
+	f.rec(ctx, "SupportPutStatus")
+	f.statuses = append(f.statuses, fmt.Sprintf("%d:%s", topic, status))
+	return nil
 }
 
 // fakeTG — заглушка Telegram: запись вызовов и настраиваемые ошибки.
@@ -237,6 +246,8 @@ type fakeTG struct {
 	copies    []*bot.CopyMessageParams
 	reactions []*bot.SetMessageReactionParams
 	copyErr   error
+	copyErrs  []error  // по одной на вызов, раньше copyErr
+	topicLog  []string // create/open/close/pin/keys
 	chat      models.ChatFullInfo
 
 	editErr      error
@@ -254,6 +265,11 @@ type shownMessage struct {
 func (t *fakeTG) CopyMessage(_ context.Context, pr *bot.CopyMessageParams) (*models.MessageID, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if len(t.copyErrs) > 0 {
+		err := t.copyErrs[0]
+		t.copyErrs = t.copyErrs[1:]
+		return nil, err
+	}
 	if t.copyErr != nil {
 		return nil, t.copyErr
 	}
@@ -266,6 +282,31 @@ func (t *fakeTG) SetMessageReaction(_ context.Context, pr *bot.SetMessageReactio
 	defer t.mu.Unlock()
 	t.reactions = append(t.reactions, pr)
 	return true, nil
+}
+func (t *fakeTG) topic(format string, args ...any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.topicLog = append(t.topicLog, fmt.Sprintf(format, args...))
+}
+func (t *fakeTG) CreateForumTopic(_ context.Context, pr *bot.CreateForumTopicParams) (*models.ForumTopic, error) {
+	t.topic("create %s", pr.Name)
+	return &models.ForumTopic{MessageThreadID: 4 + len(t.topicLog)}, nil
+}
+func (t *fakeTG) CloseForumTopic(_ context.Context, pr *bot.CloseForumTopicParams) (bool, error) {
+	t.topic("close %d", pr.MessageThreadID)
+	return true, nil
+}
+func (t *fakeTG) ReopenForumTopic(_ context.Context, pr *bot.ReopenForumTopicParams) (bool, error) {
+	t.topic("open %d", pr.MessageThreadID)
+	return true, nil
+}
+func (t *fakeTG) PinChatMessage(_ context.Context, pr *bot.PinChatMessageParams) (bool, error) {
+	t.topic("pin")
+	return true, nil
+}
+func (t *fakeTG) EditMessageReplyMarkup(_ context.Context, pr *bot.EditMessageReplyMarkupParams) (*models.Message, error) {
+	t.topic("keys %s", pr.ReplyMarkup.(*models.InlineKeyboardMarkup).InlineKeyboard[0][0].Text)
+	return &models.Message{ID: pr.MessageID}, nil
 }
 func (t *fakeTG) GetChat(context.Context, *bot.GetChatParams) (*models.ChatFullInfo, error) {
 	return &t.chat, nil

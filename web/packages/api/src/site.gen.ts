@@ -2302,7 +2302,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/support/replies": {
+    "/v1/support/answers": {
         parameters: {
             query?: never;
             header?: never;
@@ -2311,7 +2311,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Кому передать ответ команды: человек, чьё обращение стоит за постом канала. */
+        /** Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили. */
         post: operations["support_recipient"];
         delete?: never;
         options?: never;
@@ -2319,7 +2319,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/support/tickets": {
+    "/v1/support/messages": {
         parameters: {
             query?: never;
             header?: never;
@@ -2328,15 +2328,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число. */
-        post: operations["open_support_ticket"];
+        /** Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число. */
+        post: operations["support_message"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/v1/support/tickets/{id}/close": {
+    "/v1/support/posts": {
         parameters: {
             query?: never;
             header?: never;
@@ -2345,25 +2345,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Закрыть обращение. */
-        post: operations["close_support_ticket"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/support/tickets/{id}/posts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Запомнить пост канала поддержки: шапку обращения или копию сообщения человека. */
+        /** Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой. */
         post: operations["add_support_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support/topic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Запомнить топик, созданный для человека. */
+        put: operations["put_support_topic"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support/topics/{topic_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Закрыть разговор, отметить человека как спам или вернуть его. */
+        put: operations["put_support_status"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3797,10 +3814,6 @@ export interface components {
         OnHoldTitles: {
             items: components["schemas"]["OnHoldItem"][];
         };
-        OpenSupportTicket: {
-            /** @description Тема нового обращения; у уже открытого не меняется. */
-            topic?: components["schemas"]["SupportTopic"];
-        };
         /** @description Ответ `navigator.credentials.get`, поля в base64url. */
         PasskeyLoginBody: {
             authenticator_data: string;
@@ -4115,6 +4128,13 @@ export interface components {
         PutSubscription: {
             /** @description Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять. */
             with_dub?: boolean | null;
+        };
+        PutSupportStatus: {
+            status: components["schemas"]["SupportStatus"];
+        };
+        PutSupportTopic: {
+            /** Format: int64 */
+            topic_id: number;
         };
         PutTitleSource: {
             /** @description Код допущенного источника; `null` или пусто — сбросить выбор для этого тайтла (снова действует общий). */
@@ -4753,49 +4773,62 @@ export interface components {
              */
             used: number;
         };
+        /** @description Сообщение команды: в каком топике оно написано и на что отвечает. */
+        SupportAnswer: {
+            /** Format: int64 */
+            reply_to?: number | null;
+            /** Format: int64 */
+            topic_id?: number | null;
+        };
+        /** @description Что показать команде в карточке нового топика. */
+        SupportPerson: {
+            /**
+             * Format: int64
+             * @description Сколько записей в дневнике: аниме и манга.
+             */
+            anime: number;
+            /** Format: int64 */
+            manga: number;
+            plan_name: string;
+            /** Format: date-time */
+            since: string;
+        };
         SupportPost: {
             /**
              * Format: int64
-             * @description Пост в канале поддержки.
+             * @description Копия в топике.
              */
             message_id: number;
             /**
              * Format: int64
-             * @description Сообщение человека, которое в нём скопировано; пусто — это шапка обращения.
+             * @description Сообщение человека в личке с ботом.
              */
-            user_message_id?: number | null;
+            user_message_id: number;
         };
         /** @description Кому передать ответ команды. */
         SupportRecipient: {
             language: string;
             /** Format: int64 */
             telegram_id: number;
-            /** Format: int64 */
-            ticket_id: number;
             /**
              * Format: int64
-             * @description Сообщение человека, на которое отвечают (у ответа на шапку — первое в обращении).
+             * @description Сообщение человека, на которое отвечают; пусто — ответ не на конкретное сообщение.
              */
             user_message_id?: number | null;
         };
-        SupportReplyTo: {
-            /**
-             * Format: int64
-             * @description Пост канала поддержки, на который ответила команда.
-             */
-            message_id: number;
-        };
-        SupportTicket: {
-            /**
-             * Format: int64
-             * @description Шапка обращения в канале поддержки; пусто — её ещё нет, бот публикует её первой.
-             */
-            head_message_id?: number | null;
-            /** Format: int64 */
-            id: number;
-        };
         /** @enum {string} */
-        SupportTopic: "general" | "payment";
+        SupportState: "started" | "continued" | "spam";
+        /** @enum {string} */
+        SupportStatus: "open" | "closed" | "spam";
+        SupportThread: {
+            person: components["schemas"]["SupportPerson"];
+            state: components["schemas"]["SupportState"];
+            /**
+             * Format: int64
+             * @description Топик человека; пусто — его ещё нет, бот создаёт его и сообщает номер.
+             */
+            topic_id?: number | null;
+        };
         /**
          * @description Пометка карточки.
          * @enum {string}
@@ -10668,7 +10701,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SupportReplyTo"];
+                "application/json": components["schemas"]["SupportAnswer"];
             };
         };
         responses: {
@@ -10680,6 +10713,7 @@ export interface operations {
                     "application/json": components["schemas"]["SupportRecipient"];
                 };
             };
+            /** @description Нужен scope support */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10688,7 +10722,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Пост не относится к обращениям */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10699,25 +10732,21 @@ export interface operations {
             };
         };
     };
-    open_support_ticket: {
+    support_message: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OpenSupportTicket"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SupportTicket"];
+                    "application/json": components["schemas"]["SupportThread"];
                 };
             };
             /** @description Нужен scope support */
@@ -10729,7 +10758,6 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Поддержка не настроена */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -10748,25 +10776,27 @@ export interface operations {
             };
         };
     };
-    close_support_ticket: {
+    add_support_post: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                /** @description Номер обращения */
-                id: number;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportPost"];
+            };
+        };
         responses: {
-            /** @description Закрыто (или уже было закрыто) */
+            /** @description Сохранено */
             204: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
+            /** @description Нужен scope support */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -10785,19 +10815,16 @@ export interface operations {
             };
         };
     };
-    add_support_post: {
+    put_support_topic: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                /** @description Номер обращения */
-                id: number;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SupportPost"];
+                "application/json": components["schemas"]["PutSupportTopic"];
             };
         };
         responses: {
@@ -10808,6 +10835,49 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Нужен scope support */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_support_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Топик человека */
+                topic_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSupportStatus"];
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нужен scope support */
             403: {
                 headers: {
                     [name: string]: unknown;

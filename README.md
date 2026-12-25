@@ -116,7 +116,7 @@ flowchart LR
 
 | Заголовок | Назначение |
 |---|---|
-| `X-Service-Token` | токен сервиса. `SERVICE_TOKEN_<NAME>` — бот (scope `bot`), у хаба дополнительно `payments` и `support` (обращения в [поддержку](docs/support.md)); `ADMIN_TOKEN_<NAME>` — только `admin`; у бота `moderation` дополнительно `moderation` (вердикты по сайтам). Свои права токену можно задать `SERVICE_SCOPES_<NAME>=bot,payments` |
+| `X-Service-Token` | токен сервиса. `SERVICE_TOKEN_<NAME>` — бот (scope `bot`), у хаба дополнительно `payments` и `support` ([поддержка](docs/support.md)); `ADMIN_TOKEN_<NAME>` — только `admin`; у бота `moderation` дополнительно `moderation` (вердикты по сайтам). Свои права токену можно задать `SERVICE_SCOPES_<NAME>=bot,payments` |
 | `X-On-Behalf-Of` | Telegram id пользователя, от имени которого действует бот. Первый вызов создаёт пользователя |
 | `X-Request-Id` | сквозной идентификатор; если не передан, API создаёт его сам. Возвращается в ответе и попадает в логи |
 

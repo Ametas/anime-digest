@@ -1,6 +1,7 @@
-//! Поддержка через бота хаба (`docs/support.md`): обращения людей и их связь с постами канала поддержки. Текст переписки не хранится:
-//! бот копирует сообщения средствами Telegram, здесь только номера обращений и сообщений.
+//! Поддержка через бота хаба (`docs/support.md`): у человека один топик в группе команды. Текст переписки не хранится:
+//! бот копирует сообщения средствами Telegram, здесь только номера топиков и сообщений, состояние разговора и лимит.
 
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
@@ -9,202 +10,271 @@ use crate::{config::Config, error::ApiError};
 
 /// Столько сообщений человек может прислать за час.
 pub const PER_HOUR: i64 = 30;
-/// Через столько дней тишины открытое обращение считается законченным, и новое сообщение заводит следующее.
+/// Через столько дней тишины следующее сообщение начинает разговор заново.
 pub const QUIET_DAYS: i32 = 7;
 
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub enum SupportTopic {
-    #[default]
-    General,
-    /// Вопрос об оплате или возврате (`/paysupport`).
-    Payment,
+pub enum SupportState {
+    /// Разговор начался: первое сообщение, первое после закрытия или после недели тишины.
+    Started,
+    Continued,
+    /// Человек отмечен как спам: сообщение команде не передаём.
+    Spam,
 }
 
-impl SupportTopic {
-    fn as_str(self) -> &'static str {
-        match self {
-            SupportTopic::General => "general",
-            SupportTopic::Payment => "payment",
-        }
-    }
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SupportThread {
+    pub state: SupportState,
+    /// Топик человека; пусто — его ещё нет, бот создаёт его и сообщает номер.
+    pub topic_id: Option<i64>,
+    pub person: SupportPerson,
 }
 
-#[derive(Debug, Default, Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct OpenSupportTicket {
-    /// Тема нового обращения; у уже открытого не меняется.
-    #[serde(default)]
-    pub topic: SupportTopic,
-}
-
+/// Что показать команде в карточке нового топика.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
-pub struct SupportTicket {
-    pub id: i64,
-    /// Шапка обращения в канале поддержки; пусто — её ещё нет, бот публикует её первой.
-    pub head_message_id: Option<i64>,
+pub struct SupportPerson {
+    pub since: DateTime<Utc>,
+    pub plan_name: String,
+    /// Сколько записей в дневнике: аниме и манга.
+    pub anime: i64,
+    pub manga: i64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PutSupportTopic {
+    pub topic_id: i64,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SupportPost {
-    /// Пост в канале поддержки.
+    /// Копия в топике.
     pub message_id: i64,
-    /// Сообщение человека, которое в нём скопировано; пусто — это шапка обращения.
-    #[serde(default)]
-    pub user_message_id: Option<i64>,
+    /// Сообщение человека в личке с ботом.
+    pub user_message_id: i64,
 }
 
+/// Сообщение команды: в каком топике оно написано и на что отвечает.
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
-pub struct SupportReplyTo {
-    /// Пост канала поддержки, на который ответила команда.
-    pub message_id: i64,
+pub struct SupportAnswer {
+    #[serde(default)]
+    pub topic_id: Option<i64>,
+    #[serde(default)]
+    pub reply_to: Option<i64>,
 }
 
 /// Кому передать ответ команды.
 #[derive(Debug, Serialize, FromRow, ToSchema)]
 pub struct SupportRecipient {
-    pub ticket_id: i64,
     pub telegram_id: i64,
-    /// Сообщение человека, на которое отвечают (у ответа на шапку — первое в обращении).
+    /// Сообщение человека, на которое отвечают; пусто — ответ не на конкретное сообщение.
     pub user_message_id: Option<i64>,
     pub language: String,
 }
 
-fn channel(config: &Config) -> Result<i64, ApiError> {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SupportStatus {
+    Open,
+    Closed,
+    Spam,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PutSupportStatus {
+    pub status: SupportStatus,
+}
+
+fn chat(config: &Config) -> Result<i64, ApiError> {
     config
         .support_chat_id
         .ok_or_else(|| ApiError::NotFound("support is not configured".into()))
 }
 
-/// Открытое обращение человека: прежнее или новое.
-pub async fn open(
+/// Человек пишет в поддержку: начат ли разговор, где его топик и можно ли передать сообщение.
+pub async fn incoming(
     db: &PgPool,
     config: &Config,
     user_id: i64,
-    topic: SupportTopic,
-) -> Result<SupportTicket, ApiError> {
-    let chat_id = channel(config)?;
-    let sent: i64 = sqlx::query_scalar(
-        "select count(*) from hub.support_posts p join hub.support_tickets t on t.id = p.ticket_id
-         where t.user_id = $1 and p.user_message_id is not null and p.created_at > now() - interval '1 hour'",
+) -> Result<SupportThread, ApiError> {
+    let chat_id = chat(config)?;
+    let mut tx = db.begin().await?;
+    let created = sqlx::query(
+        "insert into hub.support_threads (user_id) values ($1) on conflict (user_id) do nothing",
     )
     .bind(user_id)
-    .fetch_one(db)
+    .execute(&mut *tx)
+    .await?
+    .rows_affected()
+        == 1;
+    let (status, topic_id, quiet): (String, Option<i64>, bool) = sqlx::query_as(
+        "select status, case when chat_id = $2 then topic_id end, last_message_at < now() - make_interval(days => $3)
+         from hub.support_threads where user_id = $1 for update",
+    )
+    .bind(user_id)
+    .bind(chat_id)
+    .bind(QUIET_DAYS)
+    .fetch_one(&mut *tx)
+    .await?;
+    let state = match status.as_str() {
+        "spam" => SupportState::Spam,
+        "closed" => SupportState::Started,
+        _ if created || quiet => SupportState::Started,
+        _ => SupportState::Continued,
+    };
+    if state != SupportState::Spam {
+        within_limit(&mut tx, user_id).await?;
+        sqlx::query(
+            "update hub.support_threads set status = 'open', last_message_at = now() where user_id = $1",
+        )
+        .bind(user_id)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    Ok(SupportThread {
+        state,
+        topic_id,
+        person: person(db, user_id).await?,
+    })
+}
+
+async fn within_limit(tx: &mut sqlx::PgConnection, user_id: i64) -> Result<(), ApiError> {
+    let sent: i64 = sqlx::query_scalar(
+        "select count(*) from hub.support_posts where user_id = $1 and created_at > now() - interval '1 hour'",
+    )
+    .bind(user_id)
+    .fetch_one(tx)
     .await?;
     if sent >= PER_HOUR {
         return Err(ApiError::RateLimited {
             retry_after_secs: 3600,
         });
     }
-    let mut tx = db.begin().await?;
-    sqlx::query(
-        "update hub.support_tickets set status = 'closed', closed_at = now()
-         where user_id = $1 and status = 'open' and last_message_at < now() - make_interval(days => $2)",
-    )
-    .bind(user_id)
-    .bind(QUIET_DAYS)
-    .execute(&mut *tx)
-    .await?;
-    let id: i64 = sqlx::query_scalar(
-        "insert into hub.support_tickets (user_id, topic) values ($1, $2)
-         on conflict (user_id) where status = 'open' do update set last_message_at = now()
-         returning id",
-    )
-    .bind(user_id)
-    .bind(topic.as_str())
-    .fetch_one(&mut *tx)
-    .await?;
-    let head_message_id = sqlx::query_scalar(
-        "select message_id from hub.support_posts
-         where ticket_id = $1 and chat_id = $2 and user_message_id is null order by created_at limit 1",
-    )
-    .bind(id)
-    .bind(chat_id)
-    .fetch_optional(&mut *tx)
-    .await?;
-    tx.commit().await?;
-    Ok(SupportTicket {
-        id,
-        head_message_id,
-    })
+    Ok(())
 }
 
-/// Запомнить пост канала. Повтор безопасен.
+async fn person(db: &PgPool, user_id: i64) -> Result<SupportPerson, sqlx::Error> {
+    sqlx::query_as(
+        "select u.created_at as since, p.name as plan_name, d.anime, d.manga
+         from hub.users u
+         cross join lateral (select plan_code from billing.v_user_plan where user_id = u.id) up
+         join billing.plans p on p.code = up.plan_code
+         cross join lateral (
+             select count(*) filter (where t.media_type = 'anime') as anime, count(*) filter (where t.media_type = 'manga') as manga
+             from diary.entries e join catalog.titles t on t.id = e.title_id where e.user_id = u.id
+         ) d
+         where u.id = $1",
+    )
+    .bind(user_id)
+    .fetch_one(db)
+    .await
+}
+
+/// Запомнить созданный топик человека (или новый вместо удалённого).
+pub async fn put_topic(
+    db: &PgPool,
+    config: &Config,
+    user_id: i64,
+    topic_id: i64,
+) -> Result<(), ApiError> {
+    let updated = sqlx::query(
+        "update hub.support_threads set chat_id = $2, topic_id = $3 where user_id = $1",
+    )
+    .bind(user_id)
+    .bind(chat(config)?)
+    .bind(topic_id)
+    .execute(db)
+    .await?
+    .rows_affected();
+    found(updated)
+}
+
+/// Запомнить копию сообщения человека в топике. Повтор безопасен.
 pub async fn add_post(
     db: &PgPool,
     config: &Config,
-    ticket_id: i64,
+    user_id: i64,
     post: SupportPost,
 ) -> Result<(), ApiError> {
-    let chat_id = channel(config)?;
-    exists(db, ticket_id).await?;
     sqlx::query(
-        "insert into hub.support_posts (chat_id, message_id, ticket_id, user_message_id) values ($1, $2, $3, $4)
+        "insert into hub.support_posts (chat_id, message_id, user_id, user_message_id)
+         select $1, $2, user_id, $4 from hub.support_threads where user_id = $3
          on conflict (chat_id, message_id) do nothing",
     )
-    .bind(chat_id)
+    .bind(chat(config)?)
     .bind(post.message_id)
-    .bind(ticket_id)
+    .bind(user_id)
     .bind(post.user_message_id)
     .execute(db)
     .await?;
     Ok(())
 }
 
-/// Команда ответила на пост: чей он. Ответ продлевает открытое обращение, чтобы человек мог продолжить тот же разговор.
+/// Чей это топик или чьё сообщение, на которое ответила команда. Ответ продлевает разговор.
 pub async fn recipient(
     db: &PgPool,
     config: &Config,
-    message_id: i64,
+    answer: SupportAnswer,
 ) -> Result<SupportRecipient, ApiError> {
     let found: Option<SupportRecipient> = sqlx::query_as(
         "with post as (
-             select ticket_id, user_message_id from hub.support_posts where chat_id = $1 and message_id = $2
+             select user_id, user_message_id from hub.support_posts where chat_id = $1 and message_id = $3
+         ), who as (
+             select user_id from hub.support_threads where chat_id = $1 and topic_id = $2
+             union all
+             select user_id from post where $2::bigint is null
          ), touched as (
-             update hub.support_tickets set last_message_at = now()
-             where id = (select ticket_id from post) and status = 'open'
+             update hub.support_threads set last_message_at = now() where user_id in (select user_id from who)
          )
-         select t.id as ticket_id, i.external_id::bigint as telegram_id, u.language,
-                coalesce(p.user_message_id,
-                         (select f.user_message_id from hub.support_posts f
-                          where f.ticket_id = t.id and f.user_message_id is not null
-                          order by f.created_at, f.message_id limit 1)) as user_message_id
-         from post p
-         join hub.support_tickets t on t.id = p.ticket_id
-         join hub.users u on u.id = t.user_id
-         join hub.identities i on i.user_id = t.user_id and i.provider = 'telegram'
+         select i.external_id::bigint as telegram_id, u.language,
+                (select p.user_message_id from post p where p.user_id = u.id) as user_message_id
+         from who
+         join hub.users u on u.id = who.user_id
+         join hub.identities i on i.user_id = u.id and i.provider = 'telegram'
          limit 1",
     )
-    .bind(channel(config)?)
-    .bind(message_id)
+    .bind(chat(config)?)
+    .bind(answer.topic_id)
+    .bind(answer.reply_to)
     .fetch_optional(db)
     .await?;
-    found.ok_or_else(|| ApiError::NotFound("the post does not belong to a ticket".into()))
+    found.ok_or_else(|| ApiError::NotFound("nobody is talking to support here".into()))
 }
 
-/// Закрыть обращение: следующее сообщение человека заведёт новое. Повтор безопасен.
-pub async fn close(db: &PgPool, ticket_id: i64) -> Result<(), ApiError> {
-    exists(db, ticket_id).await?;
-    sqlx::query(
-        "update hub.support_tickets set status = 'closed', closed_at = now() where id = $1 and status = 'open'",
+/// Решение команды о разговоре. Закрытие не снимает отметку «спам»: топик спамера тоже закрыт, а вернуть человека можно только явно.
+pub async fn put_status(
+    db: &PgPool,
+    config: &Config,
+    topic_id: i64,
+    status: SupportStatus,
+) -> Result<(), ApiError> {
+    let status = match status {
+        SupportStatus::Open => "open",
+        SupportStatus::Closed => "closed",
+        SupportStatus::Spam => "spam",
+    };
+    let updated = sqlx::query(
+        "update hub.support_threads set status = case when $3 = 'closed' and status = 'spam' then status else $3 end
+         where chat_id = $1 and topic_id = $2",
     )
-    .bind(ticket_id)
+    .bind(chat(config)?)
+    .bind(topic_id)
+    .bind(status)
     .execute(db)
-    .await?;
-    Ok(())
+    .await?
+    .rows_affected();
+    found(updated)
 }
 
-async fn exists(db: &PgPool, ticket_id: i64) -> Result<(), ApiError> {
-    let found: bool =
-        sqlx::query_scalar("select exists (select 1 from hub.support_tickets where id = $1)")
-            .bind(ticket_id)
-            .fetch_one(db)
-            .await?;
-    found
+fn found(rows: u64) -> Result<(), ApiError> {
+    (rows > 0)
         .then_some(())
-        .ok_or_else(|| ApiError::NotFound(format!("support ticket {ticket_id} does not exist")))
+        .ok_or_else(|| ApiError::NotFound("there is no such support topic".into()))
 }
 
 /// Ссылка «написать в поддержку» для сайта: хаб открывается сразу на вводе вопроса. `None` — поддержка не настроена или хаб ещё не запускался.

@@ -12,6 +12,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ametas/anime-digest/libs/go/events"
+	"github.com/ametas/anime-digest/libs/go/forum"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 )
 
@@ -62,17 +63,6 @@ func (b *Bot) topicID(ctx context.Context) (int, error) {
 	return topic.MessageThreadID, nil
 }
 
-// errHas — ошибка Telegram содержит одну из подстрок (без учёта регистра): описания ошибок не стандартизованы.
-func errHas(err error, parts ...string) bool {
-	s := strings.ToLower(err.Error())
-	for _, p := range parts {
-		if strings.Contains(s, p) {
-			return true
-		}
-	}
-	return false
-}
-
 // handleDomainEvent — доменный стрим `events.moderation`. Не настроенный чат или сбой Telegram — ошибка: событие остаётся в pending
 // и будет прочитано после перезапуска бота. Повторная доставка того же события даёт второе сообщение; это безопасно: вердикт
 // по сайту один, на второе нажатие бот ответит итогом.
@@ -119,11 +109,11 @@ func (b *Bot) sendToTopic(ctx context.Context, text string, markup models.ReplyM
 		}
 		lastErr = err
 		switch {
-		case errHas(err, "thread not found", "topic_deleted", "topic deleted"):
+		case forum.Gone(err):
 			if delErr := b.kv.Del(ctx, b.topicKey()); delErr != nil {
 				return delErr
 			}
-		case errHas(err, "topic_closed", "topic closed"):
+		case forum.Closed(err):
 			if _, reopenErr := b.tg.ReopenForumTopic(ctx, &bot.ReopenForumTopicParams{ChatID: b.chatID, MessageThreadID: thread}); reopenErr != nil {
 				return reopenErr
 			}

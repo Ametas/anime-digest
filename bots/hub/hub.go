@@ -34,10 +34,11 @@ type API interface {
 	PaymentSubscription(ctx context.Context) (*apiclient.PaymentSubscription, error)
 	SetAutoRenew(ctx context.Context, autoRenew bool, reason string) (*apiclient.SubscriptionInfo, error)
 
-	SupportOpen(ctx context.Context, topic apiclient.SupportTopic) (*apiclient.SupportTicket, error)
-	SupportAddPost(ctx context.Context, ticketID, messageID, userMessageID int64) error
-	SupportRecipient(ctx context.Context, messageID int64) (*apiclient.SupportRecipient, error)
-	SupportClose(ctx context.Context, ticketID int64) error
+	SupportMessage(ctx context.Context) (*apiclient.SupportThread, error)
+	SupportPutTopic(ctx context.Context, topicID int64) error
+	SupportAddPost(ctx context.Context, messageID, userMessageID int64) error
+	SupportRecipient(ctx context.Context, topicID, replyTo int64) (*apiclient.SupportRecipient, error)
+	SupportPutStatus(ctx context.Context, topicID int64, status apiclient.SupportStatus) error
 }
 
 // Telegram — методы Bot API, которые использует хаб (их реализует *bot.Bot).
@@ -54,6 +55,11 @@ type Telegram interface {
 	EditUserStarSubscription(ctx context.Context, p *bot.EditUserStarSubscriptionParams) (bool, error)
 	CopyMessage(ctx context.Context, p *bot.CopyMessageParams) (*models.MessageID, error)
 	SetMessageReaction(ctx context.Context, p *bot.SetMessageReactionParams) (bool, error)
+	CreateForumTopic(ctx context.Context, p *bot.CreateForumTopicParams) (*models.ForumTopic, error)
+	CloseForumTopic(ctx context.Context, p *bot.CloseForumTopicParams) (bool, error)
+	ReopenForumTopic(ctx context.Context, p *bot.ReopenForumTopicParams) (bool, error)
+	PinChatMessage(ctx context.Context, p *bot.PinChatMessageParams) (bool, error)
+	EditMessageReplyMarkup(ctx context.Context, p *bot.EditMessageReplyMarkupParams) (*models.Message, error)
 	GetChat(ctx context.Context, p *bot.GetChatParams) (*models.ChatFullInfo, error)
 }
 
@@ -72,7 +78,7 @@ type Hub struct {
 	log    *slog.Logger
 
 	username atomic.Value // Telegram username этого бота (результат getMe)
-	support  supportDesk  // поддержка (support.go)
+	support  supportDesk  // поддержка (support.go, support_team.go)
 }
 
 func (h *Hub) setUsername(u string) { h.username.Store(u) }
@@ -90,7 +96,7 @@ func (h *Hub) options(extra ...bot.Option) []bot.Option {
 	opts := []bot.Option{
 		bot.WithSkipGetMe(),
 		bot.WithErrorsHandler(func(err error) { h.log.Error("telegram", "err", err) }),
-		bot.WithAllowedUpdates(bot.AllowedUpdates{"message", "callback_query", "channel_post", "my_chat_member", "pre_checkout_query", "subscription"}),
+		bot.WithAllowedUpdates(bot.AllowedUpdates{"message", "callback_query", "my_chat_member", "pre_checkout_query", "subscription"}),
 		bot.WithMiddlewares(h.mw.Wrap),
 		bot.WithDefaultHandler(func(ctx context.Context, _ *bot.Bot, u *models.Update) { h.dispatch(ctx, u) }),
 	}

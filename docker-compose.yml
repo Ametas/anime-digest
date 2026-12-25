@@ -235,7 +235,7 @@ services:
       BOT_MODERATION_TOKEN: ${BOT_MODERATION_TOKEN:-}
       MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
       TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
-      # Канал поддержки: тот же, что у bot-hub. API связывает его посты с обращениями; пусто — поддержки через бота нет.
+      # Группа поддержки: та же, что у bot-hub. API связывает её топики с людьми; пусто — поддержки через бота нет.
       HUB_SUPPORT_CHAT_ID: ${HUB_SUPPORT_CHAT_ID:-}
       # «Что за аниме»: поисковый сервис trace.moe; ключ спонсора только у API
       TRACEMOE_BASE_URL: ${TRACEMOE_BASE_URL:-}

@@ -13,6 +13,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/config"
+	"github.com/ametas/anime-digest/libs/go/forum"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -141,7 +142,7 @@ func (d digestTransport) editorialTopic(ctx context.Context, tg *bot.Bot, rubric
 
 // Удалённую вручную тему создаём заново при следующей попытке.
 func (d digestTransport) forgetTopic(ctx context.Context, key string, err error) {
-	if key != "" && strings.Contains(strings.ToLower(err.Error()), "message thread not found") {
+	if key != "" && forum.Gone(err) {
 		d.cache.Del(ctx, key)
 	}
 }

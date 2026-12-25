@@ -77,7 +77,8 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0093_manga_series` | подбор манги: `catalog.titles.series_key` — слаг истории у Shikimori, общий с франшизой аниме (`story_of!`); у аниме пусто, во франшизы манга по-прежнему не входит |
 | `0094_manga_sequels` | продолжения манги: `catalog.manga_sequels` (манга → номер следующей части у Shikimori и когда его запрашивали) и view `catalog.v_manga_sequels` (пары, где обе части есть в каталоге); каскадом от `catalog.titles` |
 | `0095_chapter_releases` | вышедшие главы: источник `mangaupdates`, вид события `chapter_en` в `catalog.schedule_events`, `catalog.chapter_lookups` (когда искали серию по названию и загружали прошлые главы); каскадом от `catalog.titles` |
-| `0096_support` | поддержка через бота хаба: `hub.support_tickets` (обращение; открытое у человека одно) и `hub.support_posts` (пост канала → обращение и сообщение человека). Текста переписки нет, каскад от пользователя. Подробнее — [docs/support.md](../docs/support.md) |
+| `0096_support` | первая версия поддержки (обращения в канале), заменена в `0097` |
+| `0097_support_topics` | поддержка в топиках: `hub.support_threads` (топик человека в группе команды и состояние `open`/`closed`/`spam`) и `hub.support_posts` (копия в топике → сообщение человека). Текста переписки нет, каскад от пользователя. Подробнее — [docs/support.md](../docs/support.md) |
 
 ## Запуск и проверка
 

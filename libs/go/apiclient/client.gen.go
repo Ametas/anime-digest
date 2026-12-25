@@ -815,18 +815,42 @@ func (e StoryStatus) Valid() bool {
 	}
 }
 
-// Defines values for SupportTopic.
+// Defines values for SupportState.
 const (
-	General SupportTopic = "general"
-	Payment SupportTopic = "payment"
+	SupportStateContinued SupportState = "continued"
+	SupportStateSpam      SupportState = "spam"
+	SupportStateStarted   SupportState = "started"
 )
 
-// Valid indicates whether the value is a known member of the SupportTopic enum.
-func (e SupportTopic) Valid() bool {
+// Valid indicates whether the value is a known member of the SupportState enum.
+func (e SupportState) Valid() bool {
 	switch e {
-	case General:
+	case SupportStateContinued:
 		return true
-	case Payment:
+	case SupportStateSpam:
+		return true
+	case SupportStateStarted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SupportStatus.
+const (
+	SupportStatusClosed SupportStatus = "closed"
+	SupportStatusOpen   SupportStatus = "open"
+	SupportStatusSpam   SupportStatus = "spam"
+)
+
+// Valid indicates whether the value is a known member of the SupportStatus enum.
+func (e SupportStatus) Valid() bool {
+	switch e {
+	case SupportStatusClosed:
+		return true
+	case SupportStatusOpen:
+		return true
+	case SupportStatusSpam:
 		return true
 	default:
 		return false
@@ -3686,12 +3710,6 @@ type OnHoldTitles struct {
 	Items []OnHoldItem `json:"items"`
 }
 
-// OpenSupportTicket defines model for OpenSupportTicket.
-type OpenSupportTicket struct {
-	// Topic Тема нового обращения; у уже открытого не меняется.
-	Topic *SupportTopic `json:"topic,omitempty"`
-}
-
 // Overview defines model for Overview.
 type Overview struct {
 	Money          OverviewMoney `json:"money"`
@@ -4355,6 +4373,16 @@ type PutStory struct {
 type PutSubscription struct {
 	// WithDub Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять.
 	WithDub *bool `json:"with_dub"`
+}
+
+// PutSupportStatus defines model for PutSupportStatus.
+type PutSupportStatus struct {
+	Status SupportStatus `json:"status"`
+}
+
+// PutSupportTopic defines model for PutSupportTopic.
+type PutSupportTopic struct {
+	TopicId int64 `json:"topic_id"`
 }
 
 // PutTagReview defines model for PutTagReview.
@@ -5298,40 +5326,54 @@ type Summary struct {
 	Used int64 `json:"used"`
 }
 
+// SupportAnswer Сообщение команды: в каком топике оно написано и на что отвечает.
+type SupportAnswer struct {
+	ReplyTo *int64 `json:"reply_to"`
+	TopicId *int64 `json:"topic_id"`
+}
+
+// SupportPerson Что показать команде в карточке нового топика.
+type SupportPerson struct {
+	// Anime Сколько записей в дневнике: аниме и манга.
+	Anime    int64     `json:"anime"`
+	Manga    int64     `json:"manga"`
+	PlanName string    `json:"plan_name"`
+	Since    time.Time `json:"since"`
+}
+
 // SupportPost defines model for SupportPost.
 type SupportPost struct {
-	// MessageId Пост в канале поддержки.
+	// MessageId Копия в топике.
 	MessageId int64 `json:"message_id"`
 
-	// UserMessageId Сообщение человека, которое в нём скопировано; пусто — это шапка обращения.
-	UserMessageId *int64 `json:"user_message_id"`
+	// UserMessageId Сообщение человека в личке с ботом.
+	UserMessageId int64 `json:"user_message_id"`
 }
 
 // SupportRecipient Кому передать ответ команды.
 type SupportRecipient struct {
 	Language   string `json:"language"`
 	TelegramId int64  `json:"telegram_id"`
-	TicketId   int64  `json:"ticket_id"`
 
-	// UserMessageId Сообщение человека, на которое отвечают (у ответа на шапку — первое в обращении).
+	// UserMessageId Сообщение человека, на которое отвечают; пусто — ответ не на конкретное сообщение.
 	UserMessageId *int64 `json:"user_message_id"`
 }
 
-// SupportReplyTo defines model for SupportReplyTo.
-type SupportReplyTo struct {
-	// MessageId Пост канала поддержки, на который ответила команда.
-	MessageId int64 `json:"message_id"`
-}
+// SupportState defines model for SupportState.
+type SupportState string
 
-// SupportTicket defines model for SupportTicket.
-type SupportTicket struct {
-	// HeadMessageId Шапка обращения в канале поддержки; пусто — её ещё нет, бот публикует её первой.
-	HeadMessageId *int64 `json:"head_message_id"`
-	Id            int64  `json:"id"`
-}
+// SupportStatus defines model for SupportStatus.
+type SupportStatus string
 
-// SupportTopic defines model for SupportTopic.
-type SupportTopic string
+// SupportThread defines model for SupportThread.
+type SupportThread struct {
+	// Person Что показать команде в карточке нового топика.
+	Person SupportPerson `json:"person"`
+	State  SupportState  `json:"state"`
+
+	// TopicId Топик человека; пусто — его ещё нет, бот создаёт его и сообщает номер.
+	TopicId *int64 `json:"topic_id"`
+}
 
 // SystemInfo defines model for SystemInfo.
 type SystemInfo struct {
@@ -7052,13 +7094,16 @@ type RecordVisitJSONRequestBody = VisitBody
 type PutVisitChoiceJSONRequestBody = VisitChoiceBody
 
 // SupportRecipientJSONRequestBody defines body for SupportRecipient for application/json ContentType.
-type SupportRecipientJSONRequestBody = SupportReplyTo
-
-// OpenSupportTicketJSONRequestBody defines body for OpenSupportTicket for application/json ContentType.
-type OpenSupportTicketJSONRequestBody = OpenSupportTicket
+type SupportRecipientJSONRequestBody = SupportAnswer
 
 // AddSupportPostJSONRequestBody defines body for AddSupportPost for application/json ContentType.
 type AddSupportPostJSONRequestBody = SupportPost
+
+// PutSupportTopicJSONRequestBody defines body for PutSupportTopic for application/json ContentType.
+type PutSupportTopicJSONRequestBody = PutSupportTopic
+
+// PutSupportStatusJSONRequestBody defines body for PutSupportStatus for application/json ContentType.
+type PutSupportStatusJSONRequestBody = PutSupportStatus
 
 // AsTelegramFieldValue0 returns the union data inside the TelegramFieldValue as a TelegramFieldValue0
 func (t TelegramFieldValue) AsTelegramFieldValue0() (TelegramFieldValue0, error) {
@@ -9235,52 +9280,66 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
 	SiteStory(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SupportRecipientWithBody Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+	// SupportRecipientWithBody Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 	SupportRecipientWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SupportRecipient Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+	// SupportRecipient Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 	SupportRecipient(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OpenSupportTicketWithBody Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
+	// SupportMessage Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
+	//
+	// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+	SupportMessage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSupportPostWithBody Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-	OpenSupportTicketWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// OpenSupportTicket Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
+	// AddSupportPost Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-	OpenSupportTicket(ctx context.Context, body OpenSupportTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPost(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// CloseSupportTicket Закрыть обращение.
-	//
-	// Corresponds with POST /v1/support/tickets/{id}/close (the `CloseSupportTicket` operationId).
-	CloseSupportTicket(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// AddSupportPostWithBody Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+	// PutSupportTopicWithBody Запомнить топик, созданный для человека.
 	//
 	// Takes any type of body and a specified content type.
 	//
-	// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-	AddSupportPostWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopicWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AddSupportPost Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+	// PutSupportTopic Запомнить топик, созданный для человека.
 	//
 	// Takes a body of the `application/json` content type.
 	//
-	// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-	AddSupportPost(ctx context.Context, id int64, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopic(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSupportStatusWithBody Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatusWithBody(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSupportStatus Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatus(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // Health Живость: процесс отвечает. Зависимости не проверяются (для этого `/ready`).
@@ -14532,11 +14591,11 @@ func (c *Client) SiteStory(ctx context.Context, slug string, reqEditors ...Reque
 	return c.Client.Do(req)
 }
 
-// SupportRecipientWithBody Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+// SupportRecipientWithBody Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 func (c *Client) SupportRecipientWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSupportRecipientRequestWithBody(c.Server, contentType, body)
 	if err != nil {
@@ -14549,11 +14608,11 @@ func (c *Client) SupportRecipientWithBody(ctx context.Context, contentType strin
 	return c.Client.Do(req)
 }
 
-// SupportRecipient Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+// SupportRecipient Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 func (c *Client) SupportRecipient(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSupportRecipientRequest(c.Server, body)
 	if err != nil {
@@ -14566,13 +14625,28 @@ func (c *Client) SupportRecipient(ctx context.Context, body SupportRecipientJSON
 	return c.Client.Do(req)
 }
 
-// OpenSupportTicketWithBody Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
+// SupportMessage Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
+//
+// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+func (c *Client) SupportMessage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSupportMessageRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSupportPostWithBody Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-func (c *Client) OpenSupportTicketWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOpenSupportTicketRequestWithBody(c.Server, contentType, body)
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *Client) AddSupportPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSupportPostRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14583,13 +14657,13 @@ func (c *Client) OpenSupportTicketWithBody(ctx context.Context, contentType stri
 	return c.Client.Do(req)
 }
 
-// OpenSupportTicket Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
+// AddSupportPost Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-func (c *Client) OpenSupportTicket(ctx context.Context, body OpenSupportTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewOpenSupportTicketRequest(c.Server, body)
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *Client) AddSupportPost(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSupportPostRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14600,28 +14674,13 @@ func (c *Client) OpenSupportTicket(ctx context.Context, body OpenSupportTicketJS
 	return c.Client.Do(req)
 }
 
-// CloseSupportTicket Закрыть обращение.
-//
-// Corresponds with POST /v1/support/tickets/{id}/close (the `CloseSupportTicket` operationId).
-func (c *Client) CloseSupportTicket(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewCloseSupportTicketRequest(c.Server, id)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// AddSupportPostWithBody Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+// PutSupportTopicWithBody Запомнить топик, созданный для человека.
 //
 // Takes any type of body and a specified content type.
 //
-// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-func (c *Client) AddSupportPostWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddSupportPostRequestWithBody(c.Server, id, contentType, body)
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *Client) PutSupportTopicWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportTopicRequestWithBody(c.Server, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14632,13 +14691,47 @@ func (c *Client) AddSupportPostWithBody(ctx context.Context, id int64, contentTy
 	return c.Client.Do(req)
 }
 
-// AddSupportPost Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+// PutSupportTopic Запомнить топик, созданный для человека.
 //
 // Takes a body of the `application/json` content type.
 //
-// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-func (c *Client) AddSupportPost(ctx context.Context, id int64, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAddSupportPostRequest(c.Server, id, body)
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *Client) PutSupportTopic(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportTopicRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSupportStatusWithBody Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *Client) PutSupportStatusWithBody(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportStatusRequestWithBody(c.Server, topicId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSupportStatus Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *Client) PutSupportStatus(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportStatusRequest(c.Server, topicId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -25388,7 +25481,7 @@ func NewSupportRecipientRequestWithBody(server string, contentType string, body 
 		return nil, err
 	}
 
-	operationPath := "/v1/support/replies"
+	operationPath := "/v1/support/answers"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25408,19 +25501,8 @@ func NewSupportRecipientRequestWithBody(server string, contentType string, body 
 	return req, nil
 }
 
-// NewOpenSupportTicketRequest calls the generic OpenSupportTicket builder with application/json body
-func NewOpenSupportTicketRequest(server string, body OpenSupportTicketJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := runtime.JSONMarshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewOpenSupportTicketRequestWithBody(server, "application/json", bodyReader)
-}
-
-// NewOpenSupportTicketRequestWithBody constructs an http.Request for the OpenSupportTicket method, with any body, and a specified content type
-func NewOpenSupportTicketRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+// NewSupportMessageRequest constructs an http.Request for the SupportMessage method
+func NewSupportMessageRequest(server string) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -25428,43 +25510,7 @@ func NewOpenSupportTicketRequestWithBody(server string, contentType string, body
 		return nil, err
 	}
 
-	operationPath := "/v1/support/tickets"
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
-// NewCloseSupportTicketRequest constructs an http.Request for the CloseSupportTicket method
-func NewCloseSupportTicketRequest(server string, id int64) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := "/v1/support/tickets/" + pathParam0 + "/close"
+	operationPath := "/v1/support/messages"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25483,33 +25529,26 @@ func NewCloseSupportTicketRequest(server string, id int64) (*http.Request, error
 }
 
 // NewAddSupportPostRequest calls the generic AddSupportPost builder with application/json body
-func NewAddSupportPostRequest(server string, id int64, body AddSupportPostJSONRequestBody) (*http.Request, error) {
+func NewAddSupportPostRequest(server string, body AddSupportPostJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAddSupportPostRequestWithBody(server, id, "application/json", bodyReader)
+	return NewAddSupportPostRequestWithBody(server, "application/json", bodyReader)
 }
 
 // NewAddSupportPostRequestWithBody constructs an http.Request for the AddSupportPost method, with any body, and a specified content type
-func NewAddSupportPostRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+func NewAddSupportPostRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
-	if err != nil {
-		return nil, err
-	}
 
 	serverURL, err := url.Parse(server)
 	if err != nil {
 		return nil, err
 	}
 
-	operationPath := "/v1/support/tickets/" + pathParam0 + "/posts"
+	operationPath := "/v1/support/posts"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -25520,6 +25559,93 @@ func NewAddSupportPostRequestWithBody(server string, id int64, contentType strin
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutSupportTopicRequest calls the generic PutSupportTopic builder with application/json body
+func NewPutSupportTopicRequest(server string, body PutSupportTopicJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutSupportTopicRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutSupportTopicRequestWithBody constructs an http.Request for the PutSupportTopic method, with any body, and a specified content type
+func NewPutSupportTopicRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/support/topic"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutSupportStatusRequest calls the generic PutSupportStatus builder with application/json body
+func NewPutSupportStatusRequest(server string, topicId int64, body PutSupportStatusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutSupportStatusRequestWithBody(server, topicId, "application/json", bodyReader)
+}
+
+// NewPutSupportStatusRequestWithBody constructs an http.Request for the PutSupportStatus method, with any body, and a specified content type
+func NewPutSupportStatusRequestWithBody(server string, topicId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "topic_id", topicId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/support/topics/" + pathParam0 + "/status"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -27874,54 +28000,68 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
 	SiteStoryWithResponse(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*SiteStoryResponse, error)
 
-	// SupportRecipientWithBodyWithResponse Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+	// SupportRecipientWithBodyWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 	SupportRecipientWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error)
 
-	// SupportRecipientWithResponse Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+	// SupportRecipientWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 	SupportRecipientWithResponse(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error)
 
-	// OpenSupportTicketWithBodyWithResponse Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-	OpenSupportTicketWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenSupportTicketResponse, error)
-
-	// OpenSupportTicketWithResponse Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-	OpenSupportTicketWithResponse(ctx context.Context, body OpenSupportTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenSupportTicketResponse, error)
-
-	// CloseSupportTicketWithResponse Закрыть обращение.
+	// SupportMessageWithResponse Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/support/tickets/{id}/close (the `CloseSupportTicket` operationId).
-	CloseSupportTicketWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*CloseSupportTicketResponse, error)
+	// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+	SupportMessageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SupportMessageResponse, error)
 
-	// AddSupportPostWithBodyWithResponse Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+	// AddSupportPostWithBodyWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-	AddSupportPostWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error)
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error)
 
-	// AddSupportPostWithResponse Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+	// AddSupportPostWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-	AddSupportPostWithResponse(ctx context.Context, id int64, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error)
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPostWithResponse(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error)
+
+	// PutSupportTopicWithBodyWithResponse Запомнить топик, созданный для человека.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopicWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error)
+
+	// PutSupportTopicWithResponse Запомнить топик, созданный для человека.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopicWithResponse(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error)
+
+	// PutSupportStatusWithBodyWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatusWithBodyWithResponse(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error)
+
+	// PutSupportStatusWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatusWithResponse(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error)
 }
 
 type HealthResponse struct {
@@ -40894,11 +41034,11 @@ func (r SupportRecipientResponse) ContentType() string {
 	return ""
 }
 
-type OpenSupportTicketResponse struct {
+type SupportMessageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *SupportTicket
+	JSON200 *SupportThread
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
 	ApplicationproblemJSON403 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
@@ -40908,32 +41048,32 @@ type OpenSupportTicketResponse struct {
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r OpenSupportTicketResponse) GetJSON200() *SupportTicket {
+func (r SupportMessageResponse) GetJSON200() *SupportThread {
 	return r.JSON200
 }
 
 // GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r OpenSupportTicketResponse) GetApplicationproblemJSON403() *Problem {
+func (r SupportMessageResponse) GetApplicationproblemJSON403() *Problem {
 	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r OpenSupportTicketResponse) GetApplicationproblemJSON404() *Problem {
+func (r SupportMessageResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
-func (r OpenSupportTicketResponse) GetApplicationproblemJSON429() *Problem {
+func (r SupportMessageResponse) GetApplicationproblemJSON429() *Problem {
 	return r.ApplicationproblemJSON429
 }
 
 // GetBody returns the raw response body bytes
-func (r OpenSupportTicketResponse) GetBody() []byte {
+func (r SupportMessageResponse) GetBody() []byte {
 	return r.Body
 }
 
 // Status returns HTTPResponse.Status
-func (r OpenSupportTicketResponse) Status() string {
+func (r SupportMessageResponse) Status() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Status
 	}
@@ -40941,7 +41081,7 @@ func (r OpenSupportTicketResponse) Status() string {
 }
 
 // StatusCode returns HTTPResponse.StatusCode
-func (r OpenSupportTicketResponse) StatusCode() int {
+func (r SupportMessageResponse) StatusCode() int {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.StatusCode
 	}
@@ -40949,55 +41089,7 @@ func (r OpenSupportTicketResponse) StatusCode() int {
 }
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r OpenSupportTicketResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
-type CloseSupportTicketResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
-	ApplicationproblemJSON403 *Problem
-	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
-	ApplicationproblemJSON404 *Problem
-}
-
-// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
-func (r CloseSupportTicketResponse) GetApplicationproblemJSON403() *Problem {
-	return r.ApplicationproblemJSON403
-}
-
-// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
-func (r CloseSupportTicketResponse) GetApplicationproblemJSON404() *Problem {
-	return r.ApplicationproblemJSON404
-}
-
-// GetBody returns the raw response body bytes
-func (r CloseSupportTicketResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r CloseSupportTicketResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r CloseSupportTicketResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r CloseSupportTicketResponse) ContentType() string {
+func (r SupportMessageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -41046,6 +41138,102 @@ func (r AddSupportPostResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AddSupportPostResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutSupportTopicResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutSupportTopicResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutSupportTopicResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutSupportTopicResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutSupportTopicResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutSupportTopicResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutSupportTopicResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutSupportStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutSupportStatusResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutSupportStatusResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutSupportStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutSupportStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutSupportStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutSupportStatusResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -45333,11 +45521,11 @@ func (c *ClientWithResponses) SiteStoryWithResponse(ctx context.Context, slug st
 	return ParseSiteStoryResponse(rsp)
 }
 
-// SupportRecipientWithBodyWithResponse Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+// SupportRecipientWithBodyWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 func (c *ClientWithResponses) SupportRecipientWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error) {
 	rsp, err := c.SupportRecipientWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
@@ -45346,11 +45534,11 @@ func (c *ClientWithResponses) SupportRecipientWithBodyWithResponse(ctx context.C
 	return ParseSupportRecipientResponse(rsp)
 }
 
-// SupportRecipientWithResponse Кому передать ответ команды: человек, чьё обращение стоит за постом канала.
+// SupportRecipientWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/support/replies (the `SupportRecipient` operationId).
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
 func (c *ClientWithResponses) SupportRecipientWithResponse(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error) {
 	rsp, err := c.SupportRecipient(ctx, body, reqEditors...)
 	if err != nil {
@@ -45359,69 +45547,95 @@ func (c *ClientWithResponses) SupportRecipientWithResponse(ctx context.Context, 
 	return ParseSupportRecipientResponse(rsp)
 }
 
-// OpenSupportTicketWithBodyWithResponse Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-func (c *ClientWithResponses) OpenSupportTicketWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenSupportTicketResponse, error) {
-	rsp, err := c.OpenSupportTicketWithBody(ctx, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenSupportTicketResponse(rsp)
-}
-
-// OpenSupportTicketWithResponse Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /v1/support/tickets (the `OpenSupportTicket` operationId).
-func (c *ClientWithResponses) OpenSupportTicketWithResponse(ctx context.Context, body OpenSupportTicketJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenSupportTicketResponse, error) {
-	rsp, err := c.OpenSupportTicket(ctx, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseOpenSupportTicketResponse(rsp)
-}
-
-// CloseSupportTicketWithResponse Закрыть обращение.
+// SupportMessageWithResponse Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/support/tickets/{id}/close (the `CloseSupportTicket` operationId).
-func (c *ClientWithResponses) CloseSupportTicketWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*CloseSupportTicketResponse, error) {
-	rsp, err := c.CloseSupportTicket(ctx, id, reqEditors...)
+// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+func (c *ClientWithResponses) SupportMessageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SupportMessageResponse, error) {
+	rsp, err := c.SupportMessage(ctx, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
-	return ParseCloseSupportTicketResponse(rsp)
+	return ParseSupportMessageResponse(rsp)
 }
 
-// AddSupportPostWithBodyWithResponse Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+// AddSupportPostWithBodyWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-func (c *ClientWithResponses) AddSupportPostWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error) {
-	rsp, err := c.AddSupportPostWithBody(ctx, id, contentType, body, reqEditors...)
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *ClientWithResponses) AddSupportPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error) {
+	rsp, err := c.AddSupportPostWithBody(ctx, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseAddSupportPostResponse(rsp)
 }
 
-// AddSupportPostWithResponse Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.
+// AddSupportPostWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
-// Corresponds with POST /v1/support/tickets/{id}/posts (the `AddSupportPost` operationId).
-func (c *ClientWithResponses) AddSupportPostWithResponse(ctx context.Context, id int64, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error) {
-	rsp, err := c.AddSupportPost(ctx, id, body, reqEditors...)
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *ClientWithResponses) AddSupportPostWithResponse(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error) {
+	rsp, err := c.AddSupportPost(ctx, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseAddSupportPostResponse(rsp)
+}
+
+// PutSupportTopicWithBodyWithResponse Запомнить топик, созданный для человека.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *ClientWithResponses) PutSupportTopicWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error) {
+	rsp, err := c.PutSupportTopicWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportTopicResponse(rsp)
+}
+
+// PutSupportTopicWithResponse Запомнить топик, созданный для человека.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *ClientWithResponses) PutSupportTopicWithResponse(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error) {
+	rsp, err := c.PutSupportTopic(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportTopicResponse(rsp)
+}
+
+// PutSupportStatusWithBodyWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *ClientWithResponses) PutSupportStatusWithBodyWithResponse(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error) {
+	rsp, err := c.PutSupportStatusWithBody(ctx, topicId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportStatusResponse(rsp)
+}
+
+// PutSupportStatusWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *ClientWithResponses) PutSupportStatusWithResponse(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error) {
+	rsp, err := c.PutSupportStatus(ctx, topicId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportStatusResponse(rsp)
 }
 
 // ParseHealthResponse parses an HTTP response from a HealthWithResponse call
@@ -54773,22 +54987,22 @@ func ParseSupportRecipientResponse(rsp *http.Response) (*SupportRecipientRespons
 	return response, nil
 }
 
-// ParseOpenSupportTicketResponse parses an HTTP response from a OpenSupportTicketWithResponse call
-func ParseOpenSupportTicketResponse(rsp *http.Response) (*OpenSupportTicketResponse, error) {
+// ParseSupportMessageResponse parses an HTTP response from a SupportMessageWithResponse call
+func ParseSupportMessageResponse(rsp *http.Response) (*SupportMessageResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &OpenSupportTicketResponse{
+	response := &SupportMessageResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest SupportTicket
+		var dest SupportThread
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -54820,15 +55034,15 @@ func ParseOpenSupportTicketResponse(rsp *http.Response) (*OpenSupportTicketRespo
 	return response, nil
 }
 
-// ParseCloseSupportTicketResponse parses an HTTP response from a CloseSupportTicketWithResponse call
-func ParseCloseSupportTicketResponse(rsp *http.Response) (*CloseSupportTicketResponse, error) {
+// ParseAddSupportPostResponse parses an HTTP response from a AddSupportPostWithResponse call
+func ParseAddSupportPostResponse(rsp *http.Response) (*AddSupportPostResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &CloseSupportTicketResponse{
+	response := &AddSupportPostResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -54856,15 +55070,51 @@ func ParseCloseSupportTicketResponse(rsp *http.Response) (*CloseSupportTicketRes
 	return response, nil
 }
 
-// ParseAddSupportPostResponse parses an HTTP response from a AddSupportPostWithResponse call
-func ParseAddSupportPostResponse(rsp *http.Response) (*AddSupportPostResponse, error) {
+// ParsePutSupportTopicResponse parses an HTTP response from a PutSupportTopicWithResponse call
+func ParsePutSupportTopicResponse(rsp *http.Response) (*PutSupportTopicResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
 	defer func() { _ = rsp.Body.Close() }()
 	if err != nil {
 		return nil, err
 	}
 
-	response := &AddSupportPostResponse{
+	response := &PutSupportTopicResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutSupportStatusResponse parses an HTTP response from a PutSupportStatusWithResponse call
+func ParsePutSupportStatusResponse(rsp *http.Response) (*PutSupportStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutSupportStatusResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
