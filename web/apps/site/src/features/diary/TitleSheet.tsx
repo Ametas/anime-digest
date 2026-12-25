@@ -71,7 +71,7 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
         </section>
       )}
       <FranchiseBlock id={entry.title.franchise_id} currentId={id} {...at(6)} />
-      {!manga && <TitleFriends titleId={id} {...at(7)} />}
+      <TitleFriends titleId={id} {...at(7)} />
       <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(8)}>{t('diary.sheet.remove')}</Button>
     </div>
   );

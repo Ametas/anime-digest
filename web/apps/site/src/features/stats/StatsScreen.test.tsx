@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { useState } from 'react';
@@ -32,13 +33,15 @@ function stub(calls: string[], empty = false) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = new URL((input as Request).url);
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
-    if (url.pathname.endsWith('/activity')) return json(activity);
+    if (url.pathname.endsWith('/sources')) return json({ manga: true, default_source: 'shikimori', sources: [] });
+    if (url.pathname.endsWith('/activity')) return json(url.searchParams.get('media') === 'manga' ? { ...activity, episodes: 386 } : activity);
     if (url.pathname.endsWith("/achievements")) return json({ items: [
       { code: "habit", rarity: "uncommon", unlocked: true, goal: 7, progress: 9, metric: "best_streak" },
       { code: "secret_2", rarity: "epic", unlocked: false, hidden: true, secret: true, metric: "hidden", goal: 0, progress: 0 },
     ], mascot: 'kai' });
     calls.push(url.searchParams.get('period') ?? '');
     const body = stats(url.searchParams.get('period') ?? 'all', url.searchParams.get('period') === 'year' ? 7 : 30);
+    if (url.searchParams.get('media') === 'manga') return json({ ...body, episodes: 386, volumes: 42, minutes: 0 });
     return json(empty ? { ...body, avg_rating: null, top_genres: [] } : body);
   });
 }
@@ -48,7 +51,7 @@ async function renderScreen() {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><Harness /></UiProvider>
+        <UiProvider><MemoryRouter><Harness /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -90,6 +93,20 @@ describe('экран статистики', () => {
     await renderScreen();
     await userEvent.click(await screen.findByRole('radio', { name: 'Год' }));
     await vi.waitFor(() => expect(calls).toContain('year'));
+  });
+
+  it('переключается на мангу: главы и тома вместо серий и времени, без достижений аниме', async () => {
+    stub([]);
+    await renderScreen();
+    expect(await screen.findByText('Привычка')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
+    expect(await screen.findByText('Глав')).toBeInTheDocument();
+    expect(await screen.findByText('386')).toBeInTheDocument();
+    expect(screen.getByText('и 42 тома')).toBeInTheDocument();
+    expect(screen.queryByText(/приблизительно/)).toBeNull();
+    expect(screen.getByText('Читаю · 4')).toBeInTheDocument();
+    expect(await screen.findByRole('img', { name: 'Активность: 386 глав, активных дней 2' })).toBeInTheDocument();
+    expect(screen.queryByText('Привычка')).toBeNull();
   });
 
   it('нет оценок и жанров — подсказка, а не «0» и пустота', async () => {

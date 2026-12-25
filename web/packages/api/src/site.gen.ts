@@ -3331,8 +3331,16 @@ export interface components {
             next_cursor?: string | null;
         };
         FriendEntry: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Серия, у манги — глава.
+             */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; только у манги.
+             */
+            progress_volumes?: number | null;
             /**
              * Format: int32
              * @description Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.
@@ -4482,12 +4490,12 @@ export interface components {
             by_status: components["schemas"]["StatusCounts"];
             /**
              * Format: int64
-             * @description Просмотрено серий.
+             * @description Просмотрено серий; у манги — прочитано глав.
              */
             episodes: number;
             /**
              * Format: int64
-             * @description Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+             * @description Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога. У манги всегда ноль: сколько читают главу, источники не знают.
              */
             minutes: number;
             /** @description Всегда `true`: время считается приблизительно. */
@@ -4502,6 +4510,11 @@ export interface components {
              * @description Тайтлов в выборке периода.
              */
             total: number;
+            /**
+             * Format: int64
+             * @description Прочитано томов; только у манги, у аниме поля нет.
+             */
+            volumes?: number | null;
         };
         /**
          * @description Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
@@ -4880,8 +4893,16 @@ export interface components {
             link_id: number;
             /** @description Как человек называется у друзей: его alias, иначе имя из хаба. */
             name: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Серия, у манги — глава.
+             */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; только у манги.
+             */
+            progress_volumes?: number | null;
             /**
              * Format: int32
              * @description Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
@@ -6305,6 +6326,8 @@ export interface operations {
             query?: {
                 /** @description Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника. */
                 weeks?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -7510,6 +7533,8 @@ export interface operations {
             query?: {
                 /** @description `all` (по умолчанию) или `year`. */
                 period?: components["schemas"]["Period"];
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -8209,6 +8234,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Размер страницы, 1..30 (по умолчанию 10). */
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path: {
@@ -8242,6 +8269,8 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path: {

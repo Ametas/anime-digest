@@ -18,6 +18,7 @@ use crate::{
         catalog::brief::{TitleBrief, TitleBriefRow},
         diary::achievements::shelf::{Shelf, shelf},
         entitlements,
+        providers::MediaType,
     },
 };
 
@@ -274,7 +275,9 @@ async fn fill_blocks(
         p.favorites = favorites(db, owner).await?;
     }
     if level >= Level::History && prefs.show_activity {
-        p.activity = view::events_page(db, owner, None, ACTIVITY).await?.0;
+        p.activity = view::events_page(db, owner, MediaType::Anime, None, ACTIVITY)
+            .await?
+            .0;
     }
     Ok(())
 }

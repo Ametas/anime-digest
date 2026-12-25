@@ -11,7 +11,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::entries::StatusCounts;
-use crate::error::ApiError;
+use crate::{error::ApiError, services::providers::MediaType};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -38,9 +38,12 @@ pub struct Stats {
     /// Тайтлов в выборке периода.
     pub total: i64,
     pub by_status: StatusCounts,
-    /// Просмотрено серий.
+    /// Просмотрено серий; у манги — прочитано глав.
     pub episodes: i64,
-    /// Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+    /// Прочитано томов; только у манги, у аниме поля нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volumes: Option<i64>,
+    /// Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога. У манги всегда ноль: сколько читают главу, источники не знают.
     pub minutes: i64,
     /// Всегда `true`: время считается приблизительно.
     pub minutes_is_estimate: bool,
@@ -63,18 +66,26 @@ pub struct MonthPoint {
     pub completed: i64,
 }
 
-/// Сколько серий отметило событие журнала `ev` (аргумент — псевдоним `diary.events`): при добавлении — стартовый прогресс, при изменении — разница.
+/// Сколько серий (у манги — глав) отметило событие журнала `ev` (аргумент — псевдоним `diary.events`): при добавлении — стартовый прогресс, при
+/// изменении — разница. Второй аргумент — чем отмечено: `progress` (по умолчанию) или `volumes` (тома манги).
 /// Единственное место этого правила: динамика по месяцам, серии за период и активность по дням считаются одним выражением.
 macro_rules! episode_delta {
     ($ev:literal) => {
+        episode_delta!($ev, "progress")
+    };
+    ($ev:literal, $counter:literal) => {
         concat!(
             "case ",
             $ev,
             ".kind
                 when 'added' then coalesce((",
             $ev,
-            ".payload->>'progress')::int, 0)
-                when 'progress' then greatest(0, (",
+            ".payload->>'",
+            $counter,
+            "')::int, 0)
+                when '",
+            $counter,
+            "' then greatest(0, (",
             $ev,
             ".payload->>'to')::int - (",
             $ev,
@@ -99,15 +110,15 @@ macro_rules! not_imported {
 
 pub(super) use {episode_delta, not_imported};
 
-/// Выборка записей периода (`$1` — пользователь, `$2` — начало периода или NULL). Видимость тайтла — общий предикат.
+/// Выборка записей периода (`$1` — пользователь, `$2` — начало периода или NULL, `$3` — раздел). Видимость тайтла — общий предикат.
 macro_rules! base_cte {
     () => {
         concat!(
             "with base as (
-                select e.title_id, e.status, e.progress, e.rating, t.duration_min
+                select e.title_id, e.status, e.progress, e.progress_volumes, e.rating, t.duration_min
                 from diary.entries e join catalog.titles t on t.id = e.title_id
                 where e.user_id = $1 and ",
-            visible!("t"),
+            visible_media!("t", "$3"),
             " and ($2::timestamptz is null or exists (
                     select 1 from diary.events ev
                     where ev.user_id = e.user_id and ev.title_id = e.title_id and ev.created_at >= $2
@@ -126,6 +137,7 @@ pub(super) struct Agg {
     on_hold: i64,
     dropped: i64,
     episodes: i64,
+    volumes: i64,
     minutes: i64,
     avg_rating: Option<f64>,
     r1: i64,
@@ -153,6 +165,7 @@ pub(super) async fn aggregate(
     db: &PgPool,
     user_id: i64,
     since: Option<DateTime<Utc>>,
+    media: MediaType,
 ) -> Result<Agg, ApiError> {
     let a: Agg = sqlx::query_as(concat!(
         base_cte!(),
@@ -163,6 +176,7 @@ pub(super) async fn aggregate(
                  count(*) filter (where status = 'on_hold') as on_hold,
                  count(*) filter (where status = 'dropped') as dropped,
                  coalesce(sum(progress), 0)::bigint as episodes,
+                 coalesce(sum(progress_volumes), 0)::bigint as volumes,
                  coalesce(sum(progress::bigint * duration_min), 0)::bigint as minutes,
                  avg(rating)::float8 as avg_rating,
                  count(*) filter (where rating = 1) as r1, count(*) filter (where rating = 2) as r2,
@@ -174,19 +188,25 @@ pub(super) async fn aggregate(
     ))
     .bind(user_id)
     .bind(since)
+    .bind(media.as_str())
     .fetch_one(db)
     .await?;
 
     Ok(a)
 }
 
-pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, ApiError> {
+pub async fn stats(
+    db: &PgPool,
+    user_id: i64,
+    period: Period,
+    media: MediaType,
+) -> Result<Stats, ApiError> {
     let since: Option<DateTime<Utc>> = match period {
         Period::All => None,
         Period::Year => Some(Utc::now() - Duration::days(365)),
         Period::Month => Some(Utc::now() - Duration::days(30)),
     };
-    let a = aggregate(db, user_id, since).await?;
+    let a = aggregate(db, user_id, since, media).await?;
     let genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
         base_cte!(),
         " select g.id, g.name_ru, count(*) as n
@@ -200,30 +220,34 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
     ))
     .bind(user_id)
     .bind(since)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
 
     // За год серии и минуты считаются по журналу: сколько реально отмечено за период, а не накоплено за всё время.
-    let (episodes, minutes) = match since {
-        None => (a.episodes, a.minutes),
+    let (episodes, volumes, minutes) = match since {
+        None => (a.episodes, a.volumes, a.minutes),
         Some(since) => {
-            let row: (i64, i64) = sqlx::query_as(concat!(
-                "select coalesce(sum(d.delta), 0)::bigint, coalesce(sum(d.delta::bigint * t.duration_min), 0)::bigint
+            let row: (i64, i64, i64) = sqlx::query_as(concat!(
+                "select coalesce(sum(d.delta), 0)::bigint, coalesce(sum(d.volumes), 0)::bigint, coalesce(sum(d.delta::bigint * t.duration_min), 0)::bigint
                  from (
                     select ev.title_id, ",
                 episode_delta!("ev"),
-                " as delta
+                " as delta, ",
+                episode_delta!("ev", "volumes"),
+                " as volumes
                     from diary.events ev
-                    where ev.user_id = $1 and ev.created_at >= $2 and ev.kind in ('added', 'progress')
+                    where ev.user_id = $1 and ev.created_at >= $2 and ev.kind in ('added', 'progress', 'volumes')
                       and ",
                 not_imported!("ev"),
                 "
                  ) d
                  join catalog.titles t on t.id = d.title_id and ",
-                visible!("t")
+                visible_media!("t", "$3")
             ))
             .bind(user_id)
             .bind(since)
+            .bind(media.as_str())
             .fetch_one(db)
             .await?;
             row
@@ -241,6 +265,7 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
             dropped: a.dropped,
         },
         episodes,
+        volumes: (!media.is_anime()).then_some(volumes),
         minutes,
         minutes_is_estimate: true,
         avg_rating: a.avg_rating,
@@ -249,13 +274,17 @@ pub async fn stats(db: &PgPool, user_id: i64, period: Period) -> Result<Stats, A
             .into_iter()
             .map(|(id, name, count)| GenreCount { id, name, count })
             .collect(),
-        by_month: by_month(db, user_id).await?,
+        by_month: by_month(db, user_id, media).await?,
     })
 }
 
 /// Динамика по календарным месяцам (UTC) по журналу: серии (как в подсчёте за период) и завершённые тайтлы. Отсчёт идёт с месяца создания
 /// аккаунта (не с произвольной даты), но не больше последних 12 месяцев; пропущенные месяцы — нули.
-async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError> {
+async fn by_month(
+    db: &PgPool,
+    user_id: i64,
+    media: MediaType,
+) -> Result<Vec<MonthPoint>, ApiError> {
     let months_old: i32 = sqlx::query_scalar(
         "select least(11, (extract(year from age(date_trunc('month', now() at time zone 'utc'), date_trunc('month', created_at at time zone 'utc'))) * 12
                 + extract(month from age(date_trunc('month', now() at time zone 'utc'), date_trunc('month', created_at at time zone 'utc'))))::int)
@@ -271,7 +300,7 @@ async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError
                 count(*) filter (where ev.kind = 'status' and ev.payload->>'to' = 'completed') as completed
          from diary.events ev
          join catalog.titles t on t.id = ev.title_id and ",
-        visible!("t"),
+        visible_media!("t", "$3"),
         " where ev.user_id = $1
            and ev.created_at >= date_trunc('month', (now() at time zone 'utc') - make_interval(months => $2)) at time zone 'utc'
            and ev.kind in ('added', 'progress', 'status')
@@ -282,6 +311,7 @@ async fn by_month(db: &PgPool, user_id: i64) -> Result<Vec<MonthPoint>, ApiError
     ))
     .bind(user_id)
     .bind(count - 1)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let today = Utc::now().date_naive();

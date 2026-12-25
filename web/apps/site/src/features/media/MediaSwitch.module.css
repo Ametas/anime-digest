@@ -1,1 +1,2 @@
-.switch { margin-bottom: 20px; }
+/* в колонке с `display: grid|flex` переключатель не растягивается на всю ширину */
+.switch { align-self: start; justify-self: start; margin-bottom: 20px; }

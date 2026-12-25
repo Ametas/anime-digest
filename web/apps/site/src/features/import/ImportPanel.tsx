@@ -35,7 +35,7 @@ function ImportForm({ start }: Pick<ReturnType<typeof useImport>, 'start'>) {
   };
   return (
     <div className={styles.panel}>
-      <div><MediaSwitch /></div>
+      <MediaSwitch />
       {source && (
         <form className={styles.form} onSubmit={submit}>
           {sources.length > 1 && <Select label={t('import.source')} options={sources.map((s) => ({ value: s.code, label: s.name }))} value={source.code} onValueChange={setChosen} />}

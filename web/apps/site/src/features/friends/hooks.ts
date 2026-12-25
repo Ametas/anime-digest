@@ -1,5 +1,6 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type Media, mediaQuery } from '../media/model';
 import type { InviteTargets } from './model';
 
 const KEY = ['friends'] as const;
@@ -42,14 +43,15 @@ export function useFriend(linkId: number) {
 
 const PAGE = 20;
 
-/** Дневник друга по выданному им уровню: страницы по курсору, фильтр по статусу. Не кешируется: отзыв доступа действует сразу. */
-export function useFriendDiary(linkId: number, status: Status | null) {
+/** Раздел дневника друга по выданному им уровню: страницы по курсору, фильтр по статусу. Не кешируется: отзыв доступа действует сразу. */
+export function useFriendDiary(linkId: number, media: Media, status: Status | null) {
   return useInfiniteQuery({
-    queryKey: [...KEY, 'diary', linkId, status],
+    queryKey: [...KEY, 'diary', linkId, media, status],
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       (await createSiteClient().GET('/v1/me/friends/{link_id}/diary', {
-        params: { path: { link_id: linkId }, query: { status: status ?? undefined, cursor: pageParam ?? undefined, limit: PAGE } },
+        params: { path: { link_id: linkId }, query: { media: mediaQuery(media), status: status ?? undefined, cursor: pageParam ?? undefined, limit: PAGE } },
+        signal,
       })).data!,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     placeholderData: keepPreviousData,
