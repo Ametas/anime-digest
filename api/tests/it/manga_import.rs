@@ -175,3 +175,47 @@ async fn a_source_without_manga_lists_is_refused(pool: PgPool) {
     let r = app.post(START, TOK_DIARY, USER, body).await;
     assert_eq!(r.status, StatusCode::BAD_REQUEST, "{:?}", r.body);
 }
+
+#[sqlx::test]
+async fn my_manga_and_the_anime_with_the_same_number_are_left_alone(pool: PgPool) {
+    let (app, mock) = app(&pool).await;
+    let add = async |media: &str, status: &str| -> Value {
+        let body = json!({"source": "shikimori", "external_id": "2", "media": media, "status": status, "progress": 1});
+        let r = app
+            .post("/v1/me/diary/entries/from-source", TOK_DIARY, USER, body)
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+        r.body["entry"].clone()
+    };
+    let anime = add("anime", "dropped").await;
+    let mine = add("manga", "on_hold").await;
+    mock.state.lock().unwrap().manga_rates = vec![
+        rate(2, "watching", 9, 386, 42),
+        rate(5, "watching", 0, 3, 1),
+    ];
+    let body = json!({"source": "shikimori", "username": "reader", "media": "manga"});
+    let r = app.post(START, TOK_DIARY, USER, body).await;
+    let job = finish(&app, &r.body).await;
+    assert_eq!(
+        (&job["added"], &job["skipped"]),
+        (&json!(1), &json!(1)),
+        "{job:?}"
+    );
+    for before in [anime, mine] {
+        let path = format!("/v1/me/diary/entries/{}", before["title"]["id"]);
+        let after = app.get(&path, TOK_DIARY, USER).await.body;
+        for field in [
+            "status",
+            "progress",
+            "progress_volumes",
+            "rating",
+            "updated_at",
+        ] {
+            assert_eq!(after[field], before[field], "{field}");
+        }
+    }
+    assert_eq!(
+        (used(&app, "manga").await, used(&app, "anime").await),
+        (json!(2), json!(1))
+    );
+}

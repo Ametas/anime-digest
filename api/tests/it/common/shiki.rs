@@ -510,7 +510,7 @@ async fn rates(
             }))
         })
         .skip((page - 1) * limit)
-        .take(limit)
+        .take(limit + 1) // как живой Shikimori: на строку больше, чем просили
         .collect();
     Json(out).into_response()
 }

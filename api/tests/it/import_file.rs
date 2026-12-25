@@ -218,7 +218,11 @@ async fn an_unreadable_file_becomes_a_failed_job_with_a_clear_code(pool: PgPool)
 async fn the_file_import_needs_the_plan_and_allows_one_active_job_and_big_files(pool: PgPool) {
     let app = TestApp::new(pool).await;
     app.user_id(U).await;
-    // Free: импорт выключен
+    // тариф без импорта
+    sqlx::query("update billing.plan_features set enabled = false where plan_code = 'free' and feature_key = 'diary.import'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
     let r = upload(&app, "a.xml", export(&[item(1, "Completed", 1, 5, "")])).await;
     assert_eq!(
         (r.status, r.code()),

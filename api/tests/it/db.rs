@@ -268,7 +268,7 @@ async fn user_without_subscriptions_is_on_free_with_free_limits(pool: PgPool) {
         feature(&pool, u, "diary.max_entries").await,
         (true, Some(300))
     );
-    assert_eq!(feature(&pool, u, "diary.import").await, (false, None));
+    assert_eq!(feature(&pool, u, "diary.import").await, (true, None));
 }
 
 #[sqlx::test]
@@ -366,7 +366,9 @@ async fn personal_override_replaces_plan_value(pool: PgPool) {
     .await;
     assert_eq!(feature(&pool, u, "diary.max_entries").await, (true, None));
 
-    // флаг, выданный вручную на free
+    // флаг, выданный вручную на free (тариф его отобрал)
+    exec(&pool, "update billing.plan_features set enabled = false where plan_code = 'free' and feature_key = 'diary.import'").await;
+    assert_eq!(feature(&pool, u, "diary.import").await, (false, None));
     exec(&pool, &format!("insert into billing.user_feature_overrides (user_id, feature_key, enabled) values ({u}, 'diary.import', true)")).await;
     assert_eq!(feature(&pool, u, "diary.import").await, (true, None));
 

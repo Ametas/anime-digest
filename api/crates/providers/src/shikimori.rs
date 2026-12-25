@@ -790,7 +790,10 @@ pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<Source
         .iter()
         .any(|g| g.key.parse::<i64>().is_ok_and(crate::adult::is_adult_genre));
     // Голос Shikimori: цензурируемый тайтл, рейтинг rx или жанр из списка 18+. `r_plus` здесь не голос: его учитывает слияние по настройке.
-    let adult = Some(censored == Some(true) || rating == Some("rx") || adult_genre);
+    // Отметка о цензуре бывает и не о хентае («Тетрадь смерти», рейтинг `r`): обычному рейтингу без взрослых жанров верим больше, чем ей.
+    // У манги рейтинга нет, поэтому отметка считается всегда (решение владельца, docs/manga/README.md).
+    let mild = matches!(rating, Some("g" | "pg" | "pg_13" | "r"));
+    let adult = Some((censored == Some(true) && !mild) || rating == Some("rx") || adult_genre);
 
     Ok(SourceTitle {
         provider: "shikimori".into(),
@@ -1176,5 +1179,21 @@ mod tests {
             parse_rate(&row).is_err(),
             "манга в список аниме не попадает"
         );
+    }
+
+    /// Живой ответ от 25.12.2026: «Тетрадь смерти» помечена `isCensored`, хотя это не хентай. Насилие не скрываем (решение владельца).
+    #[test]
+    fn a_censored_mark_without_adult_signs_does_not_hide_an_anime() {
+        let title = |rating: &str, genre: (&str, &str)| {
+            let el = json!({"id": "1535", "name": "Death Note", "russian": "Тетрадь смерти", "kind": "tv", "status": "released", "isCensored": true,
+                "rating": rating, "genres": [{"id": genre.0, "name": genre.1, "russian": "x", "kind": "genre"}]});
+            parse_title(&el, BASE).unwrap().adult
+        };
+        assert_eq!(title("r", ("117", "Suspense")), Some(false));
+        // взрослый жанр или рейтинг сильнее обычного рейтинга, а без рейтинга осторожничаем
+        assert_eq!(title("pg_13", ("33", "Yaoi")), Some(true));
+        assert_eq!(title("rx", ("117", "Suspense")), Some(true));
+        assert_eq!(title("r_plus", ("117", "Suspense")), Some(true));
+        assert_eq!(title("none", ("117", "Suspense")), Some(true));
     }
 }

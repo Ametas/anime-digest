@@ -629,7 +629,7 @@ async fn free_user_sees_free_plan_and_limits(pool: PgPool) {
         .find(|f| f["key"] == "diary.import")
         .unwrap()
         .clone();
-    assert_eq!(import["enabled"], false);
+    assert_eq!(import["enabled"], true, "импорт открыт всем");
 
     assert_eq!(
         app.get("/v1/me/features/diary.max_entries", TOK_SUBS, 4001)

@@ -70,6 +70,8 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0086_bot_mini_app` | `hub.bots.mini_app` — включён ли у бота главный миниапп |
 | `0087_manga` | манга: `titles.chapters_total` и `volumes_total`, статусы выхода `paused` и `discontinued`, `entries.progress_volumes`, событие `volumes`, лимит `diary.max_manga_entries` (500 на Free) |
 | `0088_manga_import` | импорт списка манги: раздел задачи `import_jobs.media_type`, прочитанные тома `import_items.progress_volumes` |
+| `0089_import_for_everyone` | импорт списка открыт на бесплатном тарифе |
+| `0090_not_adult_by_mistake` | перепроверка аниме, скрытых только отметкой `isCensored` без других признаков 18+ («Тетрадь смерти») |
 
 ## Запуск и проверка
 
@@ -367,7 +369,7 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 | Лимит `diary.max_entries` на Pro | безлимит | `plan_features` |
 | Цена Pro | 299 Stars | `plans.price_stars` |
 | Период Pro | 30 дней | `plans.period_days` |
-| Импорт `diary.import` на Free | выключен (в ТЗ не задан) | `plan_features` |
+| Импорт `diary.import` на Free | открыт (решение владельца 25.12.2026, миграция 0089) | `plan_features` |
 
 Прочие открытые вопросы:
 

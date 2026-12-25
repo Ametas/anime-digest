@@ -88,12 +88,21 @@ pub fn parse(bytes: &[u8], manga: bool) -> Result<Parsed, FileError> {
     if root.tag_name().name() != "myanimelist" {
         return Err(FileError::NotMalXml);
     }
-    // раздел называет сам файл: 1 — аниме, 2 — манга; без отметки считаем аниме
-    let media = match child_text(root, "myinfo", "user_export_type").map(str::trim) {
-        None | Some("1") => MediaType::Anime,
-        Some("2") if manga => MediaType::Manga,
-        Some(_) => return Err(FileError::NotAnime),
+    // раздел называет сам файл: 1 — аниме, 2 — манга; конвертер мог отметку не поставить, тогда решают сами записи
+    let has = |tag: &str| {
+        root.children()
+            .any(|n| n.is_element() && n.tag_name().name() == tag)
     };
+    let media = match child_text(root, "myinfo", "user_export_type").map(str::trim) {
+        Some("1") => MediaType::Anime,
+        Some("2") => MediaType::Manga,
+        Some(_) => return Err(FileError::NotAnime),
+        None if has("manga") && !has("anime") => MediaType::Manga,
+        None => MediaType::Anime,
+    };
+    if media == MediaType::Manga && !manga {
+        return Err(FileError::NotAnime);
+    }
     let mut entries = Vec::new();
     let mut skipped = 0;
     for title in root
@@ -355,5 +364,67 @@ mod tests {
             "аниме внутри списка манги не читаем"
         );
         assert_eq!(parse(file.as_bytes(), false), Err(FileError::NotAnime));
+    }
+
+    /// Полная запись выгрузки MyAnimeList (`panel.php?go=export`): лишние поля, пустые CDATA и нулевые даты разбору не мешают.
+    #[test]
+    fn a_full_myanimelist_export_is_read_for_both_sections() {
+        let tail = "<my_id>0</my_id><my_start_date>0000-00-00</my_start_date><my_finish_date>2020-05-01</my_finish_date><my_score>9</my_score><my_storage></my_storage><my_storage_value>0.00</my_storage_value><my_comments><![CDATA[Nana <& \"Quotes\"]]></my_comments><my_times_watched>1</my_times_watched><my_priority>LOW</my_priority><my_tags><![CDATA[]]></my_tags><my_rewatching>0</my_rewatching><update_on_import>0</update_on_import>";
+        let info = |kind: u8, rest: &str| {
+            format!(
+                "<myinfo><user_id>1</user_id><user_name>x</user_name><user_export_type>{kind}</user_export_type>{rest}</myinfo>"
+            )
+        };
+        let anime = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\n<!-- Created by XML Export feature at MyAnimeList.net -->\n<myanimelist>{}<anime><series_animedb_id>1</series_animedb_id><series_title><![CDATA[Cowboy Bebop]]></series_title><series_type>TV</series_type><series_episodes>26</series_episodes><my_watched_episodes>26</my_watched_episodes><my_status>Completed</my_status>{tail}</anime></myanimelist>",
+            info(
+                1,
+                "<user_total_anime>1</user_total_anime><user_total_plantowatch>0</user_total_plantowatch>"
+            )
+        );
+        let manga = format!(
+            "<myanimelist>{}<manga><manga_mangadb_id>2</manga_mangadb_id><manga_title><![CDATA[Berserk]]></manga_title><manga_volumes>0</manga_volumes><manga_chapters>0</manga_chapters><my_read_volumes>41</my_read_volumes><my_read_chapters>364</my_read_chapters><my_scanalation_group><![CDATA[]]></my_scanalation_group><my_retail_volumes>0</my_retail_volumes><my_status>On-Hold</my_status>{tail}</manga></myanimelist>",
+            info(2, "<user_total_manga>1</user_total_manga>")
+        );
+        for (file, media, id, status, progress, volumes) in [
+            (anime, MediaType::Anime, "1", ListStatus::Completed, 26, 0),
+            (manga, MediaType::Manga, "2", ListStatus::OnHold, 364, 41),
+        ] {
+            let p = parse(file.as_bytes(), true).unwrap();
+            assert_eq!((p.media, p.entries.len(), p.skipped), (media, 1, 0));
+            let e = &p.entries[0];
+            assert_eq!(
+                (e.external_id.as_str(), e.status, e.progress, e.volumes),
+                (id, status, progress, volumes)
+            );
+            assert_eq!(e.rating, Some(9));
+            assert_eq!(e.note.as_deref(), Some("Nana <& \"Quotes\""));
+        }
+    }
+
+    /// Выгрузки Kitsu и конвертеров: только номер и статус, без оценки и прогресса, иногда и без отметки раздела.
+    #[test]
+    fn a_sparse_export_without_a_section_mark_is_read_by_its_records() {
+        let one = |tag: &str, id: &str, status: &str| {
+            format!("<{tag}><{id}>13</{id}><my_status>{status}</my_status></{tag}>")
+        };
+        let manga = format!(
+            "<myanimelist>{}</myanimelist>",
+            one("manga", "manga_mangadb_id", "Plan to Read")
+        );
+        let p = parse(manga.as_bytes(), true).unwrap();
+        assert_eq!(
+            (p.media, p.entries[0].status),
+            (MediaType::Manga, ListStatus::Planned)
+        );
+        assert_eq!(parse(manga.as_bytes(), false), Err(FileError::NotAnime));
+        let anime = format!(
+            "<myanimelist>{}</myanimelist>",
+            one("anime", "series_animedb_id", "Plan to Watch")
+        );
+        assert_eq!(
+            parse(anime.as_bytes(), true).unwrap().media,
+            MediaType::Anime
+        );
     }
 }
