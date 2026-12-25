@@ -338,7 +338,20 @@ async fn manga_has_its_own_limit(pool: PgPool) {
 async fn yaoi_and_hentai_manga_cannot_be_added_and_nothing_works_when_switched_off(pool: PgPool) {
     let mock = MockShiki::start().await;
     let app = reader(&pool, &mock).await;
-    mock.state.lock().unwrap().mangas.get_mut(&2).unwrap()["isCensored"] = json!(true);
+    // яой — по жанру; свежая манхва без оценок — по отметке: жанры у неё заглушка
+    for (genre, score) in [("Yaoi", 9.4), ("Adventure", 0.0)] {
+        {
+            let mut st = mock.state.lock().unwrap();
+            let m = st.mangas.get_mut(&2).unwrap();
+            m["isCensored"] = json!(true);
+            m["score"] = json!(score);
+            m["genres"] = json!([{"id": "1", "name": genre, "russian": genre, "kind": "genre"}]);
+        }
+        let r = app
+            .post(FROM_SOURCE, TOK_DIARY, USER, from_shikimori("manga"))
+            .await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{genre}: {:?}", r.body);
+    }
     let r = app
         .post(FROM_SOURCE, TOK_DIARY, USER, from_shikimori("manga"))
         .await;
@@ -454,4 +467,35 @@ async fn manga_has_its_own_search_lists_and_card(pool: PgPool) {
         off.get(path, TOK_DIARY, USER).await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+/// Законченная манга, скрытая одной отметкой `isCensored`, после миграции 0091 возвращается: обычно законченную источник больше не спрашивает.
+#[sqlx::test]
+async fn finished_manga_hidden_by_the_mark_alone_comes_back(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = reader(&pool, &mock).await;
+    {
+        let mut st = mock.state.lock().unwrap();
+        let m = st.mangas.get_mut(&2).unwrap();
+        m["isCensored"] = json!(true);
+        m["status"] = json!("released");
+    }
+    let r = app
+        .post(FROM_SOURCE, TOK_DIARY, USER, from_shikimori("manga"))
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    for sql in [
+        "update catalog.source_records set payload = jsonb_set(payload, '{adult}', 'true')",
+        "update catalog.titles set is_adult = true",
+        include_str!("../../migrations/0091_adult_by_genres.sql"),
+    ] {
+        sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+    }
+    let list = "/v1/me/diary/entries?media=manga";
+    let hidden = app.get(list, TOK_DIARY, USER).await.body;
+    assert_eq!(hidden["items"], json!([]));
+    let n = sync_manga_titles(&pool, &app.providers, &CatalogConfig::default()).await;
+    assert_eq!(n.unwrap(), 1);
+    let back = app.get(list, TOK_DIARY, USER).await.body;
+    assert_eq!(back["items"][0]["title"]["name"], "Берсерк");
 }

@@ -5,16 +5,13 @@
 //! * SQL-предикат `visible!("t")` (см. `services/mod.rs`) исключает такие тайтлы из любых выборок;
 //! * [`require_visible`] защищает действия над конкретным тайтлом (добавление в дневник).
 //!
-//! Голос источника: Shikimori — рейтинг `rx`, жанр из списка 18+ или `isCensored` (у аниме — если рейтинг не обычный: «Тетрадь смерти» помечена, но не хентай); AniList — `isAdult` или жанр Hentai; MyAnimeList — `nsfw=black`
+//! Голос источника: Shikimori — жанр из списка 18+ или рейтинг `rx` (отметка `isCensored` — только когда жанров нет: «Тетрадь смерти» помечена, но не хентай); AniList — `isAdult` или жанр Hentai; MyAnimeList — `nsfw=black`
 //! или рейтинг `rx`; AniLiberty голоса не даёт (их `R18_PLUS` ставят и не-хентайным тайтлам). `r_plus` и `gray` («лёгкая нагота», ecchi) по умолчанию не скрываются:
 //! под ними много обычных сериалов; `CATALOG_HIDE_R_PLUS=true` включает скрытие.
 
 use sqlx::PgConnection;
 
 use crate::{error::ApiError, services::providers::MediaType};
-
-// Жанры 18+ по id Shikimori: список живёт рядом с разбором записей источника (крейт провайдеров его использует), здесь — тот же список.
-pub use anime_providers::adult::{ADULT_GENRE_IDS, is_adult_genre};
 
 /// Тайтл исключён флагами 18+ или скрыт — Rust-вариант SQL-условия `excluded!` (флаги прочитаны вместе с записью источника).
 /// Единственное место этой проверки: «проверен ли тайтл воркером» (`synced_at`) каждое место решает отдельно.
@@ -135,17 +132,6 @@ async fn one(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn adult_genres_cover_anime_and_manga_ids() {
-        for id in ADULT_GENRE_IDS {
-            assert!(is_adult_genre(id), "genre {id}");
-        }
-        // Экшен, романтика, этти: не 18+ по нашему правилу
-        for id in [1, 22, 9] {
-            assert!(!is_adult_genre(id), "genre {id}");
-        }
-    }
 
     #[test]
     fn manga_has_a_ceiling_only_when_it_is_finished() {

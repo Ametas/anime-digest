@@ -11,10 +11,8 @@ use serde_json::{Map, Value, json};
 
 use crate::services::providers::{
     GenreEntry, MediaType, NameKind, ProvidersConfig, ReleaseStatus, SourceTitle,
+    adult::is_adult_genre,
 };
-
-/// Жанры 18+ по каноническому коду (английский слаг названия).
-pub const ADULT_GENRE_CODES: [&str; 5] = ["hentai", "erotica", "yaoi", "yuri", "doujinshi"];
 
 /// Канонический код жанра: латинский слаг английского названия.
 pub fn genre_slug(name: &str) -> String {
@@ -129,7 +127,7 @@ pub fn adult_vote(r: &SourceTitle, cfg: &ProvidersConfig) -> bool {
         .genres
         .iter()
         .filter_map(|g| g.name_en.as_deref())
-        .any(|n| ADULT_GENRE_CODES.contains(&genre_slug(n).as_str()));
+        .any(is_adult_genre);
     let by_rating = cfg.hide_r_plus && r.age_rating.as_deref() == Some("r_plus");
     flag || by_genre || by_rating
 }
