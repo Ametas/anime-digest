@@ -50,6 +50,7 @@ mod kitsu_franchise;
 mod llm_usage;
 mod manga;
 mod manga_import;
+mod manga_invite;
 mod manga_recommend;
 mod manga_social;
 mod mascot_favorites;

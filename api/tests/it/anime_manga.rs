@@ -17,21 +17,21 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const USER: i64 = 7995;
+pub(crate) const USER: i64 = 7995;
 /// `/series/pb8uwds`: «Ван-Пис».
 const SERIES: i64 = 55_099_564_912;
 const LINK: &str = "https://www.mangaupdates.com/series/pb8uwds";
 
 /// Аниме в двух сезонах, манга выходит; каталог ещё не знает манги.
-struct Scene {
-    app: TestApp,
+pub(crate) struct Scene {
+    pub(crate) app: TestApp,
     shiki: MockShiki,
     mu: Shared,
-    first: i64,
-    second: i64,
+    pub(crate) first: i64,
+    pub(crate) second: i64,
 }
 
-async fn scene(pool: PgPool) -> Scene {
+pub(crate) async fn scene(pool: PgPool) -> Scene {
     let shiki = MockShiki::start().await;
     let (mu, url) = source().await;
     let app = start(&pool, &shiki, &url).await;
@@ -56,18 +56,18 @@ async fn scene(pool: PgPool) -> Scene {
 }
 
 impl Scene {
-    async fn fetch(&self) -> usize {
+    pub(crate) async fn fetch(&self) -> usize {
         let cfg = CatalogConfig::default();
         sync_linked_manga(&self.app.pool, &self.app.providers, &cfg)
             .await
             .unwrap()
     }
-    async fn notes(&self) -> usize {
+    pub(crate) async fn notes(&self) -> usize {
         chapters::load_coverage(&self.app.pool, &self.app.providers)
             .await
             .unwrap()
     }
-    async fn sources(&self, id: i64) -> Value {
+    pub(crate) async fn sources(&self, id: i64) -> Value {
         let path = format!("/v1/catalog/titles/{id}");
         let r = self.app.get(&path, TOK_DIARY, USER).await;
         assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);

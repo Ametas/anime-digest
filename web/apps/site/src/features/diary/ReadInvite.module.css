@@ -1,0 +1,34 @@
+.invite { position: relative; padding-top: 124px; }
+
+.figure { position: absolute; inset: 0 0 auto auto; width: 204px; height: 250px; }
+
+/* фигура справа занимает около 170px: текст к ней не подходит */
+.head { position: absolute; inset: 14px 178px auto 0; display: grid; gap: 6px; }
+
+.head h3 { margin: 0; font-family: var(--display); font-size: 1.125rem; font-weight: 800; line-height: 1.25; letter-spacing: -0.03em; }
+
+.head p { display: grid; max-width: 8rem; margin: 0; font-size: 0.8125rem; line-height: 1.35; }
+
+.head span { color: var(--muted); }
+
+.panel { position: relative; display: grid; gap: 14px; padding: 16px; border: 1px solid var(--bd); border-radius: var(--r-lg); background: var(--card); animation: rise 0.4s var(--out); }
+
+.panel p { margin: 0; }
+
+.line { font-size: 0.9375rem; line-height: 1.5; text-wrap: pretty; }
+
+.covered { display: grid; gap: 8px; }
+
+.covered p { color: var(--muted); font-size: 0.75rem; }
+
+.more { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+.saved { display: grid; padding: 12px; border-radius: var(--r-md); background: var(--card2); font-size: 0.8125rem; line-height: 1.45; }
+
+.saved span { color: var(--muted); }
+
+@keyframes rise { from { transform: translateY(28px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel { animation: none; }
+}

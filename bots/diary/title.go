@@ -300,6 +300,10 @@ func (b *Bot) routeTitle(ctx context.Context, s *botmw.Session, cur msgRef, cb c
 		return b.addFromSource(ctx, s, cur, manga, cb.Arg(0), cb.Arg(1), cb.Arg(2), cb.Arg(3)), true
 	case actTitle:
 		return b.showCard(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cardOpts{}), true
+	case actInvite:
+		return b.answerInvite(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cb.Arg(2)), true
+	case actKnownRead:
+		return b.markKnownRead(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
 	case actCardPages:
 		block, ok := cb.Int(2)
 		if !ok || block < 0 {

@@ -119,6 +119,9 @@ func cardTail(lang string, c cardData) []string {
 	if c.AdvisedBy != "" {
 		lines = append(lines, i18n.T(lang, "diary.advised_"+c.AdvisedBy))
 	}
+	if c.Known > 0 {
+		lines = append(lines, i18n.T(lang, "diary.known", "last", c.Known))
+	}
 	return append(lines, book...)
 }
 
@@ -162,7 +165,10 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		b.WriteString("<p><b>" + spa.HTMLEscape(head) + "</b></p>")
 	}
 	b.WriteString(spa.RichTable(rows...))
-	for _, line := range bookLines(lang, c) {
+	if c.Invite != nil {
+		b.WriteString("<p><b>" + i18n.T(lang, "diary.mascot_"+string(c.Invite.Mascot)) + "</b></p><p>" + spa.HTMLEscape(c.Invite.Line) + "</p>")
+	}
+	for _, line := range bookFacts(lang, c) {
 		b.WriteString("<p>" + spa.HTMLEscape(line) + "</p>")
 	}
 
@@ -197,6 +203,9 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 			if c.Media == manga {
 				mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_volumes"), Bold: true, Colspan: 2}, {Text: progressBar(c.Volumes, c.VolumesTotal), Colspan: 4}})
 			}
+		}
+		if c.Known > 0 {
+			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.known", "last", c.Known), Colspan: 6}})
 		}
 		// Строки «Моя оценка» нет, пока оценка не выставлена: её ставит кнопка «Оценить» под карточкой, после чего строка появляется с кнопкой изменения.
 		if c.Rating != nil {

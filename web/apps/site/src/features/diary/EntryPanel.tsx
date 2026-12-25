@@ -1,15 +1,28 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Progress, Segmented } from '@anime-hub/ui';
+import { Button, Progress, Segmented } from '@anime-hub/ui';
 import type { CSSProperties } from 'react';
 import { MascotSign } from '../look';
 import { mediaOf, wordsFor } from '../media';
 import { EpisodeCounter } from './EpisodeCounter';
-import { usePatchEntry } from './hooks';
+import { useMarkKnownRead, usePatchEntry } from './hooks';
 import { type Entry, percent, STATUSES, type Status } from './model';
 import { MangaCounter } from './MangaCounter';
 import styles from './EntryPanel.module.css';
 
 const RATINGS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'] as const;
+
+/** Первые главы знакомы только по аниме. Можно и прочитать: тогда они войдут в статистику. */
+function KnownChapters({ id, count }: { id: number; count: number }) {
+  const { t } = useTranslation('site');
+  const mark = useMarkKnownRead(id);
+  return (
+    <div className={styles.row}>
+      <span className={styles.known}>{t(count === 1 ? 'diary.known.first' : 'diary.known.text', { last: count })}</span>
+      <Button size="sm" loading={mark.isPending} onClick={() => mark.mutate()}>{t('diary.known.read')}</Button>
+      {mark.isError && <p role="alert">{t('diary.error')}</p>}
+    </div>
+  );
+}
 
 /**
  * Запись дневника в шторке одной плотной панелью: статус капсулой на всю ширину, серии (`EpisodeCounter`) или главы и тома (`MangaCounter`), ряд оценок.
@@ -29,6 +42,7 @@ export function EntryPanel({ entry, saving, style }: { entry: Entry; saving: boo
         <>
           <MangaCounter key={`c${id}`} entry={entry} saving={saving} counter="progress" onChange={(progress) => set({ progress })} />
           {entry.title.manga.chapters_total != null && <Progress className={styles.bar} value={percent(entry)} aria-label={t('diary.progressOf', { name, context })} />}
+          {entry.known_chapters != null && <KnownChapters id={id} count={entry.known_chapters} />}
           <MangaCounter key={`v${id}`} entry={entry} saving={saving} counter="progress_volumes" onChange={(progress_volumes) => set({ progress_volumes })} />
         </>
       ) : (

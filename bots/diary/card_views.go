@@ -50,6 +50,10 @@ type cardData struct {
 
 	// Source — манга, по которой снято аниме, и до какой главы оно дошло (nil — не знаем или это манга).
 	Source *apiclient.AnimeSource
+	// Invite — маскот зовёт в эту мангу сразу после последней серии (nil — не зовёт).
+	Invite *apiclient.MangaInvite
+	// Known — сколько первых глав манги знакомы только по аниме и прочитанными не считаются.
+	Known int32
 
 	InDiary  bool
 	Status   apiclient.Status
@@ -89,10 +93,10 @@ func cardFromTitle(c *apiclient.TitleCard) cardData {
 	t := c.Title
 	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId, Source: bookOf(t.AdaptedFrom)}
+		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId, Source: bookOf(t.AdaptedFrom), Invite: c.Invite}
 	if e := c.Entry; e != nil {
 		d.InDiary, d.Status, d.Progress, d.Rating, d.Note = true, e.Status, e.Progress, e.Rating, e.Note
-		d.AdvisedBy = adviser(e.AdvisedBy)
+		d.AdvisedBy, d.Known = adviser(e.AdvisedBy), count(e.KnownChapters)
 		d.withManga(t.Manga, e.ProgressVolumes)
 		return d
 	}
@@ -112,7 +116,7 @@ func cardFromEntry(e *apiclient.Entry) cardData {
 	t := e.Title
 	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, AdvisedBy: adviser(e.AdvisedBy), Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
+		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, AdvisedBy: adviser(e.AdvisedBy), Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId, Known: count(e.KnownChapters)}
 	d.withManga(t.Manga, e.ProgressVolumes)
 	return d
 }
@@ -142,6 +146,8 @@ func episodesLine(lang string, c cardData) string {
 type cardOpts struct {
 	// JustCompleted — запись только что завершена: поздравление и сразу сетка оценки.
 	JustCompleted bool
+	// Say — слова маскота над карточкой.
+	Say string
 }
 
 // cardView — карточка тайтла с кнопками. Для тайтла не из дневника — кнопки добавления.
@@ -151,7 +157,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		// у тайтла каталога источник данных можно сменить (личный приоритет источника): карандаш у подписи источников
 		c.SourceEdit = &Button{Text: i18n.T(lang, "diary.btn_edit"), Data: cbData(actSourcePick, id, back)}
 	}
-	head := ""
+	head := o.Say
 	var inline [][]Button // один ряд из пяти кнопок: в rich встроен в карточку, без rich — первый ряд клавиатуры
 	if o.JustCompleted && c.InDiary {
 		head = words(lang, c.Media, "diary.completed")
@@ -175,7 +181,12 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	v := cardScreen(lang, c, head, inline, edit)
 	if o.JustCompleted && c.InDiary {
-		v.Rows = appendBook(lang, ratingRows(lang, id, back, c.Rating != nil), c)
+		v.Rows = ratingRows(lang, id, back, c.Rating != nil)
+		if c.Invite != nil {
+			v.Rows = append(appendBook(lang, nil, c, back), v.Rows...)
+		} else {
+			v.Rows = appendBook(lang, v.Rows, c, back)
+		}
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.rating_skip"), actTitle, id, back)))
 		return v
 	}
@@ -190,7 +201,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		v.Rows = appendNotify(lang, v.Rows, c, id, back)
 		v.Rows = appendDub(lang, v.Rows, c, id, back)
 		v.Rows = appendFranchise(lang, v.Rows, c)
-		v.Rows = appendBook(lang, v.Rows, c)
+		v.Rows = appendBook(lang, v.Rows, c, back)
 		v.Rows = appendShare(lang, v.Rows, c, id, back)
 		return v
 	}
@@ -234,8 +245,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	v.Rows = appendNotify(lang, v.Rows, c, id, back)
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
+	v.Rows = appendKnown(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
-	v.Rows = appendBook(lang, v.Rows, c)
+	v.Rows = appendBook(lang, v.Rows, c, back)
 	v.Rows = appendShare(lang, v.Rows, c, id, back)
 	v.Rows = append(v.Rows, row(remove))
 	return v

@@ -178,6 +178,14 @@ pub fn router(state: AppState) -> Router {
                 .delete(diary::delete_watch_link),
         )
         .route(
+            "/me/diary/entries/{title_id}/known-read",
+            post(diary::known_read),
+        )
+        .route(
+            "/me/diary/manga-invites/{title_id}",
+            post(diary::answer_manga_invite),
+        )
+        .route(
             "/me/diary/entries/{title_id}",
             get(diary::get).patch(diary::patch).delete(diary::delete),
         )

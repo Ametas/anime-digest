@@ -7,6 +7,7 @@ pub(super) struct EntryRow {
     pub(super) status: Status,
     pub(super) progress: i32,
     pub(super) progress_volumes: i32,
+    pub(super) known_chapters: i32,
     pub(super) rating: Option<i16>,
     pub(super) note: Option<String>,
     pub(super) started_at: Option<DateTime<Utc>>,
@@ -19,6 +20,7 @@ impl EntryRow {
         let title = TitleBrief::from(self.title);
         Entry {
             progress_volumes: title.manga.is_some().then_some(self.progress_volumes),
+            known_chapters: Some(self.known_chapters.min(self.progress)).filter(|n| *n > 0),
             title,
             status: self.status,
             progress: self.progress,

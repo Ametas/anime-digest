@@ -11,7 +11,7 @@ export { useOpenTitle } from './useOpenTitle';
 export { DiaryScreen } from './DiaryScreen';
 export { useDiarySettings, usePatchEntry, useSaveDiarySettings, useSummary, useWatching, type SettingsPatch } from './hooks';
 export { EntryPanel } from './EntryPanel';
-export { ReadOn } from './ReadOn';
+export { ReadNext } from './ReadNext';
 export { FactTiles, LevelBars, TagBadges } from './TitleFacts';
 export { useEntry, useEntryPreview, useFranchise, useTitleCard } from './hooks';
 export { titleIdOf, titlePath } from './titlePath';

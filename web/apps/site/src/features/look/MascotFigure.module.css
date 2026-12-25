@@ -1,0 +1,17 @@
+/* рамка обрезает фигуру по пояс; сдвиги ставят голову по центру: у контуров она в разных местах */
+.frame { position: relative; overflow: hidden; }
+
+.figure { position: absolute; top: 0; left: 0; width: 248px; height: 372px; background: var(--lav); mask: var(--mascot) center / contain no-repeat; animation: stand 0.55s var(--spring-soft); }
+
+.aya { left: -34px; }
+.rei { top: -2px; left: -12px; }
+.yuki { top: -14px; left: -24px; }
+.kai { left: 6px; }
+
+:global(html[data-look='light']) .figure { background: var(--fg); }
+
+@keyframes stand { from { transform: translateY(120px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .figure { animation: none; }
+}

@@ -428,6 +428,27 @@ func (e EditorialState) Valid() bool {
 	}
 }
 
+// Defines values for InviteAnswer.
+const (
+	InviteAnswerContinue InviteAnswer = "continue"
+	InviteAnswerLater    InviteAnswer = "later"
+	InviteAnswerStart    InviteAnswer = "start"
+)
+
+// Valid indicates whether the value is a known member of the InviteAnswer enum.
+func (e InviteAnswer) Valid() bool {
+	switch e {
+	case InviteAnswerContinue:
+		return true
+	case InviteAnswerLater:
+		return true
+	case InviteAnswerStart:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Level.
 const (
 	LevelHistory Level = "history"
@@ -1575,6 +1596,11 @@ type AnimeSource struct {
 	Title TitleBrief `json:"title"`
 }
 
+// AnswerInvite defines model for AnswerInvite.
+type AnswerInvite struct {
+	Answer InviteAnswer `json:"answer"`
+}
+
 // Appearance defines model for Appearance.
 type Appearance struct {
 	// Fx Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю.
@@ -2668,7 +2694,10 @@ type Entry struct {
 	// CompletedNow Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку).
 	CompletedNow bool       `json:"completed_now"`
 	FinishedAt   *time.Time `json:"finished_at"`
-	Note         *string    `json:"note"`
+
+	// KnownChapters Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+	KnownChapters *int32  `json:"known_chapters"`
+	Note          *string `json:"note"`
 
 	// Progress Просмотрено серий; у манги — прочитано глав.
 	Progress int32 `json:"progress"`
@@ -2690,6 +2719,9 @@ type Entry struct {
 type EntryData struct {
 	AdvisedBy  *Mascot    `json:"advised_by"`
 	FinishedAt *time.Time `json:"finished_at"`
+
+	// KnownChapters Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+	KnownChapters *int32 `json:"known_chapters"`
 
 	// Note До 1000 символов.
 	Note *string `json:"note"`
@@ -3409,6 +3441,18 @@ type IncomingShare struct {
 	Title TitleBrief `json:"title"`
 }
 
+// InviteAnswer defines model for InviteAnswer.
+type InviteAnswer string
+
+// InviteAnswered defines model for InviteAnswered.
+type InviteAnswered struct {
+	Entry *Entry `json:"entry"`
+
+	// Line Ответ маскота и запись о манге; пусто после «не сейчас».
+	Line   *string `json:"line"`
+	Mascot *Mascot `json:"mascot"`
+}
+
 // InviteCreated defines model for InviteCreated.
 type InviteCreated struct {
 	// Code Код приглашения: показывается только сейчас. В ссылке `…?start=inv_<код>`.
@@ -3554,6 +3598,22 @@ type MangaBrief struct {
 	// ChaptersTotal Глав всего; пусто — неизвестно (обычно у выходящей).
 	ChaptersTotal *int32 `json:"chapters_total"`
 	VolumesTotal  *int32 `json:"volumes_total"`
+}
+
+// MangaInvite defines model for MangaInvite.
+type MangaInvite struct {
+	// FromStart Аниме разошлось с первоисточником: главным стоит предложить чтение с начала.
+	FromStart bool   `json:"from_start"`
+	Line      string `json:"line"`
+
+	// MangaId К какой манге зовёт: первая в `adapted_from`.
+	MangaId int64 `json:"manga_id"`
+
+	// Mascot Маскот.
+	Mascot Mascot `json:"mascot"`
+
+	// Next С какой главы предлагает читать; `null` — известен только том, остаётся добавить мангу и читать с начала.
+	Next *float64 `json:"next"`
 }
 
 // ManualCards defines model for ManualCards.
@@ -5752,9 +5812,10 @@ type TitleCard struct {
 	DubSubscribed bool `json:"dub_subscribed"`
 
 	// DubSubscriptionAvailable Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.
-	DubSubscriptionAvailable bool       `json:"dub_subscription_available"`
-	Entry                    *EntryData `json:"entry"`
-	Levels                   []TagBadge `json:"levels"`
+	DubSubscriptionAvailable bool         `json:"dub_subscription_available"`
+	Entry                    *EntryData   `json:"entry"`
+	Invite                   *MangaInvite `json:"invite"`
+	Levels                   []TagBadge   `json:"levels"`
 
 	// Tags Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок).
 	Tags  []TagBadge   `json:"tags"`
@@ -7052,6 +7113,9 @@ type StartDiaryImportJSONRequestBody = StartImport
 
 // PutDiaryListViewJSONRequestBody defines body for PutDiaryListView for application/json ContentType.
 type PutDiaryListViewJSONRequestBody = ListView
+
+// AnswerMangaInviteJSONRequestBody defines body for AnswerMangaInvite for application/json ContentType.
+type AnswerMangaInviteJSONRequestBody = AnswerInvite
 
 // PutDiarySettingsJSONRequestBody defines body for PutDiarySettings for application/json ContentType.
 type PutDiarySettingsJSONRequestBody = PutDiarySettings
@@ -8457,6 +8521,11 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// MarkKnownRead Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+	//
+	// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+	MarkKnownRead(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteWatchLink Убрать ссылку записи (идемпотентно).
 	//
 	// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
@@ -8625,6 +8694,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
 	PutDiaryListView(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerMangaInviteWithBody Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInviteWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerMangaInvite Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInvite(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetDiarySettings Настройки модуля (флаги только хранятся).
 	//
@@ -12408,6 +12491,21 @@ func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchD
 	return c.Client.Do(req)
 }
 
+// MarkKnownRead Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+//
+// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+func (c *Client) MarkKnownRead(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkKnownReadRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteWatchLink Убрать ссылку записи (идемпотентно).
 //
 // Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
@@ -12807,6 +12905,40 @@ func (c *Client) PutDiaryListViewWithBody(ctx context.Context, contentType strin
 // Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
 func (c *Client) PutDiaryListView(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutDiaryListViewRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerMangaInviteWithBody Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *Client) AnswerMangaInviteWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerMangaInviteRequestWithBody(c.Server, titleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerMangaInvite Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *Client) AnswerMangaInvite(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerMangaInviteRequest(c.Server, titleId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -20949,6 +21081,40 @@ func NewPatchDiaryEntryRequestWithBody(server string, titleId int64, contentType
 	return req, nil
 }
 
+// NewMarkKnownReadRequest constructs an http.Request for the MarkKnownRead method
+func NewMarkKnownReadRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/entries/" + pathParam0 + "/known-read"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteWatchLinkRequest constructs an http.Request for the DeleteWatchLink method
 func NewDeleteWatchLinkRequest(server string, titleId int64) (*http.Request, error) {
 	var err error
@@ -21805,6 +21971,53 @@ func NewPutDiaryListViewRequestWithBody(server string, contentType string, body 
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewAnswerMangaInviteRequest calls the generic AnswerMangaInvite builder with application/json body
+func NewAnswerMangaInviteRequest(server string, titleId int64, body AnswerMangaInviteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerMangaInviteRequestWithBody(server, titleId, "application/json", bodyReader)
+}
+
+// NewAnswerMangaInviteRequestWithBody constructs an http.Request for the AnswerMangaInvite method, with any body, and a specified content type
+func NewAnswerMangaInviteRequestWithBody(server string, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/manga-invites/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -27029,6 +27242,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
 
+	// MarkKnownReadWithResponse Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+	MarkKnownReadWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*MarkKnownReadResponse, error)
+
 	// DeleteWatchLinkWithResponse Убрать ссылку записи (идемпотентно).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -27219,6 +27439,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
 	PutDiaryListViewWithResponse(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*PutDiaryListViewResponse, error)
+
+	// AnswerMangaInviteWithBodyWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInviteWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error)
+
+	// AnswerMangaInviteWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInviteWithResponse(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error)
 
 	// GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
 	//
@@ -35622,6 +35856,54 @@ func (r PatchDiaryEntryResponse) ContentType() string {
 	return ""
 }
 
+type MarkKnownReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Entry
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkKnownReadResponse) GetJSON200() *Entry {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r MarkKnownReadResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkKnownReadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkKnownReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkKnownReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkKnownReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteWatchLinkResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -36578,6 +36860,61 @@ func (r PutDiaryListViewResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutDiaryListViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerMangaInviteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InviteAnswered
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerMangaInviteResponse) GetJSON200() *InviteAnswered {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AnswerMangaInviteResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AnswerMangaInviteResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerMangaInviteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerMangaInviteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerMangaInviteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerMangaInviteResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -43734,6 +44071,19 @@ func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, t
 	return ParsePatchDiaryEntryResponse(rsp)
 }
 
+// MarkKnownReadWithResponse Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+func (c *ClientWithResponses) MarkKnownReadWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*MarkKnownReadResponse, error) {
+	rsp, err := c.MarkKnownRead(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkKnownReadResponse(rsp)
+}
+
 // DeleteWatchLinkWithResponse Убрать ссылку записи (идемпотентно).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -44067,6 +44417,32 @@ func (c *ClientWithResponses) PutDiaryListViewWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParsePutDiaryListViewResponse(rsp)
+}
+
+// AnswerMangaInviteWithBodyWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *ClientWithResponses) AnswerMangaInviteWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error) {
+	rsp, err := c.AnswerMangaInviteWithBody(ctx, titleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerMangaInviteResponse(rsp)
+}
+
+// AnswerMangaInviteWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *ClientWithResponses) AnswerMangaInviteWithResponse(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error) {
+	rsp, err := c.AnswerMangaInvite(ctx, titleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerMangaInviteResponse(rsp)
 }
 
 // GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
@@ -51156,6 +51532,39 @@ func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse,
 	return response, nil
 }
 
+// ParseMarkKnownReadResponse parses an HTTP response from a MarkKnownReadWithResponse call
+func ParseMarkKnownReadResponse(rsp *http.Response) (*MarkKnownReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkKnownReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Entry
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteWatchLinkResponse parses an HTTP response from a DeleteWatchLinkWithResponse call
 func ParseDeleteWatchLinkResponse(rsp *http.Response) (*DeleteWatchLinkResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -51842,6 +52251,46 @@ func ParsePutDiaryListViewResponse(rsp *http.Response) (*PutDiaryListViewRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerMangaInviteResponse parses an HTTP response from a AnswerMangaInviteWithResponse call
+func ParseAnswerMangaInviteResponse(rsp *http.Response) (*AnswerMangaInviteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerMangaInviteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InviteAnswered
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

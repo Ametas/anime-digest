@@ -189,6 +189,19 @@ pub async fn sources(
     Ok(list)
 }
 
+/// Вышел ли у этой манги сериал позже данного: тогда логичнее сначала досмотреть.
+pub async fn has_later_season(
+    db: &PgPool,
+    manga_id: i64,
+    anime_id: i64,
+) -> Result<bool, sqlx::Error> {
+    let seasons = seasons_of(db, &[manga_id]).await?;
+    Ok(
+        seasons.last().is_some_and(|s| s.id != anime_id)
+            && seasons.iter().any(|s| s.id == anime_id),
+    )
+}
+
 /// Начавшиеся сериалы по этой манге в порядке выхода. Фильмы, спешлы и короткие ролики сезонов не считают.
 async fn seasons_of(db: &PgPool, manga: &[i64]) -> Result<Vec<SeasonRow>, sqlx::Error> {
     sqlx::query_as(

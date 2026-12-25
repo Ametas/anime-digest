@@ -13,6 +13,9 @@ pub struct Entry {
     /// Прочитано томов; поля нет — это аниме.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress_volumes: Option<i32>,
+    /// Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_chapters: Option<i32>,
     pub rating: Option<i16>,
     pub note: Option<String>,
     pub started_at: Option<DateTime<Utc>>,

@@ -55,6 +55,8 @@ type HubAPI interface {
 	WatchLinkPut(ctx context.Context, titleID int64, url string) (*apiclient.WatchLink, error)
 	WatchLinkDelete(ctx context.Context, titleID int64) error
 	DiaryPatch(ctx context.Context, titleID int64, p apiclient.EntryPatch) (*apiclient.Entry, error)
+	AnswerMangaInvite(ctx context.Context, animeID int64, answer apiclient.InviteAnswer) (*apiclient.InviteAnswered, error)
+	MarkKnownRead(ctx context.Context, titleID int64) (*apiclient.Entry, error)
 	DiaryDelete(ctx context.Context, titleID int64) error
 	DiaryStats(ctx context.Context, media apiclient.MediaType, period apiclient.Period) (*apiclient.Stats, error)
 	DiarySettings(ctx context.Context) (*apiclient.DiarySettings, error)

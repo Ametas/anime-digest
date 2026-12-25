@@ -58,6 +58,22 @@ pub struct Character {
     /// Реплика дайджеста, когда модели нет.
     pub fallback: &'static str,
     pub lines: Lines,
+    pub reading: Reading,
+}
+
+/// Приглашение почитать мангу после последней серии. Числа подставляет тот, кто показывает реплику: `{to}` — глава, где остановилось аниме,
+/// `{next}` — с какой читать, `{left}` — сколько вышло после неё («67 глав»), `{volume}` — том. Манга это, манхва или ранобэ, реплика не называет.
+pub struct Reading {
+    /// Две на выбор; во второй можно говорить о том, что впереди много глав.
+    pub ask: [&'static str; 2],
+    /// Известен только том.
+    pub volume: &'static str,
+    /// Аниме расходится с первоисточником: зовём читать с начала.
+    pub differs: &'static str,
+    /// Согласились продолжить.
+    pub accepted: &'static str,
+    /// Согласились читать с начала (или не с главы, а с тома).
+    pub started: &'static str,
 }
 
 /// Реплики рубрик на случай, когда модели нет: по две, чередуются.
@@ -183,14 +199,15 @@ mod tests {
         for m in Mascot::ALL {
             let c = m.character();
             let l = &c.lines;
-            let ready = [&l.binge, &l.weekend, &l.hidden, &l.focus];
+            let r = &c.reading;
+            let ready = [&l.binge, &l.weekend, &l.hidden, &l.focus, &r.ask];
             for line in c
                 .samples
                 .iter()
                 .chain(&c.replies)
                 .chain([&c.advice, &c.refusal, &c.column, &c.story, &c.blurb])
                 .chain(&c.greetings)
-                .chain([&c.fallback])
+                .chain([&c.fallback, &r.volume, &r.differs, &r.accepted, &r.started])
                 .chain(ready.into_iter().flatten())
             {
                 assert_eq!(tells(line), Tells::default(), "{line}");

@@ -115,7 +115,7 @@ macro_rules! base_cte {
     () => {
         concat!(
             "with base as (
-                select e.title_id, e.status, e.progress, e.progress_volumes, e.rating, t.duration_min
+                select e.title_id, e.status, ", read_progress!("e"), " as progress, e.progress_volumes, e.rating, t.duration_min
                 from diary.entries e join catalog.titles t on t.id = e.title_id
                 where e.user_id = $1 and ",
             visible_media!("t", "$3"),

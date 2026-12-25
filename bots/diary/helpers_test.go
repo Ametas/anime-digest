@@ -33,8 +33,9 @@ var errNet = errors.New("dial tcp 10.0.0.1:8080: connection refused")
 
 // fakeAPI — заглушка клиента хаба: настраиваемые ответы и запись вызовов.
 type fakeAPI struct {
-	mu    sync.Mutex
-	calls []string
+	invited *apiclient.InviteAnswered // ответ на приглашение в мангу
+	mu      sync.Mutex
+	calls   []string
 	// states — что бот сообщил хабу о состоянии пользователей (`BotState`).
 	states []apiclient.BotStateRequest
 
@@ -344,6 +345,17 @@ func (f *fakeAPI) DiaryAdd(_ context.Context, req apiclient.CreateEntry) (*apicl
 func (f *fakeAPI) DiaryEntry(context.Context, int64) (*apiclient.Entry, error) {
 	f.rec("DiaryEntry")
 	return f.entry, f.entryErr
+}
+func (f *fakeAPI) AnswerMangaInvite(_ context.Context, id int64, answer apiclient.InviteAnswer) (*apiclient.InviteAnswered, error) {
+	f.rec("AnswerMangaInvite:" + strconv.FormatInt(id, 10) + ":" + string(answer))
+	if f.invited == nil {
+		return &apiclient.InviteAnswered{}, nil
+	}
+	return f.invited, nil
+}
+func (f *fakeAPI) MarkKnownRead(_ context.Context, id int64) (*apiclient.Entry, error) {
+	f.rec("MarkKnownRead:" + strconv.FormatInt(id, 10))
+	return f.patchRes, nil
 }
 func (f *fakeAPI) DiaryPatch(_ context.Context, id int64, pt apiclient.EntryPatch) (*apiclient.Entry, error) {
 	f.rec("DiaryPatch")

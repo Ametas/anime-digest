@@ -35,7 +35,7 @@ macro_rules! entry_select {
         concat!(
             "select ",
             title_brief_cols!("t"),
-            ", e.status, e.progress, e.progress_volumes, e.rating, e.note, e.started_at, e.finished_at, e.updated_at",
+            ", e.status, e.progress, e.progress_volumes, e.known_chapters, e.rating, e.note, e.started_at, e.finished_at, e.updated_at",
             $extra,
             "
              from diary.entries e join catalog.titles t on t.id = e.title_id"
