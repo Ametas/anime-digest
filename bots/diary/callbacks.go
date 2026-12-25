@@ -37,6 +37,8 @@ const (
 	actDubSet          = "bd"  // bd:<тайтл>:<0|1>:<назад> — подписаться (1) или отписаться (0) от выхода русской озвучки (целевое значение)
 	actDubList         = "bl"  // список подписок на озвучку
 	actTitle           = "t"   // t:<тайтл>:<назад>
+	actInvite          = "iv"  // iv:<аниме>:<c|s|l>:<назад> — ответ маскоту, который зовёт в мангу: продолжить, с начала, не сейчас
+	actKnownRead       = "kr"  // kr:<манга>:<назад> — главы, знакомые по аниме, прочитаны
 	actAdd             = "a"   // a:<тайтл>:<p|w>:<назад>
 	actProgress        = "p"   // p:<тайтл>:<серия>:<назад>
 	actResetAsk        = "pz"  // pz:<тайтл>:<назад> — спросить, сбросить ли прогресс на 0
@@ -138,7 +140,7 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchisePages: 5, actCardPages: 3, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actFranchiseSource: 4, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchisePages: 5, actCardPages: 3, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actFranchiseSource: 4, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actInvite: 3, actKnownRead: 2, actAdd: 3, actProgress: 3,
 	actResetAsk: 2, actResetYes: 2, actNotifyAll: 0, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actMangaMem: 0, actListGenre: 2, actListRating: 2, actSearchMedia: 2, actMangaItem: 3, actMangaAdd: 4, actVolume: 3, actVolumeAsk: 2, actImportManga: 0, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actLinkMenu: 2, actLinkAsk: 2, actLinkDel: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportKitsu: 0, actImportYummy: 0, actImportFile: 0, actImportHelp: 0, actImportRef: 1, actHelp: 0, actBack: 0,
 	actFriends: 0, actFriendOpen: 1, actFriendDiary: 3, actFriendLevel: 2, actFriendAccept: 2, actFriendDelAsk: 1, actFriendDelYes: 1, actFriendBlkAsk: 1, actFriendBlkYes: 1,

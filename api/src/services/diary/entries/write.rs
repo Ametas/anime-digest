@@ -9,16 +9,17 @@ pub async fn get(db: &PgPool, user_id: i64, title_id: i64) -> Result<Entry, ApiE
 
 /// Создаёт запись (лимит тарифа проверяется в этой же транзакции). Если запись уже есть, возвращает её (`created = false`).
 pub async fn create(db: &PgPool, user_id: i64, req: CreateEntry) -> Result<CreateResult, ApiError> {
-    create_with(db, user_id, req, None).await
+    create_with(db, user_id, req, None, 0).await
 }
 
 /// То же; `provider` — источник данных, если запись добавлена из результата живого поиска: он попадает в журнал и в событие `diary.entry_added`
-/// отдельным полем `provider` (поле `source` занято: `api` или `import`).
+/// отдельным полем `provider` (поле `source` занято: `api` или `import`). `known` — сколько первых глав знакомы только по аниме.
 pub async fn create_with(
     db: &PgPool,
     user_id: i64,
     req: CreateEntry,
     provider: Option<&str>,
+    known: i32,
 ) -> Result<CreateResult, ApiError> {
     let mut tx = db.begin().await?;
     let facts = visibility::require_visible_any(&mut tx, req.title_id).await?;
@@ -32,8 +33,8 @@ pub async fn create_with(
     let out = rules::apply(&EntryState::blank(), &patch, &facts, Utc::now())?;
     let s = &out.state;
     let entry_id: Option<i64> = sqlx::query_scalar(
-        "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at, progress_volumes)
-         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at, progress_volumes, known_chapters)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          on conflict (user_id, title_id) do nothing returning id",
     )
     .bind(user_id)
@@ -45,6 +46,7 @@ pub async fn create_with(
     .bind(s.started_at)
     .bind(s.finished_at)
     .bind(s.volumes)
+    .bind(known.min(s.progress))
     .fetch_optional(&mut *tx)
     .await?;
     let Some(entry_id) = entry_id else {
@@ -63,7 +65,7 @@ pub async fn create_with(
         user_id,
         facts.id,
         "added",
-        added_payload(s, provider),
+        added_payload(s, provider, known),
     )
     .await?;
     events::emit(
@@ -155,7 +157,8 @@ pub async fn patch(
     }
     let s = &out.state;
     sqlx::query(
-        "update diary.entries set status = $2, progress = $3, rating = $4, note = $5, started_at = $6, finished_at = $7, progress_volumes = $8
+        "update diary.entries set status = $2, progress = $3, rating = $4, note = $5, started_at = $6, finished_at = $7, progress_volumes = $8,
+                known_chapters = least(known_chapters, $3)
          where id = $1",
     )
     .bind(row.id)
@@ -197,6 +200,34 @@ pub async fn patch(
     Ok(entry)
 }
 
+/// Главы, знакомые по аниме, теперь и прочитаны: они входят в статистику. Повтор ничего не меняет.
+pub async fn mark_known_read(db: &PgPool, user_id: i64, title_id: i64) -> Result<Entry, ApiError> {
+    let mut tx = db.begin().await?;
+    let known: Option<i32> = sqlx::query_scalar(
+        "select least(known_chapters, progress) from diary.entries where user_id = $1 and title_id = $2 for update",
+    )
+    .bind(user_id)
+    .bind(title_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(known) = known.filter(|n| *n > 0) {
+        sqlx::query(
+            "update diary.entries set known_chapters = 0 where user_id = $1 and title_id = $2",
+        )
+        .bind(user_id)
+        .bind(title_id)
+        .execute(&mut *tx)
+        .await?;
+        let read = json!({"from": 0, "to": known});
+        journal(&mut tx, user_id, title_id, "progress", read).await?;
+    }
+    let entry = fetch_entry(&mut tx, user_id, title_id, false)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
+    tx.commit().await?;
+    Ok(entry)
+}
+
 pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
     let removed: Option<(i64, Status, i32, String)> = sqlx::query_as(
@@ -231,9 +262,12 @@ pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiE
     Ok(())
 }
 
-/// Что журнал помнит о добавлении: тома — только если они есть (манга), источник — если тайтл добавили из него.
-fn added_payload(s: &EntryState, provider: Option<&str>) -> Value {
-    let mut out = json!({"status": s.status, "progress": s.progress, "rating": s.rating});
+/// Что журнал помнит о добавлении: `progress` — отмеченное человеком, знакомые по аниме главы отдельно (`known`); тома — только если они есть (манга), источник — если тайтл добавили из него.
+fn added_payload(s: &EntryState, provider: Option<&str>, known: i32) -> Value {
+    let mut out = json!({"status": s.status, "progress": s.progress - known.min(s.progress), "rating": s.rating});
+    if known > 0 {
+        out["known"] = json!(known.min(s.progress));
+    }
     if s.volumes > 0 {
         out["volumes"] = json!(s.volumes);
     }

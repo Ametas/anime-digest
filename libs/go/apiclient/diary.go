@@ -287,6 +287,24 @@ func (h *Hub) DiaryEntry(ctx context.Context, titleID int64) (*Entry, error) {
 	return decode[Entry](r.Body, r.StatusCode())
 }
 
+// AnswerMangaInvite отвечает маскоту, который зовёт в мангу после аниме: согласие добавляет её в дневник.
+func (h *Hub) AnswerMangaInvite(ctx context.Context, animeID int64, answer InviteAnswer) (*InviteAnswered, error) {
+	r, err := h.c.AnswerMangaInviteWithResponse(ctx, animeID, AnswerInvite{Answer: answer})
+	if err != nil {
+		return nil, err
+	}
+	return decode[InviteAnswered](r.Body, r.StatusCode())
+}
+
+// MarkKnownRead отмечает прочитанными главы, знакомые по аниме.
+func (h *Hub) MarkKnownRead(ctx context.Context, titleID int64) (*Entry, error) {
+	r, err := h.c.MarkKnownReadWithResponse(ctx, titleID)
+	if err != nil {
+		return nil, err
+	}
+	return decode[Entry](r.Body, r.StatusCode())
+}
+
 // DiaryPatch меняет запись абсолютными значениями; повтор той же операции безопасен.
 func (h *Hub) DiaryPatch(ctx context.Context, titleID int64, p EntryPatch) (*Entry, error) {
 	body, err := json.Marshal(p)

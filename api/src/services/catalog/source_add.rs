@@ -348,6 +348,7 @@ pub async fn add(
             note: req.note,
         },
         Some(settings.code),
+        0,
     )
     .await?;
     if res.created && req.media.is_anime() {

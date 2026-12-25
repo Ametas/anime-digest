@@ -138,7 +138,9 @@ async fn totals(db: &PgPool, user: i64, media: MediaType) -> Result<Totals, ApiE
         "select count(*) as titles,
                 count(*) filter (where e.status = 'completed') as completed,
                 count(*) filter (where e.status = 'watching') as watching,
-                coalesce(sum(e.progress), 0)::bigint as episodes,
+                coalesce(sum(",
+        read_progress!("e"),
+        "), 0)::bigint as episodes,
                 count(e.rating) as rated,
                 avg(e.rating)::float8 as average
          from diary.entries e join catalog.titles t on t.id = e.title_id

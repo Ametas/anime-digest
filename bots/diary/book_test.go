@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -72,4 +73,83 @@ func buttonOf(v View, prefix string) *Button {
 		}
 	}
 	return nil
+}
+
+func invited(fromStart bool, next *float64) *apiclient.TitleCard {
+	card := season(&apiclient.AnimeCoverage{To: p(80.0), Next: next, Total: p(int32(160))})
+	card.Invite = &apiclient.MangaInvite{Mascot: "kai", Line: "Открывай 81-ю, завтра обсудим!", MangaId: 300, Next: next, FromStart: fromStart}
+	return card
+}
+
+func TestTheMascotCallsRightAfterTheLastEpisode(t *testing.T) {
+	b := newTestBot()
+	e := entryFix(7, apiclient.Completed, 10, p(int32(10)))
+	e.CompletedNow = true
+	b.api.patchRes, b.api.card = e, invited(false, p(81.0))
+	b.press("p:7:10:m", 50, true)
+	c := b.tg.captions[0]
+	keys := sprintMarkup(c.ReplyMarkup)
+	if !strings.Contains(c.Caption, "Кай") || !strings.Contains(c.Caption, "завтра обсудим") || strings.Contains(c.Caption, "Дальше читать") {
+		t.Errorf("слова маскота: %q", c.Caption)
+	}
+	if strings.Index(keys, "iv:7:c:m") < 0 || strings.Index(keys, "iv:7:c:m") > strings.Index(keys, "rs:7:1:m") {
+		t.Errorf("ответы маскоту стоят над оценкой: %s", keys)
+	}
+}
+
+func TestAnswersToTheMascotDependOnWhatIsKnown(t *testing.T) {
+	first := func(card *apiclient.TitleCard) string {
+		for _, r := range cardView("ru", cardFromTitle(card), "m", cardOpts{}).Rows {
+			if strings.HasPrefix(r[0].Data, "iv:") {
+				return r[0].Data
+			}
+		}
+		return ""
+	}
+	for want, card := range map[string]*apiclient.TitleCard{"iv:7:c:m": invited(false, p(81.0)), "iv:7:s:m": invited(true, p(81.0))} {
+		if got := first(card); got != want {
+			t.Errorf("главная кнопка: %q, ждём %q", got, want)
+		}
+	}
+	if v := cardView("ru", cardFromTitle(invited(true, nil)), "m", cardOpts{}); buttonOf(v, "iv:7:c") != nil || buttonOf(v, "iv:7:s") == nil {
+		t.Errorf("глава неизвестна: %+v", v.Rows)
+	}
+}
+
+func TestAgreeingOpensTheMangaAndRefusingKeepsTheAnime(t *testing.T) {
+	b := newTestBot()
+	m := berserk(80, 0, "ongoing", nil, nil)
+	m.KnownChapters = p(int32(80))
+	b.api.invited = &apiclient.InviteAnswered{Line: p("Вот это я понимаю!"), Mascot: p(apiclient.Mascot("kai")), Entry: m}
+	b.press("iv:7:c:m", 50, true)
+	if b.api.called("AnswerMangaInvite:7:continue") != 1 {
+		t.Fatalf("вызовы: %v", b.api.calls)
+	}
+	text, keys := b.tg.shownText(), sprintMarkup(lastCaptionMarkup(b))
+	if !strings.Contains(text, "Кай") || !strings.Contains(text, "Главы 1–80 знакомы") || !strings.Contains(keys, "kr:") {
+		t.Errorf("карточка манги: %q %s", text, keys)
+	}
+	if at, _ := b.store.NavCurrent(b.ctx(), testUser); at != "t:"+strconv.FormatInt(m.Title.Id, 10)+":c.7" {
+		t.Errorf("текущий экран — карточка манги: %q", at)
+	}
+
+	b = newTestBot()
+	b.api.card = season(&apiclient.AnimeCoverage{To: p(80.0), Next: p(81.0)})
+	b.press("iv:7:l:m", 50, true)
+	if b.api.called("AnswerMangaInvite:7:later") != 1 || !strings.Contains(b.tg.answers[0], "останется строкой") {
+		t.Errorf("отказ: %v %v", b.api.calls, b.tg.answers)
+	}
+	b.press("iv:7:x:m", 50, true)
+	if b.api.called("AnswerMangaInvite:7:") != 0 {
+		t.Error("незнакомый ответ не отправляем")
+	}
+}
+
+func TestKnownChaptersAreMarkedReadFromTheMangaCard(t *testing.T) {
+	b := newTestBot()
+	b.api.patchRes = berserk(80, 0, "ongoing", nil, nil)
+	b.press("kr:2:m", 50, true)
+	if b.api.called("MarkKnownRead:2") != 1 || strings.Contains(b.tg.shownText(), "знакомы") {
+		t.Errorf("отметка: %v %q", b.api.calls, b.tg.shownText())
+	}
 }

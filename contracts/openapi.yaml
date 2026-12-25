@@ -4567,6 +4567,34 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/entries/{title_id}/known-read:
+    post:
+      tags:
+      - diary
+      summary: 'Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.'
+      operationId: mark_known_read
+      parameters:
+      - name: title_id
+        in: path
+        description: id манги
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/entries/{title_id}/link:
     get:
       tags:
@@ -5238,6 +5266,47 @@ paths:
                 $ref: '#/components/schemas/ListView'
         '400':
           description: Неизвестный жанр
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/manga-invites/{title_id}:
+    post:
+      tags:
+      - diary
+      summary: Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+      operationId: answer_manga_invite
+      parameters:
+      - name: title_id
+        in: path
+        description: id досмотренного аниме
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerInvite'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteAnswered'
+        '404':
+          description: У аниме нет известного продолжения в манге
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: 'limit_exceeded: лимит записей манги'
           content:
             application/problem+json:
               schema:
@@ -8680,6 +8749,14 @@ components:
           description: Уже есть в дневнике пользователя.
         title:
           $ref: '#/components/schemas/TitleBrief'
+    AnswerInvite:
+      type: object
+      required:
+      - answer
+      properties:
+        answer:
+          $ref: '#/components/schemas/InviteAnswer'
+      additionalProperties: false
     Appearance:
       type: object
       required:
@@ -10833,6 +10910,12 @@ components:
           - string
           - 'null'
           format: date-time
+        known_chapters:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.'
         note:
           type:
           - string
@@ -10882,6 +10965,12 @@ components:
           - string
           - 'null'
           format: date-time
+        known_chapters:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.'
         note:
           type:
           - string
@@ -12195,6 +12284,28 @@ components:
           format: int64
         title:
           $ref: '#/components/schemas/TitleBrief'
+    InviteAnswer:
+      type: string
+      enum:
+      - continue
+      - start
+      - later
+    InviteAnswered:
+      type: object
+      properties:
+        entry:
+          oneOf:
+          - $ref: '#/components/schemas/Entry'
+          - type: 'null'
+        line:
+          type:
+          - string
+          - 'null'
+          description: Ответ маскота и запись о манге; пусто после «не сейчас».
+        mascot:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+          - type: 'null'
     InviteCreated:
       type: object
       required:
@@ -12487,6 +12598,31 @@ components:
           - integer
           - 'null'
           format: int32
+    MangaInvite:
+      type: object
+      required:
+      - mascot
+      - line
+      - manga_id
+      - from_start
+      properties:
+        from_start:
+          type: boolean
+          description: 'Аниме разошлось с первоисточником: главным стоит предложить чтение с начала.'
+        line:
+          type: string
+        manga_id:
+          type: integer
+          format: int64
+          description: 'К какой манге зовёт: первая в `adapted_from`.'
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+        next:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: С какой главы предлагает читать; `null` — известен только том, остаётся добавить мангу и читать с начала.
     ManualCards:
       type: object
       required:
@@ -16859,6 +16995,11 @@ components:
           oneOf:
           - $ref: '#/components/schemas/EntryData'
             description: Запись дневника пользователя по этому тайтлу; `null`, если тайтла в дневнике нет.
+          - type: 'null'
+        invite:
+          oneOf:
+          - $ref: '#/components/schemas/MangaInvite'
+            description: 'Маскот зовёт читать дальше: последняя серия недавно досмотрена, а манга рассказывает больше. Поля нет — звать не к чему или уже отказались.'
           - type: 'null'
         levels:
           type: array

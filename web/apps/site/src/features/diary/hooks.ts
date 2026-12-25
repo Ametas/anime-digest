@@ -202,6 +202,8 @@ export function usePatchEntry(id: number | undefined) {
       // PATCH уже вернул полную запись. Старый GET не должен затереть подтверждённое значение.
       const queryKey = [...KEY, 'entry', titleId];
       await client.cancelQueries({ queryKey });
+      // карточка каталога зависит от записи только здесь: досмотрели — маскот может позвать в мангу, вернулись — приглашения нет
+      if (client.getQueryData<Entry>(queryKey)?.status !== data.status) void client.invalidateQueries({ queryKey: [...KEY, 'card', titleId] });
       client.setQueryData(queryKey, data);
       const genres = body.status !== undefined || data.completed_now || body.progress === 0 || body.progress === 1;
       if (body.progress != null && pending().length > 1) {
@@ -296,6 +298,37 @@ export function useRemoveEntry() {
   return useMutation({
     mutationFn: async (titleId: number) => { await createSiteClient().DELETE('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } } }); },
     onSuccess: () => refreshEntries(queryClient, { genres: true }),
+  });
+}
+
+export type InviteAnswer = components['schemas']['InviteAnswer'];
+
+/** Ответ на приглашение маскота в мангу. `refresh` перечитывает карточку аниме: после отмены приглашение возвращается. */
+export function useAnswerInvite(animeId: number) {
+  const queryClient = useQueryClient();
+  const refresh = () => queryClient.invalidateQueries({ queryKey: [...KEY, 'card', animeId] });
+  const mutation = useMutation({
+    mutationFn: async (answer: InviteAnswer) =>
+      (await createSiteClient().POST('/v1/me/diary/manga-invites/{title_id}', { params: { path: { title_id: animeId } }, body: { answer } })).data!,
+    onSuccess: (data) => {
+      if (data.entry) haptic('done');
+      return Promise.all([refresh(), data.entry && refreshEntries(queryClient, { genres: true })]);
+    },
+  });
+  return { ...mutation, refresh };
+}
+
+/** Главы манги, знакомые по аниме, теперь и прочитаны. */
+export function useMarkKnownRead(titleId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: [...PATCH_ENTRY, titleId],
+    scope: { id: `diary-entry-${titleId}` },
+    mutationFn: async () => (await createSiteClient().POST('/v1/me/diary/entries/{title_id}/known-read', { params: { path: { title_id: titleId } } })).data!,
+    onSuccess: async (data) => {
+      queryClient.setQueryData([...KEY, 'entry', titleId], data);
+      await refreshEntries(queryClient, { genres: false, patched: true });
+    },
   });
 }
 

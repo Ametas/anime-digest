@@ -11,6 +11,7 @@ pub mod import_file;
 pub mod import_snapshot;
 pub mod imports;
 pub mod list_view;
+pub mod manga_invite;
 pub mod rules;
 pub mod settings;
 pub mod stats;
@@ -33,6 +34,9 @@ pub struct EntryData {
     /// Прочитано томов; поля нет — это аниме.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress_volumes: Option<i32>,
+    /// Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_chapters: Option<i32>,
     /// 1..10; `null`, если не оценено. У `planned` оценки не бывает.
     pub rating: Option<i16>,
     /// До 1000 символов.

@@ -101,9 +101,10 @@ async fn credits(
          ), mine as (
              select e.title_id, e.status, e.created_at as added, e.finished_at,
                     case when e.status <> 'planned' then coalesce(e.started_at, e.created_at) end as begun,
-                    greatest(coalesce(t.episodes_total, 1), 1) * coalesce(t.duration_min, 24) * interval '30 seconds' as shortest
-               from diary.entries e join catalog.titles t on t.id = e.title_id and ", visible!("t"), "
-              where e.user_id = $1 and t.media_type = 'anime' and ($5::bigint[] is null or e.title_id = any($5))
+                    case t.media_type when 'manga' then greatest(coalesce(t.chapters_total, 1) - e.known_chapters, 1) * interval '1 minute'
+                         else greatest(coalesce(t.episodes_total, 1), 1) * coalesce(t.duration_min, 24) * interval '30 seconds' end as shortest
+               from diary.entries e join catalog.titles t on t.id = e.title_id and ", visible_any!("t"), "
+              where e.user_id = $1 and ($5::bigint[] is null or e.title_id = any($5))
          )
          select distinct on (m.title_id) m.title_id, a.mascot, m.status = 'completed' as completed
            from mine m join advice a using (title_id)

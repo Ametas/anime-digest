@@ -659,6 +659,23 @@ export interface paths {
         patch: operations["patch_diary_entry"];
         trace?: never;
     };
+    "/v1/me/diary/entries/{title_id}/known-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен. */
+        post: operations["mark_known_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/diary/entries/{title_id}/link": {
         parameters: {
             query?: never;
@@ -946,6 +963,23 @@ export interface paths {
         /** Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры). */
         put: operations["put_diary_list_view"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/manga-invites/{title_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение. */
+        post: operations["answer_manga_invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2637,6 +2671,9 @@ export interface components {
             in_diary: boolean;
             title: components["schemas"]["TitleBrief"];
         };
+        AnswerInvite: {
+            answer: components["schemas"]["InviteAnswer"];
+        };
         Appearance: {
             /** @description Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю. */
             fx: boolean;
@@ -3097,6 +3134,11 @@ export interface components {
             completed_now: boolean;
             /** Format: date-time */
             finished_at?: string | null;
+            /**
+             * Format: int32
+             * @description Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+             */
+            known_chapters?: number | null;
             note?: string | null;
             /**
              * Format: int32
@@ -3122,6 +3164,11 @@ export interface components {
             advised_by?: components["schemas"]["Mascot"] | null;
             /** Format: date-time */
             finished_at?: string | null;
+            /**
+             * Format: int32
+             * @description Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+             */
+            known_chapters?: number | null;
             /** @description До 1000 символов. */
             note?: string | null;
             /**
@@ -3663,6 +3710,14 @@ export interface components {
             id: number;
             title: components["schemas"]["TitleBrief"];
         };
+        /** @enum {string} */
+        InviteAnswer: "continue" | "start" | "later";
+        InviteAnswered: {
+            entry?: components["schemas"]["Entry"] | null;
+            /** @description Ответ маскота и запись о манге; пусто после «не сейчас». */
+            line?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
+        };
         InviteCreated: {
             /** @description Код приглашения: показывается только сейчас. В ссылке `…?start=inv_<код>`. */
             code: string;
@@ -3767,6 +3822,22 @@ export interface components {
             chapters_total?: number | null;
             /** Format: int32 */
             volumes_total?: number | null;
+        };
+        MangaInvite: {
+            /** @description Аниме разошлось с первоисточником: главным стоит предложить чтение с начала. */
+            from_start: boolean;
+            line: string;
+            /**
+             * Format: int64
+             * @description К какой манге зовёт: первая в `adapted_from`.
+             */
+            manga_id: number;
+            mascot: components["schemas"]["Mascot"];
+            /**
+             * Format: double
+             * @description С какой главы предлагает читать; `null` — известен только том, остаётся добавить мангу и читать с начала.
+             */
+            next?: number | null;
         };
         /**
          * @description Маскот.
@@ -5025,6 +5096,7 @@ export interface components {
             /** @description Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл. */
             dub_subscription_available: boolean;
             entry?: components["schemas"]["EntryData"] | null;
+            invite?: components["schemas"]["MangaInvite"] | null;
             levels: components["schemas"]["TagBadge"][];
             /** @description Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок). */
             tags: components["schemas"]["TagBadge"][];
@@ -6972,6 +7044,36 @@ export interface operations {
             };
         };
     };
+    mark_known_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id манги */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entry"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_watch_link: {
         parameters: {
             query?: never;
@@ -7673,6 +7775,50 @@ export interface operations {
             };
             /** @description Неизвестный жанр */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    answer_manga_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id досмотренного аниме */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerInvite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteAnswered"];
+                };
+            };
+            /** @description У аниме нет известного продолжения в манге */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description limit_exceeded: лимит записей манги */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

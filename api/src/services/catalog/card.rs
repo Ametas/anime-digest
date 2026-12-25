@@ -14,7 +14,10 @@ use super::{
 use crate::{
     error::ApiError,
     services::{
-        diary::{EntryData, Status},
+        diary::{
+            EntryData, Status,
+            manga_invite::{self, MangaInvite},
+        },
         mascot_picks,
         providers::{MediaType, ProvidersConfig},
         recommend::tag_filters::TagBadge,
@@ -80,6 +83,9 @@ pub struct TitleCard {
     pub title: TitleDetails,
     /// Запись дневника пользователя по этому тайтлу; `null`, если тайтла в дневнике нет.
     pub entry: Option<EntryData>,
+    /// Маскот зовёт читать дальше: последняя серия недавно досмотрена, а манга рассказывает больше. Поля нет — звать не к чему или уже отказались.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub invite: Option<MangaInvite>,
     /// Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.
     pub dub_subscription_available: bool,
     /// Пользователь уже подписан на озвучку этого тайтла.
@@ -113,6 +119,7 @@ struct CardRow {
     e_status: Option<Status>,
     e_progress: Option<i32>,
     e_volumes: Option<i32>,
+    e_known: Option<i32>,
     e_rating: Option<i16>,
     e_note: Option<String>,
     e_started_at: Option<DateTime<Utc>>,
@@ -135,7 +142,7 @@ pub async fn card(
                 coalesce((select array_agg(g.name_ru order by g.name_ru)
                           from catalog.title_genres tg join catalog.genres g on g.id = tg.genre_id
                           where tg.title_id = t.id and not g.is_adult), '{}') as genres,
-                e.status as e_status, e.progress as e_progress, e.progress_volumes as e_volumes, e.rating as e_rating, e.note as e_note,
+                e.status as e_status, e.progress as e_progress, e.progress_volumes as e_volumes, least(e.known_chapters, e.progress) as e_known, e.rating as e_rating, e.note as e_note,
                 e.started_at as e_started_at, e.finished_at as e_finished_at, e.updated_at as e_updated_at
          from catalog.titles t
          left join diary.entries e on e.user_id = $2 and e.title_id = t.id
@@ -161,6 +168,7 @@ pub async fn card(
             started_at: r.e_started_at,
             finished_at: r.e_finished_at,
             updated_at,
+            known_chapters: r.e_known.filter(|n| *n > 0),
             advised_by: mascot_picks::advisers(&mut *db.acquire().await?, user_id, &[title_id])
                 .await?
                 .remove(&title_id),
@@ -203,6 +211,10 @@ pub async fn card(
         Some(_) => Vec::new(),
         None => adaptation::sources(db, providers, user_id, r.id).await?,
     };
+    let invite = match &entry {
+        Some(e) => manga_invite::offer(db, user_id, r.id, e, &adapted_from).await?,
+        None => None,
+    };
     let mut card = TitleCard {
         title: TitleDetails {
             id: r.id,
@@ -233,6 +245,7 @@ pub async fn card(
             adapted_from,
         },
         entry,
+        invite,
         dub_subscription_available,
         dub_subscribed,
         tags: Vec::new(),

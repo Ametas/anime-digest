@@ -6,7 +6,7 @@ import { CatalogPreview } from './CatalogPreview';
 import { EntryPanel } from './EntryPanel';
 import { FranchiseNav } from './FranchiseNav';
 import { TitleSheetSkeleton } from './SheetSkeleton';
-import { ReadOn } from './ReadOn';
+import { ReadNext } from './ReadNext';
 import { SourcePicker } from './SourcePicker';
 import { WatchLinkSection } from './WatchLink';
 import { FranchiseBlock } from './FranchiseBlock';
@@ -63,7 +63,7 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
       {card.data && <div {...at(1)}><FactTiles card={card.data} /></div>}
       <EntryPanel entry={entry} saving={saving} {...at(2)} />
       <WatchLinkSection name={entry.title.name} titleId={id} media={manga ? 'manga' : 'anime'} {...at(3)} />
-      <ReadOn sources={card.data?.title.adapted_from} onOpen={openTitle} {...at(4)} />
+      {card.data && <ReadNext key={`next${id}`} card={card.data} onOpen={openTitle} {...at(4)} />}
       {card.data && <TitleMarkup card={card.data} {...at(4)} />}
       {!manga && (
         <section {...at(5)}>
