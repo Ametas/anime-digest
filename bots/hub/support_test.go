@@ -71,7 +71,7 @@ func TestTheFirstQuestionOpensATopicWithACardAndTheNextOnesJoinIt(t *testing.T) 
 	if len(h.tg.copies) != 1 || h.tg.copies[0].MessageID != 31 || h.tg.copies[0].MessageThreadID != 5 {
 		t.Fatalf("сообщение копируется в топик: %+v", h.tg.copies)
 	}
-	if !strings.Contains(h.tg.lastText(), "Доставлено") || slices.Contains(h.tg.deleted, 31) {
+	if !strings.Contains(h.tg.lastText(), "Сообщение у поддержки") || slices.Contains(h.tg.deleted, 31) {
 		t.Errorf("подтверждение %q, вопрос остаётся в чате: %v", h.tg.lastText(), h.tg.deleted)
 	}
 
@@ -82,7 +82,7 @@ func TestTheFirstQuestionOpensATopicWithACardAndTheNextOnesJoinIt(t *testing.T) 
 	if len(h.tg.copies) != 2 || h.tg.copies[1].MessageThreadID != 5 || len(h.toTopic()) != 1 {
 		t.Errorf("второе сообщение идёт в тот же топик: %+v", h.tg.copies)
 	}
-	if h.tg.lastText() != "✅ Доставлено" || !slices.Contains(h.tg.deleted, first) || len(h.tg.reactions) != 0 {
+	if !strings.Contains(h.tg.lastText(), "Добавили к вашему вопросу") || !slices.Contains(h.tg.deleted, first) || len(h.tg.reactions) != 0 {
 		t.Errorf("сообщение бота снова последнее, прежнее удалено, реакций нет: %q %v", h.tg.lastText(), h.tg.deleted)
 	}
 	if h.api.posts[1][1] != 32 || len(h.api.topics) != 1 {
@@ -164,7 +164,7 @@ func TestFailuresAreToldAndTheConversationGoesOn(t *testing.T) {
 	h.api.threadErr = nil
 	h.tg.copyErr = errNet
 	h.dispatch(h.ctx(), person(61, "два"))
-	if !strings.Contains(h.tg.lastText(), "Не получилось отправить") {
+	if !strings.Contains(h.tg.lastText(), "сломалось у нас") {
 		t.Errorf("сбой: %q", h.tg.lastText())
 	}
 	h.tg.copyErr = nil
@@ -179,7 +179,7 @@ func TestASpammerReachesNobody(t *testing.T) {
 	h.api.thread = apiclient.SupportThread{State: apiclient.SupportStateSpam, TopicId: p(int64(9))}
 	_ = h.state.Set(h.ctx(), testUser, stateSupport, supportTTL)
 	h.dispatch(h.ctx(), person(65, "купите"))
-	if len(h.tg.copies)+len(h.tg.topicLog)+len(h.toTopic()) != 0 || !strings.Contains(h.tg.lastText(), "не принимаются") {
+	if len(h.tg.copies)+len(h.tg.topicLog)+len(h.toTopic()) != 0 || !strings.Contains(h.tg.lastText(), "больше не принимает") {
 		t.Errorf("команде не пришло ничего, человеку сказано: %q", h.tg.lastText())
 	}
 }
@@ -225,11 +225,11 @@ func TestTheTeamAnswersInTheTopicOrByReplyFromTheCommonChat(t *testing.T) {
 	h.dispatch(botmwNoSession(), team(5, 102, "Починили"))
 	h.dispatch(botmwNoSession(), team(0, 102, "Починили"))
 
-	if want := [][2]int64{{5, 0}, {5, 102}, {0, 102}}; !slices.Equal(h.api.asked, want) || len(h.tg.copies) != 3 {
-		t.Fatalf("ответы: %v, копий %d", h.api.asked, len(h.tg.copies))
+	if want := [][2]int64{{5, 0}, {5, 102}, {0, 102}}; !slices.Equal(h.api.asked, want) || len(h.tg.sent) != 3 {
+		t.Fatalf("ответы: %v, отправлено %d", h.api.asked, len(h.tg.sent))
 	}
-	c := h.tg.copies[1]
-	if c.ChatID != any(testUser) || c.MessageID != 70 || c.ReplyParameters.MessageID != 31 || c.ReplyMarkup == nil {
+	c := h.tg.sent[1]
+	if c.ChatID != any(testUser) || c.Text != "💬 Ответ поддержки\n\nПочинили" || c.ReplyParameters.MessageID != 31 || c.ReplyMarkup == nil {
 		t.Errorf("ответ приходит цитатой и с кнопкой: %+v", c)
 	}
 	if len(h.tg.reactions) != 3 || h.tg.reactions[0].ChatID != any(supportChat) {
@@ -237,8 +237,38 @@ func TestTheTeamAnswersInTheTopicOrByReplyFromTheCommonChat(t *testing.T) {
 	}
 	// человек просто пишет в ответ, кнопка не нужна
 	h.dispatch(h.ctx(), person(33, "спасибо"))
-	if len(h.tg.copies) != 4 || h.tg.copies[3].ChatID != any(supportChat) {
-		t.Errorf("продолжение разговора: %+v", h.tg.copies[3:])
+	if len(h.tg.copies) != 1 || h.tg.copies[0].ChatID != any(supportChat) {
+		t.Errorf("продолжение разговора: %+v", h.tg.copies)
+	}
+}
+
+// Ответ подписан, а его оформление остаётся на своих местах: смещения Telegram считает в UTF-16, эмодзи заголовка занимает две единицы.
+func TestAnAnswerIsSignedWhateverItIs(t *testing.T) {
+	h := supportHub()
+	h.api.recipient = &apiclient.SupportRecipient{TelegramId: testUser, Language: "ru"}
+	bold := team(5, 0, "Уже починили")
+	bold.Message.Entities = []models.MessageEntity{{Type: models.MessageEntityTypeBold, Offset: 4, Length: 8}}
+	h.dispatch(botmwNoSession(), bold)
+	if e := h.tg.sent[0].Entities; len(e) != 2 || e[0].Length != 18 || e[1].Offset != 24 {
+		t.Errorf("оформление: %+v", e)
+	}
+
+	photo := team(5, 0, "")
+	photo.Message.Photo, photo.Message.Caption = []models.PhotoSize{{FileID: "f"}}, "вот здесь"
+	h.dispatch(botmwNoSession(), photo)
+	if c := h.tg.copies[0]; c.Caption != "💬 Ответ поддержки\n\nвот здесь" || c.ReplyMarkup == nil || len(h.tg.sent) != 1 {
+		t.Errorf("фото: %+v", c)
+	}
+
+	for _, long := range []*models.Update{team(5, 0, strings.Repeat("я", 4090)), team(5, 0, "")} {
+		if long.Message.Text == "" {
+			long.Message.Sticker = &models.Sticker{}
+		}
+		sent, copies := len(h.tg.sent), len(h.tg.copies)
+		h.dispatch(botmwNoSession(), long)
+		if len(h.tg.sent) != sent+1 || h.tg.sent[sent].Text != "💬 Ответ поддержки" || len(h.tg.copies) != copies+1 {
+			t.Errorf("заголовок отдельно: %+v", h.tg.sent[sent:])
+		}
 	}
 }
 
@@ -260,7 +290,7 @@ func TestNotesAndTheCommonTopicStayWithTheTeam(t *testing.T) {
 func TestTheTeamLearnsThatAnAnswerWasNotDelivered(t *testing.T) {
 	h := supportHub()
 	h.api.recipient = &apiclient.SupportRecipient{TelegramId: testUser, Language: "ru"}
-	h.tg.copyErr = fmt.Errorf("%w, blocked", bot.ErrorForbidden)
+	h.tg.userErr = fmt.Errorf("%w, blocked", bot.ErrorForbidden)
 	h.dispatch(botmwNoSession(), team(5, 0, "Починили"))
 	if len(h.tg.sent) != 1 || !strings.Contains(h.tg.sent[0].Text, "заблокировал") || h.tg.sent[0].MessageThreadID != 5 {
 		t.Errorf("сообщение команде: %+v", h.tg.sent)
