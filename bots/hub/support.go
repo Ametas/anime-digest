@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/forum"
 	"github.com/ametas/anime-digest/libs/go/i18n"
+	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
 // Поддержка (docs/support.md). Человек пишет в личку, бот копирует сообщения в его топик в закрытой группе команды; ответы команды бот
@@ -76,7 +78,20 @@ func supportPrompt(lang, state string) View {
 	if state == stateSupportPay {
 		key = "hub.support_prompt_pay"
 	}
-	return simpleView(i18n.T(lang, key), toMenu(lang))
+	return supportView(lang, key)
+}
+
+// supportView — экран поддержки: первая строка текста — заголовок, остальное под ним. Кнопки стоят над возвратом в меню.
+func supportView(lang, key string, rows ...[]Button) View {
+	title, body, _ := strings.Cut(i18n.T(lang, key), "\n")
+	rich := "<p><b>" + spa.HTMLEscape(title) + "</b></p>"
+	for _, p := range strings.Split(body, "\n\n") {
+		rich += "<p>" + spa.HTMLEscape(p) + "</p>"
+	}
+	return View{
+		Text: "*" + spa.EscapeMarkdown(title) + "*\n\n" + spa.EscapeMarkdown(body), Markdown: true, Plain: title + "\n\n" + body,
+		Rich: rich, Rows: append(rows, toMenu(lang)),
+	}
 }
 
 func (h *Hub) supportAction(ctx context.Context, s *botmw.Session, q *models.CallbackQuery, msgID int, arg string) {
@@ -112,9 +127,7 @@ func (h *Hub) onSupportMessage(ctx context.Context, s *botmw.Session, m *models.
 	case stateSupport, stateSupportPay:
 		h.sendToSupport(ctx, s, m.From, m.ID, state)
 	case "":
-		h.notify(ctx, s.ChatID, View{Text: i18n.T(s.Lang, "hub.support_offer"), Rows: [][]Button{
-			row(btn(i18n.T(s.Lang, "hub.btn_support_send"), actSupport, strconv.Itoa(m.ID))), toMenu(s.Lang),
-		}})
+		h.notify(ctx, s.ChatID, supportView(s.Lang, "hub.support_offer", row(btn(i18n.T(s.Lang, "hub.btn_support_send"), actSupport, strconv.Itoa(m.ID)))))
 	default:
 		return false
 	}
@@ -137,7 +150,7 @@ func (h *Hub) sendToSupport(ctx context.Context, s *botmw.Session, from *models.
 		default:
 			h.log.Error("support relay", "request_id", s.RequestID, "err", err)
 		}
-		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, key), toMenu(s.Lang)))
+		h.notify(ctx, s.ChatID, supportView(s.Lang, key))
 		return
 	}
 	// Сообщение бота всегда последнее в чате: прежнее «Доставлено» удаляется, новое приходит под сообщением человека.
@@ -145,7 +158,7 @@ func (h *Hub) sendToSupport(ctx context.Context, s *botmw.Session, from *models.
 	if started {
 		key = "hub.support_sent"
 	}
-	h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, key), toMenu(s.Lang)))
+	h.notify(ctx, s.ChatID, supportView(s.Lang, key))
 	if err := h.state.Set(ctx, s.TelegramID, state, supportTTL); err != nil {
 		h.log.Warn("support state", "request_id", s.RequestID, "err", err)
 	}

@@ -246,6 +246,7 @@ type fakeTG struct {
 	copies    []*bot.CopyMessageParams
 	reactions []*bot.SetMessageReactionParams
 	copyErr   error
+	userErr   error    // отправка человеку не проходит
 	copyErrs  []error  // по одной на вызов, раньше copyErr
 	topicLog  []string // create/open/close/pin/keys
 	chat      models.ChatFullInfo
@@ -314,6 +315,9 @@ func (t *fakeTG) GetChat(context.Context, *bot.GetChatParams) (*models.ChatFullI
 func (t *fakeTG) SendMessage(_ context.Context, pr *bot.SendMessageParams) (*models.Message, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if t.userErr != nil && pr.ChatID == any(testUser) {
+		return nil, t.userErr
+	}
 	t.sent = append(t.sent, pr)
 	m, _ := pr.ReplyMarkup.(*models.InlineKeyboardMarkup)
 	t.shown = append(t.shown, shownMessage{pr.Text, m})

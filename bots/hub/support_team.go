@@ -6,6 +6,7 @@ import (
 	"html"
 	"strconv"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -160,11 +161,56 @@ func replyTo(id int) *models.ReplyParameters {
 	return &models.ReplyParameters{MessageID: id, AllowSendingWithoutReply: true}
 }
 
+// Пределы Telegram: текст сообщения и подпись к файлу.
+const (
+	maxMessageText = 4096
+	maxCaption     = 1024
+)
+
+// signed ставит над ответом команды заголовок «Ответ поддержки», чтобы было видно, кто пишет. Оформление самого ответа сдвигается вместе с текстом.
+// ok = false — вместе с заголовком не помещается.
+func signed(lang, text string, entities []models.MessageEntity, limit int) (string, []models.MessageEntity, bool) {
+	head := i18n.T(lang, "hub.support_answer")
+	size := func(s string) int { return len(utf16.Encode([]rune(s))) } // смещения Telegram считает в UTF-16
+	out := []models.MessageEntity{{Type: models.MessageEntityTypeBold, Offset: 0, Length: size(head)}}
+	if text == "" {
+		return head, out, true
+	}
+	head += "\n\n"
+	for _, e := range entities {
+		e.Offset += size(head)
+		out = append(out, e)
+	}
+	return head + text, out, size(head+text) <= limit
+}
+
+// captioned — вложение, у которого бывает подпись.
+func captioned(m *models.Message) bool {
+	return len(m.Photo) > 0 || m.Video != nil || m.Document != nil || m.Voice != nil || m.Audio != nil || m.Animation != nil
+}
+
 func (h *Hub) answerPerson(ctx context.Context, m *models.Message, to *apiclient.SupportRecipient) error {
-	v := View{Rows: [][]Button{row(btn(i18n.T(i18n.Lang(to.Language), "hub.btn_support_reply"), actSupport, "r"))}}
-	if _, err := h.tg.CopyMessage(ctx, &bot.CopyMessageParams{
-		ChatID: to.TelegramId, FromChatID: m.Chat.ID, MessageID: m.ID, ReplyParameters: replyTo(int(ptr(to.UserMessageId))), ReplyMarkup: v.Markup(),
-	}); err != nil {
+	lang := i18n.Lang(to.Language)
+	keys := View{Rows: [][]Button{row(btn(i18n.T(lang, "hub.btn_support_reply"), actSupport, "r"))}}.Markup()
+	quote := replyTo(int(ptr(to.UserMessageId)))
+	send := func(text string, entities []models.MessageEntity, keys models.ReplyMarkup) error {
+		_, err := h.tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: to.TelegramId, Text: text, Entities: entities, ReplyParameters: quote, ReplyMarkup: keys})
+		return err
+	}
+	media := &bot.CopyMessageParams{ChatID: to.TelegramId, FromChatID: m.Chat.ID, MessageID: m.ID, ReplyMarkup: keys}
+	var err error
+	if text, entities, ok := signed(lang, m.Text, m.Entities, maxMessageText); m.Text != "" && ok {
+		err = send(text, entities, keys)
+	} else if text, entities, ok := signed(lang, m.Caption, m.CaptionEntities, maxCaption); captioned(m) && ok {
+		media.Caption, media.CaptionEntities, media.ReplyParameters = text, entities, quote
+		_, err = h.tg.CopyMessage(ctx, media)
+	} else { // стикер, кружок или слишком длинный ответ: заголовок отдельным сообщением
+		head, bold, _ := signed(lang, "", nil, maxMessageText)
+		if err = send(head, bold, nil); err == nil {
+			_, err = h.tg.CopyMessage(ctx, media)
+		}
+	}
+	if err != nil {
 		return err
 	}
 	// человек может ответить обычным сообщением, кнопка не обязательна
