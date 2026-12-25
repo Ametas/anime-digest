@@ -28,6 +28,7 @@ async fn app(pool: &PgPool) -> (TestApp, MockShiki) {
         done["volumes"] = json!(2);
         let mut yaoi = manga(4, "Yaoi", "Яой");
         yaoi["isCensored"] = json!(true);
+        yaoi["genres"] = json!([{"id": "65", "name": "Yaoi", "russian": "Яой", "kind": "genre"}]);
         let mut novel = manga(5, "Novel", "Ранобэ");
         novel["kind"] = json!("light_novel");
         for (id, m) in [(3, done), (4, yaoi), (5, novel)] {

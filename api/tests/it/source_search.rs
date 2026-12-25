@@ -559,12 +559,13 @@ async fn a_source_with_no_matches_is_empty_not_an_error(pool: PgPool) {
 
 #[sqlx::test]
 async fn adult_titles_are_hidden_for_every_kind_of_signal(pool: PgPool) {
-    // Shikimori: rx, цензура без рейтинга и жанр Hentai. Цензура при обычном рейтинге («Тетрадь смерти») не признак: это проверяет разбор записи
+    // Shikimori: rx, отметка о цензуре у тайтла без жанров и жанр Hentai. Отметка при обычных жанрах («Тетрадь смерти») не признак
     let mut doc: Value = serde_json::from_str(SHIKI).unwrap();
     let animes = doc["data"]["animes"].as_array_mut().unwrap();
     animes[0]["rating"] = json!("rx");
     animes[1]["isCensored"] = json!(true);
-    animes[1]["rating"] = json!("none");
+    animes[1]["genres"] = json!([]);
+    animes[2]["isCensored"] = json!(true);
     let mut third = animes[2].clone();
     third["id"] = json!("700");
     third["malId"] = json!("700");

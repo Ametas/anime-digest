@@ -79,7 +79,7 @@ sequenceDiagram
 
 Одно место: модуль `services/catalog/visibility.rs`.
 
-* `is_adult(rating, genre_ids, censored)` считается при загрузке деталей: `rating = rx`, **или** `isCensored` из Shikimori (если рейтинг не `g`–`r`: отметка бывает и не о хентае, «Тетрадь смерти»), **или** жанр из списка (Hentai, Erotica, Yaoi, Yuri, Doujinshi).
+* 18+ у Shikimori считается при разборе записи (`adult_vote`, крейт провайдеров): жанр из списка (Hentai, Erotica, Yaoi, Yuri, Doujinshi) **или** `rating = rx`. Отметка `isCensored` решает, только когда жанров нет (у манги — ещё и пока нет оценок): она бывает и не о хентае («Тетрадь смерти»).
   `r_plus` («лёгкая нагота») по умолчанию не скрываем (под ним много обычных сериалов); `CATALOG_HIDE_R_PLUS=true` скрывает. Решение владельца — в отчёте.
 * SQL-предикат `visible!("t")` = `not is_adult and not is_hidden and synced_at is not null` подставляется **во все** запросы каталога, дневника,
   статистики и импорта. Строки без деталей (`synced_at is null`) никогда не видны: так тайтл из поиска «по сети» не может появиться, пока не проверен.

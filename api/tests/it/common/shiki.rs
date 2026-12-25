@@ -18,7 +18,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-const ADULT_GENRES: [i64; 9] = [12, 59, 61, 539, 540, 33, 65, 34, 75];
+const ADULT_GENRES: [&str; 4] = ["Hentai", "Erotica", "Yaoi", "Yuri"];
 
 #[derive(Clone, Debug)]
 pub struct Fixture {
@@ -37,6 +37,8 @@ pub struct Fixture {
     pub next_episode_at: Option<String>,
     pub aired_on: String,
     pub score: String,
+    /// Отметка `isCensored` у тайтла без взрослых жанров, как у «Тетради смерти».
+    pub marked: bool,
 }
 
 impl Fixture {
@@ -57,6 +59,7 @@ impl Fixture {
             next_episode_at: None,
             aired_on: "2020-04-01".into(),
             score: "7.50".into(),
+            marked: false,
         }
     }
     pub fn episodes(mut self, total: i64, aired: i64) -> Self {
@@ -84,12 +87,18 @@ impl Fixture {
         self.next_episode_at = Some(at.into());
         self
     }
+    pub fn marked(mut self) -> Self {
+        self.marked = true;
+        self
+    }
+    /// `isCensored`: фильтр источника `censored=true` прячет всё, у чего она есть.
     pub fn adult(&self) -> bool {
-        self.rating == "rx"
+        self.marked
+            || self.rating == "rx"
             || self
                 .genres
                 .iter()
-                .any(|(id, _, _)| ADULT_GENRES.contains(id))
+                .any(|(_, name, _)| ADULT_GENRES.contains(&name.as_str()))
     }
 
     pub fn list_json(&self) -> Value {
@@ -200,8 +209,6 @@ pub struct MockState {
     /// Ближайшие N ответов подменяются ошибкой: (осталось, статус, Retry-After).
     pub fail: Option<(usize, u16, Option<u64>)>,
     pub delay: Option<Duration>,
-    /// Имитация утечки: список отдаёт 18+ даже при `censored=true` (нашу защиту по деталям это не должно обойти).
-    pub ignore_censored: bool,
     /// Сколько ответов 5xx на детали конкретного тайтла (по id) ещё осталось.
     pub detail_fail: HashMap<i64, usize>,
     /// Списки «с этим смотрят» (`/api/animes/{id}/similar`) по id тайтла; нет записи — пустой список.
@@ -362,7 +369,7 @@ async fn graphql(
         let out: Vec<&Value> = st
             .mangas
             .values()
-            .filter(|m| m["isCensored"] != true)
+            .filter(|m| m["isCensored"] != true || query.contains("censored: false"))
             .filter(|m| {
                 ["name", "russian"].iter().any(|k| {
                     let name = m[*k].as_str().unwrap_or_default();
@@ -394,7 +401,7 @@ async fn graphql(
                     || a.synonyms.iter().any(|x| x.to_lowercase().contains(s))
             })
         })
-        .filter(|a| !(censored && !st.ignore_censored && a.adult()))
+        .filter(|a| !(censored && a.adult()))
         .collect();
     if args.get("order").map(String::as_str) == Some("popularity") {
         items.sort_by_key(|a| (std::cmp::Reverse(a.members), a.id));

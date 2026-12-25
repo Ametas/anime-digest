@@ -352,7 +352,7 @@ pub async fn sync_manga_titles(db: &PgPool, reg: &Registry, cfg: &CatalogConfig)
         };
         let ids: Vec<String> = sqlx::query_scalar(
             "select r.external_id from catalog.source_records r join catalog.titles t on t.id = r.title_id
-             where r.provider = $1 and r.media_type = 'manga' and t.release_status in ('anons', 'ongoing', 'paused')
+             where r.provider = $1 and r.media_type = 'manga' and (t.release_status in ('anons', 'ongoing', 'paused') or t.synced_at is null)
                and r.fetched_at < now() - make_interval(secs => $2)
              order by r.fetched_at limit $3",
         )

@@ -1112,7 +1112,7 @@ async fn the_anilibria_18_plus_rating_does_not_hide_a_title_and_old_marks_heal_o
     assert!(hidden);
 }
 
-/// Тайтл, скрытый только из-за отметки `isCensored`, после миграции 0090 перепроверяется и возвращается; настоящий 18+ остаётся скрытым.
+/// Тайтл, скрытый только из-за отметки `isCensored`, после миграции 0091 перепроверяется и возвращается; настоящий 18+ остаётся скрытым.
 #[sqlx::test]
 async fn a_title_hidden_by_a_censored_mark_alone_comes_back(pool: PgPool) {
     use crate::common::{
@@ -1122,7 +1122,9 @@ async fn a_title_hidden_by_a_censored_mark_alone_comes_back(pool: PgPool) {
     use anime_api::jobs::catalog::{CatalogConfig, sync_pending_details};
     let mock = MockShiki::start().await;
     let app = TestApp::with_shiki(pool.clone(), &mock).await;
-    let note = Fixture::new(1535, "Death Note", "Тетрадь смерти", "released").rating("r");
+    let note = Fixture::new(1535, "Death Note", "Тетрадь смерти", "released")
+        .rating("none")
+        .marked();
     let real = Fixture::new(1536, "Adult", "Взрослое", "released").rating("rx");
     mock.add(note.clone()).add(real.clone());
     let (note, real) = (app.seed(&note).await, app.seed(&real).await);
@@ -1137,12 +1139,10 @@ async fn a_title_hidden_by_a_censored_mark_alone_comes_back(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    sqlx::raw_sql(include_str!(
-        "../../migrations/0090_not_adult_by_mistake.sql"
-    ))
-    .execute(&pool)
-    .await
-    .unwrap();
+    sqlx::raw_sql(include_str!("../../migrations/0091_adult_by_genres.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
     sync_pending_details(&pool, &app.providers, &CatalogConfig::default())
         .await
         .unwrap();

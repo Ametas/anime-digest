@@ -96,13 +96,14 @@ impl ShikimoriProvider {
     ) -> Result<Page<SourceTitle>, ProviderError> {
         let limit = limit.clamp(1, PAGE);
         let args = format!(
-            "search: {}, page: {}, limit: {limit}, censored: true",
+            "search: {}, page: {}, limit: {limit}, censored: false",
             gql_string(query),
             page.clamp(1, 100)
         );
         let mut p = self.graphql_of(media, call, &args).await?;
         // GraphQL Shikimori не сообщает о следующей странице: полная страница значит, что она, вероятно, есть.
         p.has_more = p.items.len() + p.bad.len() >= limit as usize;
+        drop_adult(&mut p);
         Ok(p)
     }
 
@@ -200,6 +201,30 @@ fn root(media: MediaType) -> &'static str {
         MediaType::Anime => "animes",
         MediaType::Manga => "mangas",
     }
+}
+
+/// Убирает 18+ из поиска и списков. Фильтр самого источника (`censored: true`) не годится: он прячет всё с отметкой `isCensored`, а она бывает и у
+/// обычных тайтлов («Тетрадь смерти»). Поэтому просим всё и решаем сами, по жанрам ([`adult_vote`]).
+fn drop_adult(page: &mut Page<SourceTitle>) {
+    page.items.retain(|t| t.adult != Some(true));
+}
+
+/// Голос «18+»: взрослый жанр или рейтинг `rx`. Отметке `isCensored` верим, только когда судить не по чему: жанров нет вовсе, а у манги ещё и нет
+/// оценок (у свежей манхвы жанры — заглушка вроде «приключения, романтика», среди неё бывает хентай). `r_plus` не голос: его учитывает слияние
+/// по настройке. Проверено на 2700 тайтлах 25.12.2026: взрослых жанров без отметки нет, отметка без них — у обычных тайтлов.
+fn adult_vote(
+    media: MediaType,
+    genres: &[GenreEntry],
+    rating: Option<&str>,
+    censored: bool,
+    rated: bool,
+) -> bool {
+    let explicit = genres
+        .iter()
+        .filter_map(|g| g.name_en.as_deref())
+        .any(crate::adult::is_adult_genre);
+    let unknown = genres.is_empty() || (!media.is_anime() && !rated);
+    explicit || rating == Some("rx") || (censored && unknown)
 }
 
 /// Аргументы выборки по идентификаторам; `None` — ни одного пригодного. `censored: false` — взрослые тайтлы нужны, чтобы пометить их 18+
@@ -526,11 +551,12 @@ impl Provider for ShikimoriProvider {
         page: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
         let args = format!(
-            "status: \"ongoing,anons\", order: popularity, page: {}, limit: {PAGE}, censored: true",
+            "status: \"ongoing,anons\", order: popularity, page: {}, limit: {PAGE}, censored: false",
             page.max(1)
         );
         let mut p = self.graphql(call, &args).await?;
         p.has_more = p.items.len() + p.bad.len() >= PAGE as usize;
+        drop_adult(&mut p);
         Ok(p)
     }
 
@@ -543,11 +569,12 @@ impl Provider for ShikimoriProvider {
             return Err(ProviderError::Unsupported("bulk_crawl"));
         }
         let args = format!(
-            "order: popularity, page: {}, limit: {PAGE}, censored: true",
+            "order: popularity, page: {}, limit: {PAGE}, censored: false",
             page.max(1)
         );
         let mut p = self.graphql(call, &args).await?;
         p.has_more = p.items.len() + p.bad.len() >= PAGE as usize;
+        drop_adult(&mut p);
         Ok(p)
     }
 
@@ -576,16 +603,8 @@ impl ShikimoriProvider {
             .get("id")
             .and_then(Value::as_i64)
             .ok_or_else(|| ProviderError::BadResponse("user without id".into()))?;
-        let all = self.rates(media, call, user_id, None).await?;
-        // Shikimori сам не отдаёт взрослое при censored=true: чего нет во втором списке, то 18+.
-        let safe = self.rates(media, call, user_id, Some(true)).await?;
-        let safe_ids: std::collections::HashSet<String> =
-            safe.items.iter().map(|e| e.external_id.clone()).collect();
-        let mut page = all;
-        for e in &mut page.items {
-            e.adult = Some(!safe_ids.contains(&e.external_id));
-        }
-        Ok(page)
+        // 18+ среди строк списка решается по деталям тайтла, когда импорт дойдёт до него: в самом списке жанров нет.
+        self.rates(media, call, user_id).await
     }
 
     async fn rates(
@@ -593,17 +612,13 @@ impl ShikimoriProvider {
         media: MediaType,
         call: Call,
         user_id: i64,
-        censored: Option<bool>,
     ) -> Result<Page<ListEntry>, ProviderError> {
         let mut out = Page::default();
         for page in 1..=MAX_RATES_PAGES {
-            let mut query = vec![
+            let query = [
                 ("page", page.to_string()),
                 ("limit", RATES_PAGE.to_string()),
             ];
-            if let Some(c) = censored {
-                query.push(("censored", c.to_string()));
-            }
             let json = self
                 .get_json(
                     call,
@@ -786,14 +801,17 @@ pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<Source
                 .collect()
         })
         .unwrap_or_default();
-    let adult_genre = genres
-        .iter()
-        .any(|g| g.key.parse::<i64>().is_ok_and(crate::adult::is_adult_genre));
-    // Голос Shikimori: цензурируемый тайтл, рейтинг rx или жанр из списка 18+. `r_plus` здесь не голос: его учитывает слияние по настройке.
-    // Отметка о цензуре бывает и не о хентае («Тетрадь смерти», рейтинг `r`): обычному рейтингу без взрослых жанров верим больше, чем ей.
-    // У манги рейтинга нет, поэтому отметка считается всегда (решение владельца, docs/manga/README.md).
-    let mild = matches!(rating, Some("g" | "pg" | "pg_13" | "r"));
-    let adult = Some((censored == Some(true) && !mild) || rating == Some("rx") || adult_genre);
+    let score = el
+        .get("score")
+        .and_then(Value::as_f64)
+        .filter(|x| *x > 0.0 && *x <= 10.0);
+    let adult = Some(adult_vote(
+        media,
+        &genres,
+        rating,
+        censored == Some(true),
+        score.is_some(),
+    ));
 
     Ok(SourceTitle {
         provider: "shikimori".into(),
@@ -828,10 +846,7 @@ pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<Source
                 .and_then(|n| i32::try_from(n).ok())
                 .map(|n| n.max(0) + 1)
         }),
-        score: el
-            .get("score")
-            .and_then(Value::as_f64)
-            .filter(|x| *x > 0.0 && *x <= 10.0),
+        score,
         description: s(el, "description")
             .map(clean_description)
             .filter(|d| !d.is_empty()),
@@ -1181,19 +1196,29 @@ mod tests {
         );
     }
 
-    /// Живой ответ от 25.12.2026: «Тетрадь смерти» помечена `isCensored`, хотя это не хентай. Насилие не скрываем (решение владельца).
+    /// Живые ответы от 25.12.2026: отметка `isCensored` стоит и у «Тетради смерти», и у «Идеального парня», а решают жанры.
     #[test]
-    fn a_censored_mark_without_adult_signs_does_not_hide_an_anime() {
-        let title = |rating: &str, genre: (&str, &str)| {
-            let el = json!({"id": "1535", "name": "Death Note", "russian": "Тетрадь смерти", "kind": "tv", "status": "released", "isCensored": true,
-                "rating": rating, "genres": [{"id": genre.0, "name": genre.1, "russian": "x", "kind": "genre"}]});
-            parse_title(&el, BASE).unwrap().adult
+    fn genres_decide_what_is_adult_and_the_censored_mark_only_when_they_are_unknown() {
+        let vote = |media, rating: &str, score: f64, genres: &[&str]| {
+            let genres: Vec<Value> = genres
+                .iter()
+                .map(|g| json!({"id": "1", "name": g, "russian": "x", "kind": "genre"}))
+                .collect();
+            let el = json!({"id": "1535", "name": "T", "kind": "tv", "status": "released", "isCensored": true,
+                "rating": rating, "score": score, "genres": genres});
+            parse_title_of(media, &el, BASE).unwrap().adult.unwrap()
         };
-        assert_eq!(title("r", ("117", "Suspense")), Some(false));
-        // взрослый жанр или рейтинг сильнее обычного рейтинга, а без рейтинга осторожничаем
-        assert_eq!(title("pg_13", ("33", "Yaoi")), Some(true));
-        assert_eq!(title("rx", ("117", "Suspense")), Some(true));
-        assert_eq!(title("r_plus", ("117", "Suspense")), Some(true));
-        assert_eq!(title("none", ("117", "Suspense")), Some(true));
+        use MediaType::{Anime, Manga};
+        // «Тетрадь смерти» и «Мурсьелаго» (анонс: ни рейтинга, ни оценок)
+        assert!(!vote(Anime, "r", 8.6, &["Shounen", "Suspense"]));
+        assert!(!vote(Anime, "none", 0.0, &["Action", "Girls Love", "Gore"]));
+        assert!(!vote(Anime, "r_plus", 7.0, &["Ecchi"]));
+        assert!(vote(Anime, "pg_13", 8.0, &["Drama", "Yaoi"]));
+        assert!(vote(Anime, "rx", 6.0, &["Comedy"]));
+        assert!(vote(Anime, "none", 0.0, &[]), "судить не по чему");
+        // «Идеальный парень»; эротика; свежая манхва с жанрами-заглушками
+        assert!(!vote(Manga, "none", 7.67, &["Comedy", "Shoujo"]));
+        assert!(vote(Manga, "none", 7.5, &["Seinen", "Erotica"]));
+        assert!(vote(Manga, "none", 0.0, &["Adventure", "Romance"]));
     }
 }

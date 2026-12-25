@@ -447,7 +447,7 @@ pub(super) async fn resolve_genre(
             };
             let is_adult = code
                 .as_deref()
-                .is_some_and(|c| merge::ADULT_GENRE_CODES.contains(&c));
+                .is_some_and(anime_providers::adult::is_adult_genre);
             sqlx::query_scalar(
                 "insert into catalog.genres (code, name_ru, name_en, is_adult) values ($1, $2, $3, $4)
                  on conflict (code) where code is not null do update set name_en = coalesce(catalog.genres.name_en, excluded.name_en)

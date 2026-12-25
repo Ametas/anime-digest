@@ -188,9 +188,11 @@ async fn from_kitsu(app: &TestApp, id: i64, mal: bool) -> i64 {
 #[sqlx::test]
 async fn a_list_lands_on_the_existing_catalog_without_duplicates(pool: PgPool) {
     let (app, mock) = setup(pool, list(1..=7, "watching")).await;
-    for id in 1..=7 {
+    for id in 1..=6 {
         mock.add(show(id));
     }
+    // 7 — как «Тетрадь смерти»: источник ставит отметку о цензуре, но жанры обычные
+    mock.add(show(7).marked());
     // 1: каталог знает тайтл от Kitsu, общий с Shikimori только номер MyAnimeList
     let kitsu = from_kitsu(&app, 1, true).await;
     // 2: уже есть и проверен
@@ -348,11 +350,7 @@ async fn a_list_longer_than_a_page_is_neither_cut_nor_doubled(pool: PgPool) {
     room(&app, 0).await;
     let job = run(&app).await;
     assert_eq!(job["total"], 5003, "{job}");
-    assert_eq!(
-        mock.count("/api/users/77/anime_rates"),
-        4,
-        "две страницы, каждая с `censored` и без"
-    );
+    assert_eq!(mock.count("/api/users/77/anime_rates"), 2, "две страницы");
 }
 
 #[sqlx::test]
@@ -470,6 +468,22 @@ async fn live_import_of_a_public_profile(pool: PgPool) {
     )
     .await;
     app.user_id(U).await;
+    // отметка о цензуре у «Тетради смерти» есть, взрослых жанров нет: поиск её показывает, а хентай — нет
+    for (query, id, shown) in [
+        ("тетрадь+смерти", "1535", true),
+        ("euphoria", "10851", false),
+    ] {
+        let path = format!("/v1/catalog/source-search?source=shikimori&q={query}");
+        let found = app.get(&path, TOK_DIARY, U).await.body;
+        let ids: Vec<&str> = found["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|i| i["external_id"].as_str())
+            .collect();
+        eprintln!("поиск {query}: {ids:?}");
+        assert_eq!(ids.contains(&id), shown, "{query}: {found}");
+    }
     for media in ["manga", "anime"] {
         let body = json!({"source": "shikimori", "username": nick, "media": media});
         let r = app.post(START, TOK_DIARY, U, body).await;
