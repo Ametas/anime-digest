@@ -8,6 +8,7 @@ pub async fn rebuild(
     title_id: i64,
 ) -> Result<Merged> {
     let current = load_current(tx, title_id).await?;
+    let media = current.media;
     let records = load_records(tx, title_id).await?;
     let merged = merge::merge(&current, &records, cfg, enabled);
 
@@ -15,7 +16,7 @@ pub async fn rebuild(
         "select provider, external_id from catalog.title_external_ids where title_id = $1 and media_type = $2",
     )
     .bind(title_id)
-    .bind(MEDIA)
+    .bind(media.as_str())
     .fetch_all(&mut *tx)
     .await?;
     let numeric = |p: &str| {
@@ -29,7 +30,8 @@ pub async fn rebuild(
              name_ru = $2, name_orig = $3, kind = $4, release_status = $5, episodes_total = $6, episodes_aired = $7,
              duration_min = $8, aired_on = $9, next_episode_at = $10, score = $11, description = $12, poster_url = $13,
              age_rating = $14, members = $15, is_adult = $16, field_sources = $17, merged_at = now(), synced_at = now(),
-             shikimori_id = $18, mal_id = $19, anilist_id = $20
+             shikimori_id = $18, mal_id = $19, anilist_id = $20,
+             chapters_total = $21, volumes_total = $22
          where id = $1",
     )
     .bind(title_id)
@@ -52,6 +54,8 @@ pub async fn rebuild(
     .bind(numeric("shikimori"))
     .bind(numeric("mal"))
     .bind(numeric("anilist"))
+    .bind(merged.chapters_total)
+    .bind(merged.volumes_total)
     .execute(&mut *tx)
     .await?;
 

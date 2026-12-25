@@ -14,7 +14,20 @@ macro_rules! visible {
         concat!(
             "(",
             $t,
-            ".media_type = 'anime' and not ",
+            ".media_type = 'anime' and ",
+            $crate::visible_any!($t),
+            ")"
+        )
+    };
+}
+
+/// То же без условия «только аниме»: для действий и чтения по конкретному тайтлу, который человек выбрал сам, и для разделов манги
+/// (там рядом стоит условие на `media_type`). В списках, подборе и статистике аниме — только `visible!`.
+#[macro_export]
+macro_rules! visible_any {
+    ($t:literal) => {
+        concat!(
+            "(not ",
             $t,
             ".is_adult and not ",
             $t,
@@ -125,7 +138,13 @@ macro_rules! title_brief_cols {
             $t,
             ".episodes_total as t_episodes_total, ",
             $t,
-            ".episodes_aired as t_episodes_aired,
+            ".episodes_aired as t_episodes_aired, ",
+            $t,
+            ".media_type as t_media_type, ",
+            $t,
+            ".chapters_total as t_chapters_total, ",
+            $t,
+            ".volumes_total as t_volumes_total,
              ",
             $t,
             ".score::float8 as t_score, ",

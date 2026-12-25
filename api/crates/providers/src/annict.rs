@@ -345,6 +345,7 @@ pub fn parse_work(w: &Value) -> Result<SourceTitle, String> {
             .unwrap_or_default(),
         franchise: None,
         url: Some(format!("https://annict.com/works/{id}")),
+        ..SourceTitle::default()
     })
 }
 

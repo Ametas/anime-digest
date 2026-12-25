@@ -47,6 +47,7 @@ pub(super) fn classify(row: &CatalogRow) -> Resolution {
                 episodes_total: row.episodes_total,
                 episodes_aired: row.episodes_aired,
                 release_status: row.release_status.clone(),
+                ..TitleFacts::default()
             },
         }
     }
@@ -113,6 +114,7 @@ pub(super) fn entry_state(
         progress = progress.min(max);
     }
     let patch = Patch {
+        volumes: None,
         status: Some(status),
         progress: Some(if status == Status::Planned {
             0

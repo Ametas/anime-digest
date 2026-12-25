@@ -40,8 +40,8 @@ pub use gate::{BreakerConfig, BreakerState, DayCalls, Gate, GateConfig, Provider
 pub use limiter::{Busy, Class, ProviderLimiter, Rates};
 pub use types::{
     BadRecord, Capabilities, CrossId, Franchise, FranchiseMember, GenreEntry, ListEntry,
-    ListStatus, NameEntry, NameKind, NewsItem, Page, ReleaseStatus, ScheduleEvent, ScheduleKind,
-    SourceTitle, TimePrecision,
+    ListStatus, MediaType, NameEntry, NameKind, NewsItem, Page, ReleaseStatus, ScheduleEvent,
+    ScheduleKind, SourceTitle, TimePrecision,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -105,8 +105,24 @@ impl Call {
     }
 }
 
+/// Каталог манги у источника ([`Provider::manga`]).
+#[async_trait]
+pub trait MangaCatalog: Send + Sync {
+    /// Пакет по идентификаторам источника.
+    async fn get_manga(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<Page<SourceTitle>, ProviderError>;
+}
+
 #[async_trait]
 pub trait Provider: Send + Sync {
+    /// Каталог манги; `None` — источник знает только аниме.
+    fn manga(&self) -> Option<&dyn MangaCatalog> {
+        None
+    }
+
     fn code(&self) -> &'static str;
     fn capabilities(&self) -> Capabilities;
     fn gate(&self) -> &Gate;

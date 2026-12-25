@@ -8041,6 +8041,9 @@ components:
         external_id:
           type: string
           description: Идентификатор тайтла у источника (из результата поиска).
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: Что добавляем; по умолчанию аниме. У источника номера аниме и манги пересекаются, поэтому вид надо назвать.
         note:
           type:
           - string
@@ -8050,6 +8053,13 @@ components:
           - integer
           - 'null'
           format: int32
+          description: Просмотрено серий; у манги — прочитано глав.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов (только манга).
         rating:
           type:
           - integer
@@ -9230,6 +9240,12 @@ components:
           - integer
           - 'null'
           format: int32
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов (только манга).
         rating:
           type:
           - integer
@@ -10436,6 +10452,13 @@ components:
         progress:
           type: integer
           format: int32
+          description: Просмотрено серий; у манги — прочитано глав.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; поля нет — это аниме.
         rating:
           type:
           - integer
@@ -12024,6 +12047,21 @@ components:
             $ref: '#/components/schemas/LlmPurposeSpend'
         total:
           $ref: '#/components/schemas/LlmSpend'
+    MangaBrief:
+      type: object
+      description: Что есть только у манги.
+      properties:
+        chapters_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Глав всего; пусто — неизвестно (обычно у выходящей).
+        volumes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
     ManualCards:
       type: object
       required:
@@ -12193,6 +12231,12 @@ components:
           type: string
         ru:
           type: string
+    MediaType:
+      type: string
+      description: 'Что за произведение: колонка `media_type` каталога.'
+      enum:
+      - anime
+      - manga
     MiniAppLoginBody:
       type: object
       description: Данные запуска миниаппа, как их передал Telegram.
@@ -12525,7 +12569,13 @@ components:
           - integer
           - 'null'
           format: int32
-          description: На какой серии пользователь остановился (целевое значение, а не «+1»).
+          description: На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов (только манга); из главы не выводится.
         rating:
           type:
           - integer
@@ -16170,6 +16220,11 @@ components:
           type:
           - string
           - 'null'
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         name:
           type: string
         name_orig:
@@ -16180,7 +16235,7 @@ components:
           - 'null'
         release_status:
           type: string
-          description: '`anons`, `ongoing`, `released`.'
+          description: '`anons`, `ongoing`, `released`; у манги ещё `paused` и `discontinued`.'
         score:
           type:
           - number

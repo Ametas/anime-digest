@@ -239,6 +239,8 @@ async fn add_members(
                 continue;
             }
             let req = AddFromSource {
+                media: Default::default(),
+                progress_volumes: None,
                 source: hit.source.clone(),
                 external_id: hit.external_id.clone(),
                 status: Some(status),

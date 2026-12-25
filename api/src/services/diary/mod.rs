@@ -20,6 +20,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use utoipa::ToSchema;
 
+use crate::services::providers::{MediaType, ProvidersConfig};
+
 pub use anime_core::diary::Status;
 
 /// Запись дневника пользователя (без тайтла: тайтл приходит рядом).
@@ -39,8 +41,27 @@ pub struct EntryData {
     pub advised_by: Option<anime_mascots::Mascot>,
 }
 
-/// Ключ лимита записей в тарифе (`billing.features`).
+/// Ключ лимита записей в тарифе (`billing.features`): аниме.
 pub const MAX_ENTRIES_FEATURE: &str = "diary.max_entries";
+/// То же для манги: лимиты раздельные, манга не занимает место аниме.
+pub const MAX_MANGA_FEATURE: &str = "diary.max_manga_entries";
+
+/// Какой лимит занимает запись.
+pub fn entries_feature(media: MediaType) -> &'static str {
+    match media {
+        MediaType::Anime => MAX_ENTRIES_FEATURE,
+        MediaType::Manga => MAX_MANGA_FEATURE,
+    }
+}
+
+/// Ключи тарифа, которых человек пока не видит: функция выключена, и строка в тарифе обещала бы то, чего нет.
+pub fn hidden_features(cfg: &ProvidersConfig) -> &'static [&'static str] {
+    if cfg.manga.get() {
+        &[]
+    } else {
+        &[MAX_MANGA_FEATURE]
+    }
+}
 
 /// Для PATCH: поле отсутствует → `None` (не менять), `null` → `Some(None)` (очистить), значение → `Some(Some(v))`.
 pub(crate) fn double_option<'de, T, D>(d: D) -> Result<Option<Option<T>>, D::Error>

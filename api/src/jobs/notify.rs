@@ -28,7 +28,7 @@ use crate::services::{
     events::{self, topic},
     excluded,
     notify::{self, FEATURE_SUBSCRIPTIONS},
-    providers::{self, Call, ProvidersConfig, Registry},
+    providers::{self, Call, MediaType, ProvidersConfig, Registry},
     tracked_titles,
 };
 
@@ -66,7 +66,7 @@ pub async fn refresh_titles(db: &PgPool, reg: &Registry, title_ids: &[i64]) -> R
             let ids: Vec<String> = chunk.iter().map(|r| r.1.clone()).collect();
             match p.get_many(Call::worker(), &ids).await {
                 Ok(page) => {
-                    ingest_page(db, reg, p.code(), &page).await?;
+                    ingest_page(db, reg, MediaType::Anime, p.code(), &page).await?;
                     ingest::ingest_events(db, &providers::air_events(p.code(), &page.items))
                         .await?;
                     let checked: Vec<i64> = chunk.iter().map(|r| r.0).collect();

@@ -22,14 +22,13 @@ use crate::{
         diary::{
             Status,
             entries::{CreateEntry, CreateResult, create_with},
+            entries_feature,
         },
         entitlements,
-        providers::{SourceTitle, config::Attribution},
+        providers::{MediaType, SourceTitle, config::Attribution},
     },
     state::AppState,
 };
-
-const MAX_ENTRIES_FEATURE: &str = "diary.max_entries";
 
 // ---------- карточка ----------
 
@@ -76,7 +75,7 @@ pub async fn card(
 ) -> Result<SourceCard, ApiError> {
     let cfg = state.providers.config();
     let settings = allowed(cfg, source)?;
-    let record = load_record(state, user_id, settings, external_id).await?;
+    let record = load_record(state, user_id, settings, MediaType::Anime, external_id).await?;
     let lang = language(state, user_id).await;
     let mut hits =
         source_search::decorate(state, cfg, settings, user_id, &lang, vec![record.clone()]).await?;
@@ -142,9 +141,15 @@ pub struct AddFromSource {
     pub source: String,
     /// Идентификатор тайтла у источника (из результата поиска).
     pub external_id: String,
+    /// Что добавляем; по умолчанию аниме. У источника номера аниме и манги пересекаются, поэтому вид надо назвать.
+    #[serde(default)]
+    pub media: MediaType,
     /// По умолчанию `planned`.
     pub status: Option<Status>,
+    /// Просмотрено серий; у манги — прочитано глав.
     pub progress: Option<i32>,
+    /// Прочитано томов (только манга).
+    pub progress_volumes: Option<i32>,
     pub rating: Option<i16>,
     pub note: Option<String>,
 }
@@ -168,10 +173,11 @@ async fn find_known(state: &AppState, t: &SourceTitle) -> Result<Option<Known>, 
     let rows: Vec<(String, String, i64, bool, bool)> = sqlx::query_as(
         "select e.provider, e.external_id, e.title_id, t.is_adult, t.is_hidden
          from catalog.title_external_ids e join catalog.titles t on t.id = e.title_id
-         where e.media_type = 'anime' and (e.provider, e.external_id) in (select * from unnest($1::text[], $2::text[]))",
+         where e.media_type = $3 and (e.provider, e.external_id) in (select * from unnest($1::text[], $2::text[]))",
     )
     .bind(&providers)
     .bind(&ids)
+    .bind(t.media.as_str())
     .fetch_all(&state.db)
     .await?;
     Ok(pairs.iter().find_map(|(p, id)| {
@@ -186,7 +192,12 @@ async fn find_known(state: &AppState, t: &SourceTitle) -> Result<Option<Known>, 
 }
 
 /// Лимит тарифа проверяется до приёма тайтла: тайтл, который не поместится в дневник, в каталог не попадает.
-async fn check_room(state: &AppState, user_id: i64, title_id: Option<i64>) -> Result<(), ApiError> {
+async fn check_room(
+    state: &AppState,
+    user_id: i64,
+    media: MediaType,
+    title_id: Option<i64>,
+) -> Result<(), ApiError> {
     if let Some(id) = title_id {
         let exists: bool = sqlx::query_scalar(
             "select exists (select 1 from diary.entries where user_id = $1 and title_id = $2)",
@@ -199,12 +210,13 @@ async fn check_room(state: &AppState, user_id: i64, title_id: Option<i64>) -> Re
             return Ok(()); // повторное добавление идемпотентно и места не занимает
         }
     }
-    match entitlements::feature(&state.db, user_id, MAX_ENTRIES_FEATURE).await? {
+    let key = entries_feature(media);
+    match entitlements::feature(&state.db, user_id, key).await? {
         Some(f) if !f.enabled => Err(ApiError::FeatureDisabled {
-            feature: MAX_ENTRIES_FEATURE.into(),
+            feature: key.into(),
         }),
         Some(f) if f.remaining == Some(0) => Err(ApiError::LimitExceeded {
-            feature: MAX_ENTRIES_FEATURE.into(),
+            feature: key.into(),
             limit: f.limit,
             used: f.used.unwrap_or(0),
         }),
@@ -229,11 +241,12 @@ pub(super) async fn ingest_one(state: &AppState, rec: &SourceTitle) -> Result<i6
     ) {
         sqlx::query(
             "update catalog.title_external_ids set origin = 'diary_add'
-             where title_id = $1 and provider = $2 and media_type = 'anime' and external_id = $3 and origin = 'provider'",
+             where title_id = $1 and provider = $2 and media_type = $4 and external_id = $3 and origin = 'provider'",
         )
         .bind(title_id)
         .bind(&rec.provider)
         .bind(&rec.external_id)
+        .bind(rec.media.as_str())
         .execute(&state.db)
         .await?;
     }
@@ -247,7 +260,10 @@ pub async fn add(
 ) -> Result<CreateResult, ApiError> {
     let cfg = state.providers.config();
     let settings = allowed(cfg, &req.source)?;
-    let record = load_record(state, user_id, settings, &req.external_id).await?;
+    if req.media == MediaType::Manga && !cfg.manga.get() {
+        return Err(ApiError::NotFound("title not found".into()));
+    }
+    let record = load_record(state, user_id, settings, req.media, &req.external_id).await?;
     // 18+ и запись без флага источника не добавляются ни при каком сочетании источников
     if merge::hidden_in_live_search(&record, cfg) {
         return Err(ApiError::NotFound("title not found".into()));
@@ -259,7 +275,13 @@ pub async fn add(
     {
         return Err(ApiError::NotFound("title not found".into()));
     }
-    check_room(state, user_id, known.as_ref().map(|k| k.title_id)).await?;
+    check_room(
+        state,
+        user_id,
+        req.media,
+        known.as_ref().map(|k| k.title_id),
+    )
+    .await?;
 
     let title_id = match known {
         Some(k) => {
@@ -291,7 +313,11 @@ pub async fn add(
     };
 
     // франшиза у источников, не называющих её в поиске (AniLiberty, Annict): привязка к франшизе каталога по составу; не влияет на результат
-    super::franchise::link_known_members(state, settings.code, &req.external_id, title_id).await;
+    // (у манги франшиз пока нет)
+    if req.media.is_anime() {
+        super::franchise::link_known_members(state, settings.code, &req.external_id, title_id)
+            .await;
+    }
 
     let res = create_with(
         &state.db,
@@ -300,13 +326,14 @@ pub async fn add(
             title_id,
             status: req.status,
             progress: req.progress,
+            progress_volumes: req.progress_volumes,
             rating: req.rating,
             note: req.note,
         },
         Some(settings.code),
     )
     .await?;
-    if res.created {
+    if res.created && req.media.is_anime() {
         super::title_source::pin_added_source(&state.db, cfg, user_id, title_id, settings.code)
             .await;
     }
@@ -328,7 +355,7 @@ async fn create_through_creatable(
         else {
             continue;
         };
-        match load_record(state, user_id, s, &id).await {
+        match load_record(state, user_id, s, MediaType::Anime, &id).await {
             Ok(other) if !merge::hidden_in_live_search(&other, cfg) => {
                 cache_record(state, s, &other).await;
                 ingest_one(state, &other).await?;

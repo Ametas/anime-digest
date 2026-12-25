@@ -19,23 +19,39 @@ impl QuarantineKind {
     }
 }
 
+/// Чья запись: источник, вид и номер. Номера аниме и манги у источника пересекаются, поэтому без вида запись не опознать.
+#[derive(Clone, Copy)]
+pub(super) struct Origin<'a> {
+    pub(super) provider: &'a str,
+    pub(super) media: MediaType,
+    pub(super) ext: &'a str,
+}
+
+impl<'a> From<&'a SourceTitle> for Origin<'a> {
+    fn from(rec: &'a SourceTitle) -> Self {
+        Self {
+            provider: &rec.provider,
+            media: rec.media,
+            ext: &rec.external_id,
+        }
+    }
+}
+
 pub(super) async fn quarantined(
     tx: &mut PgConnection,
-    provider: &str,
-    ext: &str,
+    of: Origin<'_>,
     kind: QuarantineKind,
     detail: &str,
     candidates: Value,
     payload: &Value,
 ) -> Result<Outcome> {
-    quarantine(tx, provider, ext, kind, detail, candidates, payload).await?;
+    quarantine(tx, of, kind, detail, candidates, payload).await?;
     Ok(Outcome::Quarantined(kind))
 }
 
 pub(super) async fn quarantine(
     tx: &mut PgConnection,
-    provider: &str,
-    ext: &str,
+    of: Origin<'_>,
     kind: QuarantineKind,
     detail: &str,
     candidates: Value,
@@ -47,9 +63,9 @@ pub(super) async fn quarantine(
          on conflict (provider, media_type, external_id, kind) where status = 'open'
          do update set detail = excluded.detail, candidates = excluded.candidates, payload = excluded.payload",
     )
-    .bind(provider)
-    .bind(MEDIA)
-    .bind(ext)
+    .bind(of.provider)
+    .bind(of.media.as_str())
+    .bind(of.ext)
     .bind(kind.as_str())
     .bind(detail)
     .bind(candidates)
@@ -61,6 +77,15 @@ pub(super) async fn quarantine(
 
 /// Запись, которую адаптер не смог разобрать: в карантин (`parse_error`), синхронизацию не роняем.
 pub async fn ingest_bad(db: &PgPool, provider: &str, bad: &BadRecord) -> Result<()> {
+    ingest_bad_of(db, MediaType::Anime, provider, bad).await
+}
+
+pub async fn ingest_bad_of(
+    db: &PgPool,
+    media: MediaType,
+    provider: &str,
+    bad: &BadRecord,
+) -> Result<()> {
     let ext = bad
         .external_id
         .clone()
@@ -70,8 +95,11 @@ pub async fn ingest_bad(db: &PgPool, provider: &str, bad: &BadRecord) -> Result<
     let mut tx = db.begin().await?;
     quarantine(
         &mut tx,
-        provider,
-        &ext,
+        Origin {
+            provider,
+            media,
+            ext: &ext,
+        },
         QuarantineKind::ParseError,
         &bad.error,
         json!([]),

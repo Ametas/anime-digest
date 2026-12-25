@@ -568,6 +568,7 @@ pub fn parse_node(node: &Value, hide_r_plus: bool) -> Result<SourceTitle, String
         cross_ids: Vec::new(),
         franchise: None,
         url: Some(format!("https://myanimelist.net/anime/{id}")),
+        ..SourceTitle::default()
     })
 }
 

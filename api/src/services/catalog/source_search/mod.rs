@@ -15,7 +15,8 @@ use crate::{
     services::{
         diary::Status,
         providers::{
-            Call, Capabilities, NameEntry, Page, ProviderError, ProvidersConfig, SourceTitle,
+            Call, Capabilities, MediaType, NameEntry, Page, ProviderError, ProvidersConfig,
+            SourceTitle,
             config::{Attribution, ImagePolicy, PolicyStatus, ProviderSettings},
             names::display_name,
             text::normalize,

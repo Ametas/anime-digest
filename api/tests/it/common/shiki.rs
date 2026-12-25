@@ -191,6 +191,8 @@ pub struct Req {
 #[derive(Default)]
 pub struct MockState {
     pub animes: HashMap<i64, Fixture>,
+    /// Манга: номера у неё свои, поэтому список отдельный; значение — готовый ответ GraphQL.
+    pub mangas: HashMap<i64, Value>,
     pub users: HashMap<String, MockUser>,
     pub requests: Vec<Req>,
     /// Ближайшие N ответов подменяются ошибкой: (осталось, статус, Retry-After).
@@ -345,6 +347,13 @@ async fn graphql(
         return r;
     }
     let st = state.lock().unwrap();
+    if let Some(ids) = query.split("mangas(ids: \"").nth(1) {
+        let ids = ids.split('"').next().unwrap_or_default().split(',');
+        let out: Vec<&Value> = ids
+            .filter_map(|i| st.mangas.get(&i.parse().ok()?))
+            .collect();
+        return Json(json!({"data": {"mangas": out}})).into_response();
+    }
     let ids: Option<Vec<i64>> = args
         .get("ids")
         .map(|v| v.split(',').filter_map(|i| i.trim().parse().ok()).collect());
