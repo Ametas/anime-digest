@@ -5,7 +5,7 @@
 //! поэтому параллельные изменения не теряются.
 
 use super::{
-    MAX_ENTRIES_FEATURE, Status,
+    Status,
     cursor::Cursor,
     double_option, entries_feature,
     rules::{self, Changes, EntryState, Patch},

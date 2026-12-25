@@ -8,6 +8,7 @@
 use super::{
     self as catalog, MAX_PAGE_SIZE, MAX_QUERY_CHARS, MIN_QUERY_CHARS, SearchItem,
     admission::{Need, admit},
+    brief::MangaBrief,
     merge, personal, visibility,
 };
 use crate::{
@@ -46,6 +47,10 @@ async fn live(
     }
     // Допуск: недопущенный, выключенный и неизвестный источники неотличимы — их нет.
     let (settings, provider) = admit(state, cfg, source, Need::Search)?;
+    let manga = provider.manga().filter(|_| req.media == MediaType::Manga);
+    if manga.is_none() && req.media == MediaType::Manga {
+        return Err(ApiError::NotFound(format!("{source} has no manga")));
+    }
 
     let norm = normalize(req.query);
     let chars = norm.chars().count();
@@ -57,7 +62,14 @@ async fn live(
     let (page, limit) = req.window()?;
 
     let ttl = settings.cache_ttl;
-    let key = cache_key(&state.config.rate.prefix, settings.code, &norm, page, limit);
+    let key = cache_key(
+        &state.config.rate.prefix,
+        req.media,
+        settings.code,
+        &norm,
+        page,
+        limit,
+    );
     let mut cached_hit = false;
     let mut found: Option<Cached> = None;
     if !ttl.is_zero() {
@@ -109,9 +121,18 @@ async fn live(
             } else {
                 req.query.to_string()
             };
-            let fetched = provider
-                .search_page(Call::api(), &provider_query, page as u32, limit as u32)
-                .await;
+            let (nth, size) = (page as u32, limit as u32);
+            let fetched = match manga {
+                Some(m) => {
+                    m.search_manga(Call::api(), &provider_query, nth, size)
+                        .await
+                }
+                None => {
+                    provider
+                        .search_page(Call::api(), &provider_query, nth, size)
+                        .await
+                }
+            };
             if locked {
                 let _: Result<(), _> = conn.del::<_, ()>(&lock_key).await;
             }
@@ -121,7 +142,9 @@ async fn live(
                     has_more,
                     bad,
                 }) => {
-                    verify_adult(state, &mut items).await;
+                    if manga.is_none() {
+                        verify_adult(state, &mut items).await;
+                    }
                     if !bad.is_empty() {
                         // Запись, которую не удалось разобрать, пропускаем; в карантин живой поиск не пишет (каталог не пополняется).
                         tracing::warn!(
@@ -156,8 +179,8 @@ async fn live(
 
     let Cached { items, has_more } = found.expect("set above");
     let lang = user_language(&state.db, user_id).await;
-    let mut hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
-    if req.group_franchises {
+    let mut hits = decorate(state, cfg, settings, user_id, &lang, req.media, items).await?;
+    if req.group_franchises && manga.is_none() {
         let c = provider.capabilities();
         if c.franchises && !c.franchise_in_search {
             resolve_lookup_groups(state, settings.code, &mut hits).await;

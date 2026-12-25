@@ -1,0 +1,13 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { Segmented } from '@anime-hub/ui';
+import { MEDIA } from './model';
+import { useMedia } from './useMedia';
+import styles from './MediaSwitch.module.css';
+
+/** «Аниме / Манга» над поиском и дневником. Пока манга выключена, переключателя нет. */
+export function MediaSwitch() {
+  const { t } = useTranslation('site');
+  const { media, setMedia, available } = useMedia();
+  if (!available) return null;
+  return <Segmented className={styles.switch} aria-label={t('media.label')} value={media} onValueChange={setMedia} options={MEDIA.map((m) => ({ value: m, label: t(`media.${m}`) }))} />;
+}

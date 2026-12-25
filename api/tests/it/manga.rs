@@ -137,8 +137,11 @@ async fn manga_is_invisible_everywhere_until_it_is_asked_for(pool: PgPool) {
             .await
             .unwrap();
     }
-    // Своя запись дневника по номеру тайтла остаётся доступной: человек сам её открыл.
-    let own = BTreeSet::from([format!("/v1/me/diary/entries/{title}")]);
+    // Карточка и своя запись по номеру тайтла остаются доступными: человек сам её открыл. Без входа — нет.
+    let own = BTreeSet::from([
+        format!("/v1/catalog/titles/{title}"),
+        format!("/v1/me/diary/entries/{title}"),
+    ]);
     assert_eq!(seen(&pool, title).await, own, "манга протекла");
 }
 
@@ -357,4 +360,98 @@ async fn yaoi_and_hentai_manga_cannot_be_added_and_nothing_works_when_switched_o
             r.body
         );
     }
+}
+
+#[sqlx::test]
+async fn manga_has_its_own_search_lists_and_card(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = reader(&pool, &mock).await;
+    let get = async |path: &str| -> Value {
+        let r = app.get(path, TOK_DIARY, USER).await;
+        assert_eq!(r.status, StatusCode::OK, "{path}: {:?}", r.body);
+        r.body
+    };
+    let sources = get("/v1/catalog/sources").await;
+    assert_eq!(sources["manga"], true);
+    assert_eq!(sources["sources"][0]["manga"], true);
+
+    // в каталоге манги ещё нет: API сам идёт к источнику, у которого она есть
+    let path = "/v1/catalog/source-search?q=берсерк&media=manga";
+    let found = get(path).await;
+    assert_eq!(found["source"], "shikimori", "{found:?}");
+    let hit = &found["items"][0];
+    assert_eq!(
+        (&hit["kind"], &hit["title_id"]),
+        (&json!("manga"), &Value::Null)
+    );
+    assert_eq!(
+        hit["manga"],
+        json!({"chapters_total": null, "volumes_total": null})
+    );
+    assert_eq!(hit["group_key"], Value::Null, "слаг франшизы общий с аниме");
+    let card = get("/v1/catalog/source-titles/shikimori/2?media=manga").await;
+    assert_eq!(card["display_name"], "Берсерк");
+    let same_id = get("/v1/catalog/source-titles/shikimori/2").await;
+    assert_eq!(same_id["display_name"], "Аниме два");
+
+    // добавили: дальше ищем уже у себя, и в поиске аниме манги нет
+    for media in ["manga", "anime"] {
+        let r = app
+            .post(FROM_SOURCE, TOK_DIARY, USER, from_shikimori(media))
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    }
+    let found = get(path).await;
+    assert_eq!(
+        (&found["source"], &found["items"][0]["in_diary"]),
+        (&json!("catalog"), &json!("watching"))
+    );
+    let anime = get("/v1/catalog/source-search?q=берсерк&source=catalog").await;
+    assert_eq!(anime["status"], "empty");
+
+    // каждый раздел дневника видит только своё
+    for (media, name, limit) in [("anime", "Аниме два", 300), ("manga", "Берсерк", 500)]
+    {
+        for path in ["entries", "groups"] {
+            let page = get(&format!(
+                "/v1/me/diary/{path}?media={media}&status=watching&sort=name"
+            ))
+            .await;
+            let items = page["items"].as_array().unwrap();
+            assert_eq!(items.len(), 1, "{path} {media}: {page:?}");
+            assert!(page.to_string().contains(name), "{path} {media}: {page:?}");
+        }
+        let summary = get(&format!("/v1/me/diary/summary?media={media}")).await;
+        assert_eq!(
+            (
+                &summary["total"],
+                &summary["grouped"]["watching"],
+                &summary["limit"],
+                &summary["used"]
+            ),
+            (&json!(1), &json!(1), &json!(limit), &json!(1))
+        );
+        let facets = get(&format!("/v1/me/diary/facets?media={media}")).await;
+        assert_eq!(facets["total"], 1);
+    }
+
+    let id = found["items"][0]["title_id"].as_i64().unwrap();
+    let card = get(&format!("/v1/catalog/titles/{id}")).await;
+    assert_eq!(card["title"]["manga"]["chapters_total"], Value::Null);
+    assert_eq!(card["entry"]["progress_volumes"], 0);
+    let guest = app
+        .get(&format!("/v1/public/titles/{id}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(guest.status, StatusCode::NOT_FOUND);
+
+    // манга выключена: раздела нет
+    let off = TestApp::with_shiki(pool.clone(), &mock).await;
+    assert_eq!(
+        off.get("/v1/catalog/sources", TOK_DIARY, USER).await.body["manga"],
+        false
+    );
+    assert_eq!(
+        off.get(path, TOK_DIARY, USER).await.status,
+        StatusCode::NOT_FOUND
+    );
 }

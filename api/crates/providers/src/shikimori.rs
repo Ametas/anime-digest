@@ -86,6 +86,26 @@ impl ShikimoriProvider {
         }
     }
 
+    async fn search_of(
+        &self,
+        media: MediaType,
+        call: Call,
+        query: &str,
+        page: u32,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let limit = limit.clamp(1, PAGE);
+        let args = format!(
+            "search: {}, page: {}, limit: {limit}, censored: true",
+            gql_string(query),
+            page.clamp(1, 100)
+        );
+        let mut p = self.graphql_of(media, call, &args).await?;
+        // GraphQL Shikimori не сообщает о следующей странице: полная страница значит, что она, вероятно, есть.
+        p.has_more = p.items.len() + p.bad.len() >= limit as usize;
+        Ok(p)
+    }
+
     /// Связи участников франшизы одним запросом GraphQL: вид и соседи по `sequel`/`prequel` (для `providers::story`).
     async fn story_nodes(
         &self,
@@ -342,6 +362,17 @@ fn calendar_preserves_episode_and_offset() {
 
 #[async_trait]
 impl MangaCatalog for ShikimoriProvider {
+    async fn search_manga(
+        &self,
+        call: Call,
+        query: &str,
+        page: u32,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        self.search_of(MediaType::Manga, call, query, page, limit)
+            .await
+    }
+
     async fn get_manga(
         &self,
         call: Call,
@@ -398,16 +429,8 @@ impl Provider for ShikimoriProvider {
         page: u32,
         limit: u32,
     ) -> Result<Page<SourceTitle>, ProviderError> {
-        let limit = limit.clamp(1, PAGE);
-        let args = format!(
-            "search: {}, page: {}, limit: {limit}, censored: true",
-            gql_string(query),
-            page.clamp(1, 100)
-        );
-        let mut p = self.graphql(call, &args).await?;
-        // GraphQL Shikimori не сообщает о следующей странице: полная страница значит, что она, вероятно, есть.
-        p.has_more = p.items.len() + p.bad.len() >= limit as usize;
-        Ok(p)
+        self.search_of(MediaType::Anime, call, query, page, limit)
+            .await
     }
 
     /// Состав франшизы: REST `GET /api/animes/{id}/franchise` (граф связей нам не нужен, берём узлы). Участников дальше запрашивают пакетом `get_many`.

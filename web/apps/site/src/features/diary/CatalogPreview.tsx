@@ -3,6 +3,7 @@ import { Button, Select } from '@anime-hub/ui';
 import { useState } from 'react';
 import { useAddToDiary, useSources } from '../search';
 import { TitleFriends } from '../friends';
+import { mediaOf, wordsFor } from '../media';
 import { FranchiseBlock } from './FranchiseBlock';
 import { usePutTitleSource, useTitleCard } from './hooks';
 import { TitleSheetSkeleton } from './SheetSkeleton';
@@ -23,12 +24,13 @@ export function CatalogPreview({ id }: { id: number }) {
   if (card.isPending) return <TitleSheetSkeleton />;
   if (card.isError) return <p role="alert">{t('diary.error')}</p>;
   const title = card.data.title;
+  const total = title.manga ? title.manga.chapters_total : title.episodes_total;
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
-  const meta = [kind, title.year, title.episodes_total != null ? t('diary.preview.episodes', { count: title.episodes_total }) : null].filter(Boolean).join(' · ');
+  const meta = [kind, title.year, total != null ? t('diary.preview.episodes', { count: total, context: wordsFor(mediaOf(title)) }) : null].filter(Boolean).join(' · ');
   return (
-    <TitlePreview below={<OpenPageLink id={title.id} slug={title.slug} />} seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description}>
+    <TitlePreview below={<OpenPageLink title={title} />} seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description}>
       <FactTiles card={card.data} />
-      {sources.length > 0 && (
+      {sources.length > 0 && !title.manga && (
         <Select
           label={t('diary.source.label')}
           options={[{ value: COMMON_SOURCE, label: t('diary.source.common') }, ...sources.map((s) => ({ value: s.code, label: s.name }))]}
@@ -42,7 +44,7 @@ export function CatalogPreview({ id }: { id: number }) {
       <TitleMarkup card={card.data} />
       <UpcomingEpisodes items={title.upcoming} />
       <FranchiseBlock id={title.franchise_id} currentId={title.id} />
-      <TitleFriends titleId={id} />
+      {!title.manga && <TitleFriends titleId={id} />}
     </TitlePreview>
   );
 }

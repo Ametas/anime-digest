@@ -89,12 +89,21 @@ fn json<T: serde::Serialize>(v: &T) -> Result<String, Miss> {
     serde_json::to_string(v).map_err(|e| Miss::Failed(e.to_string()))
 }
 
+/// Карточка для гостя. Страниц манги без входа пока нет.
+async fn public_card(state: &AppState, id: i64) -> Result<card::TitleCard, ApiError> {
+    let card = card::card(&state.db, state.providers.config(), VIEWER, id).await?;
+    if card.title.manga.is_some() {
+        return Err(ApiError::NotFound("title not found".into()));
+    }
+    Ok(card)
+}
+
 /// Карточка тайтла без пользователя (JSON `TitleCard`).
 pub async fn card_json(state: &AppState, id: i64) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
         .get_or(format!("card:{id}"), async {
-            json(&card::card(&state.db, state.providers.config(), VIEWER, id).await?)
+            json(&public_card(state, id).await?)
         })
         .await
 }
@@ -143,7 +152,7 @@ pub async fn page_html(state: &AppState, id: i64) -> Result<Option<Arc<str>>, Ap
     let made = state
         .public_cache
         .get_or(format!("page:{id}"), async {
-            let card = card::card(&state.db, state.providers.config(), VIEWER, id).await?;
+            let card = public_card(state, id).await?;
             let franchise = match card.title.franchise_id {
                 Some(fid) => Some(franchise_view(state, fid, true).await?),
                 None => None,

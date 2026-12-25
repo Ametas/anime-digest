@@ -1,5 +1,6 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type Media, mediaQuery } from '../media/model';
 import { type AddTarget, fromSourceHit, type Group, type Hit, MIN_QUERY, toGroups } from './model';
 
 const KEY = ['search'] as const;
@@ -34,14 +35,14 @@ export const ANYWHERE = 'anywhere';
  * Поиск в каталоге (`CATALOG`), в источнике по его коду или там, где решит API (`ANYWHERE`); при `group` ответ склеен по франшизам. Пустой `source` —
  * не искать. Прошлый запрос, который ещё идёт, отменяется (сигнал уходит в `fetch`), чтобы устаревшие ответы не тратили лимит впустую.
  */
-export function useSearch(source: string, q: string, group: boolean) {
+export function useSearch(source: string, q: string, group: boolean, media: Media = 'anime') {
   return useInfiniteQuery({
-    queryKey: [...KEY, 'results', source, q, group],
+    queryKey: [...KEY, 'results', source, q, group, media],
     enabled: q.length >= MIN_QUERY && source !== '',
     initialPageParam: { page: 1, source: source === ANYWHERE ? undefined : source },
     placeholderData: keepPreviousData,
     queryFn: async ({ pageParam, signal }): Promise<SearchResult & { page: number; source: string }> => {
-      const query = { ...pageParam, q, limit: PAGE, group: group || undefined };
+      const query = { ...pageParam, q, limit: PAGE, group: group || undefined, media: mediaQuery(media) };
       const found = (await createSiteClient().GET('/v1/catalog/source-search', { params: { query }, signal })).data!;
       const hits = found.items.map(fromSourceHit);
       return {
@@ -70,17 +71,17 @@ export function useAddToDiary() {
       const client = createSiteClient();
       const body = { status: target.status ?? ('planned' as const) };
       if (target.kind === 'title') return (await client.POST('/v1/me/diary/entries', { body: { ...body, rating: target.rating, title_id: target.id } })).data!;
-      return (await client.POST('/v1/me/diary/entries/from-source', { body: { ...body, source: target.source, external_id: target.externalId } })).data!;
+      return (await client.POST('/v1/me/diary/entries/from-source', { body: { ...body, source: target.source, external_id: target.externalId, media: target.media } })).data!;
     },
     onSuccess: () => refreshAfterAdd(queryClient),
   });
 }
 
 /** Карточка тайтла источника (для тайтла, которого в каталоге может ещё не быть): в нём же описание, жанры и признак «уже в дневнике». */
-export function useSourceCard(source: string, externalId: string) {
+export function useSourceCard(source: string, externalId: string, media: Media) {
   return useQuery({
-    queryKey: [...KEY, 'card', source, externalId],
-    queryFn: async () => (await createSiteClient().GET('/v1/catalog/source-titles/{source}/{external_id}', { params: { path: { source, external_id: externalId } } })).data!,
+    queryKey: [...KEY, 'card', source, externalId, media],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/catalog/source-titles/{source}/{external_id}', { signal, params: { path: { source, external_id: externalId }, query: { media: mediaQuery(media) } } })).data!,
     staleTime: 60_000,
   });
 }

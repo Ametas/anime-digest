@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Cover, Highlight, useRise } from '@anime-hub/ui';
 import { glyphOf } from '../diary/model';
+import { wordsFor } from '../media/model';
 import { type Hit, seedOf } from './model';
 import { sheetIntent } from '../diary/loadContent';
 import styles from './HitRow.module.css';
@@ -19,8 +20,9 @@ interface Props {
 export function HitRow({ hit, query, adding, onAdd, onOpen }: Props) {
   const { t } = useTranslation('site');
   const rise = useRise();
+  const context = wordsFor(hit.media);
   const kind = hit.kind ? t(`diary.kind.${hit.kind}`, { defaultValue: hit.kind.toUpperCase() }) : null;
-  const episodes = hit.episodes === null ? null : t('search.episodes', { count: hit.episodes });
+  const episodes = hit.episodes === null ? null : t('search.episodes', { count: hit.episodes, context });
   const meta = [kind, hit.year, episodes].filter(Boolean).join(' · ');
   return (
     <li {...rise} data-row className={styles.row}>
@@ -34,7 +36,7 @@ export function HitRow({ hit, query, adding, onAdd, onOpen }: Props) {
       </div>
       <div className={styles.side}>
         {hit.inDiary ? (
-          <Badge tone="lav">{t('search.inDiary', { status: t(`diary.status.${hit.inDiary}`).toLowerCase() })}</Badge>
+          <Badge tone="lav">{t('search.inDiary', { status: t(`diary.status.${hit.inDiary}`, { context }).toLowerCase() })}</Badge>
         ) : (
           <Button variant="fill" size="sm" disabled={!hit.canAdd} loading={adding} aria-label={t('search.addNamed', { name: hit.name })} onClick={() => onAdd(hit)}>
             {t('search.add')}

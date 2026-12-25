@@ -21,7 +21,7 @@ use super::{
 use crate::{
     error::ApiError,
     services::providers::{
-        Call, SourceTitle,
+        Call, MediaType, SourceTitle,
         config::{Attribution, ProviderSettings},
     },
     state::AppState,
@@ -283,7 +283,16 @@ async fn assemble(
         ..
     } = cached;
     let lang = user_language(&state.db, user_id).await;
-    let mut hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
+    let mut hits = decorate(
+        state,
+        cfg,
+        settings,
+        user_id,
+        &lang,
+        MediaType::Anime,
+        items,
+    )
+    .await?;
     // побочные истории: по связям источника, а без них — по виду (основной — ТВ-сериал или фильм)
     for h in &mut hits {
         h.side_story = match &main_ids {

@@ -354,6 +354,22 @@ async fn graphql(
             .collect();
         return Json(json!({"data": {"mangas": out}})).into_response();
     }
+    if query.contains("mangas(search: ") {
+        // по имени ищем так же, как источник: подстрокой в русском или оригинальном названии
+        let q = query.split('"').nth(1).unwrap_or_default().to_lowercase();
+        let out: Vec<&Value> = st
+            .mangas
+            .values()
+            .filter(|m| m["isCensored"] != true)
+            .filter(|m| {
+                ["name", "russian"].iter().any(|k| {
+                    let name = m[*k].as_str().unwrap_or_default();
+                    name.to_lowercase().contains(&q)
+                })
+            })
+            .collect();
+        return Json(json!({"data": {"mangas": out}})).into_response();
+    }
     let ids: Option<Vec<i64>> = args
         .get("ids")
         .map(|v| v.split(',').filter_map(|i| i.trim().parse().ok()).collect());

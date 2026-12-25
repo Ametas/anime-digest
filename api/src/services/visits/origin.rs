@@ -146,8 +146,11 @@ pub fn page(path: &str) -> Option<(&'static str, Option<i64>)> {
     if let Some(id) = path.strip_prefix("/friends/") {
         return (!id.is_empty() && !id.contains('/')).then_some(("/friends/:id", None));
     }
-    let id = path.strip_prefix("/anime/")?.split('-').next()?;
-    Some(("/anime/:id", Some(id.parse().ok()?)))
+    let (page, rest) = [("/anime/:id", "/anime/"), ("/manga/:id", "/manga/")]
+        .into_iter()
+        .find_map(|(page, prefix)| Some((page, path.strip_prefix(prefix)?)))?;
+    let id = rest.split('-').next()?;
+    Some((page, Some(id.parse().ok()?)))
 }
 
 #[cfg(test)]
@@ -200,6 +203,7 @@ mod tests {
             page("/anime/42-steins-gate"),
             Some(("/anime/:id", Some(42)))
         );
+        assert_eq!(page("/manga/7-berserk"), Some(("/manga/:id", Some(7))));
         for unknown in ["/admin", "/admin/users", "/anime/x", "/.env", "diary"] {
             assert_eq!(page(unknown), None, "{unknown}");
         }

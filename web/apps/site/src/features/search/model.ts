@@ -1,4 +1,5 @@
 import type { components } from '@anime-hub/api/site';
+import { type Media, mediaOf } from '../media/model';
 
 type SourceHit = components['schemas']['SourceHit'];
 type SourceSearchPage = components['schemas']['SourceSearchPage'];
@@ -11,7 +12,7 @@ export const MAX_QUERY = 100;
 export const CATALOG = 'catalog';
 
 /** Как добавить результат в дневник: из источника (по внешнему идентификатору) или из каталога (по `title_id`). */
-export type AddTarget = { kind: 'source'; source: string; externalId: string } | { kind: 'title'; id: number };
+export type AddTarget = { kind: 'source'; source: string; externalId: string; media?: Media } | { kind: 'title'; id: number };
 
 /** Результат поиска в одном виде для обоих источников данных: экран про оба варианта не знает. */
 export interface Hit {
@@ -21,7 +22,9 @@ export interface Hit {
   original?: string;
   kind: string | null;
   year: number | null;
+  /** Серий, у манги — глав. */
   episodes: number | null;
+  media: Media;
   image: string | null;
   inDiary: Status | null;
   canAdd: boolean;
@@ -36,6 +39,7 @@ export interface Hit {
 
 export function fromSourceHit(hit: SourceHit): Hit {
   const original = hit.names.find((n) => n.kind === 'orig')?.name;
+  const media = mediaOf(hit);
   const known = hit.source === CATALOG && hit.title_id != null ? hit.title_id : null;
   return {
     key: `${hit.source}:${hit.external_id}`,
@@ -43,12 +47,13 @@ export function fromSourceHit(hit: SourceHit): Hit {
     original: original && original !== hit.display_name ? original : undefined,
     kind: hit.kind ?? null,
     year: hit.year ?? null,
-    episodes: hit.episodes_total ?? null,
+    episodes: (hit.manga ? hit.manga.chapters_total : hit.episodes_total) ?? null,
+    media,
     image: hit.image_url ?? null,
     inDiary: hit.in_diary ?? null,
     canAdd: hit.can_add,
     reason: hit.can_add_reason ?? null,
-    target: known != null ? { kind: 'title', id: known } : { kind: 'source', source: hit.source, externalId: hit.external_id },
+    target: known != null ? { kind: 'title', id: known } : { kind: 'source', source: hit.source, externalId: hit.external_id, ...(media === 'manga' ? { media } : {}) },
     titleId: hit.title_id ?? null,
     source: known != null ? null : { code: hit.source, externalId: hit.external_id },
   };

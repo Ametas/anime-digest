@@ -1,7 +1,8 @@
 import type { components } from '@anime-hub/api/site';
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, type InfiniteData, type QueryClient, type QueryFilters, useMutationState, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxProgress, type Status } from './model';
+import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxProgress, maxVolumes, type Status } from './model';
+import { type Media, mediaQuery } from '../media/model';
 import { haptic } from '../telegram';
 
 const KEY = ['diary'] as const;
@@ -50,19 +51,19 @@ export function useSaveListView() {
   });
 }
 
-/** Счётчики вкладок (по строкам списка с франшизами) и остаток лимита тарифа — всё из API. */
-export function useSummary() {
+/** Счётчики вкладок (по строкам списка с франшизами) и остаток лимита тарифа — всё из API. У аниме и манги они свои. */
+export function useSummary(media: Media = 'anime') {
   return useQuery({
-    queryKey: [...KEY, 'summary'],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/summary')).data!,
+    queryKey: [...KEY, 'summary', media],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/diary/summary', { signal, params: { query: { media: mediaQuery(media) } } })).data!,
   });
 }
 
-export function useFacets(status: Status | null, genreId: number | null) {
+export function useFacets(status: Status | null, genreId: number | null, media: Media) {
   return useQuery({
-    queryKey: [...KEY, 'facets', status, genreId],
+    queryKey: [...KEY, 'facets', status, genreId, media],
     queryFn: async ({ signal }) =>
-      (await createSiteClient().GET('/v1/me/diary/facets', { signal, params: { query: { status: status ?? undefined, genre_id: genreId ?? undefined } } })).data!,
+      (await createSiteClient().GET('/v1/me/diary/facets', { signal, params: { query: { status: status ?? undefined, genre_id: genreId ?? undefined, media: mediaQuery(media) } } })).data!,
     placeholderData: keepPreviousData,
   });
 }
@@ -71,12 +72,12 @@ export function useFacets(status: Status | null, genreId: number | null) {
  * Страницы списка; следующая страница — по курсору из ответа. С группировкой это `/groups` (франшиза — одна строка),
  * без неё — плоский `/entries`, приведённый к тому же виду строк.
  */
-export function useRows(view: ListView, grouped: boolean) {
+export function useRows(view: ListView, grouped: boolean, media: Media) {
   return useInfiniteQuery({
-    queryKey: [...KEY, grouped ? 'groups' : 'entries', view],
+    queryKey: [...KEY, grouped ? 'groups' : 'entries', view, media],
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }): Promise<{ items: GroupedItem[]; next_cursor?: string | null }> => {
-      const query = { status: view.status ?? undefined, sort: view.sort, genre_id: view.genre_id ?? undefined, rating: view.rating ?? undefined, tracked: view.tracked ? true : undefined, cursor: pageParam, limit: PAGE_SIZE };
+      const query = { status: view.status ?? undefined, sort: view.sort, genre_id: view.genre_id ?? undefined, rating: view.rating ?? undefined, tracked: view.tracked ? true : undefined, media: mediaQuery(media), cursor: pageParam, limit: PAGE_SIZE };
       if (grouped) return (await createSiteClient().GET('/v1/me/diary/groups', { params: { query }, signal })).data!;
       const page = (await createSiteClient().GET('/v1/me/diary/entries', { params: { query }, signal })).data!;
       return { items: page.items.map((entry) => ({ entry })), next_cursor: page.next_cursor };
@@ -86,11 +87,11 @@ export function useRows(view: ListView, grouped: boolean) {
   });
 }
 
-/** Последняя запись «Смотрю»: из неё делается блок «Продолжить». */
-export function useContinue() {
+/** Последняя запись «Смотрю» (у манги — «Читаю»): из неё делается блок «Продолжить». */
+export function useContinue(media: Media = 'anime') {
   return useQuery({
-    queryKey: [...KEY, 'continue'],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/entries', { params: { query: { status: 'watching', sort: 'recent', limit: 1 } } })).data!.items[0] ?? null,
+    queryKey: [...KEY, 'continue', media],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/diary/entries', { signal, params: { query: { status: 'watching', sort: 'recent', limit: 1, media: mediaQuery(media) } } })).data!.items[0] ?? null,
   });
 }
 
@@ -166,7 +167,9 @@ export function useSaveDiarySettings() {
 }
 
 const PATCH_ENTRY = [...KEY, 'patch-entry'] as const;
-type EntryChange = { titleId: number; body: { progress?: number; rating?: number; status?: Status } };
+type EntryChange = { titleId: number; body: { progress?: number; progress_volumes?: number; rating?: number; status?: Status } };
+/** Что считаем кнопками ±1: серии (у манги — главы) или тома. */
+export type Counter = 'progress' | 'progress_volumes';
 
 /** Одна подписка на список. Пока API сохраняет изменения, показываем выбор во всех видимых копиях
  * записи. Кеш остаётся серверным: при ошибке временные значения исчезают вместе с мутацией. */
@@ -212,13 +215,13 @@ export function usePatchEntry(id: number | undefined) {
   });
 
   // Два клика могут попасть в один кадр до следующего рендера.
-  function step(entry: Entry, delta: 1 | -1) {
+  function step(entry: Entry, delta: 1 | -1, counter: Counter = 'progress') {
     haptic('tap');
     const changes = pending().map((m) => m.state.variables as EntryChange);
-    const current = changes.findLast((c) => c.body.progress != null)?.body.progress ?? entry.progress;
-    const progress = current + delta;
-    if (progress >= 0 && progress <= maxProgress(entry)) {
-      patch.mutate({ titleId: entry.title.id, body: { progress } });
+    const current = changes.findLast((c) => c.body[counter] != null)?.body[counter] ?? entry[counter] ?? 0;
+    const next = current + delta;
+    if (next >= 0 && next <= (counter === 'progress' ? maxProgress(entry) : maxVolumes(entry))) {
+      patch.mutate({ titleId: entry.title.id, body: { [counter]: next } });
     }
   }
   return { mutate: patch.mutate, isPending: patch.isPending, step };
@@ -228,8 +231,9 @@ export function usePatchEntry(id: number | undefined) {
 function visibleEntry(client: QueryClient, id: number | null) {
   if (id == null) return;
   const active = { type: 'active', predicate: (q) => !q.state.isInvalidated } satisfies QueryFilters;
-  const latest = client.getQueriesData<Entry | null>({ ...active, queryKey: [...KEY, 'continue'] })[0]?.[1];
-  if (latest?.title.id === id) return latest;
+  for (const [, latest] of client.getQueriesData<Entry | null>({ ...active, queryKey: [...KEY, 'continue'] })) {
+    if (latest?.title.id === id) return latest;
+  }
   for (const [, data] of client.getQueriesData<{ entries: Entry[] }>({ ...active, queryKey: [...KEY, 'franchise'] })) {
     const found = data?.entries.find((e) => e.title.id === id);
     if (found) return found;

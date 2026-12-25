@@ -11,7 +11,15 @@ pub(super) struct Cached {
     pub(super) has_more: bool,
 }
 
-pub(super) fn cache_key(prefix: &str, source: &str, norm: &str, page: i64, limit: i64) -> String {
+pub(super) fn cache_key(
+    prefix: &str,
+    media: MediaType,
+    source: &str,
+    norm: &str,
+    page: i64,
+    limit: i64,
+) -> String {
+    let source = in_section(media, source);
     let digest = Sha256::digest(norm.as_bytes());
     let hash: String = digest.iter().take(12).map(|b| format!("{b:02x}")).collect();
     format!("{prefix}srcsearch:{source}:{limit}:{page}:{hash}")
@@ -60,17 +68,21 @@ pub(in super::super) async fn take_quota(
     }
 }
 
-/// Номера аниме и манги у источника пересекаются, поэтому манга лежит под своим ключом.
+/// Источник в ключе кеша. Номера и запросы аниме и манги пересекаются, поэтому манга лежит отдельно.
+fn in_section(media: MediaType, source: &str) -> String {
+    match media {
+        MediaType::Anime => source.to_string(),
+        MediaType::Manga => format!("manga:{source}"),
+    }
+}
+
 pub(super) fn record_key(
     prefix: &str,
     media: MediaType,
     source: &str,
     external_id: &str,
 ) -> String {
-    match media {
-        MediaType::Anime => format!("{prefix}srcrec:{source}:{external_id}"),
-        MediaType::Manga => format!("{prefix}srcrec:manga:{source}:{external_id}"),
-    }
+    format!("{prefix}srcrec:{}:{external_id}", in_section(media, source))
 }
 
 pub(in super::super) async fn cache_record(

@@ -108,6 +108,15 @@ impl Call {
 /// Каталог манги у источника ([`Provider::manga`]).
 #[async_trait]
 pub trait MangaCatalog: Send + Sync {
+    /// Поиск по названию, страница `page` (с 1).
+    async fn search_manga(
+        &self,
+        call: Call,
+        query: &str,
+        page: u32,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError>;
+
     /// Пакет по идентификаторам источника.
     async fn get_manga(
         &self,

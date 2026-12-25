@@ -5,13 +5,13 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
-use super::{personal, upcoming};
+use super::{brief::MangaBrief, personal, upcoming};
 use crate::{
     error::ApiError,
     services::{
         diary::{EntryData, Status},
         mascot_picks,
-        providers::ProvidersConfig,
+        providers::{MediaType, ProvidersConfig},
         recommend::tag_filters::TagBadge,
     },
 };
@@ -52,6 +52,9 @@ pub struct TitleDetails {
     /// Источник данных, выбранный для этого тайтла: его собственный выбор, иначе общий из настроек; `null` — общий приоритет каталога
     /// (заполняется при выдаче карточки пользователю).
     pub chosen_source: Option<String>,
+    /// Главы и тома; поля нет — это аниме.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manga: Option<MangaBrief>,
 }
 
 /// Ссылка на тайтл у источника.
@@ -85,6 +88,9 @@ struct CardRow {
     release_status: String,
     episodes_total: Option<i32>,
     episodes_aired: i32,
+    media_type: String,
+    chapters_total: Option<i32>,
+    volumes_total: Option<i32>,
     duration_min: Option<i32>,
     score: Option<f64>,
     poster_url: Option<String>,
@@ -95,6 +101,7 @@ struct CardRow {
     genres: Vec<String>,
     e_status: Option<Status>,
     e_progress: Option<i32>,
+    e_volumes: Option<i32>,
     e_rating: Option<i16>,
     e_note: Option<String>,
     e_started_at: Option<DateTime<Utc>>,
@@ -102,7 +109,7 @@ struct CardRow {
     e_updated_at: Option<DateTime<Utc>>,
 }
 
-/// Карточка тайтла и запись пользователя одним запросом. Невидимый тайтл — `404`.
+/// Карточка тайтла (аниме или манги) и запись пользователя одним запросом. Невидимый тайтл — `404`.
 pub async fn card(
     db: &PgPool,
     providers: &ProvidersConfig,
@@ -113,26 +120,31 @@ pub async fn card(
         "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind,
                 extract(year from t.aired_on)::int as year, t.release_status, t.episodes_total, t.episodes_aired,
                 t.duration_min, t.score::float8 as score, t.poster_url, t.description, t.age_rating, t.aired_on,
-                t.next_episode_at,
+                t.next_episode_at, t.media_type, t.chapters_total, t.volumes_total,
                 coalesce((select array_agg(g.name_ru order by g.name_ru)
                           from catalog.title_genres tg join catalog.genres g on g.id = tg.genre_id
                           where tg.title_id = t.id and not g.is_adult), '{}') as genres,
-                e.status as e_status, e.progress as e_progress, e.rating as e_rating, e.note as e_note,
+                e.status as e_status, e.progress as e_progress, e.progress_volumes as e_volumes, e.rating as e_rating, e.note as e_note,
                 e.started_at as e_started_at, e.finished_at as e_finished_at, e.updated_at as e_updated_at
          from catalog.titles t
          left join diary.entries e on e.user_id = $2 and e.title_id = t.id
          where t.id = $1 and ",
-        visible!("t")
+        visible_any!("t")
     ))
     .bind(title_id)
     .bind(user_id)
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::NotFound("title not found".into()))?;
+    let manga = (MediaType::from_column(&r.media_type) == MediaType::Manga).then_some(MangaBrief {
+        chapters_total: r.chapters_total,
+        volumes_total: r.volumes_total,
+    });
     let entry = match (r.e_status, r.e_progress, r.e_updated_at) {
         (Some(status), Some(progress), Some(updated_at)) => Some(EntryData {
             status,
             progress,
+            progress_volumes: r.e_volumes.filter(|_| manga.is_some()),
             rating: r.e_rating,
             note: r.e_note,
             started_at: r.e_started_at,
@@ -197,6 +209,7 @@ pub async fn card(
             sources: Vec::new(),
             franchise_id: None,
             chosen_source: None,
+            manga,
         },
         entry,
         dub_subscription_available,

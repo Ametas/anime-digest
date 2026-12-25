@@ -747,7 +747,8 @@ async fn adult_content_never_leaks_for_any_combination_of_sources(pool: PgPool) 
                     .bind(normalize(&name))
                     .bind(1i64)
                     .bind(20i64)
-                    .bind(0i64)
+                    .bind(0_i64)
+                    .bind("anime")
                     .fetch_all(&mut *tx)
                     .await
                     .unwrap();
@@ -820,7 +821,8 @@ async fn search_finds_one_title_by_names_from_every_source_and_language(pool: Pg
             .bind(normalize(q))
             .bind(1i64)
             .bind(20i64)
-            .bind(0i64)
+            .bind(0_i64)
+            .bind("anime")
             .fetch_all(&mut *tx)
             .await
             .unwrap();
