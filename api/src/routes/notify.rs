@@ -26,7 +26,9 @@ pub async fn list(
     State(state): State<AppState>,
     ctx: AuthContext,
 ) -> Result<Json<Subscriptions>, ApiError> {
-    Ok(Json(notify::list(&state.db, ctx.user_id).await?))
+    Ok(Json(
+        notify::list(&state.db, state.providers.config(), ctx.user_id).await?,
+    ))
 }
 
 /// Состояние уведомлений по тайтлу для подменю: можно ли подписаться, подписан ли, абзац об озвучке, подписка на выход озвучки, время уведомления.

@@ -76,6 +76,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0092_erotica_up_to_r_plus` | жанр Erotica больше не 18+ у аниме с рейтингом до R+: перепроверка скрытых тайтлов |
 | `0093_manga_series` | подбор манги: `catalog.titles.series_key` — слаг истории у Shikimori, общий с франшизой аниме (`story_of!`); у аниме пусто, во франшизы манга по-прежнему не входит |
 | `0094_manga_sequels` | продолжения манги: `catalog.manga_sequels` (манга → номер следующей части у Shikimori и когда его запрашивали) и view `catalog.v_manga_sequels` (пары, где обе части есть в каталоге); каскадом от `catalog.titles` |
+| `0095_chapter_releases` | вышедшие главы: источник `mangaupdates`, вид события `chapter_en` в `catalog.schedule_events`, `catalog.chapter_lookups` (когда искали серию по названию и загружали прошлые главы); каскадом от `catalog.titles` |
 
 ## Запуск и проверка
 

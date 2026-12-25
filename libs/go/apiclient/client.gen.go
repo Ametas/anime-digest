@@ -3394,6 +3394,18 @@ type KindCount struct {
 	Kind  *string `json:"kind"`
 }
 
+// LatestChapter Последняя официально вышедшая глава на английском.
+type LatestChapter struct {
+	// At Когда источник её записал.
+	At time.Time `json:"at"`
+
+	// Number Номер; дробный у дополнительных глав (57.5).
+	Number float64 `json:"number"`
+
+	// Url Страница серии на MangaUpdates: источник данных обязательно показываем со ссылкой.
+	Url *string `json:"url"`
+}
+
 // Level Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
 type Level string
 
@@ -5010,6 +5022,9 @@ type SourceInfo struct {
 
 // SourceList defines model for SourceList.
 type SourceList struct {
+	// Chapters Источник вышедших глав включён: у манги есть уведомления о новых главах.
+	Chapters bool `json:"chapters"`
+
 	// DefaultSource Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.
 	DefaultSource *string `json:"default_source"`
 
@@ -5633,10 +5648,11 @@ type TitleDetails struct {
 	EpisodesTotal *int32 `json:"episodes_total"`
 
 	// FranchiseId Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы.
-	FranchiseId *int64   `json:"franchise_id"`
-	Genres      []string `json:"genres"`
-	Id          int64    `json:"id"`
-	Kind        *string  `json:"kind"`
+	FranchiseId   *int64         `json:"franchise_id"`
+	Genres        []string       `json:"genres"`
+	Id            int64          `json:"id"`
+	Kind          *string        `json:"kind"`
+	LatestChapter *LatestChapter `json:"latest_chapter"`
 
 	// Links Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
 	Links    []TitleLink `json:"links"`
@@ -5713,7 +5729,7 @@ type TitleNotify struct {
 	Subscribed bool           `json:"subscribed"`
 	TitleId    int64          `json:"title_id"`
 
-	// UnavailableReason Почему нельзя: `finished` (тайтл завершён) или `not_found`.
+	// UnavailableReason Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`.
 	UnavailableReason *string `json:"unavailable_reason"`
 	WithDub           bool    `json:"with_dub"`
 }

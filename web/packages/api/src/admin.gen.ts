@@ -4780,7 +4780,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime */
+                /** @description Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime, mangaupdates */
                 code: string;
             };
             cookie?: never;

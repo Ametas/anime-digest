@@ -3604,6 +3604,21 @@ export interface components {
             count: number;
             kind?: string | null;
         };
+        /** @description Последняя официально вышедшая глава на английском. */
+        LatestChapter: {
+            /**
+             * Format: date-time
+             * @description Когда источник её записал.
+             */
+            at: string;
+            /**
+             * Format: double
+             * @description Номер; дробный у дополнительных глав (57.5).
+             */
+            number: number;
+            /** @description Страница серии на MangaUpdates: источник данных обязательно показываем со ссылкой. */
+            url?: string | null;
+        };
         /**
          * @description Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
          * @enum {string}
@@ -4445,6 +4460,8 @@ export interface components {
             store_on_add: boolean;
         };
         SourceList: {
+            /** @description Источник вышедших глав включён: у манги есть уведомления о новых главах. */
+            chapters: boolean;
             /** @description Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто. */
             default_source?: string | null;
             /** @description Манга включена: экраны показывают раздел «Манга». */
@@ -4862,6 +4879,7 @@ export interface components {
             /** Format: int64 */
             id: number;
             kind?: string | null;
+            latest_chapter?: components["schemas"]["LatestChapter"] | null;
             /** @description Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`). */
             links: components["schemas"]["TitleLink"][];
             manga?: components["schemas"]["MangaBrief"] | null;
@@ -4932,7 +4950,7 @@ export interface components {
             subscribed: boolean;
             /** Format: int64 */
             title_id: number;
-            /** @description Почему нельзя: `finished` (тайтл завершён) или `not_found`. */
+            /** @description Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`. */
             unavailable_reason?: string | null;
             with_dub: boolean;
         };

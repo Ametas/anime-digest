@@ -621,7 +621,7 @@
         "title": "Подписки на серии",
         "of": "{{used}} из {{limit}}",
         "empty": "Подписок нет",
-        "emptyHint": "Подписаться на выход серий можно в боте дневника, в карточке тайтла.",
+        "emptyHint": "Подписаться на уведомления о выходе можно в боте дневника, в карточке тайтла.",
         "remove": "Отписаться"
       }
     }
@@ -1345,7 +1345,9 @@
       "minutes_other": "{{count}} минуты",
       "age": "Возраст",
       "sources": "Данные",
-      "aired_manga": "Начало выхода"
+      "aired_manga": "Начало выхода",
+      "latestChapter": "Последняя глава",
+      "latestChapterValue": "{{number}}, вышла {{date}} на английском"
     },
     "status": {
       "anons": "Анонс",
@@ -1363,6 +1365,7 @@
       "r_plus": "18+"
     },
     "provider": {
+      "mangaupdates": "MangaUpdates",
       "shikimori": "Shikimori",
       "anilibria": "AniLiberty",
       "annict": "Annict",

@@ -184,6 +184,9 @@ pub struct SourceTitle {
     /// Манга: номера следующих частей у источника (пусто — продолжения нет). `None` — источник о связях не сообщал: аниме и записи до 25.12.2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sequels: Option<Vec<String>>,
+    /// Манга: номер серии на MangaUpdates, откуда берём вышедшие главы. Пусто — источник на неё не сослался (или сослался по-старому), `None` — не спрашивали.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapters_id: Option<String>,
     /// Страница тайтла у источника.
     pub url: Option<String>,
 }
@@ -230,6 +233,8 @@ pub enum ScheduleKind {
     DubRu,
     /// Русские субтитры (задел).
     SubRu,
+    /// Глава манги официально вышла на английском.
+    ChapterEn,
 }
 
 impl ScheduleKind {
@@ -238,6 +243,7 @@ impl ScheduleKind {
             Self::AirJp => "air_jp",
             Self::DubRu => "dub_ru",
             Self::SubRu => "sub_ru",
+            Self::ChapterEn => "chapter_en",
         }
     }
 }

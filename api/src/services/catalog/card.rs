@@ -5,7 +5,11 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
-use super::{brief::MangaBrief, personal, upcoming};
+use super::{
+    brief::MangaBrief,
+    chapters::{self, LatestChapter},
+    personal, upcoming,
+};
 use crate::{
     error::ApiError,
     services::{
@@ -55,6 +59,9 @@ pub struct TitleDetails {
     /// Главы и тома; поля нет — это аниме.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manga: Option<MangaBrief>,
+    /// Манга: последняя официальная глава на английском (MangaUpdates). Поля нет — таких релизов не знаем.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub latest_chapter: Option<LatestChapter>,
 }
 
 /// Ссылка на тайтл у источника.
@@ -184,6 +191,10 @@ pub async fn card(
             (false, false)
         };
     let r_id = r.id;
+    let latest_chapter = match &manga {
+        Some(_) => chapters::latest(db, r.id).await?,
+        None => None,
+    };
     let mut card = TitleCard {
         title: TitleDetails {
             id: r.id,
@@ -210,6 +221,7 @@ pub async fn card(
             franchise_id: None,
             chosen_source: None,
             manga,
+            latest_chapter,
         },
         entry,
         dub_subscription_available,

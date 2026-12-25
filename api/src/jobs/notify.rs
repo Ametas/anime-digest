@@ -26,7 +26,7 @@ use crate::services::{
     diary::dub,
     entitlements,
     events::{self, topic},
-    excluded,
+    excluded, in_quiet_hours, local_clock,
     notify::{self, FEATURE_SUBSCRIPTIONS},
     providers::{self, Call, MediaType, ProvidersConfig, Registry},
     tracked_titles,
@@ -171,11 +171,12 @@ pub async fn enqueue(db: &PgPool, batch: i64) -> Result<usize> {
         "select distinct on (s.id, e.episode) s.id as sub_id, s.user_id, e.id as event_id, e.at
          from notify.subscriptions s
          join catalog.titles t on t.id = s.title_id
-         join catalog.schedule_events e on e.title_id = s.title_id and e.kind = 'air_jp'
-         where s.state = 'active' and s.kind = 'release' and not ",
-        excluded!("t"),
+         join catalog.schedule_events e on e.title_id = s.title_id and e.kind in ('air_jp', 'chapter_en')
+         where s.state = 'active' and s.kind = 'release' and ",
+        visible_any!("t"),
         "
-           and e.at >= s.created_at and e.at > now() - interval '3 hours' and e.at <= now() + interval '181 minutes'
+           and e.at >= s.created_at and e.at <= now() + interval '181 minutes'
+           and e.at > now() - case e.kind when 'chapter_en' then interval '2 days' else interval '3 hours' end
            and (t.episodes_total is null or e.episode <= t.episodes_total)
            and not exists (select 1 from notify.deliveries d where d.subscription_id = s.id and d.episode = e.episode)
          order by s.id, e.episode, case e.provider when 'shikimori' then 0 when 'annict' then 1 else 2 end, e.at
@@ -234,6 +235,8 @@ struct Due {
     timezone: String,
     is_final: bool,
     dub_at: Option<DateTime<Utc>>,
+    /// Глава манги: она уже вышла, поэтому ждёт конца тихих часов и не устаревает за три часа.
+    chapter: bool,
 }
 
 /// «До выхода» — пока серия не вышла; иначе «уже вышла» (так бывает у Pro с «в момент выхода» и при задержке воркера).
@@ -272,18 +275,20 @@ fn release_payload(group: &[&Due], cfg: &ProvidersConfig, now: DateTime<Utc>) ->
         "lead_minutes": last.lead_minutes, "is_final": last.is_final,
         "dub": dub.map(|at| json!({ "at": at })),
         "chat_id": last.chat_id, "lang": last.language, "tz": last.timezone,
+        "media": if last.chapter { "manga" } else { "anime" },
     })
 }
 
 /// Отправляет созревшие уведомления (событие `diary.notify_release` в outbox). Возвращает число обработанных строк (отправлено и пропущено).
 pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<usize> {
     let mut tx = db.begin().await?;
-    let due: Vec<Due> = sqlx::query_as(
+    let due: Vec<Due> = sqlx::query_as(concat!(
         "select d.id, s.user_id, s.title_id, s.state as sub_state, s.with_dub, d.episode::float8 as episode, d.lead_minutes, e.at,
                 ub.chat_id, ub.status as bot_status, coalesce(us.notifications_enabled, true) as notifications_enabled,
                 coalesce(t.name_ru, t.name_orig) as name, u.language, u.timezone,
                 (t.episodes_total is not null and d.episode >= t.episodes_total) as is_final,
-                (select min(x.at) from catalog.schedule_events x where x.title_id = s.title_id and x.kind = 'dub_ru' and x.episode = d.episode) as dub_at
+                (select min(x.at) from catalog.schedule_events x where x.title_id = s.title_id and x.kind = 'dub_ru' and x.episode = d.episode) as dub_at,
+                e.kind = 'chapter_en' as chapter
          from notify.deliveries d
          join notify.subscriptions s on s.id = d.subscription_id
          join catalog.schedule_events e on e.id = d.schedule_event_id
@@ -291,20 +296,26 @@ pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<
          join hub.users u on u.id = s.user_id
          left join hub.user_settings us on us.user_id = s.user_id
          left join hub.user_bots ub on ub.user_id = s.user_id and ub.bot_code = 'diary'
+         cross join lateral ",
+        local_clock!("u"),
+        " l
          where d.state = 'pending' and e.at - make_interval(mins => d.lead_minutes) <= now()
+           and not (e.kind = 'chapter_en' and ",
+        in_quiet_hours!("us", "l"),
+        ")
          order by e.at, d.id limit $1
-         for update of d skip locked",
-    )
+         for update of d skip locked"
+    ))
     .bind(batch)
     .fetch_all(&mut *tx)
     .await?;
     let now = Utc::now();
-    let max_age = chrono::Duration::hours(3);
+    let max_age = |d: &Due| chrono::Duration::hours(if d.chapter { 48 } else { 3 });
     let mut ready: Vec<Vec<&Due>> = Vec::new();
     for d in &due {
         let reason = if d.sub_state != "active" {
             Some("unsubscribed")
-        } else if now - d.at > max_age {
+        } else if now - d.at > max_age(d) {
             Some("stale")
         } else if d.chat_id.is_none() || d.bot_status.as_deref() != Some("active") {
             Some("bot_unavailable")
@@ -384,6 +395,7 @@ struct ReminderTarget {
     notifications_enabled: bool,
     lang: String,
     name: String,
+    media: String,
 }
 
 /// Жизненный цикл подписок на завершённые тайтлы и напоминания. Возвращает число подписок, сменивших состояние.
@@ -396,7 +408,7 @@ pub async fn lifecycle(db: &PgPool) -> Result<usize> {
          where s.state = 'active' and s.kind = 'release' and t.release_status = 'released'
            and not exists (select 1 from notify.deliveries d where d.subscription_id = s.id and d.state = 'pending')
            and not exists (select 1 from catalog.schedule_events e
-                           where e.title_id = s.title_id and e.kind = 'air_jp' and e.at > now() - interval '30 minutes'
+                           where e.title_id = s.title_id and e.kind in ('air_jp', 'chapter_en') and e.at > now() - interval '30 minutes'
                              and (t.episodes_total is null or e.episode <= t.episodes_total)
                              and not exists (select 1 from notify.deliveries d where d.subscription_id = s.id and d.episode = e.episode))
          limit 200",
@@ -462,7 +474,7 @@ pub async fn lifecycle(db: &PgPool) -> Result<usize> {
             && !reacted(&mut tx, user_id, title_id, delivery).await?
         {
             let target: Option<ReminderTarget> = sqlx::query_as(
-                "select ub.chat_id, ub.status, coalesce(us.notifications_enabled, true) as notifications_enabled, u.language as lang, coalesce(t.name_ru, t.name_orig) as name
+                "select ub.chat_id, ub.status, coalesce(us.notifications_enabled, true) as notifications_enabled, u.language as lang, coalesce(t.name_ru, t.name_orig) as name, t.media_type as media
                  from hub.users u join catalog.titles t on t.id = $2
                  left join hub.user_settings us on us.user_id = u.id
                  left join hub.user_bots ub on ub.user_id = u.id and ub.bot_code = 'diary'
@@ -478,6 +490,7 @@ pub async fn lifecycle(db: &PgPool) -> Result<usize> {
                 notifications_enabled: true,
                 lang,
                 name,
+                media,
             }) = target
                 && status == "active"
             {
@@ -487,7 +500,7 @@ pub async fn lifecycle(db: &PgPool) -> Result<usize> {
                     Some(user_id),
                     json!({
                         "delivery_id": delivery, "title_id": title_id, "name": name, "episode": episode,
-                        "chat_id": chat_id, "lang": lang,
+                        "chat_id": chat_id, "lang": lang, "media": media,
                     }),
                 )
                 .await?;

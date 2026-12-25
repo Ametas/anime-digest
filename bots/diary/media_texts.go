@@ -55,5 +55,18 @@ func init() {
 		"diary.import_nick_manga":    "Введите ваш ник на Shikimori. Профиль и список должны быть открыты. Перенесу мангу и ранобэ: статусы, главы, тома, оценки и заметки. То, что уже есть в дневнике, не перезапишу; 18+, яой и юри пропущу.",
 		"diary.import_running_manga": ":import: Импорт манги из {source} · {nick}",
 		"diary.import_done_manga":    ":ok: Манга перенесена · {nick}",
+		// уведомления о главах
+		"diary.notify_row_series_manga":   ":notify: Выход глав",
+		"diary.btn_notify_series_manga":   ":book: Выход глав",
+		"diary.notify_row_latest":         ":book: Последняя",
+		"diary.notify_row_finished_manga": "завершена, новых глав не будет",
+		"diary.notify_chapters_none":      "официальных глав на английском пока не видели",
+		"diary.notify_chapters_note":      "Сообщу, когда глава официально выйдет на английском. Русских переводов и точных дат заранее у меня нет. Данные: MangaUpdates.",
+		"diary.notify_series_one_manga":   "глава {n}",
+		"diary.notify_series_many_manga":  "главы {n}",
+		"diary.notify_released_0_manga":   ":party: Новое чтение! «{name}», {series}: на английском уже можно открывать.",
+		"diary.notify_released_1_manga":   ":boom: Дождались: «{name}», {series}, на английском. Читай скорее, пока без спойлеров!",
+		"diary.notify_released_2_manga":   ":sparkles: «{name}»: {series} уже на английском. Приятного чтения! :book:",
+		"diary.notify_reminder_manga":     ":wave: «{name}» закончилась, а глава {episode} у тебя так и не отмечена. Загляни в дневник: отметь прочитанное и поставь оценку.",
 	})
 }

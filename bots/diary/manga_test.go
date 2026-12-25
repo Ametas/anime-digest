@@ -3,6 +3,7 @@ package main
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot/models"
 
@@ -301,4 +302,57 @@ func TestEveryMangaScreenHasItsTexts(t *testing.T) {
 			checkScreen(t, rel+"/"+name, v, maxText)
 		}
 	}
+}
+
+// Уведомления о главах: меню без времени и озвучки, честное «глав не видели», сообщение о вышедшей главе.
+func TestMangaNotificationsAreAboutChapters(t *testing.T) {
+	b := newReader()
+	b.api.card = &apiclient.TitleCard{Title: apiclient.TitleDetails{Id: 7, Name: "Берсерк", ReleaseStatus: "ongoing", Manga: &apiclient.MangaBrief{},
+		LatestChapter: &apiclient.LatestChapter{Number: 386, At: time.Date(2026, 7, 9, 0, 0, 0, 0, time.UTC)}}}
+	b.press("t:7:m", 5, false)
+	if hasDataPrefix(b.buttons(), actNotifyMenu+":7:") {
+		t.Error("источник глав выключен, а уведомления предложены")
+	}
+	b.api.sources.Chapters = true
+	b.press("t:7:m", 5, false)
+	if !hasDataPrefix(b.buttons(), actNotifyMenu+":7:") {
+		t.Fatalf("нет кнопки уведомлений: %v", b.buttons())
+	}
+
+	of := notifySubject{Name: "Берсерк", Media: manga, Latest: b.api.card.Title.LatestChapter}
+	v := notifyMenuView("ru", of, &apiclient.TitleNotify{Available: true, DubAvailable: true}, "7", "m")
+	checkScreen(t, "меню глав", v, maxText)
+	for _, want := range []string{"Выход глав", "386 · 09.07.2026", "MangaUpdates"} {
+		if !strings.Contains(v.Rich, want) || !strings.Contains(v.Text, want) {
+			t.Errorf("нет %q: %s", want, v.Text)
+		}
+	}
+	if !hasData(v, actNotifySet+":7:1:m") || hasPrefixData(v, actNotifyLead) || hasPrefixData(v, actNotifyDub) || strings.Contains(v.Rich, "Озвучка") {
+		t.Errorf("кнопки меню: %+v", v.Rows)
+	}
+	none := notifyMenuView("ru", of, &apiclient.TitleNotify{UnavailableReason: p("no_chapters")}, "7", "m")
+	if len(none.Rows) != 0 || !strings.Contains(none.Text, "официальных глав на английском пока не видели") {
+		t.Errorf("обещаем пустое: %s", none.Text)
+	}
+
+	for id := range int64(notifyVariants) {
+		d := notifyData{DeliveryID: id, TitleID: 7, Name: "Берсерк", Episode: 387, Episodes: []float64{386, 387}, Phase: "released", Media: manga}
+		n := releaseNotifyView(d, time.Now())
+		checkScreen(t, "глава", n, maxText)
+		if !strings.Contains(n.Text, "главы 386 и 387") || !strings.Contains(n.Text, "на английском") || strings.Contains(n.Text, "сери") {
+			t.Errorf("сообщение: %s", n.Text)
+		}
+	}
+	if r := reminderView(notifyData{Name: "Берсерк", Episode: 387, Media: manga}); !strings.Contains(r.Text, "глава 387") {
+		t.Errorf("напоминание: %s", r.Text)
+	}
+}
+
+func hasDataPrefix(btns map[string]string, prefix string) bool {
+	for _, d := range btns {
+		if strings.HasPrefix(d, prefix) {
+			return true
+		}
+	}
+	return false
 }

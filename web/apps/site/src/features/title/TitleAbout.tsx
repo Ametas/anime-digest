@@ -33,6 +33,7 @@ function Details({ card }: { card: Card }) {
   const rows = [
     { key: 'status', label: t('titlePage.details.status'), value: t(`titlePage.status.${title.release_status}`, { context, defaultValue: title.release_status }) },
     aired ? { key: 'aired', label: t('titlePage.details.aired', { context }), value: aired } : null,
+    title.latest_chapter ? { key: 'chapter', label: t('titlePage.details.latestChapter'), value: t('titlePage.details.latestChapterValue', { number: title.latest_chapter.number, date: new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long' }).format(new Date(title.latest_chapter.at)) }) } : null,
     title.duration_min ? { key: 'dur', label: t('titlePage.details.duration'), value: t('titlePage.details.minutes', { count: title.duration_min }) } : null,
     title.age_rating ? { key: 'age', label: t('titlePage.details.age'), value: t(`titlePage.age.${title.age_rating}`, { defaultValue: title.age_rating }) } : null,
     title.sources.length > 0 ? { key: 'src', label: t('titlePage.details.sources'), value: title.sources.map((s) => s.name).join(' · ') } : null,

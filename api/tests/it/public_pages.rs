@@ -16,7 +16,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 /// Запрос без сессии и токена; ответ — статус, `Cache-Control` и тело как текст.
-async fn get(app: &TestApp, path: &str, ip: &str) -> (StatusCode, String, String) {
+pub(crate) async fn get(app: &TestApp, path: &str, ip: &str) -> (StatusCode, String, String) {
     let req = Request::builder()
         .method(Method::GET)
         .uri(path)
