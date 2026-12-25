@@ -168,3 +168,86 @@ async fn a_friend_shows_manga_by_the_same_access_levels(pool: PgPool) {
     assert_eq!(names(&page("history?media=manga").await), [""; 0]);
     assert_eq!(on_title().await, json!([]));
 }
+
+#[sqlx::test]
+async fn the_profile_has_a_manga_section_and_habit_awards_count_both(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = reader(&pool, &mock).await;
+    let link = befriend(&app, FRIEND, ME).await;
+    both(&app, FRIEND).await;
+    let level = async |level: &str| {
+        let path = format!("/v1/me/friends/{link}/prefs");
+        let body = Some(json!({"level": level}));
+        let r = call(&app, Method::PUT, &path, FRIEND, body).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    };
+    let theirs = format!("/v1/me/friends/{link}/profile");
+    level("history").await;
+    for (user, path) in [(FRIEND, "/v1/me/profile"), (ME, theirs.as_str())] {
+        for (query, name, episodes) in [("", "Аниме два", 2), ("?media=manga", "Берсерк", 386)]
+        {
+            let p = get(&app, user, &format!("{path}{query}")).await;
+            assert_eq!(
+                (&p["stats"]["titles"], &p["stats"]["episodes"]),
+                (&json!(1), &json!(episodes)),
+                "{path}{query}: {p}"
+            );
+            assert_eq!(p["watching"][0]["title"]["name"], name);
+            assert_eq!(p["favorites"][0]["title"]["name"], name);
+            let events = p["activity"].as_array().unwrap();
+            assert!(!events.is_empty() && events.iter().all(|e| e["title"]["name"] == name));
+        }
+    }
+    // раздел доступ не расширяет
+    level("none").await;
+    let p = get(&app, ME, &format!("{theirs}?media=manga")).await;
+    assert_eq!((&p["stats"], &p["watching"]), (&Value::Null, &json!([])));
+
+    // привычка: день с главами и день с сериями — это два дня подряд
+    sqlx::query("update diary.events e set created_at = e.created_at - interval '1 day' from catalog.titles t where t.id = e.title_id and t.media_type = 'manga'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let awards = get(&app, FRIEND, "/v1/me/achievements").await;
+    let habit = awards["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["code"] == "habit")
+        .unwrap()
+        .clone();
+    assert_eq!(habit["progress"], 2, "{habit}");
+}
+
+#[sqlx::test]
+async fn manga_is_recommended_to_a_friend_and_lands_in_their_manga_diary(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = reader(&pool, &mock).await;
+    let link = befriend(&app, FRIEND, ME).await;
+    let manga = both(&app, FRIEND).await;
+    let send = format!("/v1/me/friends/{link}/shares");
+    let body = Some(json!({"title_id": manga}));
+    let r = call(&app, Method::POST, &send, FRIEND, body.clone()).await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    let inbox = get(&app, ME, "/v1/me/friends/shares").await;
+    assert_eq!(inbox[0]["title"]["name"], "Берсерк");
+    assert!(inbox[0]["title"]["manga"].is_object(), "{inbox}");
+    let accept = format!("/v1/me/friends/shares/{}/accept", inbox[0]["id"]);
+    let r = call(&app, Method::POST, &accept, ME, None).await;
+    assert_eq!((r.status, &r.body["added"]), (StatusCode::OK, &json!(true)));
+    let mine = get(&app, ME, "/v1/me/diary/summary?media=manga").await;
+    assert_eq!(
+        (&mine["used"], &mine["counts"]["planned"]),
+        (&json!(1), &json!(1))
+    );
+    assert_eq!(get(&app, ME, "/v1/me/diary/summary").await["used"], 0);
+
+    // скрытую 18+ мангу отправить нельзя
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(manga)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let r = call(&app, Method::POST, &send, FRIEND, body).await;
+    assert_eq!(r.status, StatusCode::CONFLICT, "{:?}", r.body);
+}

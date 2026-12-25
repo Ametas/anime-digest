@@ -82,11 +82,11 @@ fn monday(d: NaiveDate) -> NaiveDate {
         .unwrap_or(d)
 }
 
-/// Общая история раздела по локальным дням для карты и достижений.
+/// История по локальным дням: одного раздела (карта) или всего дневника (`None`, достижения за привычку).
 pub(super) async fn daily(
     db: &PgPool,
     user_id: i64,
-    media: MediaType,
+    media: Option<MediaType>,
 ) -> Result<(String, NaiveDate, Vec<(NaiveDate, i64)>), ApiError> {
     let (timezone, today): (String, NaiveDate) = sqlx::query_as(
         "select timezone, (now() at time zone timezone)::date from hub.users where id = $1",
@@ -101,8 +101,8 @@ pub(super) async fn daily(
          from diary.events ev
          join hub.users u on u.id = ev.user_id
          join catalog.titles t on t.id = ev.title_id and ",
-        visible_media!("t", "$2"),
-        " where ev.user_id = $1 and ev.kind in ('added', 'progress') and ",
+        visible_any!("t"),
+        " where ($2::text is null or t.media_type = $2) and ev.user_id = $1 and ev.kind in ('added', 'progress') and ",
         not_imported!("ev"),
         "
          group by 1
@@ -112,7 +112,7 @@ pub(super) async fn daily(
          order by 1"
     ))
     .bind(user_id)
-    .bind(media.as_str())
+    .bind(media.map(MediaType::as_str))
     .fetch_all(db)
     .await?;
     Ok((timezone, today, rows))
@@ -128,7 +128,7 @@ pub async fn activity(
     if !(1..=MAX_WEEKS).contains(&weeks) {
         return Err(ApiError::invalid(format!("weeks must be 1..{MAX_WEEKS}")));
     }
-    let (timezone, today, rows) = daily(db, user_id, media).await?;
+    let (timezone, today, rows) = daily(db, user_id, Some(media)).await?;
     let by_day: BTreeMap<NaiveDate, i64> = rows.iter().copied().collect();
     let from = monday(today)
         .checked_sub_days(Days::new(((weeks - 1) * 7) as u64))

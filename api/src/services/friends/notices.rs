@@ -70,7 +70,7 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
          where n.state = 'pending'
          order by n.id limit $1
          for update of n skip locked",
-        visible = visible!("t"),
+        visible = visible_any!("t"),
         in_quiet = in_quiet_hours!("us", "l"),
         friend_name = person_name!("fs.alias", "fu.display_name"),
         local_clock = local_clock!("u")

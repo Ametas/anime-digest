@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Stat } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
+import { type Media, wordsFor } from '../media';
 import { ActivityBlock } from './ActivityBlock';
 import { FavoritesBlock } from './FavoritesBlock';
 import type { Profile, ProfileBlock } from './hooks';
@@ -26,12 +27,13 @@ export interface ProfileSlots {
  * Раскладка зависит от ширины самого профиля, а не окна (контейнерные запросы в `Profile.module.css`): узкая — одна колонка,
  * средняя — основная и боковая, широкая — три колонки, плитки итогов уходят в шапку.
  */
-export function ProfileView({ profile: p, hidden, actions, slots }: { profile: Profile; hidden?: ReadonlySet<ProfileBlock>; actions?: ReactNode; slots?: ProfileSlots }) {
+export function ProfileView({ profile: p, media, hidden, actions, slots }: { profile: Profile; media: Media; hidden?: ReadonlySet<ProfileBlock>; actions?: ReactNode; slots?: ProfileSlots }) {
   const { t, i18n } = useTranslation('site');
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
   // на своей странице блок, скрытый от друзей, помечен
   const mark = (b: ProfileBlock) => (hidden?.has(b) ? <Badge tone="off">{t('profile.hiddenFromFriends')}</Badge> : undefined);
   const s = p.stats;
+  const context = wordsFor(media);
   return (
     <div className={styles.root}>
       <div className={styles.page}>
@@ -40,9 +42,9 @@ export function ProfileView({ profile: p, hidden, actions, slots }: { profile: P
         {s && (
           <section className={styles.stats} aria-label={t('profile.stats.label')}>
             <Stat label={t('profile.stats.titles')} value={number.format(s.titles)} />
-            <Stat label={t('profile.stats.completed')} value={number.format(s.completed)} />
-            <Stat label={t('profile.stats.watching')} value={number.format(s.watching)} />
-            <Stat label={t('profile.stats.episodes')} value={number.format(s.episodes)} />
+            <Stat label={t('profile.stats.completed', { context })} value={number.format(s.completed)} />
+            <Stat label={t('profile.stats.watching', { context })} value={number.format(s.watching)} />
+            <Stat label={t('profile.stats.episodes', { context })} value={number.format(s.episodes)} />
             {s.average_rating != null && <Stat tone="fill" label={t('profile.stats.average')} value={number.format(s.average_rating)} hint={t('profile.stats.rated', { count: s.rated ?? 0 })} />}
           </section>
         )}

@@ -2,7 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import type { components } from '@anime-hub/api/site';
 import { Badge, Button, ExternalLink } from '@anime-hub/ui';
 import { useState } from 'react';
-import { TitleFriends } from '../friends';
+import { ShareTitle, TitleFriends } from '../friends';
 import { LevelBars, TagBadges } from '../diary';
 import { mediaOf, wordsFor } from '../media';
 import styles from './TitleScreen.module.css';
@@ -76,7 +76,7 @@ export function TitleAbout({ card, guest }: { card: Card; guest: boolean }) {
       </div>
       <aside className={styles.side}>
         <Details card={card} />
-        {!guest && <TitleFriends titleId={title.id} />}
+        {!guest && <><TitleFriends titleId={title.id} /><ShareTitle titleId={title.id} /></>}
       </aside>
     </div>
   );

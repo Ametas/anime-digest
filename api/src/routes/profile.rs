@@ -5,7 +5,8 @@ use axum::{Json, extract::State};
 use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
-    http::extract::{ApiJson, ApiPath},
+    http::extract::{ApiJson, ApiPath, ApiQuery},
+    routes::titles::MediaParams,
     services::friends::{
         profile::{self, PersonProfile},
         profile_settings::{self, ProfileSettings, PutProfileSettings},
@@ -20,13 +21,15 @@ use crate::{
     operation_id = "get_my_profile",
     tag = "profile",
     security(("service_token" = [], "on_behalf_of" = [])),
+    params(MediaParams),
     responses((status = 200, body = PersonProfile))
 )]
 pub async fn mine(
     State(state): State<AppState>,
     ctx: AuthContext,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<PersonProfile>, ApiError> {
-    Ok(Json(profile::mine(&state.db, ctx.user_id).await?))
+    Ok(Json(profile::mine(&state.db, ctx.user_id, p.media).await?))
 }
 
 /// Профиль друга ровно в той мере, в какой он разрешил: итоги и «смотрит сейчас» с уровня `list`, оценки и любимое с `ratings`, лента с `history`. Чужая, удалённая
@@ -37,7 +40,7 @@ pub async fn mine(
     operation_id = "get_friend_profile",
     tag = "profile",
     security(("service_token" = [], "on_behalf_of" = [])),
-    params(("link_id" = i64, Path, description = "идентификатор связи")),
+    params(("link_id" = i64, Path, description = "идентификатор связи"), MediaParams),
     responses(
         (status = 200, body = PersonProfile),
         (status = 404, body = Problem, content_type = "application/problem+json"),
@@ -47,9 +50,10 @@ pub async fn of_friend(
     State(state): State<AppState>,
     ctx: AuthContext,
     ApiPath(link): ApiPath<i64>,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<PersonProfile>, ApiError> {
     Ok(Json(
-        profile::of_friend(&state.db, ctx.user_id, link).await?,
+        profile::of_friend(&state.db, ctx.user_id, link, p.media).await?,
     ))
 }
 

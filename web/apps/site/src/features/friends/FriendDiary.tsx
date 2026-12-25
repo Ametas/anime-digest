@@ -4,7 +4,7 @@ import { Badge, Button, EmptyState, Segmented, SkeletonList } from '@anime-hub/u
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { TitleCover, useOpenTitle } from '../diary';
-import { MediaSwitch, useMedia, wordsFor } from '../media';
+import { useMedia, wordsFor } from '../media';
 import { type Status, useFriend, useFriendDiary } from './hooks';
 import styles from './Friends.module.css';
 import { FriendProgress } from './FriendProgress';
@@ -13,7 +13,7 @@ const STATUSES = ['all', 'watching', 'planned', 'completed', 'on_hold', 'dropped
 
 /**
  * Дневник друга по уровню, который он вам выдал: записи по недавним изменениям, фильтр по статусу, оценки — только если открыты.
- * Раздел («Аниме / Манга») и слова — как в своём дневнике. Нажатие на запись открывает карточку тайтла (у вас в дневнике он может быть или нет). Закрытый дневник и пропавший друг объясняются словами.
+ * Раздел («Аниме / Манга») выбирает переключатель страницы: он общий с профилем друга. Нажатие на запись открывает карточку тайтла (у вас в дневнике он может быть или нет). Закрытый дневник и пропавший друг объясняются словами.
  */
 export function FriendDiary({ linkId }: { linkId: number }) {
   const { t } = useTranslation('site');
@@ -42,7 +42,6 @@ export function FriendDiary({ linkId }: { linkId: number }) {
       {access === 'none' && <EmptyState title={t('friends.diary.closedTitle')}><p>{t('friends.diary.closedHint')}</p></EmptyState>}
       {access && access !== 'none' && (
         <>
-          <MediaSwitch />
           <Segmented variant="pills" aria-label={t('friends.diary.filter')} value={status} onValueChange={setStatus}
             options={STATUSES.map((s) => ({ value: s, label: counts && s !== 'all' ? `${label(s)} · ${counts[s]}` : label(s) }))} />
           {items.length === 0 && !diary.isFetching && <EmptyState title={t('friends.diary.emptyTitle')} />}

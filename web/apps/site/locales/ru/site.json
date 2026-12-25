@@ -261,6 +261,27 @@
       "closedTitle": "Друг не открыл дневник",
       "closedHint": "Когда он выдаст вам уровень «Список» или выше, записи появятся здесь.",
       "gone": "Такого друга нет"
+    },
+    "share": {
+      "open": "Посоветовать другу",
+      "to": "Кому посоветовать",
+      "send": "Отправить",
+      "sendTo": "Посоветовать: {{name}}",
+      "sent": "Отправлено",
+      "sentTo": "Отправлено: {{name}}",
+      "nobody": "Советовать пока некому.",
+      "invite": "Пригласить друга",
+      "limit": "На сегодня советов достаточно, или у друга уже много ваших без ответа.",
+      "unavailable": "Этот тайтл отправить нельзя."
+    },
+    "incoming": {
+      "title": "Друзья советуют",
+      "from": "советует {{name}}",
+      "accept": "В дневник",
+      "acceptOf": "Добавить в дневник: {{name}}",
+      "decline": "Не нужно",
+      "declineOf": "Убрать рекомендацию: {{name}}",
+      "limit": "В дневнике нет места: рекомендация подождёт."
     }
   },
   "diary": {
@@ -1205,8 +1226,11 @@
       "label": "Итоги дневника",
       "titles": "Тайтлов",
       "completed": "Просмотрено",
+      "completed_manga": "Прочитано",
       "watching": "Смотрит",
+      "watching_manga": "Читает",
       "episodes": "Серий",
+      "episodes_manga": "Глав",
       "average": "Средняя оценка",
       "rated_one": "по {{count}} тайтлу",
       "rated_few": "по {{count}} тайтлам",
@@ -1214,12 +1238,17 @@
       "rated_other": "по {{count}} тайтла"
     },
     "watching": "Сейчас в просмотре",
+    "watching_manga": "Сейчас читает",
     "favorites": "Любимое",
     "genres": "Жанры",
     "episode_one": "{{count}} серия",
     "episode_few": "{{count}} серии",
     "episode_many": "{{count}} серий",
     "episode_other": "{{count}} серии",
+    "episode_manga_one": "{{count}} глава",
+    "episode_manga_few": "{{count}} главы",
+    "episode_manga_many": "{{count}} глав",
+    "episode_manga_other": "{{count}} главы",
     "activity": {
       "title": "Недавнее",
       "added": "добавлен в дневник",
@@ -1229,7 +1258,12 @@
       "progress_few": "{{count}} серии",
       "progress_many": "{{count}} серий",
       "progress_other": "{{count}} серии",
+      "progress_manga_one": "{{count}} глава",
+      "progress_manga_few": "{{count}} главы",
+      "progress_manga_many": "{{count}} глав",
+      "progress_manga_other": "{{count}} главы",
       "progressPlain": "новая серия",
+      "progressPlain_manga": "новая глава",
       "rating": "оценка {{rating}}",
       "ratingPlain": "оценка изменена",
       "other": "изменение"
@@ -1258,6 +1292,7 @@
     "hero": "Профиль",
     "avatar": "Аватар: {{name}}",
     "episodeOf": "серия {{current}} из {{total}}",
+    "episodeOf_manga": "глава {{current}} из {{total}}",
     "access": {
       "title": "Что вы видите",
       "shows": "{{name}} показывает вам: {{level}}.",
