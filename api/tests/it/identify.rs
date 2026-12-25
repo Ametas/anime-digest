@@ -45,6 +45,7 @@ async fn app(pool: PgPool, mock: &Mock, per_day: &str) -> TestApp {
             ("IDENTIFY_ENABLED", "true"),
             ("TRACEMOE_BASE_URL", mock.url.as_str()),
             ("TRACEMOE_API_KEY", "key-1"),
+            ("SHIKIMORI_BASE_URL", mock.url.as_str()),
             ("IDENTIFY_USER_PER_DAY", per_day),
         ],
     )
@@ -101,7 +102,8 @@ async fn a_frame_finds_a_catalog_title_with_episode_time_and_confidence(pool: Pg
 
     // запрос ушёл с ключом и на путь поиска с данными о тайтле
     let seen = mock.seen();
-    assert_eq!(seen.len(), 1);
+    let to_service = seen.iter().filter(|s| s.path == "/search").count();
+    assert_eq!(to_service, 1);
     assert!(seen[0].query.contains("anilistInfo"));
     assert!(
         seen[0]
@@ -229,4 +231,30 @@ async fn bad_input_busy_service_and_a_disabled_feature_answer_by_the_rules(pool:
         off.post_raw(PATH, TOK_DIARY, USER, jpeg(9)).await.status,
         StatusCode::NOT_FOUND
     );
+}
+
+/// Сервис кадров отмечает только хентай. Незнакомый каталогу тайтл с юри не называем: жанры проверяются общим правилом.
+#[sqlx::test]
+async fn an_unknown_title_with_a_hidden_genre_is_not_named(pool: PgPool) {
+    let mock = Mock::start().await;
+    let app = app(pool, &mock, "20").await;
+    app.user_id(USER).await;
+    mock.on(
+        "POST /search",
+        vec![answer(vec![
+            hit(50, "Plain", 1, 5.0, 0.97, false),
+            hit(34382, "Citrus", 1, 5.0, 0.96, false),
+        ])],
+    );
+    let title = |id: &str, genre: &str| json!({"id": id, "name": "T", "status": "released", "genres": [{"id": "1", "name": genre}]});
+    let known = json!({"data": {"animes": [title("50", "Comedy"), title("34382", "Yuri")]}});
+    mock.on("POST /api/graphql", vec![Reply::json(&known.to_string())]);
+    let r = app.post_raw(PATH, TOK_DIARY, USER, jpeg(9)).await;
+    let names: Vec<&str> = r.body["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Plain"], "{:?}", r.body);
 }

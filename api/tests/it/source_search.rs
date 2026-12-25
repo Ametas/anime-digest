@@ -420,12 +420,13 @@ async fn repeats_and_switching_back_are_served_from_the_cache(pool: PgPool) {
     let back = ok(&app, "shikimori", "  solo   LEVELING ").await;
     assert_eq!(back["cached"], true);
     assert_eq!(ok(&app, "anilist", "solo leveling").await["cached"], true);
-    assert_eq!(source_requests(&m, "/api/graphql"), 1);
+    // второй запрос к Shikimori — проверка жанров найденного в AniList, одна на страницу
+    assert_eq!(source_requests(&m, "/api/graphql"), 2);
     assert_eq!(source_requests(&m, "/"), 1);
     // другая страница — новый запрос
     let p2 = search(&app, "shikimori", "solo leveling", "&page=2").await;
     assert_eq!(p2.status, StatusCode::OK);
-    assert_eq!(source_requests(&m, "/api/graphql"), 2);
+    assert_eq!(source_requests(&m, "/api/graphql"), 3);
 }
 
 #[sqlx::test]
@@ -516,10 +517,10 @@ async fn failures_are_reported_per_source_and_do_not_break_the_others(pool: PgPo
     let lib = ok(&app, "anilibria", "solo").await;
     assert_eq!(lib["status"], "rate_limited");
     assert_eq!(lib["retry_after_secs"], 7);
-    // AniList при этом работает
-    assert_eq!(ok(&app, "anilist", "solo").await["status"], "ok");
     // сбой не кешируется: повтор снова идёт в источник (первый поиск сделал три короткие попытки)
     assert_eq!(source_requests(&m, "/api/graphql"), 3);
+    // AniList при этом работает, хотя жанры найденного проверить не у кого
+    assert_eq!(ok(&app, "anilist", "solo").await["status"], "ok");
     ok(&app, "shikimori", "solo").await;
     assert!(
         source_requests(&m, "/api/graphql") > 3,

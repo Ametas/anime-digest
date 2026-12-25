@@ -18,7 +18,7 @@ pub const DEFAULT_PER_RUN: usize = 10;
 /// Франшизы в работу: из двух и более тайтлов, у видимых тайтлов признак не известен, давно не проверялись. Для каждой — идентификатор Shikimori
 /// любого её тайтла (если его нет, спросить не у кого, франшиза только помечается проверенной).
 async fn due(db: &PgPool, limit: i64) -> Result<Vec<(i64, Option<String>)>> {
-    Ok(sqlx::query_as(
+    Ok(sqlx::query_as(concat!(
         "select f.id,
                 (select e.external_id from catalog.franchise_titles ft
                  join catalog.title_external_ids e on e.title_id = ft.title_id and e.provider = 'shikimori' and e.media_type = 'anime'
@@ -27,10 +27,12 @@ async fn due(db: &PgPool, limit: i64) -> Result<Vec<(i64, Option<String>)>> {
          where (f.side_checked_at is null or f.side_checked_at < now() - interval '1 day')
            and (select count(*) from catalog.franchise_titles ft where ft.franchise_id = f.id) >= 2
            and exists (select 1 from catalog.franchise_titles ft join catalog.titles t on t.id = ft.title_id
-                       where ft.franchise_id = f.id and ft.side_story is null and not t.is_adult and not t.is_hidden)
+                       where ft.franchise_id = f.id and ft.side_story is null and not ",
+        excluded!("t"),
+        ")
          order by f.side_checked_at nulls first, f.id
-         limit $1",
-    )
+         limit $1"
+    ))
     .bind(limit)
     .fetch_all(db)
     .await?)

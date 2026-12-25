@@ -132,3 +132,64 @@ async fn a_query_shorter_than_three_characters_gets_an_empty_page_without_a_requ
     assert_eq!(r.body["items"].as_array().unwrap().len(), 0);
     assert_eq!(m.count("GET /search"), 0, "сервер такой запрос отвергает");
 }
+
+/// YummyAnime жанр «юри» не отмечает, поэтому решает Shikimori по общему идентификатору; эротика до R+ открыта. Shikimori не ответил — остаётся флаг источника.
+#[sqlx::test]
+async fn genres_unknown_to_the_source_are_checked_by_the_common_rule(pool: PgPool) {
+    let m = Mock::start().await;
+    let item = |id: i64, title: &str, shiki: i64| {
+        json!({"anime_id": id, "title": title, "year": 2020, "type": {"alias": "tv"},
+        "anime_status": {"alias": "released"}, "remote_ids": {"shikimori_id": shiki.to_string()}, "genres": []})
+    };
+    let page = json!({"response": [item(1, "Цитрус", 34382), item(2, "Маг-целитель", 40750), item(3, "Обычное", 50)]});
+    m.on("GET /search", vec![Reply::json(&page.to_string())]);
+    let title = |id: &str, rating: &str, genre: &str| {
+        json!({"id": id, "name": "T", "kind": "tv", "status": "released", "rating": rating,
+        "isCensored": true, "genres": [{"id": "1", "name": genre, "russian": "x", "kind": "genre"}]})
+    };
+    let known = json!({"data": {"animes": [title("34382", "pg_13", "Yuri"), title("40750", "r_plus", "Erotica"), title("50", "pg_13", "Comedy")]}});
+    m.on(
+        "POST /api/graphql",
+        vec![Reply::json(&known.to_string()), Reply::status(500)],
+    );
+    let app = TestApp::with_vars(
+        pool,
+        &[
+            ("CATALOG_PROVIDERS", "shikimori,yummyanime"),
+            ("YUMMYANIME_BASE_URL", m.url.as_str()),
+            ("SHIKIMORI_BASE_URL", m.url.as_str()),
+            ("CATALOG_ALLOW_UNCONFIRMED", "true"),
+        ],
+    )
+    .await;
+    let shown = |body: &Value| ["1", "2", "3"].map(|id| find(body, id).is_some());
+    let r = search(&app, "первый", "").await;
+    assert_eq!(shown(&r.body), [false, true, true], "{:?}", r.body);
+    let checks = || {
+        let seen = m.seen();
+        seen.iter().filter(|s| s.path == "/api/graphql").count()
+    };
+    assert_eq!(checks(), 1, "вся страница одним запросом");
+    search(&app, "первый", "").await;
+    assert_eq!(checks(), 1, "вердикт в кеше вместе со страницей");
+    let r = search(&app, "второй", "").await;
+    assert_eq!(shown(&r.body), [true, true, true], "{:?}", r.body);
+    // непроверенная страница живёт в кеше не дольше минуты, проверенная — весь срок источника
+    let mut redis = app.redis.clone();
+    let keys: Vec<String> = redis::cmd("KEYS")
+        .arg(format!("{}*", app.config.rate.prefix))
+        .query_async(&mut redis)
+        .await
+        .unwrap();
+    let mut long = 0;
+    let mut short = 0;
+    for key in keys.iter().filter(|k| k.contains("yummyanime")) {
+        let ttl: i64 = redis::cmd("TTL")
+            .arg(key)
+            .query_async(&mut redis)
+            .await
+            .unwrap();
+        if ttl > 60 { long += 1 } else { short += 1 }
+    }
+    assert!(long >= 1 && short >= 1, "долгих {long}, коротких {short}");
+}
