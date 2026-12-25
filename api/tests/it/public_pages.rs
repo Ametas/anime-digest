@@ -8,7 +8,10 @@ use axum::{
     body::Body,
     http::{Method, Request, StatusCode},
 };
-use common::{TestApp, shiki::Fixture};
+use common::{
+    TestApp,
+    shiki::{Fixture, MockShiki},
+};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
@@ -221,4 +224,80 @@ async fn one_address_is_rate_limited_and_others_are_not(pool: PgPool) {
         StatusCode::OK,
         "соседний адрес не страдает"
     );
+}
+
+#[sqlx::test]
+async fn manga_has_its_own_public_pages_while_it_is_switched_on(pool: PgPool) {
+    const IP: &str = "198.51.100.7";
+    let mock = MockShiki::start().await;
+    let app = crate::manga_recommend::ready(&pool, &mock).await;
+    let id = |name: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "select id from catalog.titles where name_ru = $1 and media_type = 'manga'",
+            )
+            .bind(name)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let (berserk, like) = (id("Берсерк").await, id("Клеймор").await);
+    let anime: i64 = sqlx::query_scalar("select id from catalog.titles where media_type = 'anime'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query("update catalog.titles set name_orig = 'Berserk', chapters_total = 382, volumes_total = 41 where id = $1")
+        .bind(berserk)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("update catalog.titles set name_orig = 'Claymore' where id = $1")
+        .bind(like)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let card = format!("/v1/public/titles/{berserk}");
+    let (status, _, body) = get(&app, &card, IP).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let page = format!("/v1/public/pages/manga/{berserk}");
+    let (_, _, html) = get(&app, &page, IP).await;
+    for part in [
+        "<title>Берсерк (1989) — манга, 382 главы</title>".to_string(),
+        format!(r#"<link rel="canonical" href="/manga/{berserk}-berserk">"#),
+        r#"<meta property="og:type" content="book">"#.into(),
+        "<li>Глав: 382</li><li>Томов: 41</li>".into(),
+        format!(r#"<h2>Нравится тем же читателям</h2><ul><li><a href="/manga/{like}-claymore">"#),
+    ] {
+        assert!(html.contains(&part), "нет {part}: {html}");
+    }
+    assert!(
+        !html.contains("Серий") && !html.contains("/anime/"),
+        "{html}"
+    );
+    // у тайтла один адрес: чужой раздел — «нет такой страницы», незнакомый — ошибка
+    for path in [
+        format!("/v1/public/pages/anime/{berserk}"),
+        format!("/v1/public/pages/manga/{anime}"),
+    ] {
+        assert_eq!(get(&app, &path, IP).await.2, "", "{path}");
+    }
+    let (status, _, _) = get(&app, &format!("/v1/public/pages/novel/{berserk}"), IP).await;
+    assert!(status.is_client_error(), "{status}");
+    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    assert!(xml.contains(&format!(
+        "<loc>https://anime.example.com/manga/{berserk}-berserk</loc>"
+    )));
+    assert!(xml.contains(&format!("/anime/{anime}")));
+
+    // выключили в админке — страниц нет сразу, без ожидания кеша; аниме на месте
+    app.providers.config().manga.set(false);
+    assert_eq!(get(&app, &card, IP).await.0, StatusCode::NOT_FOUND);
+    assert_eq!(get(&app, &page, IP).await.2, "");
+    let (_, _, similar) = get(&app, &format!("{card}/similar"), IP).await;
+    assert!(!similar.contains("Клеймор"), "{similar}");
+    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    assert!(!xml.contains("/manga/") && xml.contains("/anime/"), "{xml}");
 }

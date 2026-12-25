@@ -51,7 +51,7 @@ function TitleView({ id, guest }: { id: number; guest: boolean }) {
       <TitleHero card={card.data} guest={guest} />
       <TitleAbout card={card.data} guest={guest} />
       {card.data.title.franchise_id != null && <FranchiseRail franchiseId={card.data.title.franchise_id} currentId={id} guest={guest} />}
-      {!title?.manga && <SimilarRail id={id} guest={guest} />}
+      <SimilarRail id={id} guest={guest} media={mediaOf(card.data.title)} />
     </article>
   );
 }

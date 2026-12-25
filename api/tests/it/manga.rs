@@ -456,10 +456,14 @@ async fn manga_has_its_own_search_lists_and_card(pool: PgPool) {
     let guest = app
         .get(&format!("/v1/public/titles/{id}"), TOK_DIARY, USER)
         .await;
-    assert_eq!(guest.status, StatusCode::NOT_FOUND);
+    assert_eq!(guest.status, StatusCode::OK);
 
-    // манга выключена: раздела нет
+    // манга выключена: раздела и страниц для гостей нет
     let off = TestApp::with_shiki(pool.clone(), &mock).await;
+    let guest = off
+        .get(&format!("/v1/public/titles/{id}"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(guest.status, StatusCode::NOT_FOUND);
     assert_eq!(
         off.get("/v1/catalog/sources", TOK_DIARY, USER).await.body["manga"],
         false

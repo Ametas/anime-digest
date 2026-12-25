@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Carousel, Switch } from '@anime-hub/ui';
 import { useId, useState } from 'react';
 import { useFranchise } from '../diary';
+import { type Media, wordsFor } from '../media';
 import { CoverCard } from './CoverCard';
 import { useSimilar } from './hooks';
 import styles from './TitleScreen.module.css';
@@ -34,15 +35,16 @@ export function FranchiseRail({ franchiseId, currentId, guest }: { franchiseId: 
 }
 
 /** «С этим смотрят»: похожие по спискам Shikimori. Пока список не загружен или он пуст — блока нет. */
-export function SimilarRail({ id, guest }: { id: number; guest: boolean }) {
+export function SimilarRail({ id, guest, media }: { id: number; guest: boolean; media: Media }) {
   const { t } = useTranslation('site');
+  const label = t('titlePage.similar', { context: wordsFor(media) });
   const similar = useSimilar(id, guest);
   const items = similar.data?.items ?? [];
   if (items.length === 0) return null;
   return (
-    <section className={styles.rail} aria-label={t('titlePage.similar')}>
-      <header className={styles.railHead}><h2>{t('titlePage.similar')}</h2></header>
-      <Carousel label={t('titlePage.similar')} prevLabel={t('diary.strip.prev')} nextLabel={t('diary.strip.next')}>
+    <section className={styles.rail} aria-label={label}>
+      <header className={styles.railHead}><h2>{label}</h2></header>
+      <Carousel label={label} prevLabel={t('diary.strip.prev')} nextLabel={t('diary.strip.next')}>
         {items.map((m) => <CoverCard key={m.id} title={m} />)}
       </Carousel>
     </section>

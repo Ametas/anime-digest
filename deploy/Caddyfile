@@ -129,6 +129,7 @@
 		respond <<TXT
 			User-agent: *
 			Allow: /anime/
+			Allow: /manga/
 			Allow: /assets/
 			Disallow: /
 			Sitemap: https://{host}/sitemap.xml
@@ -145,12 +146,12 @@
 		}
 	}
 
-	# Страница тайтла `/anime/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
-	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/anime/{id}`. В подзапрос
-	# идёт только id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
+	# Страница тайтла `/anime/{id}-{слово}` или `/manga/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
+	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/{раздел}/{id}`. В подзапрос
+	# идут только раздел и id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
 	# оболочку сайта с кодом 404 (экран «Такого тайтла нет»).
-	@anime path_regexp anime ^/anime/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
-	handle @anime {
+	@title_page path_regexp title ^/(anime|manga)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
+	handle @title_page {
 		import app_csp
 		header Cache-Control "no-cache"
 		root * /srv/site
@@ -211,8 +212,8 @@
 
 	# Тайтла нет (`httpError 404` в шаблоне страницы тайтла): обычная оболочка сайта с кодом 404, экран сам скажет «Такого тайтла нет».
 	handle_errors 404 {
-		@anime_missing path /anime/*
-		handle @anime_missing {
+		@title_missing path /anime/* /manga/*
+		handle @title_missing {
 			import app_csp
 			header Cache-Control "no-cache"
 			root * /srv/site

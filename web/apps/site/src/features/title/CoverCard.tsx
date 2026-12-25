@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { OverlayButton } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { TitleCover, titlePath } from '../diary';
+import { mediaOf } from '../media';
 import styles from './TitleScreen.module.css';
 
 export interface CoverCardTitle {
@@ -11,6 +12,8 @@ export interface CoverCardTitle {
   kind?: string | null;
   year?: number | null;
   poster_url?: string | null;
+  /** Есть только у манги: по нему карточка узнаёт раздел. */
+  manga?: object | null;
 }
 
 /** Карточка тайтла в ленте страницы: обложка, название, вид и год; целиком — ссылка на страницу тайтла (по ней ходят и поисковики). */
@@ -27,7 +30,7 @@ export function CoverCard({ title, current, order }: { title: CoverCardTitle; cu
       <p className={styles.cardName}>{title.name}</p>
       {meta && <p className={styles.cardMeta}>{meta}</p>}
       <OverlayButton asChild aria-label={title.name}>
-        <Link to={titlePath(title.id, title.slug)} aria-current={current ? 'page' : undefined} />
+        <Link to={titlePath(title.id, title.slug, mediaOf(title))} aria-current={current ? 'page' : undefined} />
       </OverlayButton>
     </li>
   );

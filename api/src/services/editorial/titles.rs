@@ -1,6 +1,7 @@
 //! Тайтлы рубрики: колонки выборки, снимок выпуска, его сверка и обложка. Карточка тайтла — в `card.rs`, пост со списком — в `listing.rs`.
 use super::*;
 use crate::services::{catalog::excerpt, channel_memory};
+pub(super) use anime_core::text::plural;
 use chrono::Datelike;
 
 /// Колонки [`Title`] для тайтла с псевдонимом `t`.
@@ -144,20 +145,6 @@ impl Title {
     pub fn minutes(&self) -> Option<i64> {
         let total = i64::from(self.duration?) * i64::from(self.episodes.unwrap_or(1));
         (total > 0).then_some(total)
-    }
-}
-
-pub(super) fn plural(
-    n: i64,
-    one: &'static str,
-    few: &'static str,
-    many: &'static str,
-) -> &'static str {
-    match (n % 100, n % 10) {
-        (11..=14, _) => many,
-        (_, 1) => one,
-        (_, 2..=4) => few,
-        _ => many,
     }
 }
 

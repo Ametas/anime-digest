@@ -22,6 +22,7 @@ use crate::{
             similar::SimilarTitles,
         },
         diary::groups::FranchiseView,
+        providers::MediaType,
     },
     state::AppState,
 };
@@ -135,14 +136,17 @@ pub async fn franchise(
     ))
 }
 
-/// HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+/// HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 /// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 #[utoipa::path(
     get,
-    path = "/v1/public/pages/anime/{id}",
+    path = "/v1/public/pages/{media}/{id}",
     operation_id = "get_public_title_page",
     tag = "public",
-    params(("id" = i64, Path, description = "id тайтла в каталоге")),
+    params(
+        ("media" = inline(MediaType), Path, description = "Раздел адреса; тайтл другого раздела — как отсутствующий"),
+        ("id" = i64, Path, description = "id тайтла в каталоге"),
+    ),
     responses(
         (status = 200, description = "HTML-фрагмент или пустая строка", content_type = "text/html"),
         (status = 429, body = Problem, content_type = "application/problem+json"),
@@ -151,10 +155,10 @@ pub async fn franchise(
 pub async fn page(
     State(state): State<AppState>,
     headers: HeaderMap,
-    ApiPath(id): ApiPath<i64>,
+    ApiPath((media, id)): ApiPath<(MediaType, i64)>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
-    let body = public::page_html(&state, id)
+    let body = public::page_html(&state, media, id)
         .await?
         .unwrap_or_else(|| Arc::from(""));
     Ok(respond(body, "text/html; charset=utf-8"))

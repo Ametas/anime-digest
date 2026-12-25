@@ -7,7 +7,7 @@ const index = '<!doctype html><html><head><meta charset="utf-8" />\n    <title>A
 test('оболочка: без своего заголовка, подзапрос в head, тело в корне, скрипты сборки на месте', () => {
   const shell = animeShell(index);
   assert.ok(!shell.includes('<title>'));
-  assert.ok(shell.includes('placeholder "http.regexp.anime.1"'));
+  assert.ok(shell.includes('"/api/v1/public/pages/%s/%s" (placeholder "http.regexp.title.1") (placeholder "http.regexp.title.2")'));
   assert.ok(shell.includes('{{httpError 404}}'));
   assert.ok(shell.includes('{{index $p 0}}</head>'));
   assert.ok(shell.includes('<div id="root">{{index $p 1}}</div>'));

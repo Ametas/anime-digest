@@ -1,7 +1,7 @@
 import type { Media } from '../media';
 
-/** Адрес страницы тайтла: `/anime/{id}-{slug}` или `/manga/{id}-{slug}`; без слова (японское название и т. п.) — только id. Слово даёт API (`slug`). */
-export function titlePath(id: number, slug?: string | null, media: Media = 'anime'): string {
+/** Адрес страницы тайтла: `/anime/{id}-{slug}` или `/manga/{id}-{slug}`; без слова (японское название и т. п.) — только id. Слово даёт API (`slug`), раздел — `mediaOf`: умолчания нет, чтобы ссылка на мангу не ушла в аниме. */
+export function titlePath(id: number, slug: string | null | undefined, media: Media): string {
   return slug ? `/${media}/${id}-${slug}` : `/${media}/${id}`;
 }
 

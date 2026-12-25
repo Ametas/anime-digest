@@ -7469,15 +7469,25 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /v1/public/pages/anime/{id}:
+  /v1/public/pages/{media}/{id}:
     get:
       tags:
       - public
       summary: |-
-        HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+        HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
         (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
       operationId: get_public_title_page
       parameters:
+      - name: media
+        in: path
+        description: Раздел адреса; тайтл другого раздела — как отсутствующий
+        required: true
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       - name: id
         in: path
         description: id тайтла в каталоге
