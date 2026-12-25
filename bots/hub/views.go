@@ -341,8 +341,12 @@ func languageView(lang string) View {
 	return v
 }
 
-func helpView(lang string) View {
-	return View{Text: i18n.T(lang, "hub.help"), Rows: [][]Button{toMenu(lang)}}
+func helpView(lang string, support bool) View {
+	text := i18n.T(lang, "hub.help")
+	if support {
+		text += "\n" + i18n.T(lang, "hub.help_support")
+	}
+	return View{Text: text, Rows: [][]Button{toMenu(lang)}}
 }
 
 // simpleView — короткое сообщение с кнопкой возврата.

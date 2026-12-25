@@ -276,10 +276,7 @@ func (h *Hub) DubUnsubscribe(ctx context.Context, titleID int64) error {
 	if err != nil {
 		return err
 	}
-	if s := r.StatusCode(); s < 200 || s > 299 {
-		return parseProblem(s, r.Body)
-	}
-	return nil
+	return noContent(r.Body, r.StatusCode())
 }
 
 func (h *Hub) DiaryEntry(ctx context.Context, titleID int64) (*Entry, error) {
@@ -308,10 +305,7 @@ func (h *Hub) DiaryDelete(ctx context.Context, titleID int64) error {
 	if err != nil {
 		return err
 	}
-	if s := r.StatusCode(); s < 200 || s > 299 {
-		return parseProblem(s, r.Body)
-	}
-	return nil
+	return noContent(r.Body, r.StatusCode())
 }
 
 // DiaryStats — статистика за период (All, Year или Month).

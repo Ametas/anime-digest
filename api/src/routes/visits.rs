@@ -13,6 +13,7 @@ use crate::{
     auth::web,
     error::{ApiError, Problem},
     http::extract::{ApiPath, ApiQuery},
+    services::support,
     services::visits::{
         self, KEEP_DAYS, VisitBody, VisitChoice, VisitChoiceBody, Visitor,
         actions::guest_of,
@@ -94,16 +95,20 @@ pub async fn record(
 
 /// Считаются ли посещения этого браузера и сколько дней хранятся.
 #[utoipa::path(get, path = "/v1/public/visit", operation_id = "get_visit_choice", tag = "public", responses((status = 200, body = VisitChoice)))]
-pub async fn choice(headers: HeaderMap) -> Response {
+pub async fn choice(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
     let choice = VisitChoice {
         counted: !web::visits_refused(&headers),
         keep_days: KEEP_DAYS,
+        support_url: support::link(&state.db, &state.config).await?,
     };
-    (
+    Ok((
         AppendHeaders([(header::CACHE_CONTROL, "no-store")]),
         Json(choice),
     )
-        .into_response()
+        .into_response())
 }
 
 /// Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.

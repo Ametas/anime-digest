@@ -46,6 +46,8 @@ pub enum Scope {
     Admin,
     /// Вердикты по сайтам из ссылок «где смотрел» (только бот модерации).
     Moderation,
+    /// Обращения в поддержку (только бот-хаб).
+    Support,
     /// Пользователь сайта по серверной сессии. Сервисным токенам не выдаётся (в [`Scope::parse_list`] его нет):
     /// доступны только пользовательские маршруты, платежей, админки и модерации у такого принципала нет.
     Web,
@@ -58,6 +60,7 @@ impl Scope {
             Scope::Payments => "payments",
             Scope::Admin => "admin",
             Scope::Moderation => "moderation",
+            Scope::Support => "support",
             Scope::Web => "web",
         }
     }
@@ -69,8 +72,9 @@ impl Scope {
                 "payments" => Ok(Scope::Payments),
                 "admin" => Ok(Scope::Admin),
                 "moderation" => Ok(Scope::Moderation),
+                "support" => Ok(Scope::Support),
                 other => {
-                    bail!("unknown scope {other:?} (allowed: bot, payments, admin, moderation)")
+                    bail!("unknown scope {other:?} (allowed: bot, payments, admin, moderation, support)")
                 }
             })
             .collect()

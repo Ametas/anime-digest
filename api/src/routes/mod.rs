@@ -28,6 +28,7 @@ pub mod recommend_ai;
 pub mod schedule;
 pub mod site;
 pub mod stories;
+pub mod support;
 pub mod system;
 pub mod tags;
 pub mod titles;
@@ -316,6 +317,17 @@ pub fn router(state: AppState) -> Router {
             require_scope,
         ));
 
+    // Поддержка: scope support (бот-хаб).
+    let support_routes = Router::new()
+        .route("/support/tickets", post(support::open))
+        .route("/support/tickets/{id}/posts", post(support::add_post))
+        .route("/support/tickets/{id}/close", post(support::close))
+        .route("/support/replies", post(support::recipient))
+        .route_layer(middleware::from_fn_with_state(
+            Scope::Support,
+            require_scope,
+        ));
+
     // Админка: scope admin.
     let admin_routes = Router::new()
         .route(
@@ -509,6 +521,7 @@ pub fn router(state: AppState) -> Router {
         .merge(user_routes)
         .merge(payment_routes)
         .merge(moderation_routes)
+        .merge(support_routes)
         .merge(admin_routes)
         // действие считается после входа (кто это) и до ответа (удалось ли)
         .route_layer(middleware::from_fn_with_state(state.clone(), count_action))

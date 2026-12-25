@@ -36,10 +36,7 @@ func (h *Hub) WatchLinkDelete(ctx context.Context, titleID int64) error {
 	if err != nil {
 		return err
 	}
-	if s := r.StatusCode(); s < 200 || s > 299 {
-		return parseProblem(s, r.Body)
-	}
-	return nil
+	return noContent(r.Body, r.StatusCode())
 }
 
 // SiteVerdict выносит вердикт по сайту от имени админа чата (только токен бота модерации). Если по сайту уже решено,

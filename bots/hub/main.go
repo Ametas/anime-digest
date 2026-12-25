@@ -27,7 +27,7 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 		live:    spa.RedisStore{C: rt.Redis, Prefix: "hub:"},
 		noRich:  !cfg.RichMessages,
 		pending: redisPending{c: rt.Redis},
-		mw:      botmw.New(botmw.Config{API: rt.API, BotCode: cfg.Name, Log: rt.Log}),
+		mw:      botmw.New(botmw.Config{API: rt.API, BotCode: cfg.Name, Log: rt.Log, ServiceChat: cfg.SupportChatID}),
 		cfg:     cfg,
 		log:     rt.Log,
 	}
@@ -35,7 +35,10 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 		Options:    h.options,
 		Attached:   func(tg *bot.Bot) { h.tg = tg },
 		OnUsername: h.setUsername,
-		Background: []func(context.Context, *bot.Bot){func(ctx context.Context, _ *bot.Bot) { h.runPending(ctx, 30*time.Second) }},
-		StartInfo:  []any{"admins", len(cfg.AdminIDs)},
+		Background: []func(context.Context, *bot.Bot){
+			func(ctx context.Context, _ *bot.Bot) { h.runPending(ctx, 30*time.Second) },
+			func(ctx context.Context, _ *bot.Bot) { h.checkSupportChat(ctx) },
+		},
+		StartInfo: []any{"admins", len(cfg.AdminIDs), "support_chat", cfg.SupportChatID},
 	}, nil
 }

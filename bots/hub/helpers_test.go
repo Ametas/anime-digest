@@ -57,6 +57,13 @@ type fakeAPI struct {
 	patchE  error
 	puts    []apiclient.PutSettings
 	putErr  error
+
+	supportHead   int64 // шапка открытого обращения; 0 — её ещё нет
+	supportTopics []apiclient.SupportTopic
+	supportPosts  [][3]int64 // обращение, пост, сообщение человека
+	supportErr    error
+	recipient     *apiclient.SupportRecipient // nil — пост не из обращений
+	closed        []int64
 }
 
 type autoRenewCall struct {
@@ -181,6 +188,36 @@ func (f *fakeAPI) SetAutoRenew(ctx context.Context, auto bool, reason string) (*
 	return &apiclient.SubscriptionInfo{AutoRenew: auto}, f.autoRenewErr
 }
 
+func (f *fakeAPI) SupportOpen(ctx context.Context, topic apiclient.SupportTopic) (*apiclient.SupportTicket, error) {
+	f.rec(ctx, "SupportOpen")
+	f.supportTopics = append(f.supportTopics, topic)
+	t := &apiclient.SupportTicket{Id: 12}
+	if f.supportHead != 0 {
+		t.HeadMessageId = p(f.supportHead)
+	}
+	return t, f.supportErr
+}
+func (f *fakeAPI) SupportAddPost(ctx context.Context, ticket, post, message int64) error {
+	f.rec(ctx, "SupportAddPost")
+	f.supportPosts = append(f.supportPosts, [3]int64{ticket, post, message})
+	if message == 0 {
+		f.supportHead = post
+	}
+	return nil
+}
+func (f *fakeAPI) SupportRecipient(ctx context.Context, _ int64) (*apiclient.SupportRecipient, error) {
+	f.rec(ctx, "SupportRecipient")
+	if f.recipient == nil {
+		return nil, problem("not_found")
+	}
+	return f.recipient, f.supportErr
+}
+func (f *fakeAPI) SupportClose(ctx context.Context, ticket int64) error {
+	f.rec(ctx, "SupportClose")
+	f.closed = append(f.closed, ticket)
+	return f.supportErr
+}
+
 // fakeTG — заглушка Telegram: запись вызовов и настраиваемые ошибки.
 type fakeTG struct {
 	mu        sync.Mutex
@@ -197,6 +234,11 @@ type fakeTG struct {
 	// журнал показанного пользователю в порядке вызовов (отправки и правки вместе)
 	shown []shownMessage
 
+	copies    []*bot.CopyMessageParams
+	reactions []*bot.SetMessageReactionParams
+	copyErr   error
+	chat      models.ChatFullInfo
+
 	editErr      error
 	linkErr      error
 	refundErr    error
@@ -209,6 +251,25 @@ type shownMessage struct {
 	Markup *models.InlineKeyboardMarkup
 }
 
+func (t *fakeTG) CopyMessage(_ context.Context, pr *bot.CopyMessageParams) (*models.MessageID, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.copyErr != nil {
+		return nil, t.copyErr
+	}
+	t.copies = append(t.copies, pr)
+	t.nextID++
+	return &models.MessageID{ID: 100 + t.nextID}, nil
+}
+func (t *fakeTG) SetMessageReaction(_ context.Context, pr *bot.SetMessageReactionParams) (bool, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.reactions = append(t.reactions, pr)
+	return true, nil
+}
+func (t *fakeTG) GetChat(context.Context, *bot.GetChatParams) (*models.ChatFullInfo, error) {
+	return &t.chat, nil
+}
 func (t *fakeTG) SendMessage(_ context.Context, pr *bot.SendMessageParams) (*models.Message, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()

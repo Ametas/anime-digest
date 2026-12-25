@@ -16,7 +16,7 @@ import (
 
 func TestStartShowsTheMenuAndResetsDialogState(t *testing.T) {
 	h := newTestHub()
-	_ = h.state.Set(h.ctx(), testUser, stateAwaitTZ)
+	_ = h.state.Set(h.ctx(), testUser, stateAwaitTZ, stateTTL)
 	h.dispatch(h.ctx(), msgUpdate("/start", testUser))
 
 	if len(h.tg.sent) != 1 || !strings.Contains(h.tg.sent[0].Text, "Хаб аниме-ботов") {

@@ -87,7 +87,7 @@ async fn scopes_are_enforced(pool: PgPool) {
         .call(Method::GET, "/v1/ping", Some(TOK_HUB), None, None)
         .await;
     assert_eq!(r.body["service"], "hub");
-    assert_eq!(r.body["scopes"], json!(["bot", "payments"]));
+    assert_eq!(r.body["scopes"], json!(["bot", "payments", "support"]));
 }
 
 #[sqlx::test]

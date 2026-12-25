@@ -36,6 +36,8 @@ type Config struct {
 	Log     *slog.Logger
 	// Groups — бот работает и в группах (чат модерации). Остальные отвечают только в личке: в группе их экраны показали бы всем чужие данные.
 	Groups bool
+	// ServiceChat — служебный чат или канал бота (поддержка у хаба): его апдейты проходят к обработчику как есть, без пользователя и сессии.
+	ServiceChat int64
 	// StateTimeout — потолок на вызов API из middleware (по умолчанию 3 с): медленный API не должен
 	// задерживать ответ пользователю, а для платежей — упираться в 10 секунд Telegram.
 	StateTimeout time.Duration
@@ -84,6 +86,21 @@ func SessionFrom(ctx context.Context) *Session {
 	return s
 }
 
+// ChatOf — чат, из которого пришли сообщение, пост или нажатие кнопки; 0 у остальных апдейтов.
+func ChatOf(u *models.Update) int64 {
+	switch {
+	case u.Message != nil:
+		return u.Message.Chat.ID
+	case u.ChannelPost != nil:
+		return u.ChannelPost.Chat.ID
+	case u.CallbackQuery != nil && u.CallbackQuery.Message.Message != nil:
+		return u.CallbackQuery.Message.Message.Chat.ID
+	case u.CallbackQuery != nil && u.CallbackQuery.Message.InaccessibleMessage != nil:
+		return u.CallbackQuery.Message.InaccessibleMessage.Chat.ID
+	}
+	return 0
+}
+
 type actor struct {
 	user *models.User
 	chat int64
@@ -127,8 +144,8 @@ func blockEvent(m *models.ChatMemberUpdated) apiclient.BotEvent {
 	}
 }
 
-// displayName — имя пользователя в Telegram (имя и фамилия): друзья видят его, пока человек не задал своё.
-func displayName(u *models.User) string {
+// DisplayName — имя пользователя в Telegram (имя и фамилия): друзья видят его, пока человек не задал своё.
+func DisplayName(u *models.User) string {
 	return strings.TrimSpace(strings.TrimSpace(u.FirstName) + " " + strings.TrimSpace(u.LastName))
 }
 
@@ -161,6 +178,10 @@ func (m *Middleware) refuse(ctx context.Context, b *bot.Bot, u *models.Update) {
 // Wrap — middleware для bot.WithMiddlewares.
 func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 	return func(ctx context.Context, b *bot.Bot, update *models.Update) {
+		if m.cfg.ServiceChat != 0 && ChatOf(update) == m.cfg.ServiceChat {
+			next(ctx, b, update)
+			return
+		}
 		a, ok := actorOf(update)
 		if ok && m.outside(a, update) {
 			m.refuse(ctx, b, update) // пользователя тоже не заводим: он к боту не обращался
@@ -186,7 +207,7 @@ func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 		if s.Username != "" {
 			req.Username = &s.Username
 		}
-		if name := displayName(a.user); name != "" {
+		if name := DisplayName(a.user); name != "" {
 			req.DisplayName = &name
 		}
 		switch {

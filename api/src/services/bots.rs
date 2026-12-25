@@ -67,6 +67,16 @@ pub async fn hub_app(db: &PgPool) -> Result<Option<String>, sqlx::Error> {
     Ok(username.as_deref().map(app_url))
 }
 
+/// Ссылка на бота хаба (`https://t.me/<username>`). `None` — хаб ещё не запускался.
+pub async fn hub_url(db: &PgPool) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar(
+        "select 'https://t.me/' || username from hub.bots where code = $1 and is_active and username is not null",
+    )
+    .bind(HUB_BOT_CODE)
+    .fetch_optional(db)
+    .await
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RegisterSelf {
