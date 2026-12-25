@@ -2,14 +2,21 @@
 //!
 //! * [`sync_feed`] — лента релизов источника: одна страница (сегодня и вчера) раз в полчаса, после простоя — столько страниц, сколько пропущено;
 //! * [`link_series`] — серии для выходящей манги, на которую Shikimori сослался по-старому: по одной, поиском по названию;
-//! * [`load_history`] — последние главы для манги из дневников: лента отдаёт только новое.
+//! * [`load_history`] — последние главы для манги из дневников: лента отдаёт только новое;
+//! * [`load_coverage`] — до какой главы дошло аниме, снятое по этой манге (`docs/manga/anime-link.md`).
 
 use anyhow::Result;
 use sqlx::PgPool;
 
 use crate::services::{
-    catalog::chapters::{self, PROVIDER},
-    providers::{Call, Provider, ProviderError, Registry, mangaupdates::pick_series},
+    catalog::{
+        adaptation,
+        chapters::{self, PROVIDER},
+    },
+    providers::{
+        Call, Provider, ProviderError, Registry,
+        mangaupdates::{AnimeNotes, pick_series},
+    },
 };
 
 const FEED_KEY: &str = "mangaupdates:feed";
@@ -17,6 +24,17 @@ const FEED_KEY: &str = "mangaupdates:feed";
 const MAX_PAGES: u32 = 7;
 /// Сколько серий ищем и сколько историй загружаем за прогон: это поисковые запросы, у источника они самые дорогие.
 const PER_RUN: i64 = 4;
+
+/// Манга `t`, по которой снято аниме из чьего-то дневника или из самых известных: ради остальных источник не беспокоим.
+macro_rules! has_known_anime {
+    () => {
+        "exists (select 1 from catalog.v_anime_sources v join catalog.titles a on a.id = v.anime_id
+                 where v.manga_id = t.id
+                   and (a.members >= (select min(top.members) from (select members from catalog.titles
+                                      where media_type = 'anime' order by members desc limit 1000) top)
+                        or exists (select 1 from diary.entries e where e.title_id = a.id)))"
+    };
+}
 
 fn stop(job: &str, err: &ProviderError) {
     tracing::warn!(provider = PROVIDER, job, error = %err, "provider is not available now, run stopped");
@@ -76,7 +94,7 @@ struct Unlinked {
     year: Option<i32>,
 }
 
-/// Поиск серий по названию. Сначала манга из дневников, потом самая известная; ненайденную ищем снова через три месяца. Новеллы не ищем: главы у них свои.
+/// Поиск серий по названию: выходящая манга и та, по которой снято известное аниме. Сначала манга из дневников, потом самая известная; ненайденную ищем снова через три месяца. Новеллы не ищем: главы у них свои.
 pub async fn link_series(db: &PgPool, reg: &Registry) -> Result<usize> {
     let Some(p) = source(reg) else { return Ok(0) };
     let Some(feed) = p.chapters() else {
@@ -87,7 +105,9 @@ pub async fn link_series(db: &PgPool, reg: &Registry) -> Result<usize> {
                 array(select n.name from catalog.title_names n where n.title_id = t.id) || t.name_orig as names
          from catalog.titles t
          left join catalog.chapter_lookups l on l.title_id = t.id
-         where t.media_type = 'manga' and t.release_status = 'ongoing' and ",
+         where t.media_type = 'manga' and (t.release_status = 'ongoing' or ",
+        has_known_anime!(),
+        ") and ",
         visible_any!("t"),
         " and coalesce(t.kind, '') not in ('light_novel', 'novel', 'doujin')
            and (l.searched_at is null or l.searched_at < now() - interval '90 days')
@@ -160,6 +180,41 @@ pub async fn load_history(db: &PgPool, reg: &Registry) -> Result<usize> {
         .bind(title_id)
         .execute(db)
         .await?;
+    }
+    Ok(saved)
+}
+
+/// До каких глав дошло аниме: раз в месяц на мангу. Источник просит не копировать его целиком, поэтому спрашиваем только о том, что у нас смотрят.
+pub async fn load_coverage(db: &PgPool, reg: &Registry) -> Result<usize> {
+    let Some(p) = source(reg) else { return Ok(0) };
+    let Some(feed) = p.chapters() else {
+        return Ok(0);
+    };
+    let due: Vec<(i64, String)> = sqlx::query_as(concat!(
+        "select t.id, x.external_id from catalog.titles t
+         join catalog.title_external_ids x on x.title_id = t.id and x.provider = 'mangaupdates'
+         left join catalog.anime_coverage c on c.title_id = t.id
+         where t.media_type = 'manga' and (c.checked_at is null or c.checked_at < now() - interval '30 days') and ",
+        visible_any!("t"),
+        " and ",
+        has_known_anime!(),
+        " order by c.checked_at nulls first, t.members desc, t.id limit $1"
+    ))
+    .bind(PER_RUN)
+    .fetch_all(db)
+    .await?;
+    let mut saved = 0;
+    for (title_id, series) in due {
+        let notes = match feed.anime_notes(Call::worker(), &series).await {
+            Ok(notes) => notes,
+            Err(ProviderError::NotFound) => AnimeNotes::default(),
+            Err(err) => {
+                stop("anime_coverage", &err);
+                break;
+            }
+        };
+        saved += usize::from(!notes.end.is_empty());
+        adaptation::store_notes(db, title_id, &notes).await?;
     }
     Ok(saved)
 }

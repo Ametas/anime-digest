@@ -2605,6 +2605,38 @@ export interface components {
             seal?: string | null;
             text: string;
         };
+        /** @description Какие главы рассказало аниме. Данные MangaUpdates: показываем со ссылкой `url`. */
+        AnimeCoverage: {
+            /** @description Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё. */
+            differs: boolean;
+            /** Format: double */
+            from?: number | null;
+            /**
+             * Format: double
+             * @description С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
+             */
+            next?: number | null;
+            /**
+             * Format: double
+             * @description Глава, на которой аниме остановилось; `null` — известен только том.
+             */
+            to?: number | null;
+            /**
+             * Format: int32
+             * @description Сколько глав всего: у завершённой — итог, у выходящей — последняя известная.
+             */
+            total?: number | null;
+            url?: string | null;
+            /** Format: int32 */
+            volume?: number | null;
+        };
+        /** @description Манга (манхва, ранобэ), по которой снято аниме. */
+        AnimeSource: {
+            coverage?: components["schemas"]["AnimeCoverage"] | null;
+            /** @description Уже есть в дневнике пользователя. */
+            in_diary: boolean;
+            title: components["schemas"]["TitleBrief"];
+        };
         Appearance: {
             /** @description Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю. */
             fx: boolean;
@@ -4999,6 +5031,8 @@ export interface components {
             title: components["schemas"]["TitleDetails"];
         };
         TitleDetails: {
+            /** @description Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен. */
+            adapted_from?: components["schemas"]["AnimeSource"][];
             /** @description Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает). */
             age_rating?: string | null;
             /** Format: date */

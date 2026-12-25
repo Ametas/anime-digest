@@ -5,6 +5,7 @@
 mod achievements;
 mod admin_access;
 mod admin_panel;
+mod anime_manga;
 mod arena;
 mod catalog;
 mod catalog_admin;

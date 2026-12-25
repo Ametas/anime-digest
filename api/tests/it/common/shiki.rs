@@ -39,6 +39,9 @@ pub struct Fixture {
     pub score: String,
     /// Отметка `isCensored` у тайтла без взрослых жанров, как у «Тетради смерти».
     pub marked: bool,
+    /// Манга и ранобэ, по которым снято аниме, и откуда сюжет.
+    pub sources: Vec<i64>,
+    pub origin: String,
 }
 
 impl Fixture {
@@ -60,6 +63,8 @@ impl Fixture {
             aired_on: "2020-04-01".into(),
             score: "7.50".into(),
             marked: false,
+            sources: vec![],
+            origin: "manga".into(),
         }
     }
     pub fn episodes(mut self, total: i64, aired: i64) -> Self {
@@ -85,6 +90,12 @@ impl Fixture {
     }
     pub fn next_episode(mut self, at: &str) -> Self {
         self.next_episode_at = Some(at.into());
+        self
+    }
+    /// Снято по манге с этими номерами; `year` — когда вышло.
+    pub fn based_on(mut self, manga: &[i64], year: i32) -> Self {
+        self.sources = manga.to_vec();
+        self.aired_on = format!("{year}-04-01");
         self
     }
     pub fn marked(mut self) -> Self {
@@ -123,7 +134,8 @@ impl Fixture {
             "poster": {"originalUrl": format!("/uploads/poster/animes/{}/original.jpeg", self.id), "mainUrl": null},
             "genres": self.genres.iter().map(|(id, n, r)| json!({"id": id.to_string(), "name": n, "russian": r, "kind": "genre"})).collect::<Vec<_>>(),
             "description": "[b]Описание[/b] тайтла",
-            "statusesStats": [{"status": "planned", "count": self.members}]
+            "statusesStats": [{"status": "planned", "count": self.members}], "origin": self.origin,
+            "related": self.sources.iter().map(|id| json!({"relationKind": "adaptation", "manga": {"id": id.to_string()}})).collect::<Vec<_>>()
         })
     }
 

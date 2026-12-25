@@ -99,8 +99,9 @@ func kindShort(lang string, kind *string) string {
 
 // cardTail — строки карточки, которые относятся к дневнику (статус, прогресс, оценка, заметка), обычным текстом.
 func cardTail(lang string, c cardData) []string {
+	book := bookLines(lang, c)
 	if !c.InDiary {
-		return nil
+		return book
 	}
 	lines := []string{i18n.T(lang, "diary.card_status", "status", statusIn(lang, c.Media, c.Status))}
 	if !c.announced() {
@@ -118,7 +119,7 @@ func cardTail(lang string, c cardData) []string {
 	if c.AdvisedBy != "" {
 		lines = append(lines, i18n.T(lang, "diary.advised_"+c.AdvisedBy))
 	}
-	return lines
+	return append(lines, book...)
 }
 
 // cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам). Блоки сверху вниз:
@@ -161,6 +162,9 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		b.WriteString("<p><b>" + spa.HTMLEscape(head) + "</b></p>")
 	}
 	b.WriteString(spa.RichTable(rows...))
+	for _, line := range bookLines(lang, c) {
+		b.WriteString("<p>" + spa.HTMLEscape(line) + "</p>")
+	}
 
 	if c.InDiary {
 		// Три колонки: подпись, значение и маленькая кнопка-карандаш (если она есть), которая открывает редактирование этой строки.

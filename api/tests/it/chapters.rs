@@ -11,7 +11,7 @@ use crate::{
 use anime_api::jobs::{chapters, notify};
 use axum::{
     Json, Router,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::{HeaderMap, Method, StatusCode},
     routing::{get, post},
 };
@@ -25,15 +25,17 @@ const FANS: i64 = 3_575_725_045;
 const BERSERK: i64 = 51_239_621_230;
 
 #[derive(Default)]
-struct Source {
+pub(crate) struct Source {
     /// Релизы ленты: серия, глава, группа, сколько минут назад.
     releases: Vec<(i64, &'static str, i64, i64)>,
     /// Ответ поиска серий: номер, название, вид, год.
     series: Vec<(i64, &'static str, &'static str, &'static str)>,
-    requests: Vec<String>,
+    /// Заметки об аниме: серия → `{"anime": …, "latest_chapter": …}`.
+    pub(crate) notes: std::collections::HashMap<i64, Value>,
+    pub(crate) requests: Vec<String>,
     agents: Vec<String>,
 }
-type Shared = Arc<Mutex<Source>>;
+pub(crate) type Shared = Arc<Mutex<Source>>;
 
 fn release(&(series, chapter, group, ago): &(i64, &'static str, i64, i64)) -> Value {
     let at = chrono::Utc::now().timestamp() - ago * 60;
@@ -82,12 +84,19 @@ async fn search(State(s): State<Shared>, Json(b): Json<Value>) -> Json<Value> {
     Json(json!({"results": rows}))
 }
 
-async fn source() -> (Shared, String) {
+async fn series(State(s): State<Shared>, Path(id): Path<i64>) -> Json<Value> {
+    let mut s = s.lock().unwrap();
+    s.requests.push(format!("notes {id}"));
+    Json(s.notes.get(&id).cloned().unwrap_or(json!({})))
+}
+
+pub(crate) async fn source() -> (Shared, String) {
     let state = Shared::default();
     let app = Router::new()
         .route("/releases/days", get(days))
         .route("/releases/search", post(history))
         .route("/series/search", post(search))
+        .route("/series/{id}", get(series))
         .with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -95,7 +104,7 @@ async fn source() -> (Shared, String) {
     (state, url)
 }
 
-async fn start(pool: &PgPool, shiki: &MockShiki, url: &str) -> TestApp {
+pub(crate) async fn start(pool: &PgPool, shiki: &MockShiki, url: &str) -> TestApp {
     TestApp::with_vars(
         pool.clone(),
         &[

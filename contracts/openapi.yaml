@@ -8622,6 +8622,64 @@ components:
         text:
           type: string
       additionalProperties: false
+    AnimeCoverage:
+      type: object
+      description: 'Какие главы рассказало аниме. Данные MangaUpdates: показываем со ссылкой `url`.'
+      required:
+      - differs
+      properties:
+        differs:
+          type: boolean
+          description: 'Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё.'
+        from:
+          type:
+          - number
+          - 'null'
+          format: double
+        next:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
+        to:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Глава, на которой аниме остановилось; `null` — известен только том.
+        total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Сколько глав всего: у завершённой — итог, у выходящей — последняя известная.'
+        url:
+          type:
+          - string
+          - 'null'
+        volume:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    AnimeSource:
+      type: object
+      description: Манга (манхва, ранобэ), по которой снято аниме.
+      required:
+      - title
+      - in_diary
+      properties:
+        coverage:
+          oneOf:
+          - $ref: '#/components/schemas/AnimeCoverage'
+            description: Какие главы рассказало именно это аниме; `null` — не знаем.
+          - type: 'null'
+        in_diary:
+          type: boolean
+          description: Уже есть в дневнике пользователя.
+        title:
+          $ref: '#/components/schemas/TitleBrief'
     Appearance:
       type: object
       required:
@@ -16827,6 +16885,11 @@ components:
       - links
       - sources
       properties:
+        adapted_from:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeSource'
+          description: 'Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен.'
         age_rating:
           type:
           - string

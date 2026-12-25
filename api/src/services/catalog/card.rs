@@ -6,6 +6,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
+    adaptation::{self, AnimeSource},
     brief::MangaBrief,
     chapters::{self, LatestChapter},
     personal, upcoming,
@@ -62,6 +63,9 @@ pub struct TitleDetails {
     /// Манга: последняя официальная глава на английском (MangaUpdates). Поля нет — таких релизов не знаем.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub latest_chapter: Option<LatestChapter>,
+    /// Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub adapted_from: Vec<AnimeSource>,
 }
 
 /// Ссылка на тайтл у источника.
@@ -195,6 +199,10 @@ pub async fn card(
         Some(_) => chapters::latest(db, r.id).await?,
         None => None,
     };
+    let adapted_from = match &manga {
+        Some(_) => Vec::new(),
+        None => adaptation::sources(db, providers, user_id, r.id).await?,
+    };
     let mut card = TitleCard {
         title: TitleDetails {
             id: r.id,
@@ -222,6 +230,7 @@ pub async fn card(
             chosen_source: None,
             manga,
             latest_chapter,
+            adapted_from,
         },
         entry,
         dub_subscription_available,

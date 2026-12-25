@@ -6,7 +6,7 @@ use crate::{
     manga::{manga, reader},
 };
 use anime_api::{
-    jobs::catalog::{CatalogConfig, sync_manga_sequels, sync_manga_titles, sync_popular_page},
+    jobs::catalog::{CatalogConfig, sync_linked_manga, sync_manga_titles, sync_popular_page},
     services::recommend::co_watch_sync,
 };
 use axum::http::{Method, StatusCode};
@@ -387,7 +387,7 @@ async fn a_sequel_missing_from_the_catalog_is_fetched_for_readers(pool: PgPool) 
         refresh_after_secs: 0.0,
         ..CatalogConfig::default()
     };
-    let fetch = || sync_manga_sequels(&app.pool, &app.providers, &cfg);
+    let fetch = || sync_linked_manga(&app.pool, &app.providers, &cfg);
     let asked = || mock.count("/api/graphql");
     let before = asked();
     assert_eq!(fetch().await.unwrap(), 0);

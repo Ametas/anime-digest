@@ -332,7 +332,7 @@ pub async fn run(
             &stats.catalog,
             || j.with_sources(async {
                 let titles = catalog::sync_manga_titles(db, registry, &cfg.catalog).await?;
-                Ok(titles + catalog::sync_manga_sequels(db, registry, &cfg.catalog).await?)
+                Ok(titles + catalog::sync_linked_manga(db, registry, &cfg.catalog).await?)
             })
         ),
         j.every(
@@ -347,7 +347,8 @@ pub async fn run(
             &stats.catalog,
             || j.with_sources(async {
                 let linked = chapters::link_series(db, registry).await?;
-                Ok(linked + chapters::load_history(db, registry).await?)
+                let saved = chapters::load_history(db, registry).await?;
+                Ok(linked + saved + chapters::load_coverage(db, registry).await?)
             })
         ),
         j.every(

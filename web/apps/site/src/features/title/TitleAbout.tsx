@@ -3,7 +3,7 @@ import type { components } from '@anime-hub/api/site';
 import { Badge, Button, ExternalLink } from '@anime-hub/ui';
 import { useState } from 'react';
 import { ShareTitle, TitleFriends } from '../friends';
-import { LevelBars, TagBadges } from '../diary';
+import { LevelBars, ReadOn, TagBadges } from '../diary';
 import { mediaOf, wordsFor } from '../media';
 import styles from './TitleScreen.module.css';
 
@@ -61,6 +61,7 @@ export function TitleAbout({ card, guest }: { card: Card; guest: boolean }) {
     <div className={styles.grid}>
       <div className={styles.main}>
         {title.description && <About text={title.description} />}
+        <ReadOn sources={title.adapted_from} heading="h2" className={styles.sec} />
         {(title.genres.length > 0 || card.tags.length > 0) && (
           <section className={styles.sec} aria-label={t('titlePage.genres')}>
             <h2>{t('titlePage.genres')}</h2>

@@ -16,7 +16,7 @@ use super::{
 
 const FIELDS: &str = "id malId name russian english japanese synonyms kind rating score status episodes episodesAired duration \
     airedOn { date } nextEpisodeAt isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
-    statusesStats { status count } franchise";
+    statusesStats { status count } franchise origin related { relationKind manga { id } }";
 /// То же для манги: главы и тома вместо серий, возрастного рейтинга и расписания нет.
 const MANGA_FIELDS: &str = "id malId name russian english japanese synonyms kind score status chapters volumes \
     airedOn { date } isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
@@ -195,11 +195,11 @@ pub fn parse_news(json: &Value, base: &str) -> Result<Vec<NewsItem>, String> {
         .collect())
 }
 
-/// Номера манги, которая продолжает эту (`related { relationKind manga { id } }`).
-fn sequels(related: &[Value]) -> Vec<String> {
+/// Номера манги, связанной так, как названо (`related { relationKind manga { id } }`).
+fn manga_ids(related: &[Value], kind: &str) -> Vec<String> {
     let mut ids: Vec<String> = related
         .iter()
-        .filter(|r| r["relationKind"] == "sequel")
+        .filter(|r| r["relationKind"] == kind)
         .filter_map(|r| s(r.get("manga")?, "id").map(str::to_string))
         .collect();
     ids.sort_unstable();
@@ -849,6 +849,12 @@ pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<Source
         score.is_some(),
     ));
 
+    // у манги важны продолжения, у аниме — первоисточник; связи у обоих в одном поле
+    let related = |of: MediaType| {
+        (media == of)
+            .then(|| el.get("related").and_then(Value::as_array))
+            .flatten()
+    };
     Ok(SourceTitle {
         provider: "shikimori".into(),
         external_id: id.to_string(),
@@ -913,10 +919,9 @@ pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<Source
             })
             .unwrap_or_default(),
         franchise: s(el, "franchise").map(str::to_string),
-        sequels: (media == MediaType::Manga)
-            .then(|| el.get("related").and_then(Value::as_array))
-            .flatten()
-            .map(|r| sequels(r)),
+        sequels: related(MediaType::Manga).map(|r| manga_ids(r, "sequel")),
+        adapted_from: related(MediaType::Anime).map(|r| manga_ids(r, "adaptation")),
+        origin: s(el, "origin").map(str::to_string),
         chapters_id: (media == MediaType::Manga)
             .then(|| el.get("externalLinks").and_then(Value::as_array))
             .flatten()

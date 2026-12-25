@@ -162,6 +162,7 @@ func (b *Bot) applyFranchiseSource(ctx context.Context, s *botmw.Session, cur ms
 func (b *Bot) entryView(ctx context.Context, s *botmw.Session, e *apiclient.Entry, back string) View {
 	c := cardFromEntry(e)
 	b.fillCardExtras(ctx, &c)
+	b.fillBook(ctx, &c)
 	// В ответе дневника флагов озвучки нет: берём то, что API сообщил при показе карточки этого тайтла.
 	if avail, sub, ok, _ := b.store.Dub(context.Background(), s.TelegramID, e.Title.Id); ok {
 		c.DubAvailable, c.DubSubscribed = avail, sub

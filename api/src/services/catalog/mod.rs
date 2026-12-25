@@ -4,6 +4,7 @@
 //! Какие тайтлы можно показывать, решает только [`visibility`] (SQL-предикат `visible!`): 18+, скрытые и непроверенные
 //! тайтлы не попадают ни в поиск, ни в карточку, ни в дневник.
 
+pub mod adaptation;
 pub mod admin;
 pub mod admin_coverage;
 pub mod admission;

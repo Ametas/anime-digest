@@ -1546,6 +1546,35 @@ type AiTurn struct {
 	Text string  `json:"text"`
 }
 
+// AnimeCoverage Какие главы рассказало аниме. Данные MangaUpdates: показываем со ссылкой `url`.
+type AnimeCoverage struct {
+	// Differs Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё.
+	Differs bool     `json:"differs"`
+	From    *float64 `json:"from"`
+
+	// Next С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
+	Next *float64 `json:"next"`
+
+	// To Глава, на которой аниме остановилось; `null` — известен только том.
+	To *float64 `json:"to"`
+
+	// Total Сколько глав всего: у завершённой — итог, у выходящей — последняя известная.
+	Total  *int32  `json:"total"`
+	Url    *string `json:"url"`
+	Volume *int32  `json:"volume"`
+}
+
+// AnimeSource Манга (манхва, ранобэ), по которой снято аниме.
+type AnimeSource struct {
+	Coverage *AnimeCoverage `json:"coverage"`
+
+	// InDiary Уже есть в дневнике пользователя.
+	InDiary bool `json:"in_diary"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
 // Appearance defines model for Appearance.
 type Appearance struct {
 	// Fx Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю.
@@ -5734,6 +5763,9 @@ type TitleCard struct {
 
 // TitleDetails defines model for TitleDetails.
 type TitleDetails struct {
+	// AdaptedFrom Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен.
+	AdaptedFrom *[]AnimeSource `json:"adapted_from,omitempty"`
+
 	// AgeRating Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
 	AgeRating *string             `json:"age_rating"`
 	AiredOn   *openapi_types.Date `json:"aired_on"`

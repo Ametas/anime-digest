@@ -48,6 +48,9 @@ type cardData struct {
 	VolumesTotal *int32
 	Volumes      int32
 
+	// Source — манга, по которой снято аниме, и до какой главы оно дошло (nil — не знаем или это манга).
+	Source *apiclient.AnimeSource
+
 	InDiary  bool
 	Status   apiclient.Status
 	Progress int32
@@ -86,7 +89,7 @@ func cardFromTitle(c *apiclient.TitleCard) cardData {
 	t := c.Title
 	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
+		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId, Source: bookOf(t.AdaptedFrom)}
 	if e := c.Entry; e != nil {
 		d.InDiary, d.Status, d.Progress, d.Rating, d.Note = true, e.Status, e.Progress, e.Rating, e.Note
 		d.AdvisedBy = adviser(e.AdvisedBy)
@@ -172,7 +175,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	v := cardScreen(lang, c, head, inline, edit)
 	if o.JustCompleted && c.InDiary {
-		v.Rows = ratingRows(lang, id, back, c.Rating != nil)
+		v.Rows = appendBook(lang, ratingRows(lang, id, back, c.Rating != nil), c)
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.rating_skip"), actTitle, id, back)))
 		return v
 	}
@@ -187,6 +190,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 		v.Rows = appendNotify(lang, v.Rows, c, id, back)
 		v.Rows = appendDub(lang, v.Rows, c, id, back)
 		v.Rows = appendFranchise(lang, v.Rows, c)
+		v.Rows = appendBook(lang, v.Rows, c)
 		v.Rows = appendShare(lang, v.Rows, c, id, back)
 		return v
 	}
@@ -231,6 +235,7 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	v.Rows = appendNotify(lang, v.Rows, c, id, back)
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
+	v.Rows = appendBook(lang, v.Rows, c)
 	v.Rows = appendShare(lang, v.Rows, c, id, back)
 	v.Rows = append(v.Rows, row(remove))
 	return v
