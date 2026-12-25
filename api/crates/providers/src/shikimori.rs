@@ -362,6 +362,10 @@ fn calendar_preserves_episode_and_offset() {
 
 #[async_trait]
 impl MangaCatalog for ShikimoriProvider {
+    async fn manga_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError> {
+        self.list_of(MediaType::Manga, call, user).await
+    }
+
     async fn search_manga(
         &self,
         call: Call,
@@ -548,6 +552,18 @@ impl Provider for ShikimoriProvider {
     }
 
     async fn user_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError> {
+        self.list_of(MediaType::Anime, call, user).await
+    }
+}
+
+impl ShikimoriProvider {
+    /// Публичный список раздела по нику.
+    async fn list_of(
+        &self,
+        media: MediaType,
+        call: Call,
+        user: &str,
+    ) -> Result<Page<ListEntry>, ProviderError> {
         // Ник кодируется как сегмент пути; `is_nickname=1` — искать по нику, а не по числовому id.
         let profile = self
             .get_json(
@@ -560,9 +576,9 @@ impl Provider for ShikimoriProvider {
             .get("id")
             .and_then(Value::as_i64)
             .ok_or_else(|| ProviderError::BadResponse("user without id".into()))?;
-        let all = self.rates(call, user_id, None).await?;
+        let all = self.rates(media, call, user_id, None).await?;
         // Shikimori сам не отдаёт взрослое при censored=true: чего нет во втором списке, то 18+.
-        let safe = self.rates(call, user_id, Some(true)).await?;
+        let safe = self.rates(media, call, user_id, Some(true)).await?;
         let safe_ids: std::collections::HashSet<String> =
             safe.items.iter().map(|e| e.external_id.clone()).collect();
         let mut page = all;
@@ -571,11 +587,10 @@ impl Provider for ShikimoriProvider {
         }
         Ok(page)
     }
-}
 
-impl ShikimoriProvider {
     async fn rates(
         &self,
+        media: MediaType,
         call: Call,
         user_id: i64,
         censored: Option<bool>,
@@ -590,16 +605,20 @@ impl ShikimoriProvider {
                 query.push(("censored", c.to_string()));
             }
             let json = self
-                .get_json(call, &format!("/api/users/{user_id}/anime_rates"), &query)
+                .get_json(
+                    call,
+                    &format!("/api/users/{user_id}/{}_rates", media.as_str()),
+                    &query,
+                )
                 .await?;
             let rows = json
                 .as_array()
-                .ok_or_else(|| ProviderError::BadResponse("anime_rates is not an array".into()))?;
+                .ok_or_else(|| ProviderError::BadResponse("rates is not an array".into()))?;
             for row in rows {
-                match parse_rate(row) {
+                match parse_rate_of(media, row) {
                     Ok(e) => out.items.push(e),
                     Err(error) => out.bad.push(BadRecord {
-                        external_id: row.pointer("/anime/id").map(|v| v.to_string()),
+                        external_id: row[media.as_str()].get("id").map(|v| v.to_string()),
                         error,
                         payload: row.clone(),
                     }),
@@ -849,14 +868,19 @@ pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<Source
 
 /// Запись списка пользователя (REST `anime_rates`).
 pub fn parse_rate(row: &Value) -> Result<ListEntry, String> {
-    let id = row
-        .pointer("/anime/id")
+    parse_rate_of(MediaType::Anime, row)
+}
+
+/// То же для раздела: у манги (`manga_rates`, в том же списке и ранобэ) прогресс — главы, тома отдельно.
+pub fn parse_rate_of(media: MediaType, row: &Value) -> Result<ListEntry, String> {
+    let id = row[media.as_str()]
+        .get("id")
         .and_then(|v| {
             v.as_i64()
                 .map(|n| n.to_string())
                 .or_else(|| v.as_str().map(str::to_string))
         })
-        .ok_or("rate without anime id")?;
+        .ok_or("rate without a title id")?;
     let status = match row.get("status").and_then(Value::as_str) {
         Some("planned") => ListStatus::Planned,
         Some("watching" | "rewatching") => ListStatus::Watching,
@@ -866,14 +890,19 @@ pub fn parse_rate(row: &Value) -> Result<ListEntry, String> {
         other => return Err(format!("unknown rate status {other:?}")),
     };
     let score = row.get("score").and_then(Value::as_i64).unwrap_or(0);
+    let count = |key: &str| int(row, key).unwrap_or(0).clamp(0, i32::MAX as i64) as i32;
     Ok(ListEntry {
         external_id: id,
         status,
-        progress: row
-            .get("episodes")
-            .and_then(Value::as_i64)
-            .unwrap_or(0)
-            .clamp(0, i32::MAX as i64) as i32,
+        progress: count(match media {
+            MediaType::Anime => "episodes",
+            MediaType::Manga => "chapters",
+        }),
+        volumes: if media.is_anime() {
+            0
+        } else {
+            count("volumes")
+        },
         rating: (1..=10).contains(&score).then_some(score as i16),
         note: row
             .get("text")
@@ -1133,5 +1162,19 @@ mod tests {
         );
         let back: SourceTitle = serde_json::from_value(v).unwrap();
         assert_eq!(back.media, MediaType::Anime);
+    }
+
+    /// Живой ответ `manga_rates` от 25.12.2026, сокращённый: в одном списке с мангой приходит и ранобэ, раздел `anime` пуст.
+    #[test]
+    fn a_manga_rate_keeps_chapters_and_volumes() {
+        let row = json!({"id": 26019, "score": 8, "status": "watching", "episodes": null, "volumes": 3, "chapters": 178, "text": null,
+            "anime": null, "manga": {"id": 105, "name": "Kekkaishi", "kind": "light_novel", "chapters": 345}});
+        let e = parse_rate_of(MediaType::Manga, &row).unwrap();
+        assert_eq!(e.external_id, "105");
+        assert_eq!((e.progress, e.volumes, e.rating), (178, 3, Some(8)));
+        assert!(
+            parse_rate(&row).is_err(),
+            "манга в список аниме не попадает"
+        );
     }
 }

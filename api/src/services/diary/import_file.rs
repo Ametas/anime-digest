@@ -11,7 +11,7 @@ use std::io::Read;
 
 use flate2::read::GzDecoder;
 
-use crate::services::providers::{ListEntry, ListStatus};
+use crate::services::providers::{ListEntry, ListStatus, MediaType};
 
 /// Наибольший принимаемый файл: столько боты Telegram могут скачать.
 pub const MAX_UPLOAD_BYTES: usize = 20 * 1024 * 1024;
@@ -26,7 +26,7 @@ const NODES_LIMIT: u32 = 2_000_000;
 pub enum FileError {
     /// Не XML, не MyAnimeList-экспорт или нечитаемый (в том числе DOCTYPE и битый gzip).
     NotMalXml,
-    /// Экспорт списка манги.
+    /// Экспорт списка манги, а манга выключена (или неизвестный раздел).
     NotAnime,
     /// Слишком большой после распаковки, слишком много узлов или записей.
     TooBig,
@@ -45,15 +45,16 @@ impl FileError {
     }
 }
 
-/// Результат разбора: записи и сколько записей пропущено (без id MAL или с непонятным статусом).
+/// Результат разбора: чей это список, записи и сколько записей пропущено (без id MAL или с непонятным статусом).
 #[derive(Debug, PartialEq)]
 pub struct Parsed {
+    pub media: MediaType,
     pub entries: Vec<ListEntry>,
     pub skipped: usize,
 }
 
-/// Разбирает файл: gzip определяется по сигнатуре, иначе читается как обычный XML.
-pub fn parse(bytes: &[u8]) -> Result<Parsed, FileError> {
+/// Разбирает файл (`manga` — принимать ли список манги: функция может быть выключена): gzip определяется по сигнатуре, иначе читается как обычный XML.
+pub fn parse(bytes: &[u8], manga: bool) -> Result<Parsed, FileError> {
     if bytes.len() > MAX_UPLOAD_BYTES {
         return Err(FileError::TooBig);
     }
@@ -87,18 +88,19 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, FileError> {
     if root.tag_name().name() != "myanimelist" {
         return Err(FileError::NotMalXml);
     }
-    if let Some(kind) = child_text(root, "myinfo", "user_export_type")
-        && kind.trim() != "1"
-    {
-        return Err(FileError::NotAnime);
-    }
+    // раздел называет сам файл: 1 — аниме, 2 — манга; без отметки считаем аниме
+    let media = match child_text(root, "myinfo", "user_export_type").map(str::trim) {
+        None | Some("1") => MediaType::Anime,
+        Some("2") if manga => MediaType::Manga,
+        Some(_) => return Err(FileError::NotAnime),
+    };
     let mut entries = Vec::new();
     let mut skipped = 0;
-    for anime in root
+    for title in root
         .children()
-        .filter(|n| n.is_element() && n.tag_name().name() == "anime")
+        .filter(|n| n.is_element() && n.tag_name().name() == media.as_str())
     {
-        match entry(anime) {
+        match entry(media, title) {
             Some(e) => entries.push(e),
             None => skipped += 1,
         }
@@ -109,7 +111,11 @@ pub fn parse(bytes: &[u8]) -> Result<Parsed, FileError> {
     if entries.is_empty() {
         return Err(FileError::Empty);
     }
-    Ok(Parsed { entries, skipped })
+    Ok(Parsed {
+        media,
+        entries,
+        skipped,
+    })
 }
 
 fn child_text<'a>(node: roxmltree::Node<'a, 'a>, parent: &str, name: &str) -> Option<&'a str> {
@@ -134,40 +140,49 @@ fn status_of(raw: &str) -> Option<ListStatus> {
         .flat_map(char::to_lowercase)
         .collect();
     match key.as_str() {
-        "1" | "watching" | "currentlywatching" | "rewatching" | "current" => {
-            Some(ListStatus::Watching)
-        }
+        "1" | "watching" | "currentlywatching" | "rewatching" | "current" | "reading"
+        | "currentlyreading" | "rereading" => Some(ListStatus::Watching),
         "2" | "completed" => Some(ListStatus::Completed),
         "3" | "onhold" => Some(ListStatus::OnHold),
         "4" | "dropped" => Some(ListStatus::Dropped),
-        "6" | "plantowatch" | "planned" => Some(ListStatus::Planned),
+        "6" | "plantowatch" | "plantoread" | "planned" => Some(ListStatus::Planned),
         _ => None,
     }
 }
 
-fn entry(anime: roxmltree::Node) -> Option<ListEntry> {
-    let id = text_of(anime, "series_animedb_id")?.trim();
+fn entry(media: MediaType, title: roxmltree::Node) -> Option<ListEntry> {
+    let (id, progress) = match media {
+        MediaType::Anime => ("series_animedb_id", "my_watched_episodes"),
+        MediaType::Manga => ("manga_mangadb_id", "my_read_chapters"),
+    };
+    let id = text_of(title, id)?.trim();
     if id.is_empty() || id.len() > 9 || !id.bytes().all(|b| b.is_ascii_digit()) || id == "0" {
         return None;
     }
     // Shikimori кладёт свой статус отдельно: он точнее, когда `my_status` непонятен.
-    let status = text_of(anime, "my_status")
+    let status = text_of(title, "my_status")
         .and_then(status_of)
-        .or_else(|| text_of(anime, "shiki_status").and_then(status_of))?;
+        .or_else(|| text_of(title, "shiki_status").and_then(status_of))?;
     let int = |name: &str| {
-        text_of(anime, name)
+        text_of(title, name)
             .and_then(|t| t.trim().parse::<i64>().ok())
             .unwrap_or(0)
     };
+    let count = |name: &str| int(name).clamp(0, i64::from(i32::MAX)) as i32;
     Some(ListEntry {
         external_id: id.to_string(),
         status,
-        progress: int("my_watched_episodes").clamp(0, i64::from(i32::MAX)) as i32,
+        progress: count(progress),
+        volumes: if media.is_anime() {
+            0
+        } else {
+            count("my_read_volumes")
+        },
         // 0 — «без оценки»; MAL ставит от 1 до 10
         rating: Some(int("my_score"))
             .filter(|s| (1..=10).contains(s))
             .map(|s| s as i16),
-        note: text_of(anime, "my_comments")
+        note: text_of(title, "my_comments")
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .map(str::to_string),
@@ -212,7 +227,7 @@ mod tests {
             item("8", "1", "3", "11", ""),
         ]
         .concat());
-        let p = parse(body.as_bytes()).unwrap();
+        let p = parse(body.as_bytes(), false).unwrap();
         let got: Vec<(&str, ListStatus, i32, Option<i16>)> = p
             .entries
             .iter()
@@ -247,7 +262,7 @@ mod tests {
             "<anime><series_animedb_id>3</series_animedb_id><my_status/></anime>".to_string(),
         ]
         .concat());
-        let p = parse(body.as_bytes()).unwrap();
+        let p = parse(body.as_bytes(), false).unwrap();
         assert_eq!(p.entries.len(), 1);
         assert_eq!(p.skipped, 5);
     }
@@ -258,7 +273,7 @@ mod tests {
             "<anime><series_animedb_id>9</series_animedb_id><my_status>?</my_status><shiki_status>rewatching</shiki_status></anime>",
         );
         assert_eq!(
-            parse(body.as_bytes()).unwrap().entries[0].status,
+            parse(body.as_bytes(), false).unwrap().entries[0].status,
             ListStatus::Watching
         );
     }
@@ -266,32 +281,32 @@ mod tests {
     #[test]
     fn gzip_and_bom_are_accepted() {
         let body = xml(&item("1", "Completed", "1", "5", ""));
-        assert_eq!(parse(&gz(body.as_bytes())).unwrap().entries.len(), 1);
+        assert_eq!(parse(&gz(body.as_bytes()), false).unwrap().entries.len(), 1);
         let bom = format!("\u{feff}{body}");
-        assert_eq!(parse(bom.as_bytes()).unwrap().entries.len(), 1);
+        assert_eq!(parse(bom.as_bytes(), false).unwrap().entries.len(), 1);
     }
 
     #[test]
     fn a_manga_export_a_foreign_xml_and_garbage_are_rejected_with_codes() {
         let manga = "<myanimelist><myinfo><user_export_type>2</user_export_type></myinfo><manga/></myanimelist>";
-        assert_eq!(parse(manga.as_bytes()), Err(FileError::NotAnime));
-        assert_eq!(parse(b"<html></html>"), Err(FileError::NotMalXml));
-        assert_eq!(parse(b"not xml at all"), Err(FileError::NotMalXml));
-        assert_eq!(parse(&[0xff, 0xfe, 0x00]), Err(FileError::NotMalXml));
+        assert_eq!(parse(manga.as_bytes(), false), Err(FileError::NotAnime));
+        assert_eq!(parse(b"<html></html>", false), Err(FileError::NotMalXml));
+        assert_eq!(parse(b"not xml at all", false), Err(FileError::NotMalXml));
+        assert_eq!(parse(&[0xff, 0xfe, 0x00], false), Err(FileError::NotMalXml));
         assert_eq!(
-            parse(&[0x1f, 0x8b, 0x08, 0x00, 0x01]),
+            parse(&[0x1f, 0x8b, 0x08, 0x00, 0x01], false),
             Err(FileError::NotMalXml)
         );
-        assert_eq!(parse(xml("").as_bytes()), Err(FileError::Empty));
+        assert_eq!(parse(xml("").as_bytes(), false), Err(FileError::Empty));
         assert_eq!(FileError::NotMalXml.code(), "file_not_mal_xml");
     }
 
     #[test]
     fn doctype_and_entities_are_refused() {
         let bomb = "<?xml version=\"1.0\"?><!DOCTYPE myanimelist [<!ENTITY a \"aaaa\"><!ENTITY b \"&a;&a;&a;&a;\">]><myanimelist><myinfo><user_export_type>1</user_export_type></myinfo><anime><series_animedb_id>1</series_animedb_id><my_status>Completed</my_status><my_comments>&b;</my_comments></anime></myanimelist>";
-        assert_eq!(parse(bomb.as_bytes()), Err(FileError::NotMalXml));
+        assert_eq!(parse(bomb.as_bytes(), false), Err(FileError::NotMalXml));
         let external = "<?xml version=\"1.0\"?><!DOCTYPE x [<!ENTITY e SYSTEM \"file:///etc/passwd\">]><myanimelist>&e;</myanimelist>";
-        assert_eq!(parse(external.as_bytes()), Err(FileError::NotMalXml));
+        assert_eq!(parse(external.as_bytes(), false), Err(FileError::NotMalXml));
     }
 
     #[test]
@@ -299,14 +314,46 @@ mod tests {
         // 70 МБ нулей сжимаются в десятки килобайт: распаковка обрывается на потолке
         let bomb = gz(&vec![b'a'; 70 * 1024 * 1024]);
         assert!(bomb.len() < MAX_UPLOAD_BYTES);
-        assert_eq!(parse(&bomb), Err(FileError::TooBig));
+        assert_eq!(parse(&bomb, false), Err(FileError::TooBig));
         let many = xml(&(0..=MAX_ENTRIES)
             .map(|i| item(&(i + 1).to_string(), "Completed", "1", "5", ""))
             .collect::<String>());
-        assert_eq!(parse(many.as_bytes()), Err(FileError::TooBig));
+        assert_eq!(parse(many.as_bytes(), false), Err(FileError::TooBig));
         assert_eq!(
-            parse(&vec![b' '; MAX_UPLOAD_BYTES + 1]),
+            parse(&vec![b' '; MAX_UPLOAD_BYTES + 1], false),
             Err(FileError::TooBig)
         );
+    }
+
+    /// Строка из живой выгрузки Shikimori от 25.12.2026; у MyAnimeList те же поля.
+    #[test]
+    fn a_manga_export_keeps_chapters_and_volumes_when_manga_is_on() {
+        let one = |id: &str, status: &str| {
+            format!(
+                "<manga><series_title>Kekkaishi</series_title><series_volumes>35</series_volumes><manga_mangadb_id>{id}</manga_mangadb_id><my_read_volumes>12</my_read_volumes><my_read_chapters>178</my_read_chapters><my_score>7</my_score><my_status>{status}</my_status><shiki_status>{status}</shiki_status></manga>"
+            )
+        };
+        let file = format!(
+            "<myanimelist><myinfo><user_export_type>2</user_export_type></myinfo>{}{}{}</myanimelist>",
+            one("105", "Reading"),
+            one("2", "Plan to Read"),
+            item("9", "Completed", "1", "5", "")
+        );
+        let p = parse(file.as_bytes(), true).unwrap();
+        assert_eq!(p.media, MediaType::Manga);
+        let got: Vec<_> = p
+            .entries
+            .iter()
+            .map(|e| (e.external_id.as_str(), e.status, e.progress, e.volumes))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("105", ListStatus::Watching, 178, 12),
+                ("2", ListStatus::Planned, 178, 12)
+            ],
+            "аниме внутри списка манги не читаем"
+        );
+        assert_eq!(parse(file.as_bytes(), false), Err(FileError::NotAnime));
     }
 }

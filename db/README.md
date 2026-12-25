@@ -69,6 +69,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0085_site_visits` | посещения сайта: `hub.site_visits`, `hub.site_hits`, `hub.site_daily` (ниже) |
 | `0086_bot_mini_app` | `hub.bots.mini_app` — включён ли у бота главный миниапп |
 | `0087_manga` | манга: `titles.chapters_total` и `volumes_total`, статусы выхода `paused` и `discontinued`, `entries.progress_volumes`, событие `volumes`, лимит `diary.max_manga_entries` (500 на Free) |
+| `0088_manga_import` | импорт списка манги: раздел задачи `import_jobs.media_type`, прочитанные тома `import_items.progress_volumes` |
 
 ## Запуск и проверка
 

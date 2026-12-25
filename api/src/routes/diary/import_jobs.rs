@@ -33,7 +33,7 @@ pub struct ImportFileParams {
 }
 
 /// Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-/// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+/// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 /// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 /// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 #[utoipa::path(
@@ -62,7 +62,14 @@ pub async fn start_import_file(
         return Err(ApiError::invalid("file is larger than 20 MB"));
     }
     let name = params.name.unwrap_or_default();
-    let job = imports::start_file(&state.db, ctx.user_id, &name, body.to_vec()).await?;
+    let job = imports::start_file(
+        &state.db,
+        ctx.user_id,
+        &name,
+        body.to_vec(),
+        state.providers.config().manga.get(),
+    )
+    .await?;
     Ok((StatusCode::ACCEPTED, Json(job)))
 }
 

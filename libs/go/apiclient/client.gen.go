@@ -3097,6 +3097,9 @@ type ImportJob struct {
 	FinishedAt *time.Time         `json:"finished_at"`
 	Id         openapi_types.UUID `json:"id"`
 
+	// Media Чей список: `anime` или `manga`. У файла раздел определяется по нему самому.
+	Media MediaType `json:"media"`
+
 	// NotFound Нет в каталоге и на Shikimori.
 	NotFound int32 `json:"not_found"`
 
@@ -4856,6 +4859,9 @@ type StartBatch struct {
 
 // StartImport defines model for StartImport.
 type StartImport struct {
+	// Media Какой список переносить: `anime` (по умолчанию) или `manga` (умеет Shikimori).
+	Media *MediaType `json:"media,omitempty"`
+
 	// Source Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`, `yummyanime`).
 	Source string `json:"source"`
 
@@ -8129,7 +8135,7 @@ type ClientInterface interface {
 	ActiveDiaryImport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StartDiaryImportFileWithBody Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-	// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+	// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 	// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 	// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
@@ -12199,7 +12205,7 @@ func (c *Client) ActiveDiaryImport(ctx context.Context, reqEditors ...RequestEdi
 }
 
 // StartDiaryImportFileWithBody Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 // (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 // (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //
@@ -26124,7 +26130,7 @@ type ClientWithResponsesInterface interface {
 	ActiveDiaryImportWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ActiveDiaryImportResponse, error)
 
 	// StartDiaryImportFileWithBodyWithResponse Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-	// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+	// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 	// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 	// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
@@ -42613,7 +42619,7 @@ func (c *ClientWithResponses) ActiveDiaryImportWithResponse(ctx context.Context,
 }
 
 // StartDiaryImportFileWithBodyWithResponse Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 // (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 // (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //

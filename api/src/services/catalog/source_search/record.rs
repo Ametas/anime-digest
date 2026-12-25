@@ -1,4 +1,5 @@
 use super::*;
+use crate::services::providers;
 
 pub(in super::super) fn map_error(err: &ProviderError) -> (SearchStatus, bool, Option<u64>) {
     match err {
@@ -75,11 +76,9 @@ pub(in super::super) async fn load_record(
         });
     }
     let ids = [ext.to_string()];
-    let page = match provider.manga().filter(|_| media == MediaType::Manga) {
-        Some(manga) => manga.get_manga(Call::api(), &ids).await,
-        None => provider.get_many(Call::api(), &ids).await,
-    }
-    .map_err(|e| provider_error(&e))?;
+    let page = providers::fetch(provider.as_ref(), media, Call::api(), &ids)
+        .await
+        .map_err(|e| provider_error(&e))?;
     let mut items = page.items;
     if media.is_anime() {
         verify_adult(state, &mut items).await;

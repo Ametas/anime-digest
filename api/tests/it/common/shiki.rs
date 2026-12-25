@@ -193,6 +193,8 @@ pub struct MockState {
     pub animes: HashMap<i64, Fixture>,
     /// Манга: номера у неё свои, поэтому список отдельный; значение — готовый ответ GraphQL.
     pub mangas: HashMap<i64, Value>,
+    /// Список манги любого пользователя: готовые строки `manga_rates`. Взрослое (`isCensored` у манги) при `censored=true` не отдаётся.
+    pub manga_rates: Vec<Value>,
     pub users: HashMap<String, MockUser>,
     pub requests: Vec<Req>,
     /// Ближайшие N ответов подменяются ошибкой: (осталось, статус, Retry-After).
@@ -436,6 +438,24 @@ async fn user(
     }
 }
 
+async fn manga_rates(
+    State(state): State<Shared>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let st = state.lock().unwrap();
+    let censored = q.get("censored").is_some_and(|v| v == "true");
+    let out: Vec<Value> = st
+        .manga_rates
+        .iter()
+        .filter(|r| {
+            let manga = r["manga"]["id"].as_i64().and_then(|id| st.mangas.get(&id));
+            !(censored && manga.is_some_and(|m| m["isCensored"] == true))
+        })
+        .cloned()
+        .collect();
+    Json(out).into_response()
+}
+
 async fn rates(
     State(state): State<Shared>,
     Path(id): Path<i64>,
@@ -530,6 +550,7 @@ impl MockShiki {
             .route("/api/graphql", axum::routing::post(graphql))
             .route("/api/users/{nick}", get(user))
             .route("/api/users/{id}/anime_rates", get(rates))
+            .route("/api/users/{id}/manga_rates", get(manga_rates))
             .route("/api/animes/{id}/similar", get(similar))
             .with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

@@ -456,6 +456,7 @@ fn parse_entry(row: &Value) -> Result<ListEntry, String> {
         .ok_or("entry without a title id")?
         .to_string();
     Ok(ListEntry {
+        volumes: 0,
         external_id,
         status,
         progress: attrs

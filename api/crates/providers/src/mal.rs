@@ -598,6 +598,7 @@ pub fn parse_user_list(json: &Value) -> Result<Page<ListEntry>, ProviderError> {
             };
             let score = st.get("score").and_then(Value::as_i64).unwrap_or(0);
             Ok(ListEntry {
+                volumes: 0,
                 external_id: id.to_string(),
                 status,
                 progress: st

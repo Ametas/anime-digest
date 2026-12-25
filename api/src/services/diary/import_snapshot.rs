@@ -30,11 +30,13 @@ pub async fn write(
     let mut seen: HashSet<&str> = HashSet::new();
     let (mut ids, mut statuses, mut progress, mut ratings, mut notes, mut states) =
         (vec![], vec![], vec![], vec![], vec![], vec![]);
+    let mut volumes: Vec<i32> = vec![];
     for entry in entries {
         let ListEntry {
             external_id,
             status,
             progress: done,
+            volumes: read,
             rating,
             note,
             adult,
@@ -45,6 +47,7 @@ pub async fn write(
         ids.push(external_id.clone());
         statuses.push(status_of(*status).as_str().to_string());
         progress.push((*done).max(0));
+        volumes.push((*read).max(0));
         ratings.push(*rating);
         notes.push(
             note.as_deref()
@@ -60,11 +63,11 @@ pub async fn write(
         });
     }
     sqlx::query(
-        "insert into diary.import_items (job_id, shikimori_id, external_id, status, progress, rating, note, state)
+        "insert into diary.import_items (job_id, shikimori_id, external_id, status, progress, rating, note, state, progress_volumes)
          select $1, case when u.id ~ '^[0-9]+$' and length(u.id) < 18 and $8 = 'shikimori' then u.id::bigint end, u.id,
-                u.status, u.progress, u.rating, u.note, u.state
-         from unnest($2::text[], $3::text[], $4::int[], $5::smallint[], $6::text[], $7::text[])
-              as u(id, status, progress, rating, note, state)
+                u.status, u.progress, u.rating, u.note, u.state, u.volumes
+         from unnest($2::text[], $3::text[], $4::int[], $5::smallint[], $6::text[], $7::text[], $9::int[])
+              as u(id, status, progress, rating, note, state, volumes)
          on conflict do nothing",
     )
     .bind(job_id)
@@ -75,6 +78,7 @@ pub async fn write(
     .bind(&notes)
     .bind(&states)
     .bind(space)
+    .bind(&volumes)
     .execute(&mut *conn)
     .await?;
     sqlx::query(

@@ -6,10 +6,13 @@ pub(super) async fn load_list(
     provider: &dyn Provider,
     job: &Claimed,
 ) -> Result<Option<Outcome>> {
-    let page = match provider
-        .user_list(Call::worker(), &job.external_username)
-        .await
-    {
+    let (call, user) = (Call::worker(), job.external_username.as_str());
+    let list = match (job.media, provider.manga()) {
+        (MediaType::Anime, _) => provider.user_list(call, user).await,
+        (MediaType::Manga, Some(manga)) => manga.manga_list(call, user).await,
+        (MediaType::Manga, None) => Err(ProviderError::Unsupported("manga")),
+    };
+    let page = match list {
         Ok(p) => p,
         Err(e) => return Ok(Some(stop_for(e))),
     };

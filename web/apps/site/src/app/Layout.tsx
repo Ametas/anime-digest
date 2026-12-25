@@ -8,6 +8,7 @@ import { ShortcutOffer, useBackButton } from '../features/telegram';
 import { PRIVACY_PAGE, useVisits, VisitNotice } from '../features/visits';
 import styles from './Layout.module.css';
 import { GuestLayout } from './GuestLayout';
+import { ImportHost } from './ImportHost';
 import { MoreMenu } from './MoreMenu';
 import { Rail } from './Rail';
 import { SettingsHost } from './SettingsHost';
@@ -35,6 +36,7 @@ export function Layout() {
         <Rail />
         <TitleSheetHost />
         <SettingsHost />
+        <ImportHost />
         <MoreMenu />
         <ShortcutOffer />
         <div className={styles.main}>
