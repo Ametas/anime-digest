@@ -17,7 +17,7 @@ type Config struct {
 	AdminIDs []int64 // HUB_ADMIN_IDS (через запятую)
 	// SupportContact — куда писать по оплате и возвратам (/paysupport). Требование Telegram к ботам с платежами.
 	SupportContact string // HUB_SUPPORT_CONTACT
-	// SupportChatID — закрытый канал (или группа), куда бот пересылает обращения; 0 — поддержки через бота нет.
+	// SupportChatID — закрытая группа с топиками, где бот заводит каждому человеку топик; 0 — поддержки через бота нет.
 	SupportChatID int64 // HUB_SUPPORT_CHAT_ID
 	// TermsURL — ссылка на условия оплаты (/terms). Пусто = показывается временный текст.
 	TermsURL string // HUB_TERMS_URL

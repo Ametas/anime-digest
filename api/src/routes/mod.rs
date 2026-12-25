@@ -319,10 +319,14 @@ pub fn router(state: AppState) -> Router {
 
     // Поддержка: scope support (бот-хаб).
     let support_routes = Router::new()
-        .route("/support/tickets", post(support::open))
-        .route("/support/tickets/{id}/posts", post(support::add_post))
-        .route("/support/tickets/{id}/close", post(support::close))
-        .route("/support/replies", post(support::recipient))
+        .route("/support/messages", post(support::message))
+        .route("/support/topic", put(support::put_topic))
+        .route(
+            "/support/topics/{topic_id}/status",
+            put(support::put_status),
+        )
+        .route("/support/posts", post(support::add_post))
+        .route("/support/answers", post(support::recipient))
         .route_layer(middleware::from_fn_with_state(
             Scope::Support,
             require_scope,

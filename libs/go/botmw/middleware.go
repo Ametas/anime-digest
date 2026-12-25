@@ -36,7 +36,7 @@ type Config struct {
 	Log     *slog.Logger
 	// Groups — бот работает и в группах (чат модерации). Остальные отвечают только в личке: в группе их экраны показали бы всем чужие данные.
 	Groups bool
-	// ServiceChat — служебный чат или канал бота (поддержка у хаба): его апдейты проходят к обработчику как есть, без пользователя и сессии.
+	// ServiceChat — служебная группа бота (поддержка у хаба): его апдейты проходят к обработчику как есть, без пользователя и сессии.
 	ServiceChat int64
 	// StateTimeout — потолок на вызов API из middleware (по умолчанию 3 с): медленный API не должен
 	// задерживать ответ пользователю, а для платежей — упираться в 10 секунд Telegram.
@@ -86,13 +86,11 @@ func SessionFrom(ctx context.Context) *Session {
 	return s
 }
 
-// ChatOf — чат, из которого пришли сообщение, пост или нажатие кнопки; 0 у остальных апдейтов.
+// ChatOf — чат, из которого пришли сообщение или нажатие кнопки; 0 у остальных апдейтов.
 func ChatOf(u *models.Update) int64 {
 	switch {
 	case u.Message != nil:
 		return u.Message.Chat.ID
-	case u.ChannelPost != nil:
-		return u.ChannelPost.Chat.ID
 	case u.CallbackQuery != nil && u.CallbackQuery.Message.Message != nil:
 		return u.CallbackQuery.Message.Message.Chat.ID
 	case u.CallbackQuery != nil && u.CallbackQuery.Message.InaccessibleMessage != nil:

@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -19,22 +21,30 @@ const supportChat = int64(-1009600000001)
 func supportHub() *testHub {
 	h := newTestHub()
 	h.cfg.SupportChatID = supportChat
+	h.tg.chat.IsForum = true
+	h.api.thread.Person = apiclient.SupportPerson{Since: time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC), PlanName: "Free", Anime: 120, Manga: 4}
 	return h
 }
 
 func person(id int, text string) *models.Update {
 	u := msgUpdate(text, testUser)
 	u.Message.ID = id
-	u.Message.From.FirstName, u.Message.From.Username = "Мика", "mika"
+	u.Message.From.FirstName, u.Message.From.Username = "Мика <3", "mika"
 	return u
 }
 
-// answer — ответ команды в канале на пост replyTo.
-func answer(replyTo int) *models.Update {
-	return &models.Update{ChannelPost: &models.Message{ID: 70, Text: "Починили", Chat: models.Chat{ID: supportChat, Type: models.ChatTypeChannel}, ReplyToMessage: &models.Message{ID: replyTo}}}
+// toTopic — что бот сам написал в группе команды.
+func (h *testHub) toTopic() []*bot.SendMessageParams {
+	var out []*bot.SendMessageParams
+	for _, m := range h.tg.sent {
+		if m.ChatID == any(supportChat) {
+			out = append(out, m)
+		}
+	}
+	return out
 }
 
-func TestAQuestionBecomesATicketAndTheNextMessagesJoinIt(t *testing.T) {
+func TestTheFirstQuestionOpensATopicWithACardAndTheNextOnesJoinIt(t *testing.T) {
 	h := supportHub()
 	h.dispatch(h.ctx(), msgUpdate("/support", testUser))
 	if !strings.Contains(h.tg.lastText(), "Напишите сюда") {
@@ -42,34 +52,59 @@ func TestAQuestionBecomesATicketAndTheNextMessagesJoinIt(t *testing.T) {
 	}
 	h.dispatch(h.ctx(), person(31, "Не приходят уведомления"))
 
-	var head *bot.SendMessageParams
-	for _, m := range h.tg.sent {
-		if m.ChatID == any(supportChat) {
-			head = m
+	if want := []string{"create Мика <3 · @mika", "pin"}; !slices.Equal(h.tg.topicLog, want) {
+		t.Fatalf("топик: %v", h.tg.topicLog)
+	}
+	card := h.toTopic()
+	if len(card) != 1 || card[0].MessageThreadID != 5 {
+		t.Fatalf("карточка: %+v", card)
+	}
+	for _, part := range []string{"<b>Мика &lt;3</b>", "@mika · id <code>777</code>", "с 12.12.2026, тариф Free", "аниме 120, манга 4"} {
+		if !strings.Contains(card[0].Text, part) {
+			t.Errorf("в карточке нет %q: %q", part, card[0].Text)
 		}
 	}
-	if head == nil || !strings.Contains(head.Text, "№12") || !strings.Contains(head.Text, "Мика, @mika, id 777") {
-		t.Fatalf("шапка обращения: %+v", head)
+	keys := card[0].ReplyMarkup.(*models.InlineKeyboardMarkup).InlineKeyboard[0]
+	if keys[0].CallbackData != "supt:closed:5" || keys[1].CallbackData != "supt:spam:5" {
+		t.Errorf("кнопки карточки: %+v", keys)
 	}
-	if len(h.tg.copies) != 1 || h.tg.copies[0].MessageID != 31 || h.tg.copies[0].ReplyParameters.MessageID != int(h.api.supportHead) {
-		t.Fatalf("сообщение копируется под шапку: %+v", h.tg.copies)
+	if len(h.tg.copies) != 1 || h.tg.copies[0].MessageID != 31 || h.tg.copies[0].MessageThreadID != 5 {
+		t.Fatalf("сообщение копируется в топик: %+v", h.tg.copies)
 	}
-	if !strings.Contains(h.tg.lastText(), "№12 отправлено") {
-		t.Errorf("подтверждение: %q", h.tg.lastText())
-	}
-	if slices.Contains(h.tg.deleted, 31) {
-		t.Error("вопрос человека остаётся в чате")
+	if !strings.Contains(h.tg.lastText(), "Отправлено") || slices.Contains(h.tg.deleted, 31) {
+		t.Errorf("подтверждение %q, вопрос остаётся в чате: %v", h.tg.lastText(), h.tg.deleted)
 	}
 
 	sent := len(h.tg.sent)
 	photo := person(32, "")
 	photo.Message.Photo = []models.PhotoSize{{FileID: "f"}}
 	h.dispatch(h.ctx(), photo)
-	if len(h.tg.copies) != 2 || len(h.tg.sent) != sent || len(h.tg.reactions) != 1 || h.tg.reactions[0].MessageID != 32 {
-		t.Errorf("второе сообщение добавляется молча, с реакцией: copies=%d sent=%d", len(h.tg.copies), len(h.tg.sent)-sent)
+	if len(h.tg.copies) != 2 || h.tg.copies[1].MessageThreadID != 5 || len(h.tg.sent) != sent || h.tg.reactions[0].MessageID != 32 {
+		t.Errorf("второе сообщение добавляется молча, с реакцией: %+v", h.tg.copies)
 	}
-	if want := [3]int64{12, h.api.supportPosts[2][1], 32}; h.api.supportPosts[2] != want {
-		t.Errorf("связь поста и сообщения: %v", h.api.supportPosts)
+	if h.api.posts[1][1] != 32 || len(h.api.topics) != 1 {
+		t.Errorf("связь копии и сообщения: %v, топики %v", h.api.posts, h.api.topics)
+	}
+}
+
+func TestAReturningPersonGetsTheirTopicReopened(t *testing.T) {
+	h := supportHub()
+	h.api.thread.TopicId = p(int64(9))
+	_ = h.state.Set(h.ctx(), testUser, stateSupport, supportTTL)
+	h.dispatch(h.ctx(), person(33, "снова я"))
+	if !slices.Equal(h.tg.topicLog, []string{"open 9"}) || h.tg.copies[0].MessageThreadID != 9 || len(h.toTopic()) != 0 {
+		t.Errorf("прежний топик открывается, второй карточки нет: %v", h.tg.topicLog)
+	}
+}
+
+func TestADeletedTopicIsReplaced(t *testing.T) {
+	h := supportHub()
+	h.api.thread = apiclient.SupportThread{State: apiclient.SupportStateContinued, TopicId: p(int64(9))}
+	h.tg.copyErrs = []error{errors.New("Bad Request: message thread not found")}
+	_ = h.state.Set(h.ctx(), testUser, stateSupport, supportTTL)
+	h.dispatch(h.ctx(), person(34, "ау"))
+	if len(h.api.topics) != 1 || len(h.tg.copies) != 1 || h.tg.copies[0].MessageThreadID != int(h.api.topics[0]) {
+		t.Errorf("сообщение уходит в новый топик: %v %+v", h.api.topics, h.tg.copies)
 	}
 }
 
@@ -89,7 +124,7 @@ func TestATimezoneTypedByHandIsNotMistakenForAQuestion(t *testing.T) {
 	h := supportHub()
 	_ = h.state.Set(h.ctx(), testUser, stateAwaitTZ, stateTTL)
 	h.dispatch(h.ctx(), person(41, "Europe/Berlin"))
-	if len(h.api.patched) != 1 || h.api.called("SupportOpen") != 0 {
+	if len(h.api.patched) != 1 || h.api.called("SupportMessage") != 0 {
 		t.Errorf("пояс: %+v", h.api.patched)
 	}
 }
@@ -101,8 +136,9 @@ func TestPaySupportAndTheSiteLinkOpenTheSameConversation(t *testing.T) {
 		t.Errorf("/paysupport: %q", h.tg.lastText())
 	}
 	h.dispatch(h.ctx(), person(50, "верните звёзды"))
-	if h.api.supportTopics[0] != apiclient.Payment {
-		t.Errorf("тема: %v", h.api.supportTopics)
+	h.dispatch(h.ctx(), person(51, "вот чек"))
+	if team := h.toTopic(); len(team) != 2 || !strings.Contains(team[1].Text, "Вопрос об оплате") {
+		t.Errorf("тема видна команде один раз: %+v", team)
 	}
 
 	h = supportHub()
@@ -117,12 +153,12 @@ func TestPaySupportAndTheSiteLinkOpenTheSameConversation(t *testing.T) {
 func TestFailuresAreToldAndTheConversationGoesOn(t *testing.T) {
 	h := supportHub()
 	_ = h.state.Set(h.ctx(), testUser, stateSupport, supportTTL)
-	h.api.supportErr = problem("rate_limited")
+	h.api.threadErr = problem("rate_limited")
 	h.dispatch(h.ctx(), person(60, "раз"))
 	if !strings.Contains(h.tg.lastText(), "Слишком много") {
 		t.Errorf("лимит: %q", h.tg.lastText())
 	}
-	h.api.supportErr = nil
+	h.api.threadErr = nil
 	h.tg.copyErr = errNet
 	h.dispatch(h.ctx(), person(61, "два"))
 	if !strings.Contains(h.tg.lastText(), "Не получилось отправить") {
@@ -130,76 +166,28 @@ func TestFailuresAreToldAndTheConversationGoesOn(t *testing.T) {
 	}
 	h.tg.copyErr = nil
 	h.dispatch(h.ctx(), person(61, "два"))
-	if len(h.tg.copies) != 1 {
-		t.Error("после сбоя сообщение можно отправить снова")
+	if len(h.tg.copies) != 1 || len(h.api.topics) != 1 {
+		t.Errorf("после сбоя сообщение можно отправить снова, топик тот же: %v", h.api.topics)
 	}
 }
 
-func TestAnAnswerInTheChannelReachesThePersonAndOpensTheDialog(t *testing.T) {
+func TestASpammerReachesNobody(t *testing.T) {
 	h := supportHub()
-	h.api.recipient = &apiclient.SupportRecipient{TicketId: 12, TelegramId: testUser, UserMessageId: p(int64(31)), Language: "ru"}
-	h.dispatch(botmwNoSession(), answer(102))
-
-	if len(h.tg.copies) != 1 {
-		t.Fatalf("ответ не ушёл: %+v", h.tg.copies)
-	}
-	c := h.tg.copies[0]
-	if c.ChatID != any(testUser) || c.MessageID != 70 || c.ReplyParameters.MessageID != 31 || c.ReplyMarkup == nil {
-		t.Errorf("ответ на сообщение человека с кнопкой: %+v", c)
-	}
-	if len(h.tg.reactions) != 1 || h.tg.reactions[0].ChatID != any(supportChat) {
-		t.Error("команда видит, что ответ дошёл")
-	}
-	// человек просто пишет в ответ, кнопка не нужна
-	h.dispatch(h.ctx(), person(33, "спасибо"))
-	if len(h.tg.copies) != 2 || h.tg.copies[1].ChatID != any(supportChat) {
-		t.Errorf("продолжение разговора: %+v", h.tg.copies)
+	h.api.thread = apiclient.SupportThread{State: apiclient.SupportStateSpam, TopicId: p(int64(9))}
+	_ = h.state.Set(h.ctx(), testUser, stateSupport, supportTTL)
+	h.dispatch(h.ctx(), person(65, "купите"))
+	if len(h.tg.copies)+len(h.tg.topicLog)+len(h.toTopic()) != 0 || !strings.Contains(h.tg.lastText(), "не принимаются") {
+		t.Errorf("команде не пришло ничего, человеку сказано: %q", h.tg.lastText())
 	}
 }
 
-func TestTeamNotesStayInTheChannel(t *testing.T) {
-	h := supportHub()
-	h.dispatch(botmwNoSession(), answer(5)) // ответ на пост не из обращений
-	note := answer(0)
-	note.ChannelPost.ReplyToMessage = nil
-	h.dispatch(botmwNoSession(), note)
-	if len(h.tg.copies)+len(h.tg.sent) != 0 {
-		t.Errorf("заметки команды никому не уходят: %+v %+v", h.tg.copies, h.tg.sent)
-	}
-}
-
-func TestTheTeamLearnsThatAnAnswerWasNotDelivered(t *testing.T) {
-	h := supportHub()
-	h.api.recipient = &apiclient.SupportRecipient{TelegramId: testUser, Language: "ru"}
-	h.tg.copyErr = fmt.Errorf("%w, blocked", bot.ErrorForbidden)
-	h.dispatch(botmwNoSession(), answer(102))
-	if len(h.tg.sent) != 1 || !strings.Contains(h.tg.sent[0].Text, "заблокировал") || h.tg.sent[0].ReplyParameters.MessageID != 70 {
-		t.Errorf("сообщение команде: %+v", h.tg.sent)
-	}
-}
-
-func closePress(chat int64) *models.Update {
-	return &models.Update{CallbackQuery: &models.CallbackQuery{ID: "c", From: models.User{ID: testUser}, Data: "supc:12",
-		Message: models.MaybeInaccessibleMessage{Message: &models.Message{ID: 101, Text: "🆕 Обращение №12", Chat: models.Chat{ID: chat}}}}}
-}
-
-func TestOnlyTheChannelCanCloseATicket(t *testing.T) {
-	h := supportHub()
-	h.dispatch(h.ctx(), closePress(testUser))
-	if len(h.api.closed) != 0 {
-		t.Fatal("из лички обращение закрыть нельзя")
-	}
-	h.dispatch(botmwNoSession(), closePress(supportChat))
-	if len(h.api.closed) != 1 || !strings.Contains(h.tg.edits[0].Text, "Закрыто") || h.tg.edits[0].ReplyMarkup != nil {
-		t.Errorf("закрытие: %v %+v", h.api.closed, h.tg.edits)
-	}
-}
-
-func TestSupportIsHiddenWhenThereIsNoChannelOrItIsPublic(t *testing.T) {
-	open := supportHub()
-	open.tg.chat.Username = "everyone_reads"
-	open.checkSupportChat(context.Background())
-	for name, h := range map[string]*testHub{"канала нет": newTestHub(), "канал открытый": open} {
+func TestSupportIsHiddenWhenThereIsNoSuitableGroup(t *testing.T) {
+	public, flat := supportHub(), supportHub()
+	public.tg.chat.Username = "everyone_reads"
+	flat.tg.chat.IsForum = false
+	public.checkSupportChat(context.Background())
+	flat.checkSupportChat(context.Background())
+	for name, h := range map[string]*testHub{"группы нет": newTestHub(), "группа открытая": public, "в группе нет топиков": flat} {
 		if slices.Contains(dataOf(h.menu(h.ctx(), "ru", "")), "sup") {
 			t.Errorf("%s: кнопки быть не должно", name)
 		}
@@ -208,13 +196,106 @@ func TestSupportIsHiddenWhenThereIsNoChannelOrItIsPublic(t *testing.T) {
 			t.Errorf("%s: %q", name, h.tg.lastText())
 		}
 	}
-	if h := supportHub(); !slices.Contains(dataOf(h.menu(h.ctx(), "ru", "")), "sup") {
+	good := supportHub()
+	good.checkSupportChat(context.Background())
+	if !slices.Contains(dataOf(good.menu(good.ctx(), "ru", "")), "sup") {
 		t.Error("поддержка настроена: кнопка нужна")
 	}
 }
 
-// Через настоящий клиент и middleware: пост канала и нажатие в нём не заводят пользователя.
-func TestWiredChannelPostsReachTheHubWithoutTouchingUsers(t *testing.T) {
+// ---------- группа команды ----------
+
+// team — сообщение команды: topic = 0 — общий топик, reply = 0 — не реплай.
+func team(topic, reply int, text string) *models.Update {
+	m := &models.Message{ID: 70, Text: text, From: &models.User{ID: 900}, Chat: models.Chat{ID: supportChat, Type: models.ChatTypeSupergroup}}
+	m.MessageThreadID, m.IsTopicMessage = topic, topic != 0
+	if reply != 0 {
+		m.ReplyToMessage = &models.Message{ID: reply}
+	}
+	return &models.Update{Message: m}
+}
+
+func TestTheTeamAnswersInTheTopicOrByReplyFromTheCommonChat(t *testing.T) {
+	h := supportHub()
+	h.api.recipient = &apiclient.SupportRecipient{TelegramId: testUser, UserMessageId: p(int64(31)), Language: "ru"}
+	h.dispatch(botmwNoSession(), team(5, 0, "Смотрим"))
+	h.dispatch(botmwNoSession(), team(5, 102, "Починили"))
+	h.dispatch(botmwNoSession(), team(0, 102, "Починили"))
+
+	if want := [][2]int64{{5, 0}, {5, 102}, {0, 102}}; !slices.Equal(h.api.asked, want) || len(h.tg.copies) != 3 {
+		t.Fatalf("ответы: %v, копий %d", h.api.asked, len(h.tg.copies))
+	}
+	c := h.tg.copies[1]
+	if c.ChatID != any(testUser) || c.MessageID != 70 || c.ReplyParameters.MessageID != 31 || c.ReplyMarkup == nil {
+		t.Errorf("ответ приходит цитатой и с кнопкой: %+v", c)
+	}
+	if len(h.tg.reactions) != 3 || h.tg.reactions[0].ChatID != any(supportChat) {
+		t.Error("команда видит, что ответ дошёл")
+	}
+	// человек просто пишет в ответ, кнопка не нужна
+	h.dispatch(h.ctx(), person(33, "спасибо"))
+	if len(h.tg.copies) != 4 || h.tg.copies[3].ChatID != any(supportChat) {
+		t.Errorf("продолжение разговора: %+v", h.tg.copies[3:])
+	}
+}
+
+func TestNotesAndTheCommonTopicStayWithTheTeam(t *testing.T) {
+	h := supportHub()
+	h.api.recipient = &apiclient.SupportRecipient{TelegramId: testUser, Language: "ru"}
+	service := team(5, 0, "")
+	service.Message.PinnedMessage = &models.MaybeInaccessibleMessage{}
+	for _, u := range []*models.Update{team(5, 0, "// он уже писал в мае"), team(5, 0, "/start"), team(0, 0, "всем привет"), service} {
+		h.dispatch(botmwNoSession(), u)
+	}
+	h.api.recipient = nil // топик не человека
+	h.dispatch(botmwNoSession(), team(8, 0, "планёрка"))
+	if len(h.tg.copies)+len(h.tg.sent) != 0 {
+		t.Errorf("это никому не уходит: %+v %+v", h.tg.copies, h.tg.sent)
+	}
+}
+
+func TestTheTeamLearnsThatAnAnswerWasNotDelivered(t *testing.T) {
+	h := supportHub()
+	h.api.recipient = &apiclient.SupportRecipient{TelegramId: testUser, Language: "ru"}
+	h.tg.copyErr = fmt.Errorf("%w, blocked", bot.ErrorForbidden)
+	h.dispatch(botmwNoSession(), team(5, 0, "Починили"))
+	if len(h.tg.sent) != 1 || !strings.Contains(h.tg.sent[0].Text, "заблокировал") || h.tg.sent[0].MessageThreadID != 5 {
+		t.Errorf("сообщение команде: %+v", h.tg.sent)
+	}
+}
+
+func press(chat int64, data string) *models.Update {
+	return &models.Update{CallbackQuery: &models.CallbackQuery{ID: "c", From: models.User{ID: testUser}, Data: data,
+		Message: models.MaybeInaccessibleMessage{Message: &models.Message{ID: 101, Chat: models.Chat{ID: chat}}}}}
+}
+
+func TestCardButtonsCloseSilenceAndBringBack(t *testing.T) {
+	h := supportHub()
+	h.dispatch(h.ctx(), press(testUser, "supt:spam:5"))
+	h.dispatch(botmwNoSession(), press(supportChat, "supt:nonsense:5"))
+	if len(h.api.statuses) != 0 {
+		t.Fatalf("из лички и с чужими данными кнопка не действует: %v", h.api.statuses)
+	}
+	for _, status := range []string{"closed", "spam", "open"} {
+		h.dispatch(botmwNoSession(), press(supportChat, "supt:"+status+":5"))
+	}
+	if want := []string{"5:closed", "5:spam", "5:open"}; !slices.Equal(h.api.statuses, want) {
+		t.Errorf("решения: %v", h.api.statuses)
+	}
+	if want := []string{"close 5", "keys ↩️ Не спам", "close 5", "open 5", "keys ✅ Закрыть"}; !slices.Equal(h.tg.topicLog, want) {
+		t.Errorf("топик: %v", h.tg.topicLog)
+	}
+	// закрыли средствами Telegram
+	native := team(5, 0, "")
+	native.Message.ForumTopicClosed = &models.ForumTopicClosed{}
+	h.dispatch(botmwNoSession(), native)
+	if h.api.statuses[3] != "5:closed" {
+		t.Errorf("закрытие без кнопки: %v", h.api.statuses)
+	}
+}
+
+// Через настоящий клиент и middleware: сообщения команды и нажатия в группе не заводят пользователей хаба.
+func TestWiredTeamMessagesReachTheHubWithoutTouchingUsers(t *testing.T) {
 	_, h, api, tgs, _ := wired(t)
 	h.cfg.SupportChatID = supportChat
 	h.mw = botmw.New(botmw.Config{API: api, BotCode: "hub", Log: h.log, ServiceChat: supportChat})
@@ -223,14 +304,11 @@ func TestWiredChannelPostsReachTheHubWithoutTouchingUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.tg = b
-	group := answer(102)
-	group.Message, group.ChannelPost = group.ChannelPost, nil
-	group.Message.From = &models.User{ID: 900}
-	for i, u := range []*models.Update{answer(102), group, closePress(supportChat)} {
+	for i, u := range []*models.Update{team(5, 0, "ответ"), press(supportChat, "supt:closed:5")} {
 		u.ID = int64(i + 1)
 		b.ProcessUpdate(context.Background(), u)
 	}
-	if api.called("BotState") != 0 || api.called("SupportRecipient") != 2 || api.called("SupportClose") != 1 {
+	if api.called("BotState") != 0 || api.called("SupportRecipient") != 1 || api.called("SupportPutStatus") != 1 {
 		t.Errorf("вызовы: %v", api.calls)
 	}
 }

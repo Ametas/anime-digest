@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -14,11 +13,12 @@ import (
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
+	"github.com/ametas/anime-digest/libs/go/forum"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 )
 
-// Поддержка (docs/support.md). Человек пишет в личку, бот копирует сообщения в закрытый канал команды; ответ на пост канала бот копирует
-// человеку. Номера обращений, лимит и связь «пост → человек» хранит API, текст переписки остаётся только в Telegram.
+// Поддержка (docs/support.md). Человек пишет в личку, бот копирует сообщения в его топик в закрытой группе команды; ответы команды бот
+// копирует человеку (support_team.go). Топики, лимит и отметку «спам» хранит API, текст переписки остаётся только в Telegram.
 
 // startSupport — `/start support`: ссылка с сайта открывает хаб сразу на вводе вопроса.
 const startSupport = "support"
@@ -26,22 +26,22 @@ const startSupport = "support"
 // supportTTL — сколько после вопроса или ответа команды обычные сообщения уходят в поддержку.
 const supportTTL = 24 * time.Hour
 
-const (
-	reactionSent      = "👌"  // человеку: сообщение добавлено к обращению
-	reactionDelivered = "👍"  // команде: ответ дошёл
-	supportLang       = "ru" // язык служебных сообщений канала
-)
+// reactionSent — человеку: сообщение добавлено к разговору.
+const reactionSent = "👌"
+
+// errSpam — человек отмечен как спам, его сообщение никому не передано.
+var errSpam = errors.New("support: the person is marked as spam")
 
 type supportDesk struct {
-	// off — канал открыт для всех: переписку в него отправлять нельзя.
+	// off — группа не подходит (открыта для всех или без топиков): переписку в неё отправлять нельзя.
 	off atomic.Bool
-	// sending не даёт сообщениям одного человека (альбому) завести две шапки.
+	// sending не даёт сообщениям одного человека (альбому) завести два топика.
 	sending [32]sync.Mutex
 }
 
 func (h *Hub) supportOn() bool { return h.cfg.SupportChatID != 0 && !h.support.off.Load() }
 
-// checkSupportChat на старте проверяет, что канал доступен боту и закрыт от посторонних.
+// checkSupportChat на старте проверяет, что группа доступна боту, закрыта от посторонних и разбита на топики.
 func (h *Hub) checkSupportChat(ctx context.Context) {
 	if h.cfg.SupportChatID == 0 {
 		return
@@ -53,6 +53,9 @@ func (h *Hub) checkSupportChat(ctx context.Context) {
 	case chat.Username != "":
 		h.support.off.Store(true)
 		h.log.Error("support is off: the chat is public, make it private", "username", chat.Username)
+	case !chat.IsForum:
+		h.support.off.Store(true)
+		h.log.Error("support is off: the chat has no topics, turn them on in the group settings")
 	}
 }
 
@@ -126,18 +129,23 @@ func (h *Hub) sendToSupport(ctx context.Context, s *botmw.Session, from *models.
 	lock.Lock()
 	defer lock.Unlock()
 
-	ticket, first, err := h.relay(ctx, s, from, msgID, state)
-	switch {
-	case apiclient.IsCode(err, "rate_limited"):
-		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.support_many"), toMenu(s.Lang)))
+	started, err := h.relay(ctx, s, from, msgID, state == stateSupportPay)
+	if err != nil {
+		key := "hub.support_failed"
+		switch {
+		case errors.Is(err, errSpam):
+			key = "hub.support_spam"
+		case apiclient.IsCode(err, "rate_limited"):
+			key = "hub.support_many"
+		default:
+			h.log.Error("support relay", "request_id", s.RequestID, "err", err)
+		}
+		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, key), toMenu(s.Lang)))
 		return
-	case err != nil:
-		h.log.Error("support relay", "request_id", s.RequestID, "err", err)
-		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.support_failed"), toMenu(s.Lang)))
-		return
-	case first:
-		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.support_sent", "id", ticket), toMenu(s.Lang)))
-	default:
+	}
+	if started {
+		h.notify(ctx, s.ChatID, simpleView(i18n.T(s.Lang, "hub.support_sent"), toMenu(s.Lang)))
+	} else {
 		h.react(ctx, s.ChatID, msgID, reactionSent)
 	}
 	if err := h.state.Set(ctx, s.TelegramID, state, supportTTL); err != nil {
@@ -145,64 +153,50 @@ func (h *Hub) sendToSupport(ctx context.Context, s *botmw.Session, from *models.
 	}
 }
 
-// relay копирует сообщение в канал под шапку обращения; первая копия обращения сначала публикует шапку.
-func (h *Hub) relay(ctx context.Context, s *botmw.Session, from *models.User, msgID int, state string) (ticket int64, first bool, err error) {
-	topic := apiclient.General
-	if state == stateSupportPay {
-		topic = apiclient.Payment
-	}
-	t, err := h.api.SupportOpen(ctx, topic)
+// relay копирует сообщение в топик человека. Топика ещё нет или его удалили — создаёт. started — этим сообщением начался разговор.
+func (h *Hub) relay(ctx context.Context, s *botmw.Session, from *models.User, msgID int, payment bool) (started bool, err error) {
+	thread, err := h.api.SupportMessage(ctx)
 	if err != nil {
-		return 0, false, err
+		return false, err
 	}
-	head := int(ptr(t.HeadMessageId))
-	if first = head == 0; first {
-		m, err := h.tg.SendMessage(ctx, supportHead(h.cfg.SupportChatID, t.Id, from, topic))
-		if err != nil {
-			return t.Id, true, err
+	if thread.State == apiclient.SupportStateSpam {
+		return false, errSpam
+	}
+	started = thread.State == apiclient.SupportStateStarted
+	topic := int(ptr(thread.TopicId))
+	if started && topic != 0 {
+		h.openTopic(ctx, topic)
+	}
+	for range 2 {
+		if topic == 0 {
+			if topic, err = h.newTopic(ctx, from, thread.Person); err != nil {
+				return started, err
+			}
 		}
-		head = m.ID
-		if err := h.api.SupportAddPost(ctx, t.Id, int64(head), 0); err != nil {
-			return t.Id, true, err
+		if err = h.copyToTopic(ctx, s, topic, msgID, started && payment); !forum.Gone(err) {
+			return started, err
 		}
+		topic = 0
 	}
-	c, err := h.tg.CopyMessage(ctx, &bot.CopyMessageParams{
-		ChatID: h.cfg.SupportChatID, FromChatID: s.ChatID, MessageID: msgID, DisableNotification: first, ReplyParameters: replyTo(head),
-	})
-	if err != nil {
-		return t.Id, first, err
-	}
-	// Сообщение уже у команды: просить человека повторить нельзя. Ответить можно и на шапку.
-	if err := h.api.SupportAddPost(ctx, t.Id, int64(c.ID), int64(msgID)); err != nil {
-		h.log.Error("support post is not linked", "ticket", t.Id, "message_id", c.ID, "err", err)
-	}
-	return t.Id, first, nil
+	return started, err
 }
 
-func supportHead(chat, ticket int64, from *models.User, topic apiclient.SupportTopic) *bot.SendMessageParams {
-	who := make([]string, 0, 3)
-	if name := botmw.DisplayName(from); name != "" {
-		who = append(who, name)
+func (h *Hub) copyToTopic(ctx context.Context, s *botmw.Session, topic, msgID int, payment bool) error {
+	chat := h.cfg.SupportChatID
+	if payment {
+		if _, err := h.tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: chat, MessageThreadID: topic, Text: i18n.T(supportLang, "hub.support_pay"), DisableNotification: true}); err != nil {
+			return err
+		}
 	}
-	if from.Username != "" {
-		who = append(who, "@"+from.Username)
+	c, err := h.tg.CopyMessage(ctx, &bot.CopyMessageParams{ChatID: chat, MessageThreadID: topic, FromChatID: s.ChatID, MessageID: msgID})
+	if err != nil {
+		return err
 	}
-	who = append(who, "id "+strconv.FormatInt(from.ID, 10))
-	about := ""
-	if topic == apiclient.Payment {
-		about = i18n.T(supportLang, "hub.support_head_pay")
+	// Сообщение уже у команды: просить человека повторить нельзя. Без связи пропадёт только цитата в ответе.
+	if err := h.api.SupportAddPost(ctx, int64(c.ID), int64(msgID)); err != nil {
+		h.log.Error("support post is not linked", "message_id", c.ID, "err", err)
 	}
-	v := View{Rows: [][]Button{row(btn(i18n.T(supportLang, "hub.btn_support_close"), actClose, strconv.FormatInt(ticket, 10)))}}
-	return &bot.SendMessageParams{
-		ChatID: chat, Text: i18n.T(supportLang, "hub.support_head", "id", ticket, "topic", about, "who", strings.Join(who, ", ")), ReplyMarkup: v.Markup(),
-	}
-}
-
-func replyTo(id int) *models.ReplyParameters {
-	if id == 0 {
-		return nil
-	}
-	return &models.ReplyParameters{MessageID: id, AllowSendingWithoutReply: true}
+	return nil
 }
 
 // react — тихий ответ «принято». Реакции в чате могут быть выключены, это не ошибка.
@@ -213,78 +207,4 @@ func (h *Hub) react(ctx context.Context, chat int64, msgID int, emoji string) {
 	}}}); err != nil {
 		h.log.Debug("support reaction", "err", err)
 	}
-}
-
-// ---------- канал команды ----------
-
-func (h *Hub) onSupportChat(ctx context.Context, u *models.Update) {
-	switch {
-	case u.ChannelPost != nil:
-		h.onSupportReply(ctx, u.ChannelPost)
-	case u.Message != nil:
-		h.onSupportReply(ctx, u.Message)
-	case u.CallbackQuery != nil:
-		h.onSupportClose(ctx, u.CallbackQuery)
-	}
-}
-
-// onSupportReply передаёт человеку ответ на пост обращения. Остальное в канале (заметки, ответы друг другу) человеку не уходит.
-func (h *Hub) onSupportReply(ctx context.Context, m *models.Message) {
-	if m.ReplyToMessage == nil || !copyable(m) {
-		return
-	}
-	to, err := h.api.SupportRecipient(ctx, int64(m.ReplyToMessage.ID))
-	if apiclient.IsCode(err, "not_found") {
-		return
-	}
-	if err == nil {
-		err = h.answerPerson(ctx, m, to)
-	}
-	if err == nil {
-		h.react(ctx, m.Chat.ID, m.ID, reactionDelivered)
-		return
-	}
-	key := "hub.support_retry"
-	if errors.Is(err, bot.ErrorForbidden) {
-		key = "hub.support_undelivered"
-	}
-	h.log.Error("support answer", "message_id", m.ID, "err", err)
-	if _, err := h.tg.SendMessage(ctx, &bot.SendMessageParams{ChatID: m.Chat.ID, Text: i18n.T(supportLang, key), ReplyParameters: replyTo(m.ID)}); err != nil {
-		h.log.Error("support note", "err", err)
-	}
-}
-
-func (h *Hub) answerPerson(ctx context.Context, m *models.Message, to *apiclient.SupportRecipient) error {
-	v := View{Rows: [][]Button{row(btn(i18n.T(i18n.Lang(to.Language), "hub.btn_support_reply"), actSupport, "r"))}}
-	if _, err := h.tg.CopyMessage(ctx, &bot.CopyMessageParams{
-		ChatID: to.TelegramId, FromChatID: m.Chat.ID, MessageID: m.ID, ReplyParameters: replyTo(int(ptr(to.UserMessageId))), ReplyMarkup: v.Markup(),
-	}); err != nil {
-		return err
-	}
-	// человек может ответить обычным сообщением, кнопка не обязательна
-	if err := h.state.Set(ctx, to.TelegramId, stateSupport, supportTTL); err != nil {
-		h.log.Warn("support state", "err", err)
-	}
-	return nil
-}
-
-func (h *Hub) onSupportClose(ctx context.Context, q *models.CallbackQuery) {
-	cb, ok := parseCallback(q.Data)
-	id, err := strconv.ParseInt(cb.Arg(0), 10, 64)
-	if !ok || cb.Action != actClose || err != nil {
-		h.answer(ctx, q.ID, "")
-		return
-	}
-	if err := h.api.SupportClose(ctx, id); err != nil {
-		h.log.Error("support close", "ticket", id, "err", err)
-		h.answer(ctx, q.ID, i18n.T(supportLang, "hub.err_generic"))
-		return
-	}
-	closed := i18n.T(supportLang, "hub.support_closed")
-	if m := q.Message.Message; m != nil {
-		if _, err := h.tg.EditMessageText(ctx, &bot.EditMessageTextParams{ChatID: m.Chat.ID, MessageID: m.ID, Text: m.Text + "\n\n" + closed}); err != nil {
-			h.log.Warn("support head", "ticket", id, "err", err)
-		}
-	}
-	h.answer(ctx, q.ID, closed)
 }
