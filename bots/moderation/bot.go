@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strconv"
 	"strings"
 	"time"
 
@@ -48,7 +47,7 @@ type HubAPI interface {
 
 // build собирает бота для общего запуска (`libs/go/botrun`): запуск, healthcheck, консьюмер и регистрация в хабе — там.
 func build(rt *botrun.Runtime) (*botrun.App, error) {
-	chatID, err := parseChatID(config.Get("MODERATION_CHAT_ID", ""))
+	chatID, err := config.ChatID("MODERATION_CHAT_ID")
 	if err != nil {
 		return nil, err
 	}
@@ -70,19 +69,6 @@ func build(rt *botrun.Runtime) (*botrun.App, error) {
 		Background: []func(context.Context, *bot.Bot){b.startup},
 		StartInfo:  []any{"chat", chatID},
 	}, nil
-}
-
-// parseChatID читает MODERATION_CHAT_ID (id супергруппы с топиками, обычно отрицательный); пусто — не задан.
-func parseChatID(raw string) (int64, error) {
-	raw = strings.TrimSpace(raw)
-	if raw == "" {
-		return 0, nil
-	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id == 0 {
-		return 0, fmt.Errorf("MODERATION_CHAT_ID must be a Telegram chat id like -1001234567890, got %q", raw)
-	}
-	return id, nil
 }
 
 // Bot — обработчики команд. Бизнес-логику нового бота добавляем сюда.

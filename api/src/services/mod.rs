@@ -50,6 +50,7 @@ pub mod referrals;
 pub mod schedule;
 pub mod site;
 pub mod stories;
+pub mod support;
 pub mod tags;
 pub mod users;
 pub mod visits;

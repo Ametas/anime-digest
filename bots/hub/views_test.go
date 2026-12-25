@@ -232,7 +232,7 @@ func TestEveryScreenIsRenderableAndWithinTelegramLimits(t *testing.T) {
 		"pro": proView("ru", proPlans(), freeEnt()), "invoice": invoiceView("ru", &apiclient.Invoice{PlanName: "Pro", Amount: 1}, "https://t.me/$x"),
 		"cancel": cancelConfirmView("ru", "01.01.2026"), "friends": friendsView("ru", &apiclient.ReferralInfo{StartParam: "ref_x", Reward: apiclient.RewardInfo{Enabled: true}}, "https://t.me/h"),
 		"settings": settingsView("ru", prof, true), "tz": timezoneView("ru"), "digest": digestView("ru"), "quiet": quietView("ru"),
-		"lang": languageView("ru"), "help": helpView("ru"),
+		"lang": languageView("ru"), "help": helpView("ru", true),
 	}
 	for name, v := range views {
 		if strings.TrimSpace(v.Text) == "" || len([]rune(v.Text)) > 4096 {

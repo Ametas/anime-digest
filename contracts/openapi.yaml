@@ -7942,6 +7942,139 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/support/replies:
+    post:
+      tags:
+      - support
+      summary: 'Кому передать ответ команды: человек, чьё обращение стоит за постом канала.'
+      operationId: support_recipient
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportReplyTo'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportRecipient'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Пост не относится к обращениям
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/support/tickets:
+    post:
+      tags:
+      - support
+      summary: 'Открытое обращение пользователя: прежнее или новое. Вызывается на каждое сообщение, здесь же лимит на их число.'
+      operationId: open_support_ticket
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpenSupportTicket'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportTicket'
+        '403':
+          description: Нужен scope support
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Поддержка не настроена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/support/tickets/{id}/close:
+    post:
+      tags:
+      - support
+      summary: Закрыть обращение.
+      operationId: close_support_ticket
+      parameters:
+      - name: id
+        in: path
+        description: Номер обращения
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '204':
+          description: Закрыто (или уже было закрыто)
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/support/tickets/{id}/posts:
+    post:
+      tags:
+      - support
+      summary: 'Запомнить пост канала поддержки: шапку обращения или копию сообщения человека.'
+      operationId: add_support_post
+      parameters:
+      - name: id
+        in: path
+        description: Номер обращения
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportPost'
+        required: true
+      responses:
+        '204':
+          description: Сохранено
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
 components:
   schemas:
     AcceptResult:
@@ -12609,6 +12742,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OnHoldItem'
+    OpenSupportTicket:
+      type: object
+      properties:
+        topic:
+          $ref: '#/components/schemas/SupportTopic'
+          description: Тема нового обращения; у уже открытого не меняется.
+      additionalProperties: false
     Overview:
       type: object
       required:
@@ -15794,6 +15934,73 @@ components:
           type: integer
           format: int64
           description: Сколько записей занято по счётчику лимита.
+    SupportPost:
+      type: object
+      required:
+      - message_id
+      properties:
+        message_id:
+          type: integer
+          format: int64
+          description: Пост в канале поддержки.
+        user_message_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Сообщение человека, которое в нём скопировано; пусто — это шапка обращения.
+      additionalProperties: false
+    SupportRecipient:
+      type: object
+      description: Кому передать ответ команды.
+      required:
+      - ticket_id
+      - telegram_id
+      - language
+      properties:
+        language:
+          type: string
+        telegram_id:
+          type: integer
+          format: int64
+        ticket_id:
+          type: integer
+          format: int64
+        user_message_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Сообщение человека, на которое отвечают (у ответа на шапку — первое в обращении).
+    SupportReplyTo:
+      type: object
+      required:
+      - message_id
+      properties:
+        message_id:
+          type: integer
+          format: int64
+          description: Пост канала поддержки, на который ответила команда.
+      additionalProperties: false
+    SupportTicket:
+      type: object
+      required:
+      - id
+      properties:
+        head_message_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Шапка обращения в канале поддержки; пусто — её ещё нет, бот публикует её первой.
+        id:
+          type: integer
+          format: int64
+    SupportTopic:
+      type: string
+      enum:
+      - general
+      - payment
     SystemInfo:
       type: object
       required:
@@ -17073,6 +17280,11 @@ components:
           type: integer
           format: int32
           description: Сколько дней хранятся подробности.
+        support_url:
+          type:
+          - string
+          - 'null'
+          description: 'Куда написать о данных и по любым вопросам: бот хаба, сразу на вводе вопроса. Пусто — поддержка не настроена.'
     VisitChoiceBody:
       type: object
       required:
@@ -17577,7 +17789,7 @@ components:
       type: apiKey
       in: header
       name: x-service-token
-      description: 'Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation.'
+      description: 'Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation, support.'
 tags:
 - name: system
   description: Служебные эндпоинты
@@ -17613,5 +17825,7 @@ tags:
   description: 'Каталог тайтлов: поиск и карточка (без 18+ и скрытых)'
 - name: moderation
   description: Проверка сайтов из ссылок «где смотрел» (scope moderation, только бот модерации)
+- name: support
+  description: 'Обращения в поддержку (scope support, только бот-хаб): номера и связь с постами канала, без текста'
 - name: admin
   description: 'Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия'

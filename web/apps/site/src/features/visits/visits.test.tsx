@@ -15,13 +15,13 @@ import { VisitNotice } from './VisitNotice';
 
 /** Сервер в миниатюре: помнит отказ, складывает отчёты. */
 function server() {
-  const state = { counted: true, reports: [] as Record<string, unknown>[], fail: false };
+  const state = { counted: true, reports: [] as Record<string, unknown>[], fail: false, support: null as string | null };
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
     if (state.fail) return new Response('{}', { status: 500, headers: { 'content-type': 'application/problem+json' } });
     if (req.method === 'POST') state.reports.push((await req.json()) as Record<string, unknown>);
     if (req.method === 'PUT') state.counted = ((await req.json()) as { counted: boolean }).counted;
-    if (req.method === 'GET') return new Response(JSON.stringify({ counted: state.counted, keep_days: 90 }), { headers: { 'content-type': 'application/json' } });
+    if (req.method === 'GET') return new Response(JSON.stringify({ counted: state.counted, keep_days: 90, support_url: state.support }), { headers: { 'content-type': 'application/json' } });
     return new Response(null, { status: 204 });
   });
   return state;
@@ -47,6 +47,17 @@ beforeEach(() => { localStorage.clear(); resetNoticeCache(); window.history.repl
 afterEach(() => { takeArrival(); vi.unstubAllGlobals(); });
 
 describe('учёт посещений', () => {
+  it('на странице приватности есть куда написать, если поддержка настроена', async () => {
+    const api = server();
+    const view = await show(<PrivacyScreen />);
+    await screen.findByText('Cookie');
+    expect(screen.queryByRole('link', { name: 'Написать' })).toBeNull();
+    view.unmount();
+    api.support = 'https://t.me/anime_hub_bot?start=support';
+    await show(<PrivacyScreen />);
+    expect((await screen.findByRole('link', { name: 'Написать' })).getAttribute('href')).toBe(api.support);
+  });
+
   it('источник уходит с первым отчётом, а метка пропадает из адреса', async () => {
     const api = server();
     window.history.replaceState(null, '', '/anime/5?from=channel-news&utm_medium=x&tab=1');

@@ -86,7 +86,7 @@ flowchart LR
 * **Бот → API.** HTTP/JSON. Go-клиент генерируется из `contracts/openapi.yaml`. Каждый запрос
   несёт `X-Service-Token` (у каждого бота свой, проверяется middleware; сервис определяется по
   токену) и, если речь о пользователе, `X-On-Behalf-Of` (Telegram id): первый же такой вызов создаёт
-  пользователя. Права токена — scope `bot` / `payments` / `admin` / `moderation` (см. «Хаб»). Сайт ходит в тот же API без сервисного
+  пользователя. Права токена — scope `bot` / `payments` / `admin` / `moderation` / `support` (см. «Хаб»). Сайт ходит в тот же API без сервисного
   токена: пользователь входит виджетом Telegram Login (бот хаба, `BOT_HUB_TOKEN`), получает серверную сессию
   (cookie `__Host-session`), Caddy пропускает к API только публичные маршруты под `/api` (`docs/web-design.md`, §6.4а).
 * **API → бот.** Redis Streams. Доменные события хаба публикует воркер из outbox в стримы
@@ -116,7 +116,7 @@ flowchart LR
 
 | Заголовок | Назначение |
 |---|---|
-| `X-Service-Token` | токен сервиса. `SERVICE_TOKEN_<NAME>` — бот (scope `bot`), у хаба дополнительно `payments`; `ADMIN_TOKEN_<NAME>` — только `admin`; у бота `moderation` дополнительно `moderation` (вердикты по сайтам). Свои права токену можно задать `SERVICE_SCOPES_<NAME>=bot,payments` |
+| `X-Service-Token` | токен сервиса. `SERVICE_TOKEN_<NAME>` — бот (scope `bot`), у хаба дополнительно `payments` и `support` (обращения в [поддержку](docs/support.md)); `ADMIN_TOKEN_<NAME>` — только `admin`; у бота `moderation` дополнительно `moderation` (вердикты по сайтам). Свои права токену можно задать `SERVICE_SCOPES_<NAME>=bot,payments` |
 | `X-On-Behalf-Of` | Telegram id пользователя, от имени которого действует бот. Первый вызов создаёт пользователя |
 | `X-Request-Id` | сквозной идентификатор; если не передан, API создаёт его сам. Возвращается в ответе и попадает в логи |
 

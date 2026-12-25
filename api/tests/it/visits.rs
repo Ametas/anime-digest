@@ -277,7 +277,10 @@ async fn a_refusal_erases_the_history_and_stops_counting(db: PgPool) {
     assert!(cookie_token(&r.headers, "__Host-guest").is_none());
     assert_eq!(number(&db, "select count(*) from hub.site_visits").await, 1);
     let choice = app.web(Method::GET, VISIT, Some(off), &[], None).await;
-    assert_eq!(choice.body, json!({"counted":false,"keep_days":KEEP_DAYS}));
+    assert_eq!(
+        choice.body,
+        json!({"counted":false,"keep_days":KEEP_DAYS,"support_url":null})
+    );
 }
 
 #[sqlx::test]

@@ -19,6 +19,7 @@
 | Рефералы | `GET /v1/me/referrals` (атрибуция идёт при создании пользователя, см. §4) | bot |
 | Тарифы | `GET /v1/plans` | bot |
 | Платежи | `POST /v1/payments/invoices`, `POST /v1/payments/pre-checkout`, `POST /v1/payments/successful`, `POST /v1/payments/refunds`, `GET /v1/payments/by-charge/{id}`, `GET /v1/payments/subscription`, `PUT /v1/payments/subscription/auto-renew` | payments |
+| [Поддержка](support.md) | `POST /v1/support/tickets`, `POST /v1/support/tickets/{id}/posts`, `POST /v1/support/tickets/{id}/close`, `POST /v1/support/replies` | support |
 | Админка | `GET /v1/admin/users/{telegram_id}`, `POST /v1/admin/users/{telegram_id}/subscriptions` (выдать), `DELETE /v1/admin/subscriptions/{id}` (отозвать) | admin |
 
 Ошибки: `application/problem+json` с полями `type`, `title`, `status`, `code`, `detail`, `request_id`. Коды: `unauthorized`, `forbidden`,

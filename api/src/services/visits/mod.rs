@@ -76,6 +76,8 @@ pub struct VisitChoice {
     pub counted: bool,
     /// Сколько дней хранятся подробности.
     pub keep_days: i32,
+    /// Куда написать о данных и по любым вопросам: бот хаба, сразу на вводе вопроса. Пусто — поддержка не настроена.
+    pub support_url: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

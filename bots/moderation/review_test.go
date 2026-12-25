@@ -308,16 +308,3 @@ func TestAnAPIFailureKeepsTheButtons(t *testing.T) {
 		t.Errorf("модератору нужно сказать о сбое: %+v", ans)
 	}
 }
-
-func TestParseChatID(t *testing.T) {
-	for raw, want := range map[string]int64{"": 0, " -1001234567890 ": -1001234567890} {
-		if got, err := parseChatID(raw); err != nil || got != want {
-			t.Errorf("parseChatID(%q) = %d, %v", raw, got, err)
-		}
-	}
-	for _, raw := range []string{"abc", "0", "-100x"} {
-		if _, err := parseChatID(raw); err == nil {
-			t.Errorf("parseChatID(%q) должен вернуть ошибку", raw)
-		}
-	}
-}

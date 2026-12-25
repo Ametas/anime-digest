@@ -41,6 +41,7 @@ use crate::{
         crate::routes::payments::create_invoice, crate::routes::payments::pre_checkout, crate::routes::payments::successful,
         crate::routes::payments::refund, crate::routes::payments::by_charge, crate::routes::payments::subscription,
         crate::routes::payments::auto_renew,
+        crate::routes::support::open, crate::routes::support::add_post, crate::routes::support::recipient, crate::routes::support::close,
         crate::routes::diary::summary, crate::routes::diary::list, crate::routes::diary::list_groups, crate::routes::diary::get_franchise, crate::routes::diary::list_franchises, crate::routes::diary::activity, crate::routes::diary::get_list_view, crate::routes::diary::put_list_view, crate::routes::diary::get_facets, crate::routes::diary::entry_neighbors, crate::routes::diary::add_franchise, crate::routes::diary::add_franchise_from_source, crate::routes::diary::put_title_source, crate::routes::diary::put_franchise_source, crate::routes::diary::create, crate::routes::diary::get,
         crate::routes::diary::create_from_source, crate::routes::diary::list_dub_subscriptions,
         crate::routes::diary::list_watch_links, crate::routes::diary::get_watch_link, crate::routes::diary::put_watch_link, crate::routes::diary::delete_watch_link, crate::routes::moderation::put_site_verdict,
@@ -163,6 +164,7 @@ use crate::{
         (name = "notify", description = "Уведомления о выходе серий: подписка, время уведомления, реакция"),
         (name = "catalog", description = "Каталог тайтлов: поиск и карточка (без 18+ и скрытых)"),
         (name = "moderation", description = "Проверка сайтов из ссылок «где смотрел» (scope moderation, только бот модерации)"),
+        (name = "support", description = "Обращения в поддержку (scope support, только бот-хаб): номера и связь с постами канала, без текста"),
         (name = "admin", description = "Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия"),
     )
 )]
@@ -177,7 +179,7 @@ impl Modify for SecurityAddon {
             "service_token",
             SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
                 SERVICE_TOKEN_HEADER,
-                "Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation.",
+                "Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation, support.",
             ))),
         );
         components.add_security_scheme(
