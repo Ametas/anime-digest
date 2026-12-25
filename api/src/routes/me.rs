@@ -7,6 +7,7 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath},
     services::{
+        diary,
         entitlements::{self, Entitlements, FeatureState, UsageRequest, UsageResult},
         referrals::{self, ReferralInfo},
         users::{self, BotState, BotStateRequest, PatchProfile, Profile, PutSettings, Settings},
@@ -126,9 +127,10 @@ pub async fn get_entitlements(
     State(state): State<AppState>,
     ctx: AuthContext,
 ) -> Result<Json<Entitlements>, ApiError> {
-    Ok(Json(
-        entitlements::entitlements(&state.db, ctx.user_id).await?,
-    ))
+    let mut all = entitlements::entitlements(&state.db, ctx.user_id).await?;
+    let hidden = diary::hidden_features(state.providers.config());
+    all.features.retain(|f| !hidden.contains(&f.key.as_str()));
+    Ok(Json(all))
 }
 
 /// Состояние одной фичи по ключу (например `diary.max_entries`).

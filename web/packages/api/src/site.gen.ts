@@ -2433,9 +2433,19 @@ export interface components {
         AddFromSource: {
             /** @description Идентификатор тайтла у источника (из результата поиска). */
             external_id: string;
+            /** @description Что добавляем; по умолчанию аниме. У источника номера аниме и манги пересекаются, поэтому вид надо назвать. */
+            media?: components["schemas"]["MediaType"];
             note?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Просмотрено серий; у манги — прочитано глав.
+             */
             progress?: number | null;
+            /**
+             * Format: int32
+             * @description Прочитано томов (только манга).
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             /** @description Код источника из `GET /v1/catalog/sources`. */
@@ -2696,6 +2706,11 @@ export interface components {
             note?: string | null;
             /** Format: int32 */
             progress?: number | null;
+            /**
+             * Format: int32
+             * @description Прочитано томов (только манга).
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             status?: components["schemas"]["Status"] | null;
@@ -2966,8 +2981,16 @@ export interface components {
             /** Format: date-time */
             finished_at?: string | null;
             note?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Просмотрено серий; у манги — прочитано глав.
+             */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; поля нет — это аниме.
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             /** Format: date-time */
@@ -3588,6 +3611,16 @@ export interface components {
             /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все. */
             tracked?: boolean;
         };
+        /** @description Что есть только у манги. */
+        MangaBrief: {
+            /**
+             * Format: int32
+             * @description Глав всего; пусто — неизвестно (обычно у выходящей).
+             */
+            chapters_total?: number | null;
+            /** Format: int32 */
+            volumes_total?: number | null;
+        };
         /**
          * @description Маскот.
          * @enum {string}
@@ -3599,6 +3632,11 @@ export interface components {
             key: string;
             ru: string;
         };
+        /**
+         * @description Что за произведение: колонка `media_type` каталога.
+         * @enum {string}
+         */
+        MediaType: "anime" | "manga";
         /** @description Данные запуска миниаппа, как их передал Telegram. */
         MiniAppLoginBody: {
             /** @description Строка `initData` целиком: подпись покрывает все её поля. */
@@ -3677,9 +3715,14 @@ export interface components {
             note?: string | null;
             /**
              * Format: int32
-             * @description На какой серии пользователь остановился (целевое значение, а не «+1»).
+             * @description На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
              */
             progress?: number | null;
+            /**
+             * Format: int32
+             * @description Прочитано томов (только манга); из главы не выводится.
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             status?: components["schemas"]["Status"] | null;
@@ -4727,10 +4770,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             kind?: string | null;
+            manga?: components["schemas"]["MangaBrief"] | null;
             name: string;
             name_orig: string;
             poster_url?: string | null;
-            /** @description `anons`, `ongoing`, `released`. */
+            /** @description `anons`, `ongoing`, `released`; у манги ещё `paused` и `discontinued`. */
             release_status: string;
             /** Format: double */
             score?: number | null;

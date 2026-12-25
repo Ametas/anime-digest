@@ -1,7 +1,8 @@
 use super::matching::{self, Resolution};
 use super::*;
 
-pub(super) const MEDIA: &str = "anime";
+/// Вид для ручных правок сопоставления ([`super::pins`]): они есть только у аниме. Приём записи берёт вид у неё самой.
+pub(super) const MEDIA: &str = MediaType::Anime.as_str();
 
 pub(super) fn is_unique_violation(e: &anyhow::Error) -> bool {
     e.chain()
@@ -50,7 +51,10 @@ pub(super) async fn try_ingest(
 ) -> Result<Outcome> {
     let outcome = try_ingest_record(tx, cfg, enabled, rec).await?;
     // Франшиза, о которой сообщила сама запись (слаг Shikimori): тайтл привязывается к ней в той же транзакции, старые тайтлы подтягиваются.
-    if let (Some(title_id), Some(key)) = (outcome.title_id(), rec.franchise.as_deref()) {
+    // Манга во франшизы не входит: слаг у неё общий с аниме, и состав, порядок и счётчики франшизы аниме исказились бы.
+    if let (Some(title_id), Some(key)) = (outcome.title_id(), rec.franchise.as_deref())
+        && rec.media.is_anime()
+    {
         super::super::franchise_link::link(tx, &rec.provider, key, &[title_id]).await?;
     }
     Ok(outcome)
@@ -69,8 +73,6 @@ pub(super) async fn try_ingest_record(
     let settings = cfg
         .settings(&rec.provider)
         .with_context(|| format!("unknown provider {}", rec.provider))?;
-    let provider = rec.provider.as_str();
-    let ext = rec.external_id.as_str();
     lock_record_ids(&mut *tx, rec).await?;
     let payload = serde_json::to_value(rec)?;
 
@@ -85,7 +87,7 @@ pub(super) async fn try_ingest_record(
         };
 
     link_ids(&mut *tx, rec, title_id, &payload).await?;
-    let (hash, prev) = store_source_record(&mut *tx, provider, ext, title_id, &payload).await?;
+    let (hash, prev) = store_source_record(&mut *tx, rec.into(), title_id, &payload).await?;
     let unchanged = !created
         && was_linked
         && prev
@@ -136,12 +138,10 @@ async fn link_ids(
     payload: &Value,
 ) -> Result<()> {
     let provider = rec.provider.as_str();
-    let ext = rec.external_id.as_str();
     link(
         &mut *tx,
         title_id,
-        provider,
-        ext,
+        rec.into(),
         rec.url.as_deref(),
         "provider",
     )
@@ -158,7 +158,7 @@ async fn link_ids(
         )
         .bind(title_id)
         .bind(q)
-        .bind(MEDIA)
+        .bind(rec.media.as_str())
         .bind(id)
         .execute(&mut *tx)
         .await?
@@ -168,15 +168,14 @@ async fn link_ids(
                 "select title_id from catalog.title_external_ids where provider = $1 and media_type = $2 and external_id = $3",
             )
             .bind(q)
-            .bind(MEDIA)
+            .bind(rec.media.as_str())
             .bind(id)
             .fetch_optional(&mut *tx)
             .await?;
             if owner.is_some_and(|o| o != title_id) {
                 quarantine(
                     &mut *tx,
-                    provider,
-                    ext,
+                    rec.into(),
                     QuarantineKind::IdConflict,
                     &format!("cross id {q}:{id} belongs to another title"),
                     json!([{ "title_id": owner }]),
@@ -193,8 +192,7 @@ async fn link_ids(
 /// Возвращает хеш новой записи и прежнюю пару (хеш, тайтл), если запись уже была.
 async fn store_source_record(
     tx: &mut PgConnection,
-    provider: &str,
-    ext: &str,
+    of: Origin<'_>,
     title_id: i64,
     payload: &Value,
 ) -> Result<(String, Option<(String, Option<i64>)>)> {
@@ -202,9 +200,9 @@ async fn store_source_record(
     let prev: Option<(String, Option<i64>)> = sqlx::query_as(
         "select payload_hash, title_id from catalog.source_records where provider = $1 and media_type = $2 and external_id = $3",
     )
-    .bind(provider)
-    .bind(MEDIA)
-    .bind(ext)
+    .bind(of.provider)
+    .bind(of.media.as_str())
+    .bind(of.ext)
     .fetch_optional(&mut *tx)
     .await?;
     sqlx::query(
@@ -213,9 +211,9 @@ async fn store_source_record(
          on conflict (provider, media_type, external_id) do update
              set title_id = excluded.title_id, payload = excluded.payload, payload_hash = excluded.payload_hash, fetched_at = now()",
     )
-    .bind(provider)
-    .bind(MEDIA)
-    .bind(ext)
+    .bind(of.provider)
+    .bind(of.media.as_str())
+    .bind(of.ext)
     .bind(title_id)
     .bind(payload)
     .bind(&hash)
@@ -225,9 +223,9 @@ async fn store_source_record(
         "update catalog.quarantine set status = 'resolved', resolved_at = now(), resolution = $4
          where provider = $1 and media_type = $2 and external_id = $3 and status = 'open' and kind <> 'id_conflict'",
     )
-    .bind(provider)
-    .bind(MEDIA)
-    .bind(ext)
+    .bind(of.provider)
+    .bind(of.media.as_str())
+    .bind(of.ext)
     .bind(json!({ "linked_title_id": title_id }))
     .execute(&mut *tx)
     .await?;
@@ -276,8 +274,7 @@ async fn schedule_next_episode(
 pub(super) async fn link(
     tx: &mut PgConnection,
     title_id: i64,
-    provider: &str,
-    ext: &str,
+    of: Origin<'_>,
     url: Option<&str>,
     origin: &str,
 ) -> Result<()> {
@@ -287,9 +284,9 @@ pub(super) async fn link(
          on conflict (provider, media_type, external_id) do update set url = coalesce(excluded.url, catalog.title_external_ids.url)",
     )
     .bind(title_id)
-    .bind(provider)
-    .bind(MEDIA)
-    .bind(ext)
+    .bind(of.provider)
+    .bind(of.media.as_str())
+    .bind(of.ext)
     .bind(url)
     .bind(origin)
     .execute(tx)
@@ -320,7 +317,7 @@ pub(super) async fn similar_titles(tx: &mut PgConnection, rec: &SourceTitle) -> 
     .bind(&names)
     .bind(&rec.provider)
     .bind(&rec.external_id)
-    .bind(MEDIA)
+    .bind(rec.media.as_str())
     .fetch_all(tx)
     .await?;
     Ok(json!(
@@ -344,7 +341,7 @@ pub(super) async fn create_title(tx: &mut PgConnection, rec: &SourceTitle) -> Re
     Ok(sqlx::query_scalar(
         "insert into catalog.titles (media_type, name_orig, release_status) values ($1, $2, $3) returning id",
     )
-    .bind(MEDIA)
+    .bind(rec.media.as_str())
     .bind(name)
     .bind(status)
     .fetch_one(tx)
@@ -353,20 +350,23 @@ pub(super) async fn create_title(tx: &mut PgConnection, rec: &SourceTitle) -> Re
 
 pub(super) async fn load_current(tx: &mut PgConnection, title_id: i64) -> Result<Current> {
     let r = sqlx::query(
-        "select name_ru, name_orig, kind, release_status, episodes_total, episodes_aired, duration_min, aired_on, next_episode_at,
-                score::float8 as score, description, poster_url, age_rating, members
+        "select media_type, name_ru, name_orig, kind, release_status, episodes_total, episodes_aired, chapters_total, volumes_total, duration_min,
+                aired_on, next_episode_at, score::float8 as score, description, poster_url, age_rating, members
          from catalog.titles where id = $1",
     )
     .bind(title_id)
     .fetch_one(tx)
     .await?;
     Ok(Current {
+        media: MediaType::from_column(r.get("media_type")),
         name_ru: r.get("name_ru"),
         name_orig: r.get("name_orig"),
         kind: r.get("kind"),
         release_status: r.get("release_status"),
         episodes_total: r.get("episodes_total"),
         episodes_aired: r.get("episodes_aired"),
+        chapters_total: r.get("chapters_total"),
+        volumes_total: r.get("volumes_total"),
         duration_min: r.get("duration_min"),
         aired_on: r.get("aired_on"),
         next_episode_at: r.get("next_episode_at"),

@@ -195,7 +195,13 @@ pub async fn plans_json(state: &AppState) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
         .get_or("plans".into(), async {
-            json(&billing::list_plans(&state.db).await?)
+            json(
+                &billing::list_plans(
+                    &state.db,
+                    crate::services::diary::hidden_features(state.providers.config()),
+                )
+                .await?,
+            )
         })
         .await
 }

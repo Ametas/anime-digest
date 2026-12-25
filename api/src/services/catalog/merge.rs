@@ -10,7 +10,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Map, Value, json};
 
 use crate::services::providers::{
-    GenreEntry, NameKind, ProvidersConfig, ReleaseStatus, SourceTitle,
+    GenreEntry, MediaType, NameKind, ProvidersConfig, ReleaseStatus, SourceTitle,
 };
 
 /// Жанры 18+ по каноническому коду (английский слаг названия).
@@ -44,12 +44,15 @@ pub struct Stored {
 /// Текущие значения тайтла (то, что лежит в `catalog.titles`).
 #[derive(Debug, Clone, Default)]
 pub struct Current {
+    pub media: MediaType,
     pub name_ru: Option<String>,
     pub name_orig: String,
     pub kind: Option<String>,
     pub release_status: String,
     pub episodes_total: Option<i32>,
     pub episodes_aired: i32,
+    pub chapters_total: Option<i32>,
+    pub volumes_total: Option<i32>,
     pub duration_min: Option<i32>,
     pub aired_on: Option<NaiveDate>,
     pub next_episode_at: Option<DateTime<Utc>>,
@@ -76,6 +79,8 @@ pub struct Merged {
     pub release_status: String,
     pub episodes_total: Option<i32>,
     pub episodes_aired: i32,
+    pub chapters_total: Option<i32>,
+    pub volumes_total: Option<i32>,
     pub duration_min: Option<i32>,
     pub aired_on: Option<NaiveDate>,
     pub next_episode_at: Option<DateTime<Utc>>,
@@ -280,6 +285,12 @@ pub fn merge(
     let episodes_aired = p
         .pick("episodes_aired", "episodes", |r| r.episodes_aired)
         .unwrap_or(current.episodes_aired);
+    let chapters_total = p
+        .pick("chapters_total", "episodes", |r| r.chapters_total)
+        .or(current.chapters_total);
+    let volumes_total = p
+        .pick("volumes_total", "episodes", |r| r.volumes_total)
+        .or(current.volumes_total);
     let duration_min = p
         .pick("duration_min", "dates", |r| r.duration_min)
         .or(current.duration_min);
@@ -325,6 +336,8 @@ pub fn merge(
         release_status,
         episodes_total,
         episodes_aired,
+        chapters_total,
+        volumes_total,
         duration_min,
         aired_on,
         next_episode_at,

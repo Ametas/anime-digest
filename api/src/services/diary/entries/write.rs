@@ -21,18 +21,19 @@ pub async fn create_with(
     provider: Option<&str>,
 ) -> Result<CreateResult, ApiError> {
     let mut tx = db.begin().await?;
-    let facts = visibility::require_visible(&mut tx, req.title_id).await?;
+    let facts = visibility::require_visible_any(&mut tx, req.title_id).await?;
     let patch = Patch {
         status: req.status,
         progress: req.progress,
+        volumes: req.progress_volumes,
         rating: req.rating.map(Some),
         note: req.note.map(Some),
     };
     let out = rules::apply(&EntryState::blank(), &patch, &facts, Utc::now())?;
     let s = &out.state;
     let entry_id: Option<i64> = sqlx::query_scalar(
-        "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
+        "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at, progress_volumes)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          on conflict (user_id, title_id) do nothing returning id",
     )
     .bind(user_id)
@@ -43,6 +44,7 @@ pub async fn create_with(
     .bind(&s.note)
     .bind(s.started_at)
     .bind(s.finished_at)
+    .bind(s.volumes)
     .fetch_optional(&mut *tx)
     .await?;
     let Some(entry_id) = entry_id else {
@@ -55,7 +57,7 @@ pub async fn create_with(
         });
     };
     // Лимит тарифа: счётчик растёт в той же транзакции; отказ откатывает и запись.
-    entitlements::consume_conn(&mut tx, user_id, MAX_ENTRIES_FEATURE, Some(1)).await?;
+    entitlements::consume_conn(&mut tx, user_id, entries_feature(facts.media()), Some(1)).await?;
     journal(
         &mut tx,
         user_id,
@@ -106,6 +108,7 @@ pub(super) struct Locked {
     pub(super) id: i64,
     pub(super) status: Status,
     pub(super) progress: i32,
+    pub(super) progress_volumes: i32,
     pub(super) rating: Option<i16>,
     pub(super) note: Option<String>,
     pub(super) started_at: Option<DateTime<Utc>>,
@@ -120,7 +123,7 @@ pub async fn patch(
 ) -> Result<Entry, ApiError> {
     let mut tx = db.begin().await?;
     let row: Locked = sqlx::query_as(
-        "select id, status, progress, rating, note, started_at, finished_at from diary.entries
+        "select id, status, progress, progress_volumes, rating, note, started_at, finished_at from diary.entries
          where user_id = $1 and title_id = $2 for update",
     )
     .bind(user_id)
@@ -128,10 +131,11 @@ pub async fn patch(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
-    let facts: TitleFacts = visibility::require_visible(&mut tx, title_id).await?;
+    let facts: TitleFacts = visibility::require_visible_any(&mut tx, title_id).await?;
     let prev = EntryState {
         status: row.status,
         progress: row.progress,
+        volumes: row.progress_volumes,
         rating: row.rating,
         note: row.note,
         started_at: row.started_at,
@@ -140,6 +144,7 @@ pub async fn patch(
     let patch = Patch {
         status: req.status,
         progress: req.progress,
+        volumes: req.progress_volumes,
         rating: req.rating,
         note: req.note,
     };
@@ -153,7 +158,7 @@ pub async fn patch(
     }
     let s = &out.state;
     sqlx::query(
-        "update diary.entries set status = $2, progress = $3, rating = $4, note = $5, started_at = $6, finished_at = $7
+        "update diary.entries set status = $2, progress = $3, rating = $4, note = $5, started_at = $6, finished_at = $7, progress_volumes = $8
          where id = $1",
     )
     .bind(row.id)
@@ -163,6 +168,7 @@ pub async fn patch(
     .bind(&s.note)
     .bind(s.started_at)
     .bind(s.finished_at)
+    .bind(s.volumes)
     .execute(&mut *tx)
     .await?;
     journal_changes(&mut tx, user_id, title_id, &out.changes).await?;
@@ -196,17 +202,19 @@ pub async fn patch(
 
 pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiError> {
     let mut tx = db.begin().await?;
-    let removed: Option<(i64, Status, i32)> = sqlx::query_as(
-        "delete from diary.entries where user_id = $1 and title_id = $2 returning id, status, progress",
+    let removed: Option<(i64, Status, i32, String)> = sqlx::query_as(
+        "delete from diary.entries where user_id = $1 and title_id = $2
+         returning id, status, progress, (select t.media_type from catalog.titles t where t.id = title_id)",
     )
     .bind(user_id)
     .bind(title_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (entry_id, status, progress) =
+    let (entry_id, status, progress, media) =
         removed.ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
     // Место на тарифе освобождается.
-    entitlements::release_conn(&mut tx, user_id, MAX_ENTRIES_FEATURE, 1).await?;
+    let feature = entries_feature(MediaType::from_column(&media));
+    entitlements::release_conn(&mut tx, user_id, feature, 1).await?;
     journal(
         &mut tx,
         user_id,

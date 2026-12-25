@@ -8,6 +8,8 @@
 //! * `completed` с уменьшенным прогрессом → `watching` (иначе запись противоречит себе);
 //! * возврат в `planned` обнуляет прогресс, оценку и даты (в «планах» ещё не смотрели);
 //! * оценка 1..10, но не у `planned`; заметка до 1000 символов (пустая = нет);
+//! * у манги прогресс — главы, а тома отмечаются отдельно и из глав не выводятся; последняя глава или последний том закончившейся манги
+//!   завершают запись, и второй счётчик становится полным;
 //! * явный `status` в запросе сильнее автоматики.
 //!
 //! Повтор того же запроса даёт то же состояние ([`Outcome::changed`] ложно): нет изменений — нет записи и событий.
@@ -23,6 +25,8 @@ pub const MAX_NOTE_CHARS: usize = 1000;
 pub struct EntryState {
     pub status: Status,
     pub progress: i32,
+    /// Прочитано томов (у аниме всегда 0).
+    pub volumes: i32,
     pub rating: Option<i16>,
     pub note: Option<String>,
     pub started_at: Option<DateTime<Utc>>,
@@ -35,6 +39,7 @@ impl EntryState {
         Self {
             status: Status::Planned,
             progress: 0,
+            volumes: 0,
             rating: None,
             note: None,
             started_at: None,
@@ -48,6 +53,7 @@ impl EntryState {
 pub struct Patch {
     pub status: Option<Status>,
     pub progress: Option<i32>,
+    pub volumes: Option<i32>,
     pub rating: Option<Option<i16>>,
     pub note: Option<Option<String>>,
 }
@@ -56,6 +62,9 @@ pub struct Patch {
 pub enum RuleError {
     ProgressNegative,
     ProgressAboveCeiling { max: i32 },
+    VolumesNegative,
+    VolumesAboveCeiling { max: i32 },
+    VolumesOfAnime,
     RatingRange,
     RatingOnPlanned,
     NoteTooLong,
@@ -69,6 +78,11 @@ impl From<RuleError> for ApiError {
             RuleError::ProgressAboveCeiling { max } => {
                 format!("progress cannot exceed {max} (episodes known or already aired)")
             }
+            RuleError::VolumesNegative => "volumes cannot be negative".to_string(),
+            RuleError::VolumesAboveCeiling { max } => {
+                format!("volumes cannot exceed {max}")
+            }
+            RuleError::VolumesOfAnime => "only manga has volumes".to_string(),
             RuleError::RatingRange => "rating must be between 1 and 10".to_string(),
             RuleError::RatingOnPlanned => {
                 "a planned title cannot be rated: change the status first".to_string()
@@ -86,13 +100,18 @@ impl From<RuleError> for ApiError {
 pub struct Changes {
     pub status: Option<(Status, Status)>,
     pub progress: Option<(i32, i32)>,
+    pub volumes: Option<(i32, i32)>,
     pub rating: Option<(Option<i16>, Option<i16>)>,
     pub note: bool,
 }
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        self.status.is_none() && self.progress.is_none() && self.rating.is_none() && !self.note
+        self.status.is_none()
+            && self.progress.is_none()
+            && self.volumes.is_none()
+            && self.rating.is_none()
+            && !self.note
     }
 }
 
@@ -104,6 +123,16 @@ pub struct Outcome {
     pub completed_now: bool,
     /// Состояние отличается от прежнего (в том числе датами): есть что сохранять.
     pub changed: bool,
+}
+
+fn check_volumes(patch: &Patch, facts: &TitleFacts) -> Result<(), RuleError> {
+    match (patch.volumes, facts.last_volume()) {
+        (None, _) => Ok(()),
+        (Some(_), _) if facts.media().is_anime() => Err(RuleError::VolumesOfAnime),
+        (Some(v), _) if v < 0 => Err(RuleError::VolumesNegative),
+        (Some(v), Some(max)) if v > max => Err(RuleError::VolumesAboveCeiling { max }),
+        _ => Ok(()),
+    }
 }
 
 pub fn apply(
@@ -123,6 +152,7 @@ pub fn apply(
             return Err(RuleError::ProgressAboveCeiling { max });
         }
     }
+    check_volumes(patch, facts)?;
     if let Some(Some(r)) = patch.rating
         && !(1..=10).contains(&r)
     {
@@ -142,6 +172,7 @@ pub fn apply(
 
     let mut status = prev.status;
     let mut progress = patch.progress.unwrap_or(prev.progress);
+    let mut volumes = patch.volumes.unwrap_or(prev.volumes);
     let mut started = prev.started_at;
     let mut finished = prev.finished_at;
 
@@ -151,15 +182,15 @@ pub fn apply(
             if prev.status != Status::Planned {
                 // «обратно в планы»: прогресс, оценка и даты сбрасываются
                 progress = 0;
+                volumes = 0;
                 started = None;
                 finished = None;
             }
         }
         Some(Status::Completed) => {
             status = Status::Completed;
-            if let Some(max) = ceiling {
-                progress = max;
-            }
+            progress = ceiling.unwrap_or(progress);
+            volumes = facts.last_volume().unwrap_or(volumes);
             started = started.or(Some(now));
             if prev.status != Status::Completed || finished.is_none() {
                 finished = Some(now);
@@ -172,23 +203,29 @@ pub fn apply(
             }
         }
         None => {
-            if progress > prev.progress && prev.status == Status::Planned {
+            let grew = progress > prev.progress || volumes > prev.volumes;
+            if grew && prev.status == Status::Planned {
                 status = Status::Watching;
             }
-            if let Some(last) = facts.last_episode()
-                && progress == last
-                && status != Status::Completed
-            {
+            let (last, last_volume) = (facts.last_episode(), facts.last_volume());
+            // том засчитываем, только когда его отметили сейчас: иначе запись, где главы убавили, завершалась бы снова сама
+            let read_all =
+                last == Some(progress) || (volumes > prev.volumes && last_volume == Some(volumes));
+            if read_all && status != Status::Completed {
+                progress = last.unwrap_or(progress);
+                volumes = last_volume.unwrap_or(volumes);
                 status = Status::Completed;
                 started = started.or(Some(now));
                 finished = Some(now);
-            } else if prev.status == Status::Completed && progress < prev.progress {
+            } else if prev.status == Status::Completed
+                && (progress < prev.progress || volumes < prev.volumes)
+            {
                 status = Status::Watching;
                 finished = None;
             }
         }
     }
-    if progress > 0 || status == Status::Watching {
+    if progress > 0 || volumes > 0 || status == Status::Watching {
         started = started.or(Some(now));
     }
 
@@ -197,19 +234,21 @@ pub fn apply(
         None => prev.rating,
     };
     if status == Status::Planned {
-        if patch.progress.is_some_and(|p| p > 0) {
+        if patch.progress.is_some_and(|p| p > 0) || patch.volumes.is_some_and(|v| v > 0) {
             return Err(RuleError::PlannedWithProgress);
         }
         if matches!(patch.rating, Some(Some(_))) {
             return Err(RuleError::RatingOnPlanned);
         }
         progress = 0;
+        volumes = 0;
         rating = None;
     }
 
     let state = EntryState {
         status,
         progress,
+        volumes,
         rating,
         note,
         started_at: started,
@@ -218,6 +257,7 @@ pub fn apply(
     let changes = Changes {
         status: (state.status != prev.status).then_some((prev.status, state.status)),
         progress: (state.progress != prev.progress).then_some((prev.progress, state.progress)),
+        volumes: (state.volumes != prev.volumes).then_some((prev.volumes, state.volumes)),
         rating: (state.rating != prev.rating).then_some((prev.rating, state.rating)),
         note: state.note != prev.note,
     };
@@ -239,6 +279,7 @@ mod tests {
             episodes_total: total,
             episodes_aired: aired,
             release_status: status.into(),
+            ..Default::default()
         }
     }
 
@@ -603,5 +644,77 @@ mod tests {
         let f = facts(Some(12), 0, "anons");
         assert!(apply(&EntryState::blank(), &progress(1), &f, now()).is_err());
         assert!(apply(&EntryState::blank(), &status(Status::Planned), &f, now()).is_ok());
+    }
+
+    fn manga(status: &str, chapters: Option<i32>, volumes: Option<i32>) -> TitleFacts {
+        TitleFacts {
+            id: 2,
+            media_type: "manga".into(),
+            chapters_total: chapters,
+            volumes_total: volumes,
+            release_status: status.into(),
+            ..Default::default()
+        }
+    }
+
+    fn volumes(v: i32) -> Patch {
+        Patch {
+            volumes: Some(v),
+            ..Patch::default()
+        }
+    }
+
+    #[test]
+    fn chapters_of_an_ongoing_manga_are_not_limited_and_do_not_complete_it() {
+        let berserk = manga("ongoing", None, None);
+        let o = apply(&EntryState::blank(), &progress(386), &berserk, now()).unwrap();
+        assert_eq!((o.state.status, o.state.progress), (Status::Watching, 386));
+        assert_eq!(o.state.volumes, 0, "том из главы не выводится");
+        let o = apply(&o.state, &volumes(43), &berserk, now()).unwrap();
+        assert_eq!((o.state.status, o.state.volumes), (Status::Watching, 43));
+        assert_eq!(o.changes.volumes, Some((0, 43)));
+        assert_eq!(o.changes.progress, None);
+    }
+
+    #[test]
+    fn the_last_chapter_or_the_last_volume_completes_a_finished_manga() {
+        let done = manga("released", Some(201), Some(15));
+        for last in [progress(201), volumes(15)] {
+            let o = apply(&watching(10), &last, &done, now()).unwrap();
+            assert!(o.completed_now);
+            assert_eq!((o.state.progress, o.state.volumes), (201, 15));
+        }
+        // убавил главы — снова читает, и следующая глава не завершает запись из-за старых томов
+        let read = apply(&watching(10), &volumes(15), &done, now()).unwrap();
+        let back = apply(&read.state, &progress(100), &done, now()).unwrap();
+        assert_eq!(back.state.status, Status::Watching);
+        let next = apply(&back.state, &progress(101), &done, now()).unwrap();
+        assert_eq!(
+            (next.state.status, next.state.progress),
+            (Status::Watching, 101)
+        );
+    }
+
+    #[test]
+    fn volumes_are_checked_and_reset() {
+        let done = manga("released", Some(201), Some(15));
+        let err = |p: Patch, f: &TitleFacts| apply(&watching(1), &p, f, now()).unwrap_err();
+        assert_eq!(
+            err(volumes(16), &done),
+            RuleError::VolumesAboveCeiling { max: 15 }
+        );
+        assert_eq!(err(volumes(-1), &done), RuleError::VolumesNegative);
+        assert_eq!(
+            err(volumes(1), &facts(Some(12), 12, "released")),
+            RuleError::VolumesOfAnime
+        );
+        let o = apply(&watching(1), &volumes(3), &done, now()).unwrap();
+        let o = apply(&o.state, &status(Status::Planned), &done, now()).unwrap();
+        assert_eq!((o.state.progress, o.state.volumes), (0, 0));
+        let o = apply(&EntryState::blank(), &volumes(1), &done, now()).unwrap();
+        assert_eq!(
+            (o.state.status, o.state.started_at),
+            (Status::Watching, Some(now()))
+        );
     }
 }

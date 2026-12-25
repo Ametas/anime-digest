@@ -8,13 +8,18 @@ use serde_json::{Value, json};
 
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
-    ListEntry, ListStatus, NameEntry, NameKind, NewsItem, Page, Provider, ProviderError,
-    ProviderSettings, ReleaseStatus, SourceTitle, read_json, story, text::clean_description,
-    types::canonical_kind,
+    ListEntry, ListStatus, MangaCatalog, MediaType, NameEntry, NameKind, NewsItem, Page, Provider,
+    ProviderError, ProviderSettings, ReleaseStatus, SourceTitle, read_json, story,
+    text::clean_description,
+    types::{MANGA_KINDS, canonical_kind},
 };
 
 const FIELDS: &str = "id malId name russian english japanese synonyms kind rating score status episodes episodesAired duration \
     airedOn { date } nextEpisodeAt isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
+    statusesStats { status count } franchise";
+/// То же для манги: главы и тома вместо серий, возрастного рейтинга и расписания нет.
+const MANGA_FIELDS: &str = "id malId name russian english japanese synonyms kind score status chapters volumes \
+    airedOn { date } isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
     statusesStats { status count } franchise";
 const PAGE: u32 = 50;
 const RATES_PAGE: u32 = 5000;
@@ -53,10 +58,26 @@ impl ShikimoriProvider {
     }
 
     async fn graphql(&self, call: Call, args: &str) -> Result<Page<SourceTitle>, ProviderError> {
+        self.graphql_of(MediaType::Anime, call, args).await
+    }
+
+    async fn graphql_of(
+        &self,
+        media: MediaType,
+        call: Call,
+        args: &str,
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        let fields = match media {
+            MediaType::Anime => FIELDS,
+            MediaType::Manga => MANGA_FIELDS,
+        };
         let json = self
-            .query(call, &format!("{{ animes({args}) {{ {FIELDS} }} }}"))
+            .query(
+                call,
+                &format!("{{ {}({args}) {{ {fields} }} }}", root(media)),
+            )
             .await?;
-        match parse_page(&json, &self.settings.base_url) {
+        match parse_page_of(media, &json, &self.settings.base_url) {
             Ok(page) => Ok(page),
             Err(e) => {
                 self.gate.report_failure(&e.to_string()).await;
@@ -151,6 +172,26 @@ pub fn parse_news(json: &Value, base: &str) -> Result<Vec<NewsItem>, String> {
             })
         })
         .collect())
+}
+
+/// Имя списка в GraphQL.
+fn root(media: MediaType) -> &'static str {
+    match media {
+        MediaType::Anime => "animes",
+        MediaType::Manga => "mangas",
+    }
+}
+
+/// Аргументы выборки по идентификаторам; `None` — ни одного пригодного. `censored: false` — взрослые тайтлы нужны, чтобы пометить их 18+
+/// (иначе они выглядели бы «ненайденными»).
+fn ids_args(ids: &[String]) -> Option<String> {
+    let ids: Vec<String> = clean_ids(ids).into_iter().take(PAGE as usize).collect();
+    (!ids.is_empty()).then(|| {
+        format!(
+            "ids: {}, page: 1, limit: {PAGE}, censored: false",
+            gql_string(&ids.join(","))
+        )
+    })
 }
 
 fn gql_string(s: &str) -> String {
@@ -300,7 +341,25 @@ fn calendar_preserves_episode_and_offset() {
 }
 
 #[async_trait]
+impl MangaCatalog for ShikimoriProvider {
+    async fn get_manga(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<Page<SourceTitle>, ProviderError> {
+        match ids_args(ids) {
+            Some(args) => self.graphql_of(MediaType::Manga, call, &args).await,
+            None => Ok(Page::default()),
+        }
+    }
+}
+
+#[async_trait]
 impl Provider for ShikimoriProvider {
+    fn manga(&self) -> Option<&dyn MangaCatalog> {
+        Some(self)
+    }
+
     async fn schedule(&self, call: Call) -> Result<Vec<ScheduleEvent>, ProviderError> {
         parse_calendar(&self.get_json(call, "/api/calendar", &[]).await?)
     }
@@ -428,17 +487,10 @@ impl Provider for ShikimoriProvider {
         call: Call,
         ids: &[String],
     ) -> Result<Page<SourceTitle>, ProviderError> {
-        let ids = clean_ids(ids);
-        if ids.is_empty() {
-            return Ok(Page::default());
+        match ids_args(ids) {
+            Some(args) => self.graphql(call, &args).await,
+            None => Ok(Page::default()),
         }
-        let ids: Vec<String> = ids.into_iter().take(PAGE as usize).collect();
-        // censored: false — взрослые тайтлы нужны, чтобы пометить их 18+ (иначе они выглядели бы «ненайденными»).
-        let args = format!(
-            "ids: {}, page: 1, limit: {PAGE}, censored: false",
-            gql_string(&ids.join(","))
-        );
-        self.graphql(call, &args).await
     }
 
     async fn list_ongoing(
@@ -553,6 +605,14 @@ fn encode_segment(s: &str) -> String {
 
 /// Разбор страницы GraphQL: ошибки GraphQL (HTTP 200 с полем `errors`) — сбой источника; битые записи — в `bad`, остальные принимаются.
 pub fn parse_page(json: &Value, base: &str) -> Result<Page<SourceTitle>, ProviderError> {
+    parse_page_of(MediaType::Anime, json, base)
+}
+
+pub fn parse_page_of(
+    media: MediaType,
+    json: &Value,
+    base: &str,
+) -> Result<Page<SourceTitle>, ProviderError> {
     if let Some(errors) = json
         .get("errors")
         .and_then(Value::as_array)
@@ -566,12 +626,12 @@ pub fn parse_page(json: &Value, base: &str) -> Result<Page<SourceTitle>, Provide
         return Err(ProviderError::Unavailable(format!("graphql: {msg}")));
     }
     let list = json
-        .pointer("/data/animes")
+        .pointer(&format!("/data/{}", root(media)))
         .and_then(Value::as_array)
         .ok_or_else(|| ProviderError::Unavailable("graphql: empty data".into()))?;
     let mut page = Page::default();
     for el in list {
-        match parse_title(el, base) {
+        match parse_title_of(media, el, base) {
             Ok(t) => page.items.push(t),
             Err(error) => page.bad.push(BadRecord {
                 external_id: el.get("id").and_then(Value::as_str).map(str::to_string),
@@ -594,6 +654,13 @@ fn int(v: &Value, key: &str) -> Option<i64> {
     v.get(key).and_then(Value::as_i64)
 }
 
+/// Число больше нуля: ноль у Shikimori значит «неизвестно» (так отвечают выходящая манга и анонсы).
+fn positive(v: &Value, key: &str) -> Option<i32> {
+    int(v, key)
+        .filter(|n| *n > 0)
+        .and_then(|n| i32::try_from(n).ok())
+}
+
 fn absolute(base: &str, path: &str) -> String {
     if path.starts_with("http://") || path.starts_with("https://") {
         path.to_string()
@@ -606,11 +673,15 @@ fn absolute(base: &str, path: &str) -> String {
 
 /// Одна запись GraphQL → нормализованная. Обязательны только `id` и `name`; всё остальное — по возможности.
 pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
-    let id = s(el, "id").ok_or("anime without id")?;
+    parse_title_of(MediaType::Anime, el, base)
+}
+
+pub fn parse_title_of(media: MediaType, el: &Value, base: &str) -> Result<SourceTitle, String> {
+    let id = s(el, "id").ok_or("title without id")?;
     if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
-        return Err(format!("bad anime id {id:?}"));
+        return Err(format!("bad title id {id:?}"));
     }
-    let name = s(el, "name").ok_or_else(|| format!("anime {id} without name"))?;
+    let name = s(el, "name").ok_or_else(|| format!("title {id} without name"))?;
     let mut names = Vec::new();
     if let Some(ru) = s(el, "russian") {
         names.push(NameEntry {
@@ -652,6 +723,8 @@ pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
         Some("anons") => Some(ReleaseStatus::Anons),
         Some("ongoing") => Some(ReleaseStatus::Ongoing),
         Some("released") => Some(ReleaseStatus::Released),
+        Some("paused") => Some(ReleaseStatus::Paused),
+        Some("discontinued") => Some(ReleaseStatus::Discontinued),
         _ => None,
     };
     let rating = s(el, "rating").filter(|r| *r != "none");
@@ -681,17 +754,21 @@ pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
         provider: "shikimori".into(),
         external_id: id.to_string(),
         names,
-        kind: s(el, "kind").and_then(canonical_kind),
+        media,
+        kind: match media {
+            MediaType::Anime => s(el, "kind").and_then(canonical_kind),
+            MediaType::Manga => s(el, "kind")
+                .filter(|k| MANGA_KINDS.contains(k))
+                .map(str::to_string),
+        },
         release_status,
-        episodes_total: int(el, "episodes")
-            .filter(|n| *n > 0)
-            .and_then(|n| i32::try_from(n).ok()),
+        episodes_total: positive(el, "episodes"),
+        chapters_total: positive(el, "chapters"),
+        volumes_total: positive(el, "volumes"),
         episodes_aired: int(el, "episodesAired")
             .and_then(|n| i32::try_from(n).ok())
             .map(|n| n.max(0)),
-        duration_min: int(el, "duration")
-            .filter(|n| *n > 0)
-            .and_then(|n| i32::try_from(n).ok()),
+        duration_min: positive(el, "duration"),
         year: None,
         aired_on: el
             .pointer("/airedOn/date")
@@ -740,7 +817,10 @@ pub fn parse_title(el: &Value, base: &str) -> Result<SourceTitle, String> {
             })
             .unwrap_or_default(),
         franchise: s(el, "franchise").map(str::to_string),
-        url: Some(format!("{base}/animes/{id}")),
+        url: Some(match media {
+            MediaType::Anime => format!("{base}/animes/{id}"),
+            MediaType::Manga => format!("{base}/mangas/{id}"),
+        }),
     })
 }
 
@@ -984,5 +1064,51 @@ mod tests {
         assert_eq!(news[0].url, "https://source.example/forum/news/5");
         assert_eq!(news[0].at.to_rfc3339(), "2026-12-21T08:28:43.300+00:00");
         assert!(parse_news(&json!({}), "x").is_err());
+    }
+
+    /// Живые ответы от 25.12.2026, сокращённые: «Берсерк» выходит (глав 0), «Vagabond» приостановлен, ранобэ приходит тем же списком.
+    #[test]
+    fn manga_is_parsed_with_chapters_volumes_and_its_own_kinds() {
+        let json = json!({"data": {"mangas": [
+            {"id": "2", "malId": "2", "name": "Berserk", "russian": "Берсерк", "kind": "manga", "score": 9.46, "status": "ongoing",
+             "chapters": 0, "volumes": 0, "airedOn": {"date": "1989-08-25"}, "isCensored": false, "genres": []},
+            {"id": "656", "name": "Vagabond", "kind": "manga", "status": "paused", "chapters": 327, "volumes": 37, "isCensored": false},
+            {"id": "669", "name": "HOTD", "kind": "tv", "status": "discontinued", "chapters": 33, "volumes": 7, "isCensored": true},
+            {"id": "70261", "name": "Mushoku Tensei", "kind": "light_novel", "status": "released", "chapters": 330, "volumes": 26},
+        ]}});
+        let page = parse_page_of(MediaType::Manga, &json, BASE).unwrap();
+        let [berserk, vagabond, hotd, novel] = page.items.as_slice() else {
+            panic!("{page:?}");
+        };
+        assert!(page.items.iter().all(|t| t.media == MediaType::Manga));
+        assert_eq!(
+            (berserk.chapters_total, berserk.volumes_total),
+            (None, None),
+            "ноль значит «неизвестно»"
+        );
+        assert_eq!(berserk.adult, Some(false));
+        assert_eq!(berserk.url, Some(format!("{BASE}/mangas/2")));
+        assert_eq!(vagabond.release_status, Some(ReleaseStatus::Paused));
+        assert_eq!(
+            (vagabond.chapters_total, vagabond.volumes_total),
+            (Some(327), Some(37))
+        );
+        assert_eq!(hotd.release_status, Some(ReleaseStatus::Discontinued));
+        assert_eq!((hotd.adult, hotd.kind.as_deref()), (Some(true), None));
+        assert_eq!(novel.kind.as_deref(), Some("light_novel"));
+        assert_eq!(novel.episodes_total, None);
+    }
+
+    /// Поле вида не должно менять отпечаток уже сохранённых записей аниме, а старая запись без поля читается как аниме.
+    #[test]
+    fn stored_anime_records_do_not_change_because_of_manga() {
+        let anime = SourceTitle::default();
+        let v = serde_json::to_value(&anime).unwrap();
+        assert!(
+            v.get("media").is_none() && v.get("chapters_total").is_none(),
+            "{v}"
+        );
+        let back: SourceTitle = serde_json::from_value(v).unwrap();
+        assert_eq!(back.media, MediaType::Anime);
     }
 }

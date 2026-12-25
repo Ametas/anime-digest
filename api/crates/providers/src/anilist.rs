@@ -608,6 +608,7 @@ pub fn parse_media(el: &Value) -> Result<SourceTitle, String> {
         url: str_of(el, "/siteUrl")
             .map(str::to_string)
             .or_else(|| Some(format!("https://anilist.co/anime/{id}"))),
+        ..SourceTitle::default()
     })
 }
 

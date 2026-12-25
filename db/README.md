@@ -66,6 +66,9 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0082_site_guard` | `arena.site_guard` (одна строка, `id = 1`) — модель, которая проверяет вопросы в чате маскота; нет строки — выбирается сама, `model` пуст — проверка выключена |
 | `0083_mascot_favorites` | `diary.mascot_picks` (что маскот посоветовал человеку в чате), вид правила `mascot_favorite` и 13 наград «Любимец маскота» |
 | `0084_secret_favorites` | `achievement_rules.secret` (секретность — настройка правила), вид `awards` (собрать награды), «Любимец редакции» |
+| `0085_site_visits` | посещения сайта: `hub.site_visits`, `hub.site_hits`, `hub.site_daily` (ниже) |
+| `0086_bot_mini_app` | `hub.bots.mini_app` — включён ли у бота главный миниапп |
+| `0087_manga` | манга: `titles.chapters_total` и `volumes_total`, статусы выхода `paused` и `discontinued`, `entries.progress_volumes`, событие `volumes`, лимит `diary.max_manga_entries` (500 на Free) |
 
 ## Запуск и проверка
 

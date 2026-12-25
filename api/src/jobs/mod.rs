@@ -326,6 +326,12 @@ pub async fn run(
             || j.with_sources(catalog::sync_unbulked_titles(db, registry, &cfg.catalog))
         ),
         j.every(
+            "catalog_manga",
+            cfg.catalog_details_interval,
+            &stats.catalog,
+            || j.with_sources(catalog::sync_manga_titles(db, registry, &cfg.catalog))
+        ),
+        j.every(
             "catalog_franchise_flags",
             cfg.catalog_details_interval,
             &stats.catalog,

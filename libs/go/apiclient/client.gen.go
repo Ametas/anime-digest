@@ -476,6 +476,24 @@ func (e Mascot) Valid() bool {
 	}
 }
 
+// Defines values for MediaType.
+const (
+	Anime MediaType = "anime"
+	Manga MediaType = "manga"
+)
+
+// Valid indicates whether the value is a known member of the MediaType enum.
+func (e MediaType) Valid() bool {
+	switch e {
+	case Anime:
+		return true
+	case Manga:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Mood.
 const (
 	Action  Mood = "action"
@@ -1051,10 +1069,18 @@ type AddAllResult struct {
 // AddFromSource defines model for AddFromSource.
 type AddFromSource struct {
 	// ExternalId Идентификатор тайтла у источника (из результата поиска).
-	ExternalId string  `json:"external_id"`
-	Note       *string `json:"note"`
-	Progress   *int32  `json:"progress"`
-	Rating     *int32  `json:"rating"`
+	ExternalId string `json:"external_id"`
+
+	// Media Что добавляем; по умолчанию аниме. У источника номера аниме и манги пересекаются, поэтому вид надо назвать.
+	Media *MediaType `json:"media,omitempty"`
+	Note  *string    `json:"note"`
+
+	// Progress Просмотрено серий; у манги — прочитано глав.
+	Progress *int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов (только манга).
+	ProgressVolumes *int32 `json:"progress_volumes"`
+	Rating          *int32 `json:"rating"`
 
 	// Source Код источника из `GET /v1/catalog/sources`.
 	Source string  `json:"source"`
@@ -1659,9 +1685,12 @@ type Continuations struct {
 type CreateEntry struct {
 	Note     *string `json:"note"`
 	Progress *int32  `json:"progress"`
-	Rating   *int32  `json:"rating"`
-	Status   *Status `json:"status"`
-	TitleId  int64   `json:"title_id"`
+
+	// ProgressVolumes Прочитано томов (только манга).
+	ProgressVolumes *int32  `json:"progress_volumes"`
+	Rating          *int32  `json:"rating"`
+	Status          *Status `json:"status"`
+	TitleId         int64   `json:"title_id"`
 }
 
 // CreateInvite defines model for CreateInvite.
@@ -2263,9 +2292,14 @@ type Entry struct {
 	CompletedNow bool       `json:"completed_now"`
 	FinishedAt   *time.Time `json:"finished_at"`
 	Note         *string    `json:"note"`
-	Progress     int32      `json:"progress"`
-	Rating       *int32     `json:"rating"`
-	StartedAt    *time.Time `json:"started_at"`
+
+	// Progress Просмотрено серий; у манги — прочитано глав.
+	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; поля нет — это аниме.
+	ProgressVolumes *int32     `json:"progress_volumes"`
+	Rating          *int32     `json:"rating"`
+	StartedAt       *time.Time `json:"started_at"`
 
 	// Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
 	Status Status `json:"status"`
@@ -3116,6 +3150,13 @@ type LlmUsage struct {
 	Total    LlmSpend          `json:"total"`
 }
 
+// MangaBrief Что есть только у манги.
+type MangaBrief struct {
+	// ChaptersTotal Глав всего; пусто — неизвестно (обычно у выходящей).
+	ChaptersTotal *int32 `json:"chapters_total"`
+	VolumesTotal  *int32 `json:"volumes_total"`
+}
+
 // ManualCards defines model for ManualCards.
 type ManualCards struct {
 	// Count Сколько карточек в этой порции.
@@ -3208,6 +3249,9 @@ type MatchedTag struct {
 	Key    string  `json:"key"`
 	Ru     string  `json:"ru"`
 }
+
+// MediaType Что за произведение: колонка `media_type` каталога.
+type MediaType string
 
 // MiniAppLoginBody Данные запуска миниаппа, как их передал Telegram.
 type MiniAppLoginBody struct {
@@ -3374,10 +3418,13 @@ type PasskeyView struct {
 type PatchEntry struct {
 	Note *string `json:"note"`
 
-	// Progress На какой серии пользователь остановился (целевое значение, а не «+1»).
-	Progress *int32  `json:"progress"`
-	Rating   *int32  `json:"rating"`
-	Status   *Status `json:"status"`
+	// Progress На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
+	Progress *int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов (только манга); из главы не выводится.
+	ProgressVolumes *int32  `json:"progress_volumes"`
+	Rating          *int32  `json:"rating"`
+	Status          *Status `json:"status"`
 }
 
 // PatchProfile defines model for PatchProfile.
@@ -5198,14 +5245,15 @@ type TitleBrief struct {
 	EpisodesTotal *int32 `json:"episodes_total"`
 
 	// FranchiseId Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы (заполняется при выдаче).
-	FranchiseId *int64  `json:"franchise_id"`
-	Id          int64   `json:"id"`
-	Kind        *string `json:"kind"`
-	Name        string  `json:"name"`
-	NameOrig    string  `json:"name_orig"`
-	PosterUrl   *string `json:"poster_url"`
+	FranchiseId *int64      `json:"franchise_id"`
+	Id          int64       `json:"id"`
+	Kind        *string     `json:"kind"`
+	Manga       *MangaBrief `json:"manga"`
+	Name        string      `json:"name"`
+	NameOrig    string      `json:"name_orig"`
+	PosterUrl   *string     `json:"poster_url"`
 
-	// ReleaseStatus `anons`, `ongoing`, `released`.
+	// ReleaseStatus `anons`, `ongoing`, `released`; у манги ещё `paused` и `discontinued`.
 	ReleaseStatus string   `json:"release_status"`
 	Score         *float64 `json:"score"`
 

@@ -236,6 +236,7 @@ pub async fn accept(
         CreateEntry {
             title_id: p.title_id,
             status: Some(Status::Planned),
+            progress_volumes: None,
             progress: None,
             rating: None,
             note: None,

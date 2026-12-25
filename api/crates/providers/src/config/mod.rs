@@ -40,6 +40,10 @@ pub struct ProvidersConfig {
     pub identify: Switch,
     /// Значение `IDENTIFY_ENABLED` из `.env`.
     pub identify_default: bool,
+    /// Манга в каталоге и дневнике (по умолчанию выключена, пока экраны не готовы; `docs/manga/README.md`). Ключ функции `manga`.
+    pub manga: Switch,
+    /// Значение `MANGA_ENABLED` из `.env`.
+    pub manga_default: bool,
 }
 
 impl ProvidersConfig {
@@ -117,6 +121,7 @@ impl ProvidersConfig {
         let dub_default = env.flag("DUB_SUBSCRIPTIONS_ENABLED", false)?;
         let recommendations_default = env.flag("RECOMMENDATIONS_ENABLED", false)?;
         let identify_default = env.flag("IDENTIFY_ENABLED", false)?;
+        let manga_default = env.flag("MANGA_ENABLED", false)?;
         Ok(Self {
             providers,
             priorities: Priorities::new(default_order, groups),
@@ -135,6 +140,8 @@ impl ProvidersConfig {
             recommendations_default,
             identify: Switch::new(identify_default),
             identify_default,
+            manga: Switch::new(manga_default),
+            manga_default,
         })
     }
 }

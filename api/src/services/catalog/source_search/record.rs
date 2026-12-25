@@ -44,6 +44,7 @@ pub(in super::super) async fn load_record(
     state: &AppState,
     user_id: i64,
     settings: &ProviderSettings,
+    media: MediaType,
     external_id: &str,
 ) -> Result<SourceTitle, ApiError> {
     let ext = external_id.trim();
@@ -54,7 +55,7 @@ pub(in super::super) async fn load_record(
     }
     if !settings.cache_ttl.is_zero() {
         let mut conn = state.redis.clone();
-        let key = record_key(&state.config.rate.prefix, settings.code, ext);
+        let key = record_key(&state.config.rate.prefix, media, settings.code, ext);
         let raw: Option<String> = conn.get(&key).await.ok().flatten();
         if let Some(t) = raw.and_then(|r| serde_json::from_str::<SourceTitle>(&r).ok()) {
             return Ok(t);
@@ -63,19 +64,26 @@ pub(in super::super) async fn load_record(
     let provider = state
         .providers
         .get(settings.code)
-        .filter(|p| p.capabilities().batch_get)
+        .filter(|p| match media {
+            MediaType::Anime => p.capabilities().batch_get,
+            MediaType::Manga => p.manga().is_some(),
+        })
         .ok_or_else(|| ApiError::NotFound(format!("source {} is not available", settings.code)))?;
     if let Err(wait) = take_quota(state, user_id, Quota::Lookup).await {
         return Err(ApiError::RateLimited {
             retry_after_secs: wait,
         });
     }
-    let page = provider
-        .get_many(Call::api(), &[ext.to_string()])
-        .await
-        .map_err(|e| provider_error(&e))?;
+    let ids = [ext.to_string()];
+    let page = match provider.manga().filter(|_| media == MediaType::Manga) {
+        Some(manga) => manga.get_manga(Call::api(), &ids).await,
+        None => provider.get_many(Call::api(), &ids).await,
+    }
+    .map_err(|e| provider_error(&e))?;
     let mut items = page.items;
-    verify_adult(state, &mut items).await;
+    if media.is_anime() {
+        verify_adult(state, &mut items).await;
+    }
     let record = items
         .into_iter()
         .find(|t| t.external_id == ext)

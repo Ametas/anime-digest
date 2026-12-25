@@ -60,8 +60,17 @@ pub(in super::super) async fn take_quota(
     }
 }
 
-pub(super) fn record_key(prefix: &str, source: &str, external_id: &str) -> String {
-    format!("{prefix}srcrec:{source}:{external_id}")
+/// Номера аниме и манги у источника пересекаются, поэтому манга лежит под своим ключом.
+pub(super) fn record_key(
+    prefix: &str,
+    media: MediaType,
+    source: &str,
+    external_id: &str,
+) -> String {
+    match media {
+        MediaType::Anime => format!("{prefix}srcrec:{source}:{external_id}"),
+        MediaType::Manga => format!("{prefix}srcrec:manga:{source}:{external_id}"),
+    }
 }
 
 pub(in super::super) async fn cache_record(
@@ -74,7 +83,12 @@ pub(in super::super) async fn cache_record(
     }
     if let Ok(raw) = serde_json::to_string(t) {
         let mut conn = state.redis.clone();
-        let key = record_key(&state.config.rate.prefix, settings.code, &t.external_id);
+        let key = record_key(
+            &state.config.rate.prefix,
+            t.media,
+            settings.code,
+            &t.external_id,
+        );
         let _: Result<(), _> = conn
             .set_ex::<_, _, ()>(&key, raw, settings.cache_ttl.as_secs().max(1))
             .await;

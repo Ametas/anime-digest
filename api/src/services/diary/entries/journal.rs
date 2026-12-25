@@ -27,6 +27,9 @@ pub(super) fn changes_json(c: &Changes) -> Value {
     if let Some((from, to)) = c.progress {
         m.insert("progress".into(), json!({"from": from, "to": to}));
     }
+    if let Some((from, to)) = c.volumes {
+        m.insert("volumes".into(), json!({"from": from, "to": to}));
+    }
     if let Some((from, to)) = c.rating {
         m.insert("rating".into(), json!({"from": from, "to": to}));
     }
@@ -64,15 +67,11 @@ pub(super) async fn journal_changes(
         )
         .await?;
     }
-    if let Some((from, to)) = c.progress {
-        journal(
-            conn,
-            user_id,
-            title_id,
-            "progress",
-            json!({"from": from, "to": to}),
-        )
-        .await?;
+    for (kind, change) in [("progress", c.progress), ("volumes", c.volumes)] {
+        if let Some((from, to)) = change {
+            let payload = json!({"from": from, "to": to});
+            journal(conn, user_id, title_id, kind, payload).await?;
+        }
     }
     if let Some((from, to)) = c.rating {
         journal(
