@@ -1373,7 +1373,7 @@ type Achievement struct {
 	// Artwork SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`.
 	Artwork string `json:"artwork"`
 
-	// ArtworkUrl Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
+	// ArtworkUrl Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
 	ArtworkUrl *string `json:"artwork_url"`
 
 	// Code Для закрытого секрета — нейтральный ключ `secret_<n>`.
@@ -4887,7 +4887,7 @@ type RuleView struct {
 	// Artwork Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
 	Artwork string `json:"artwork"`
 
-	// ArtworkUrl Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+	// ArtworkUrl Картинка с загруженной иконкой (допишите `&size=`); путь админского маршрута.
 	ArtworkUrl *string         `json:"artwork_url"`
 	Code       string          `json:"code"`
 	Condition  string          `json:"condition"`
@@ -5094,7 +5094,7 @@ type ShelfItem struct {
 	// Artwork SVG в base64 без префикса (у награды с загруженной иконкой только рамка).
 	Artwork string `json:"artwork"`
 
-	// ArtworkUrl Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024).
+	// ArtworkUrl Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024).
 	ArtworkUrl *string `json:"artwork_url"`
 	Code       string  `json:"code"`
 

@@ -499,7 +499,7 @@ async fn hint_is_shown_while_closed_and_replies_and_art_only_after_receiving(poo
     assert!(open["hint"].is_null());
     assert_eq!(
         open["artwork_url"],
-        format!("/api/v1/achievements/art/{id}/epic")
+        format!("/api/v1/achievements/art/{id}/epic?v=2")
     );
     let bad = custom_rule(&id, json!("planned_pile"), json!({}), 1);
     let mut long = bad.clone();
@@ -614,4 +614,62 @@ async fn a_franchise_rule_counts_main_story_titles_only_and_the_picker_finds_tit
         .status,
         StatusCode::FORBIDDEN
     );
+}
+
+#[sqlx::test]
+async fn mascot_portraits_are_installed_once_and_leave_the_choice_of_an_admin_alone(pool: PgPool) {
+    use anime_api::services::diary::achievements::portraits;
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool, &mock).await;
+    let icon = async |code: &str| -> (String, Option<uuid::Uuid>) {
+        sqlx::query_as("select icon, icon_id from diary.achievement_rules where code = $1")
+            .bind(code)
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+    };
+    // администратор уже выбрал свою иконку одной награде
+    sqlx::query("update diary.achievement_rules set icon = 'paw' where code = 'favorite_kai_1'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(portraits::install(&app.pool).await.unwrap(), 12);
+    assert_eq!(icon("favorite_kai_1").await, ("paw".into(), None));
+    let (kind, id) = icon("favorite_aya_2").await;
+    assert_eq!(kind, "custom");
+
+    // открытая награда показывает портрет, секретная до получения — только рамку
+    let items = collection(&app, U).await;
+    let open = find(&items, "favorite_aya_2");
+    assert_eq!(
+        open["artwork_url"],
+        format!("/api/v1/achievements/art/{}/epic?v=2", id.unwrap())
+    );
+    let hidden = items["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["hidden"] == true);
+    assert!(hidden.clone().count() > 0);
+    assert!(
+        hidden
+            .clone()
+            .all(|a| a["artwork_url"].is_null() && a["mascot"].is_null())
+    );
+    let art = app
+        .get(
+            &format!("/v1/achievements/art/{}/epic?v=2&size=512", id.unwrap()),
+            TOK_DIARY,
+            U,
+        )
+        .await;
+    assert_eq!(art.status, StatusCode::OK);
+
+    // администратор вернул встроенную иконку: следующий запуск её не меняет
+    sqlx::query("update diary.achievement_rules set icon = 'heart', icon_id = null where code = 'favorite_aya_2'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(portraits::install(&app.pool).await.unwrap(), 0);
+    assert_eq!(icon("favorite_aya_2").await, ("heart".into(), None));
 }

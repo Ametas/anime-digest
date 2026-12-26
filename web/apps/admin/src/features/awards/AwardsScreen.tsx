@@ -22,7 +22,7 @@ export function AwardsScreen() {
         {rules.data?.map((r) => (
           <li key={r.code} className={styles.row}>
             <span className={styles.medal}>
-              <Medallion artwork={r.artwork} artworkUrl={r.artwork_url ? `${r.artwork_url}?size=128` : null} tone={r.rarity as never} label={t(`common:awards.rarity.${r.rarity}`)} compact />
+              <Medallion artwork={r.artwork} artworkUrl={r.artwork_url ? `${r.artwork_url}&size=128` : null} tone={r.rarity as never} label={t(`common:awards.rarity.${r.rarity}`)} compact />
             </span>
             <span className={styles.rowText}>
               <Button variant="row" onClick={() => setEditing(r)}>{r.title}</Button>

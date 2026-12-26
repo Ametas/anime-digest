@@ -8,8 +8,10 @@ pub mod custom;
 pub mod icons;
 pub mod management;
 pub mod picker;
+pub mod portraits;
 pub mod rules_admin;
 pub mod shelf;
+mod wings;
 use super::activity;
 use crate::{error::ApiError, services::mascot_picks};
 use anime_mascots::Mascot;
@@ -60,7 +62,7 @@ pub struct Achievement {
     pub hidden: bool,
     /// SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`.
     pub artwork: &'static str,
-    /// Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
+    /// Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
     pub artwork_url: Option<String>,
     /// Намёк на награду, пока она закрыта (необязательный; после получения null).
     pub hint: Option<String>,
@@ -132,7 +134,7 @@ impl Rule {
         let artwork_url = self
             .icon_id
             .filter(|_| uploaded && !hidden)
-            .map(|id| format!("/api/v1/achievements/art/{id}/{}", self.rarity.as_str()));
+            .map(|id| art::url("/api/v1/achievements/art", id, self.rarity));
         let mut item = Achievement {
             code: self.code,
             metric: self.metric,
