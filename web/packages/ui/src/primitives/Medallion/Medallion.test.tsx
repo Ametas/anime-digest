@@ -1,5 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { Sheet } from '../Sheet';
+import { SheetClosing } from '../Sheet/closing';
 import { Medallion } from './Medallion';
 
 it('добавляет знак вопроса только для скрытой иллюстрации', () => {
@@ -60,10 +62,10 @@ it('превью играет, пока указатель на карточке
 });
 
 it('в открытой карточке сценарий начинается сразу и отменяется при закрытии', () => {
-  const props = { tone: 'mythic', label: 'Мифическая', artwork: 'YWJj', motion: 'reveal' } as const;
-  const { container, rerender } = render(<Medallion {...props} />);
+  const card = (closing: boolean) => <SheetClosing value={closing}><Medallion tone="mythic" label="Мифическая" artwork="YWJj" motion="reveal" origin={{ current: null }} /></SheetClosing>;
+  const { container, rerender } = render(card(false));
   expect(container.querySelector('[data-play]')).not.toBeNull();
-  rerender(<Medallion {...props} returning />);
+  rerender(card(true));
   expect(container.querySelector('[data-play]')).toBeNull();
 });
 
@@ -79,10 +81,12 @@ it('перелёт совмещает центры знаков, при закр
   HTMLElement.prototype.animate = fly;
   try {
     const props = { tone: 'rare', label: 'Редкая', artwork: 'YWJj', motion: 'reveal', origin } as const;
-    const { rerender, unmount } = render(<Medallion {...props} />);
+    // настоящая шторка: при закрытии она не перерисовывает содержимое, и знак узнаёт о нём только через контекст
+    const card = (open: boolean) => <Sheet open={open} onOpenChange={() => undefined} variant="popup" title="Знак" closeLabel="Закрыть"><Medallion {...props} /></Sheet>;
+    const { rerender, unmount } = render(card(true));
     const start = 'translate(-240px, -330px) scale(0.5)';
     expect(fly.mock.calls[0]?.[0].transform).toEqual([start, 'none']);
-    rerender(<Medallion {...props} returning />);
+    rerender(card(false));
     expect(fly.mock.calls[1]?.[0].transform[1]).toBe(start);
     unmount();
     expect(hide.cancel).toHaveBeenCalled();

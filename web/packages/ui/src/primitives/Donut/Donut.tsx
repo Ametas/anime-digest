@@ -14,22 +14,34 @@ export interface DonutProps {
   'aria-label': string;
 }
 
-const R = 38;
-const C = 2 * Math.PI * R;
+/** Внешний и внутренний радиусы кольца на холсте 100 × 100. */
+const OUT = 47;
+const IN = 29;
+const point = (r: number, turn: number) => `${(50 + r * Math.cos(turn * 2 * Math.PI)).toFixed(3)} ${(50 + r * Math.sin(turn * 2 * Math.PI)).toFixed(3)}`;
+const ring = (r: number) => `M${point(r, 0)}A${r} ${r} 0 1 1 ${point(r, 0.5)}A${r} ${r} 0 1 1 ${point(r, 0)}Z`;
+
+/**
+ * Сегмент от `from` до `to` в долях круга — закрашенная фигура, а не штрих (`stroke-dasharray`) по общему кругу: последний штрих кончается ровно там, где круг
+ * замыкается, и на видеокарте в этом месте появлялся рваный клин поверх первого сегмента. Полный круг — два кольца, внутреннее вырезано (`evenodd`).
+ */
+const sector = (from: number, to: number) => {
+  if (to - from > 0.999) return ring(OUT) + ring(IN);
+  const large = to - from > 0.5 ? 1 : 0;
+  return `M${point(OUT, from)}A${OUT} ${OUT} 0 ${large} 1 ${point(OUT, to)}L${point(IN, to)}A${IN} ${IN} 0 ${large} 0 ${point(IN, from)}Z`;
+};
 
 /** Кольцевая диаграмма с легендой «цвет · подпись · число». Цвет сегмента — по порядку (`--seg-0..4`), смысл несёт легенда. */
 export function Donut({ parts, total, ...rest }: DonutProps) {
   const sum = parts.reduce((s, p) => s + p.value, 0);
-  let offset = 0;
+  let done = 0;
   return (
     <div className={styles.donut}>
       <div className={styles.chart} role="img" aria-label={rest['aria-label']}>
         <svg viewBox="0 0 100 100" aria-hidden="true">
           {sum > 0 && parts.map((p, i) => {
-            const len = (p.value / sum) * C;
-            const arc = <circle key={p.key} className={styles[`seg${i % 5}`]} cx="50" cy="50" r={R} strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-offset} />;
-            offset += len;
-            return p.value > 0 ? arc : null;
+            const from = done / sum;
+            done += p.value;
+            return p.value > 0 ? <path key={p.key} className={styles[`seg${i % 5}`]} d={sector(from, done / sum)} /> : null;
           })}
         </svg>
         <b className={styles.center}>{total}</b>

@@ -24,11 +24,14 @@ describe('наведение на строку списка (base.css)', () => {
 });
 
 describe('общие приёмы блоков и карточек (base.css)', () => {
-  it('стекло становится сплошным, если просят меньше прозрачности, и не размывает фон на сенсорных экранах', () => {
-    expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*\[data-glass\] \{ background: var\(--s1\); backdrop-filter: none; \}/);
-    // размытие только внутри (hover: hover): на телефоне оно пересчитывалось бы на каждый кадр снега
-    expect(css.match(/backdrop-filter: var\(--glass-blur\)/g)).toHaveLength(1);
-    expect(css).toMatch(/@media \(hover: hover\) \{\s*\[data-glass\] \{ backdrop-filter: var\(--glass-blur\); \}/);
+  it('стекло становится сплошным, если просят меньше прозрачности, и нигде не размывает фон вживую', () => {
+    expect(css).toMatch(/@media \(prefers-reduced-transparency: reduce\) \{\s*\[data-glass\] \{ background: var\(--s1\); \}/);
+    // живое размытие под блоками — 90 % работы видеокарты: каждый кадр декора пересчитывал бы его заново
+    expect(css.replace(/\/\*[\s\S]*?\*\//g, '')).not.toContain('backdrop-filter');
+  });
+
+  it('бесконечный декор сам не идёт: его двигает общий счётчик кадров', () => {
+    expect(css).toContain('[data-ambient] { animation-play-state: paused !important; }');
   });
 
   it('обложка увеличивается от наведения и от фокуса на всю карточку', () => {

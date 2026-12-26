@@ -1,18 +1,19 @@
-import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { useSleepFlag, WAKE_MS } from './awake';
+import { onAwake, WAKE_MS } from './awake';
 
 const show = (hidden: boolean) => {
   vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
   document.dispatchEvent(new Event('visibilitychange'));
 };
-const asleep = () => document.documentElement.hasAttribute('data-asleep');
+let awake = true;
+const asleep = () => !awake;
+const watch = () => onAwake((now) => { awake = now; });
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-asleep'); });
+beforeEach(() => { vi.useFakeTimers(); awake = true; });
+afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 it('страница засыпает сразу, а просыпается, когда успела дорисоваться', () => {
-  const { unmount } = renderHook(() => useSleepFlag());
+  const stop = watch();
   expect(asleep()).toBe(false);
   show(true);
   expect(asleep()).toBe(true);
@@ -25,11 +26,11 @@ it('страница засыпает сразу, а просыпается, к�
   show(true); show(false); show(true);
   vi.advanceTimersByTime(WAKE_MS * 2);
   expect(asleep()).toBe(true);
-  unmount();
+  stop();
 });
 
 it('засыпает по потере фокуса, ещё до того как окно скроется', () => {
-  const { unmount } = renderHook(() => useSleepFlag());
+  const stop = watch();
   window.dispatchEvent(new Event('blur'));
   expect(asleep()).toBe(true);
   // окно открыли, но фокус в другом: декор стоит
@@ -39,5 +40,5 @@ it('засыпает по потере фокуса, ещё до того как
   window.dispatchEvent(new Event('focus'));
   vi.advanceTimersByTime(WAKE_MS);
   expect(asleep()).toBe(false);
-  unmount();
+  stop();
 });

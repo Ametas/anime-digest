@@ -61,16 +61,13 @@ html[data-fest='1'] [data-snow]::after {
     radial-gradient(circle at 14px 1px, var(--snow) 6.5px, #0000 7.1px) 5px 0 / 37px 100% repeat-x;
 }
 
-/* стекло: блок отмечает себя `data-glass`, рамка и отступы остаются его собственными. Размытие — только там, где есть мышь: на телефоне оно
-   пересчитывалось бы на каждый кадр снега под блоком. Просят меньше прозрачности — подложка сплошная. */
+/* стекло: блок отмечает себя `data-glass`, рамка и отступы остаются его собственными. Живого размытия (`backdrop-filter`) здесь нет: его пришлось бы
+   пересчитывать под каждым блоком на каждый кадр декора, это 90 % работы видеокарты (docs/web-design.md, §5б). Снежинки под стеклом рисует мягкими
+   сам `SeasonFx`. Просят меньше прозрачности — подложка сплошная. */
 [data-glass] { background: var(--glass); box-shadow: var(--glass-edge); }
 
-@media (hover: hover) {
-  [data-glass] { backdrop-filter: var(--glass-blur); }
-}
-
 @media (prefers-reduced-transparency: reduce) {
-  [data-glass] { background: var(--s1); backdrop-filter: none; }
+  [data-glass] { background: var(--s1); }
 }
 
 /* обложка карточки (`data-zoom`, прямой потомок карточки) увеличивается, когда наведена или в фокусе вся карточка */
@@ -80,8 +77,8 @@ html[data-fest='1'] [data-snow]::after {
   :hover > [data-zoom], :focus-within > [data-zoom] { transform: scale(1.05); }
 }
 
-/* бесконечный декор (`data-ambient`) стоит, пока окно без фокуса и сразу после возврата: см. `hooks/awake` */
-html[data-asleep] [data-ambient] { animation-play-state: paused; }
+/* бесконечный декор (`data-ambient`) сам не идёт: его время двигает общий счётчик кадров, 30 раз в секунду (`hooks/decor`) */
+[data-ambient] { animation-play-state: paused !important; }
 
 /* вход на экран: блоки с `data-rise` выезжают по очереди (см. `useRise`); `data-enter` у html держится 1.6 с после смены экрана */
 @keyframes rise { from { opacity: 0; transform: translateY(22px); } }

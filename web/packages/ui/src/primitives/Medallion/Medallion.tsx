@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { useSheetClosing } from '../Sheet/closing';
 import { type DiskRef, useFlight } from './useFlight';
 import { usePlay } from './usePlay';
 import { type Tone, Wings } from './Wings';
@@ -17,7 +18,6 @@ export interface MedallionProps {
   compact?: boolean;
   diskRef?: DiskRef;
   origin?: DiskRef;
-  returning?: boolean;
   motion?: 'preview' | 'reveal';
 }
 
@@ -25,7 +25,8 @@ export interface MedallionProps {
  * Знак награды с подписью редкости. Без `motion` — готовая картинка (компактные строки, админка). С `motion` — те же слои порознь: круглое окно, в нём
  * иллюстрация из той же картинки, поверх рамка «Крылья» (`docs/achievement-motion.md`). Полный сценарий только у полученной награды.
  */
-export function Medallion({ artwork, artworkUrl, tone, mystery, dim, label, compact, motion, diskRef, origin, returning }: MedallionProps) {
+export function Medallion({ artwork, artworkUrl, tone, mystery, dim, label, compact, motion, diskRef, origin }: MedallionProps) {
+  const returning = useSheetClosing() && origin !== undefined;
   const target = useFlight(origin, returning);
   const root = useRef<HTMLSpanElement>(null);
   usePlay(root, motion, returning);
