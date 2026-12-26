@@ -11,7 +11,7 @@ export type Item = components['schemas']['Achievement'];
 const sized = (item: Item, size: number) => (item.artwork_url ? `${item.artwork_url}&size=${size}` : null);
 
 /** Карточка награды: знак, название, условие и прогресс; по нажатию — всплывающая карточка с репликой маскота: хозяина награды, а у остальных — маскота дня. */
-export function Award({ item, mascot: today }: { item: Item; mascot: Mascot }) {
+export function Award({ item, mascot: today, compact }: { item: Item; compact?: boolean; mascot: Mascot }) {
   const { t, i18n } = useTranslation('common');
   const { number } = useFormat();
   const origin = useRef<HTMLSpanElement>(null);
@@ -30,11 +30,9 @@ export function Award({ item, mascot: today }: { item: Item; mascot: Mascot }) {
     </div>
   );
   return (
-    <li className={styles.card}>
-      <Medallion {...medal} artworkUrl={sized(item, 256)} diskRef={origin} motion="preview" />
-      <strong>{name}</strong>
-      <span>{condition}</span>
-      {status}
+    <li className={compact ? styles.preview : styles.card}>
+      <Medallion {...medal} artworkUrl={sized(item, 256)} compact={compact} diskRef={origin} motion="preview" />
+      {!compact && <><strong>{name}</strong><span>{condition}</span>{status}</>}
       <OverlayButton aria-label={t('awards.open', { name, label })} aria-haspopup="dialog" onClick={() => setOpen(true)} />
       <Sheet open={open} onOpenChange={setOpen} variant="popup" title={name} closeLabel={t('close')}>
         <div className={styles.detail}>

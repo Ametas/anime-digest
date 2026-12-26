@@ -49,3 +49,6 @@
 
 /* заглушка медали: квадрат той же клетки */
 .skAward { aspect-ratio: 1; border-radius: var(--r-lg); }
+
+.showcase { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 auto; padding: 0; max-width: 25rem; list-style: none; }
+.preview { position: relative; }

@@ -1,6 +1,6 @@
 import type { components } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Panel } from '@anime-hub/ui';
+import { Button, ChevronRightIcon, Panel } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { Award, type Item } from './Award';
 import styles from './Achievements.module.css';
@@ -22,16 +22,18 @@ export function asAward(item: ShelfItem): Item {
  * Полка достижений в профиле: только полученное, самое редкое сверху. Своя и чужая одним компонентом; полная коллекция с закрытыми
  * и прогрессом — на странице статистики (`Achievements`), ссылка на неё только у владельца.
  */
-export function AchievementShelf({ shelf, self }: { shelf: Shelf; self?: boolean }) {
+export function AchievementShelf({ shelf, self, onMore }: { shelf: Shelf; self?: boolean; onMore?: () => void }) {
   const { t } = useTranslation('common');
+  const count = t('awards.shelfCount', { earned: shelf.unlocked, total: shelf.total });
+  const items = onMore ? shelf.items.slice(0, 3) : shelf.items;
   return (
-    <Panel className={styles.shelf} title={t('awards.title')} aside={t('awards.shelfCount', { earned: shelf.unlocked, total: shelf.total })} flow>
+    <Panel className={styles.shelf} title={t('awards.title')} aside={onMore ? <Button variant="link" size="sm" onClick={onMore}>{count}<ChevronRightIcon /></Button> : count} flow>
       {shelf.items.length > 0 ? (
-        <ul className={styles.grid}>{shelf.items.map((item) => <Award key={item.code} item={asAward(item)} mascot={shelf.mascot} />)}</ul>
+        <ul className={onMore ? styles.showcase : styles.grid}>{items.map((item) => <Award key={item.code} compact={!!onMore} item={asAward(item)} mascot={shelf.mascot} />)}</ul>
       ) : (
         <p>{t(self ? 'awards.shelfEmptySelf' : 'awards.shelfEmpty')}</p>
       )}
-      {self && <Button asChild size="sm"><Link to="/stats">{t('awards.collection')}</Link></Button>}
+      {self && !onMore && <Button asChild size="sm"><Link to="/stats">{t('awards.collection')}</Link></Button>}
     </Panel>
   );
 }

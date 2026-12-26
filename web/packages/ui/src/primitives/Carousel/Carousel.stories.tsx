@@ -11,3 +11,11 @@ export const Default: StoryObj = {
     </Carousel>
   ),
 };
+
+export const Profile: StoryObj = {
+  render: () => (
+    <Carousel heading={<h3>Сейчас смотрю</h3>} label="Сейчас смотрю" prevLabel="Назад" nextLabel="Дальше">
+      {Array.from({ length: 6 }, (_, i) => <li key={i} style={{ aspectRatio: '2 / 3', background: 'var(--s2)', borderRadius: 'var(--r-lg)', padding: 12 }}>Тайтл {i + 1}</li>)}
+    </Carousel>
+  ),
+};
