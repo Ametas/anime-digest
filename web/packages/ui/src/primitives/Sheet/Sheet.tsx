@@ -1,6 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import clsx from 'clsx';
-import { X } from 'lucide-react';
+import { ChevronLeft, X } from 'lucide-react';
 import { memo, type ReactNode, useCallback, useRef } from 'react';
 import { useSwipe } from '../../hooks/useSwipe';
 import styles from './Sheet.module.css';
@@ -12,6 +12,9 @@ export interface SheetProps {
   description?: string;
   /** Подпись кнопки закрытия: тексты приходят снаружи (i18n). */
   closeLabel: string;
+  /** Вернуться к тому, что было в шторке до перехода внутри неё. Есть и действие, и подпись — рядом с «закрыть» стоит стрелка. */
+  onBack?: () => void;
+  backLabel?: string;
   /** `hero`: без шапки, заголовок читает скринридер, а вид задаёт содержимое (обложка с названием поверх); кнопка закрытия плавает над ним. */
   /** `dock`: панель снизу, выросшая из нижнего меню; `footer` — ряд самого меню на прежнем месте, кнопка закрытия стоит в нём последней. */
   variant?: 'plain' | 'hero' | 'popup' | 'dock';
@@ -45,10 +48,13 @@ function lower(el: HTMLElement, shift: number | null) {
  * Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. На сенсорном экране закрывается
  * свайпом вправо (панель `dock` — вниз).
  */
-export function Sheet({ open, onOpenChange, title, description, closeLabel, variant = 'plain', size = 'default', footer, hint, onSwipe, children }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, description, closeLabel, onBack, backLabel, variant = 'plain', size = 'default', footer, hint, onSwipe, children }: SheetProps) {
   const popup = variant === 'popup';
   const dock = variant === 'dock';
   const hero = variant !== 'plain';
+  const back = (look: string | undefined, size: number) => onBack && backLabel && (
+    <button type="button" className={look} aria-label={backLabel} onClick={onBack}><ChevronLeft aria-hidden="true" size={size} /></button>
+  );
   const opener = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
   const swipe = useSwipe({
@@ -65,6 +71,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
   const dialog = (
     <Dialog.Content
       ref={attach}
+      data-back={onBack ? '' : undefined}
       className={clsx(styles.content, hero && styles.hero, popup && styles.popup, dock && styles.dock, hint && styles.hinted, size === 'narrow' && styles.narrow, size === 'cinema' && styles.cinema, size === 'viewport' && styles.viewport)}
       // в hero первой кнопкой была бы «закрыть»: кольцо фокуса на ней при каждом открытии лишнее, фокус берёт сама шторка (Tab идёт дальше по порядку)
       onOpenAutoFocus={hero ? (e) => {
@@ -85,6 +92,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
         <Dialog.Title className={styles.sr}>{title}</Dialog.Title>
       ) : (
         <header className={styles.head}>
+          {back(styles.close, 20)}
           <Dialog.Title className={styles.title}>{title}</Dialog.Title>
           <Dialog.Close className={styles.close} aria-label={closeLabel}><X aria-hidden="true" size={20} /></Dialog.Close>
         </header>
@@ -93,6 +101,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, vari
       <div className={styles.body}>
         {hero && !dock && (
           <div className={styles.float}>
+            {back(clsx(styles.closeFloat, styles.backFloat), 18)}
             <Dialog.Close className={styles.closeFloat} aria-label={closeLabel}><X aria-hidden="true" size={18} /></Dialog.Close>
           </div>
         )}

@@ -7,7 +7,7 @@ export { TitleTile } from './TitleTile';
 export { useTitleMeta } from './useTitleMeta';
 export { maxProgress } from './model';
 export { TitleSheetHost } from './TitleSheetHost';
-export { useOpenTitle } from './useOpenTitle';
+export { cameFromSheet, useOpenTitle } from './useOpenTitle';
 export { DiaryScreen } from './DiaryScreen';
 export { useDiarySettings, usePatchEntry, useSaveDiarySettings, useSummary, useWatching, type SettingsPatch } from './hooks';
 export { EntryPanel } from './EntryPanel';

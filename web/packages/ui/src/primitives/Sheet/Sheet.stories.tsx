@@ -18,6 +18,22 @@ function SheetDemo() {
   );
 }
 
+function BackDemo() {
+  const [open, setOpen] = useState(false);
+  const [second, setSecond] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Открыть тайтл</Button>
+      <Sheet open={open} onOpenChange={setOpen} title={second ? 'Манга' : 'Аниме'} closeLabel="Закрыть" backLabel="Назад" onBack={second ? () => setSecond(false) : undefined}>
+        {second ? 'Открыто из аниме' : <Button onClick={() => setSecond(true)}>Перейти к манге</Button>}
+      </Sheet>
+    </>
+  );
+}
+
+/** Переход внутри шторки: рядом с «закрыть» появляется стрелка назад. */
+export const Back: StoryObj = { render: () => <BackDemo /> };
+
 export const Basic: StoryObj = { render: () => <SheetDemo /> };
 
 function HeroDemo({ variant = 'hero', size = 'default' }: { variant?: 'hero' | 'popup'; size?: 'cinema' | 'default' }) {

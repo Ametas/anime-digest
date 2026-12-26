@@ -13,7 +13,7 @@ import { useOpenTitle } from './useOpenTitle';
  */
 export function TitleSheetHost() {
   const { t } = useTranslation('site');
-  const { titleId, franchiseId, sourceRef, sourceFranchiseRef, close } = useOpenTitle();
+  const { titleId, franchiseId, sourceRef, sourceFranchiseRef, close, back } = useOpenTitle();
   const entry = useEntry(titleId);
   const franchise = useFranchise(franchiseId);
   const open = titleId != null || franchiseId != null || sourceRef != null || sourceFranchiseRef != null;
@@ -24,7 +24,7 @@ export function TitleSheetHost() {
   const card = titleId != null || (titleId == null && franchiseId == null && sourceRef != null);
   const title = titleId != null ? (entry.data?.title.name ?? t('diary.sheet.card')) : franchiseId != null ? (franchise.data?.name ?? t('diary.sheet.franchiseCard')) : sourceRef != null ? t('diary.sheet.card') : t('diary.sheet.franchiseCard');
   return (
-    <Sheet open={open} onOpenChange={(next) => { if (!next) close(); }} title={title} closeLabel={t('diary.sheet.close')} variant={card ? 'hero' : 'plain'}
+    <Sheet open={open} onOpenChange={(next) => { if (!next) close(); }} title={title} closeLabel={t('diary.sheet.close')} backLabel={t('diary.sheet.back')} onBack={back} variant={card ? 'hero' : 'plain'}
       hint={hint.shown ? t('diary.sheet.swipe') : undefined} onSwipe={hint.learned}>
       {open && content.isPending && (card ? <TitleSheetSkeleton /> : <FranchiseSheetSkeleton />)}
       {open && content.isError && <p role="alert">{t('diary.error')}</p>}
