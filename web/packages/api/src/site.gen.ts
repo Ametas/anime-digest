@@ -2645,6 +2645,7 @@ export interface components {
             differs: boolean;
             /** Format: double */
             from?: number | null;
+            in_season?: components["schemas"]["InSeason"] | null;
             /**
              * Format: double
              * @description С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
@@ -3701,6 +3702,12 @@ export interface components {
             total: number;
             username: string;
         };
+        /** @description То же место, но со счётом глав внутри сезонов: так их нумеруют у части манхвы и сам источник, и читалки. */
+        InSeason: {
+            from?: components["schemas"]["SeasonPlace"] | null;
+            next?: components["schemas"]["SeasonPlace"] | null;
+            to: components["schemas"]["SeasonPlace"];
+        };
         IncomingShare: {
             /** Format: date-time */
             created_at: string;
@@ -4467,6 +4474,13 @@ export interface components {
         };
         /** @enum {string} */
         SearchStatus: "ok" | "empty" | "unavailable" | "rate_limited";
+        /** @description Глава внутри сезона манхвы; пролог — нулевая. */
+        SeasonPlace: {
+            /** Format: double */
+            chapter: number;
+            /** Format: int32 */
+            season: number;
+        };
         SecretDetails: {
             condition: string;
             replies?: components["schemas"]["Replies"] | null;

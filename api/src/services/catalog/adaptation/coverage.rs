@@ -7,6 +7,8 @@ use std::collections::HashMap;
 
 use chrono::{Datelike, NaiveDate};
 
+use super::arcs::Arcs;
+
 /// Аниме по этой манге: полноценный сериал, который уже начался. Порядок в срезе — по дате выхода.
 #[derive(Debug, Clone)]
 pub struct Season {
@@ -21,6 +23,8 @@ pub struct Season {
 pub struct Place {
     pub volume: Option<i32>,
     pub chapter: Option<f64>,
+    /// Сезон манхвы и глава в нём, если главы считают внутри сезона; `chapter` тогда — номер в общем счёте.
+    pub own: Option<(u32, f64)>,
     /// Остановились посреди главы: дальше читать с неё же.
     pub inside: bool,
     /// Аниме здесь расходится с мангой: сократили, переставили или придумали своё.
@@ -96,10 +100,18 @@ fn labels(text: &str) -> Vec<Label> {
         .collect()
 }
 
-/// Кусок заметки. У манхвы нумерация бывает своя в каждом сезоне («S2, Chap 110»): такие места с общим счётом глав не сравнить, для них — `None`.
-fn segment(text: &str) -> Option<Segment> {
+/// Кусок заметки. У манхвы нумерация бывает своя в каждом сезоне («S2, Chap 110»): такое место переводит в общий счёт список её сезонов `arcs`,
+/// а без него сравнить не с чем, и ответ — `None`.
+fn segment(text: &str, arcs: &Arcs) -> Option<Segment> {
     let text = text.trim().to_lowercase();
     let mut rest = text.as_str();
+    let own = rest
+        .strip_prefix('s')
+        .and_then(|t| leading::<u32>(t, false))
+        .and_then(|(n, tail)| Some((n, tail.strip_prefix(',')?.trim_start())));
+    if let Some((_, tail)) = own {
+        rest = tail;
+    }
     let mut volume = None;
     if let Some((n, tail)) = after(rest, "vol", false) {
         volume = Some(n);
@@ -118,6 +130,11 @@ fn segment(text: &str) -> Option<Segment> {
     if volume.is_none() && chapter.is_none() {
         return None;
     }
+    let mut in_season = None;
+    if let (Some((season, _)), Some(n)) = (own, chapter) {
+        let spot = arcs.spot(season, n)?;
+        (chapter, in_season) = (Some(spot.chapter), spot.own);
+    }
     let inner = rest
         .split_once('(')
         .map_or("", |(_, r)| r.split(')').next().unwrap_or(""));
@@ -125,6 +142,7 @@ fn segment(text: &str) -> Option<Segment> {
         place: Place {
             volume,
             chapter,
+            own: in_season,
             inside: rest.trim_start().starts_with("page"),
             differs: DIFFERS.iter().any(|w| rest.contains(w)),
         },
@@ -133,11 +151,11 @@ fn segment(text: &str) -> Option<Segment> {
 }
 
 /// `None` — в заметке есть место, которое не разобрать: тогда не верим и остальным.
-fn segments(text: &str) -> Option<Vec<Segment>> {
+fn segments(text: &str, arcs: &Arcs) -> Option<Vec<Segment>> {
     if text.trim().is_empty() {
         return Some(Vec::new());
     }
-    text.split(" / ").map(segment).collect()
+    text.split(" / ").map(|t| segment(t, arcs)).collect()
 }
 
 /// Номер сезона и части тайтла.
@@ -295,9 +313,9 @@ fn candidates(seasons: &[Season], total: u32) -> Vec<Candidate<'_>> {
         .collect()
 }
 
-/// Что рассказал каждый сезон. Тайтлов, про которые источник молчит или метка спорная, в ответе нет.
-pub fn covered(seasons: &[Season], start: &str, end: &str) -> HashMap<i64, Covered> {
-    let (Some(ends), Some(starts)) = (segments(end), segments(start)) else {
+/// Что рассказал каждый сезон; `arcs` — сезоны самой манхвы. Тайтлов, про которые источник молчит или метка спорная, в ответе нет.
+pub fn covered(seasons: &[Season], start: &str, end: &str, arcs: &Arcs) -> HashMap<i64, Covered> {
+    let (Some(ends), Some(starts)) = (segments(end, arcs), segments(start, arcs)) else {
         return HashMap::new();
     };
     // заметка без меток относится к единственному сериалу
@@ -361,7 +379,7 @@ mod tests {
                 aired_on: NaiveDate::from_ymd_opt(*year, 4, 1),
             })
             .collect();
-        let got = covered(&list, "", end);
+        let got = covered(&list, "", end, &Arcs::default());
         for ((name, _, want), id) in seasons.iter().zip(1..) {
             assert_eq!(got.get(&id).and_then(|c| c.to.chapter), *want, "{name}");
         }
@@ -454,7 +472,7 @@ mod tests {
             "Vol 5, Chap 27 (S1) / Vol 10, Chap 55 (S2)",
             &[("A××", 2019, None)],
         );
-        // своя нумерация глав в каждом сезоне манхвы
+        // своя нумерация глав в каждом сезоне манхвы, а сколько их в сезонах, неизвестно
         check(
             "S1, Chap 78 (S1) / S2, Chap 110 (S2)",
             &[("Kami no Tou", 2020, None)],
@@ -467,6 +485,39 @@ mod tests {
         check("Vol 4, Chap 10 / Vol 5, Chap 20", &[("A", 2017, None)]);
     }
 
+    /// «Башня Бога»: главы считают внутри сезона. Второй сезон аниме вышел двумя тайтлами, чей из них конец, заметка не говорит.
+    #[test]
+    fn chapters_counted_within_a_season_are_put_on_the_common_scale() {
+        let arcs =
+            Arcs::read("S1: 78 Chapters + Prologue\nS2: 337 Chapters + Prologue\nS3: 235 Chapters");
+        let list: Vec<Season> = [
+            "Kami no Tou",
+            "Kami no Tou: Ouji no Kikan",
+            "Kami no Tou: Koubou-sen",
+        ]
+        .into_iter()
+        .zip([(1, 2020), (2, 2024), (3, 2024)])
+        .map(|(name, (id, year))| Season {
+            id,
+            name: name.into(),
+            aired_on: NaiveDate::from_ymd_opt(year, 4, 1),
+        })
+        .collect();
+        let start = "S1, Chap 0 (S1) / S2, Chap 1 (S2)";
+        let end = "S1, Chap 78 (S1) Anime different throughout / S2, Chap 110 (S2)";
+        let got = covered(&list, start, end, &arcs);
+        assert_eq!(got.len(), 1);
+        let first = &got[&1];
+        assert_eq!(
+            (first.to.chapter, first.to.own),
+            (Some(79.0), Some((1, 78.0)))
+        );
+        assert_eq!(first.from.as_ref().unwrap().own, Some((1, 0.0)));
+        assert!(first.to.differs);
+        let two = covered(&list[..2], start, end, &arcs);
+        assert_eq!(two[&2].to.chapter, Some(190.0));
+    }
+
     #[test]
     fn a_note_keeps_the_volume_the_start_and_the_differences() {
         let one = [Season {
@@ -474,7 +525,11 @@ mod tests {
             name: "A".into(),
             aired_on: None,
         }];
-        let of = |start: &str, end: &str| covered(&one, start, end).remove(&1).unwrap();
+        let of = |start: &str, end: &str| {
+            covered(&one, start, end, &Arcs::default())
+                .remove(&1)
+                .unwrap()
+        };
         let got = of("Vol 1, Chap 1", "Vol 5, Chap 56 Page 8 (Including OVAs)");
         assert_eq!(got.from.unwrap().chapter, Some(1.0));
         assert_eq!(

@@ -77,6 +77,17 @@ describe('приглашение маскота в мангу', () => {
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Добавить в дневник', 'Не сейчас']);
   });
 
+  it('у манхвы с сезонами кнопка и ответ называют сезон', async () => {
+    server();
+    const tower = card({ next: 80 });
+    const source = tower.title.adapted_from![0]!;
+    source.coverage = { ...source.coverage!, to: 79, next: 80, total: 652, in_season: { from: null, to: { season: 1, chapter: 78 }, next: { season: 2, chapter: 0 } } };
+    await show(<ReadNext card={tower} />);
+    expect(screen.getByText('Глав в аниме: 79 из 652')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Читать: сезон 2 с начала' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Дальше сезон 2 с начала');
+  });
+
   it('сбой виден, приглашение остаётся; без приглашения стоит обычная строка', async () => {
     server(true);
     const view = await show(<ReadNext card={card()} />);

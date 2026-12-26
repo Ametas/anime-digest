@@ -21,12 +21,13 @@ export function ReadNext({ card, onOpen, heading, className, style }: Props) {
   const remove = useRemoveEntry();
   const navigate = useNavigate();
   const done = answer.data;
+  const coverage = card.title.adapted_from?.[0]?.coverage ?? null;
   if (done?.entry && done.mascot && done.line) {
     const { title, progress } = done.entry;
     return (
       <div className={className} style={style}>
         <ReadAgreed
-          mascot={done.mascot} line={done.line} chapter={progress} busy={remove.isPending}
+          mascot={done.mascot} line={done.line} chapter={progress} next={coverage?.in_season?.next} busy={remove.isPending}
           onOpen={() => (onOpen ? onOpen(title.id) : navigate(titlePath(title.id, title.slug, 'manga')))}
           onUndo={() => remove.mutate(title.id, { onSuccess: () => { answer.reset(); void answer.refresh(); } })}
         />
@@ -36,7 +37,7 @@ export function ReadNext({ card, onOpen, heading, className, style }: Props) {
   if (card.invite) {
     return (
       <div className={className} style={style}>
-        <ReadInvite invite={card.invite} coverage={card.title.adapted_from?.[0]?.coverage ?? null} busy={answer.isPending} failed={answer.isError} onAnswer={(a) => answer.mutate(a)} />
+        <ReadInvite invite={card.invite} coverage={coverage} busy={answer.isPending} failed={answer.isError} onAnswer={(a) => answer.mutate(a)} />
       </div>
     );
   }

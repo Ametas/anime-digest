@@ -95,7 +95,15 @@ async fn next_chapter(
     };
     Ok(Some((
         manga,
-        format!("Аниме «{name}» дошло до главы {to}, читать с главы {next}{differs}"),
+        match c.in_season.as_ref().and_then(|s| Some((s.to, s.next?))) {
+            Some((to, next)) => format!(
+                "Аниме «{name}» остановилось: сезон {}, глава {}. Дальше: {next}{differs}",
+                to.season, to.chapter
+            ),
+            None => {
+                format!("Аниме «{name}» дошло до главы {to}, читать с главы {next}{differs}")
+            }
+        },
     )))
 }
 

@@ -8739,6 +8739,11 @@ components:
           - number
           - 'null'
           format: double
+        in_season:
+          oneOf:
+          - $ref: '#/components/schemas/InSeason'
+            description: 'Есть, если главы манхвы считают внутри сезонов: показывать нужно эти номера, а общие годятся для полосы и прогресса.'
+          - type: 'null'
         next:
           type:
           - number
@@ -12317,6 +12322,23 @@ components:
           description: Тайтлов в списке пользователя (известно, когда список загружен).
         username:
           type: string
+    InSeason:
+      type: object
+      description: 'То же место, но со счётом глав внутри сезонов: так их нумеруют у части манхвы и сам источник, и читалки.'
+      required:
+      - to
+      properties:
+        from:
+          oneOf:
+          - $ref: '#/components/schemas/SeasonPlace'
+          - type: 'null'
+        next:
+          oneOf:
+          - $ref: '#/components/schemas/SeasonPlace'
+            description: Откуда читать дальше.
+          - type: 'null'
+        to:
+          $ref: '#/components/schemas/SeasonPlace'
     IncomingShare:
       type: object
       required:
@@ -15270,6 +15292,20 @@ components:
       - empty
       - unavailable
       - rate_limited
+    SeasonPlace:
+      type: object
+      description: Глава внутри сезона манхвы; пролог — нулевая.
+      required:
+      - season
+      - chapter
+      properties:
+        chapter:
+          type: number
+          format: double
+        season:
+          type: integer
+          format: int32
+          minimum: 0
     SecretDetails:
       type: object
       required:

@@ -67,6 +67,8 @@ pub struct AnimeNotes {
     pub end: String,
     /// Последняя глава, о которой источник знает (в том числе по любительским переводам).
     pub latest_chapter: Option<i32>,
+    /// Состояние дословно: сколько глав и томов вышло, у манхвы ещё и по сезонам.
+    pub status: String,
 }
 
 /// Лента вышедших глав ([`Provider::chapters`]).
@@ -191,6 +193,7 @@ impl ChapterFeed for MangaUpdatesProvider {
                 .as_i64()
                 .filter(|n| (1..=MAX_CHAPTER as i64).contains(n))
                 .map(|n| n as i32),
+            status: series["status"].as_str().unwrap_or_default().trim().into(),
         })
     }
 }

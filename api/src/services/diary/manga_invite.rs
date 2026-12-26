@@ -126,6 +126,8 @@ pub async fn offer(
     let line = match c.next {
         None => words.volume,
         Some(_) if c.differs => words.differs,
+        // общие номера глав читателю такой манхвы ничего не скажут, а место стоит на кнопке
+        Some(_) if c.in_season.is_some() => words.seasons[0],
         Some(_) => words.ask[usize::from(many && anime_id % 2 == 1)],
     };
     Ok(Some(MangaInvite {
@@ -185,10 +187,10 @@ pub async fn answer(
     };
     let made = entries::create_with(db, user_id, request, None, known).await?;
     let words = &mascot.character().reading;
-    let line = if known > 0 {
-        words.accepted
-    } else {
-        words.started
+    let line = match (known > 0, c.in_season.is_some()) {
+        (true, true) => words.seasons[1],
+        (true, false) => words.accepted,
+        (false, _) => words.started,
     };
     Ok(InviteAnswered {
         line: Some(say(line, c)),

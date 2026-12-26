@@ -1636,8 +1636,9 @@ type AiTurn struct {
 // AnimeCoverage Какие главы рассказало аниме. Данные MangaUpdates: показываем со ссылкой `url`.
 type AnimeCoverage struct {
 	// Differs Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё.
-	Differs bool     `json:"differs"`
-	From    *float64 `json:"from"`
+	Differs  bool      `json:"differs"`
+	From     *float64  `json:"from"`
+	InSeason *InSeason `json:"in_season"`
 
 	// Next С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
 	Next *float64 `json:"next"`
@@ -3501,6 +3502,15 @@ type ImportJob struct {
 	Username string `json:"username"`
 }
 
+// InSeason То же место, но со счётом глав внутри сезонов: так их нумеруют у части манхвы и сам источник, и читалки.
+type InSeason struct {
+	From *SeasonPlace `json:"from"`
+	Next *SeasonPlace `json:"next"`
+
+	// To Глава внутри сезона манхвы; пролог — нулевая.
+	To SeasonPlace `json:"to"`
+}
+
 // IncomingShare defines model for IncomingShare.
 type IncomingShare struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -5008,6 +5018,12 @@ type SearchPage struct {
 
 // SearchStatus defines model for SearchStatus.
 type SearchStatus string
+
+// SeasonPlace Глава внутри сезона манхвы; пролог — нулевая.
+type SeasonPlace struct {
+	Chapter float64 `json:"chapter"`
+	Season  int32   `json:"season"`
+}
 
 // SecretDetails defines model for SecretDetails.
 type SecretDetails struct {
