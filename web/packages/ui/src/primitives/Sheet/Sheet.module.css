@@ -110,6 +110,9 @@
   backdrop-filter: blur(4px);
 }
 
+/* под видео размытия нет: оно пересчитывалось бы на весь экран с каждым кадром ролика */
+.stage.dark { background: color-mix(in srgb, black 92%, transparent); backdrop-filter: none; }
+
 .popup {
   position: relative;
   inset: auto;

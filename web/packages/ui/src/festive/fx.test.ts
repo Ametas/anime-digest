@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { build, FXCFG, particleCount, type Season, spawn, step } from './fx';
+import { describe, expect, it, vi } from 'vitest';
+import { build, covered, draw, FXCFG, particleCount, type Season, spawn, step } from './fx';
 
 const SEASONS = Object.keys(FXCFG) as Season[];
 
@@ -43,5 +43,24 @@ describe('сезонные частицы', () => {
     step(ps, 0.016, 'winter', false, 100, 100);
     expect(ps[0]!.x).toBe(-40);
     expect(ps[1]!.y).toBe(-20);
+  });
+
+  it('под блоком частица мягкая, снаружи чёткая, у края — наполовину', () => {
+    const boxes = [{ left: 0, top: 0, right: 100, bottom: 100 }];
+    expect(covered(boxes, 50, 50)).toBe(1);
+    expect(covered(boxes, 0, 50)).toBe(0.5);
+    expect(covered(boxes, 150, 50)).toBe(0);
+    expect(covered([], 50, 50)).toBe(0);
+  });
+
+  it('у края рисует и чёткую фигуру, и размытый отпечаток, внутри — только отпечаток', () => {
+    const ctx = { save: vi.fn(), restore: vi.fn(), translate: vi.fn(), rotate: vi.fn(), beginPath: vi.fn(), arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), drawImage: vi.fn() };
+    const p = spawn('winter', false, 100, 100, true);
+    const stamp = () => ({ width: 40 }) as HTMLCanvasElement;
+    const count = (soft: number) => { ctx.fill.mockClear(); ctx.drawImage.mockClear(); draw(ctx as unknown as CanvasRenderingContext2D, p, 'winter', 0, false, soft, stamp, 2); return [ctx.fill.mock.calls.length, ctx.drawImage.mock.calls.length]; };
+    expect(count(0)).toEqual([1, 0]);
+    expect(count(0.5)).toEqual([1, 1]);
+    expect(count(1)).toEqual([0, 1]);
+    expect(ctx.drawImage.mock.calls[0]!.slice(1)).toEqual([-10, -10, 20, 20]);
   });
 });

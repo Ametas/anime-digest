@@ -64,34 +64,98 @@ export function step(ps: Particle[], dt: number, season: Season, light: boolean,
   });
 }
 
-/** Рисует частицу: снежинки и светлячки — круг (в светлой теме у снега тонкий контур), лепестки и листья — кривые с вращением; светлячки мерцают. */
-export function draw(ctx: CanvasRenderingContext2D, p: Particle, season: Season, t: number, light: boolean): void {
-  ctx.save();
-  ctx.translate(p.x + Math.sin(t * p.sp + p.ph) * p.amp, p.y);
-  ctx.globalAlpha = p.a * (season === 'summer' ? 0.35 + 0.65 * Math.abs(Math.sin(t * p.tw + p.ph)) : 1);
-  ctx.fillStyle = p.c;
+/** Где частица по горизонтали с учётом покачивания; `t` — секунды. */
+export const swayed = (p: Particle, t: number) => p.x + Math.sin(t * p.sp + p.ph) * p.amp;
+
+const opacity = (p: Particle, season: Season, t: number) => p.a * (season === 'summer' ? 0.35 + 0.65 * Math.abs(Math.sin(t * p.tw + p.ph)) : 1);
+const round = (season: Season) => season === 'winter' || season === 'summer';
+
+/** Контур частицы вокруг начала координат: снежинки и светлячки — круг, лепестки и листья — кривые. */
+function outline(ctx: CanvasRenderingContext2D, r: number, season: Season): void {
   ctx.beginPath();
-  if (season === 'winter' || season === 'summer') {
-    ctx.arc(0, 0, p.r, 0, 6.2832);
+  if (round(season)) ctx.arc(0, 0, r, 0, 6.2832);
+  else if (season === 'spring') {
+    ctx.moveTo(0, -r);
+    ctx.bezierCurveTo(r * 0.95, -r * 0.6, r * 0.7, r * 0.6, 0, r * 0.55);
+    ctx.bezierCurveTo(-r * 0.7, r * 0.6, -r * 0.95, -r * 0.6, 0, -r);
+  } else {
+    ctx.moveTo(0, -r);
+    ctx.quadraticCurveTo(r * 0.9, -r * 0.1, 0, r);
+    ctx.quadraticCurveTo(-r * 0.9, -r * 0.1, 0, -r);
+  }
+}
+
+/** Прямоугольник блока на экране. */
+export interface Box { left: number; top: number; right: number; bottom: number }
+
+/** На каком расстоянии от края блока частица становится мягкой, px. */
+const EDGE = 4;
+
+/** Насколько частица под стеклом: 0 — снаружи, 1 — под блоком, у самого края — между ними, чтобы вид не менялся рывком. */
+export function covered(boxes: readonly Box[], x: number, y: number): number {
+  let most = 0;
+  for (const b of boxes) {
+    const inside = Math.min(x - b.left, b.right - x, y - b.top, b.bottom - y);
+    most = Math.max(most, Math.min(1, 0.5 + inside / (2 * EDGE)));
+  }
+  return most;
+}
+
+/** Размытие под стеклом, px. */
+const BLUR = 2.5;
+
+/**
+ * Готовые размытые отпечатки частиц. Размываем один раз на цвет и размер, дальше только копируем картинку: это и заменяет живое размытие под блоками.
+ * Размытие берём у тени (`shadowBlur`), а не у `ctx.filter`: его нет в Safari. Фигура рисуется за краем холста, на него попадает только тень.
+ */
+export function softStamps(season: Season, dpr: number): (p: Particle) => HTMLCanvasElement {
+  const cache = new Map<string, HTMLCanvasElement>();
+  return (p) => {
+    const r = Math.max(1, Math.round(p.r));
+    const key = `${p.c}|${r}`;
+    const known = cache.get(key);
+    if (known) return known;
+    const stamp = document.createElement('canvas');
+    const side = Math.ceil((r + BLUR * 3) * 2 * dpr);
+    stamp.width = stamp.height = side;
+    const ctx = stamp.getContext('2d');
+    if (ctx) {
+      ctx.shadowColor = p.c;
+      ctx.shadowBlur = BLUR * 2 * dpr;
+      ctx.shadowOffsetX = side * 2;
+      ctx.translate(side / 2 - side * 2, side / 2);
+      ctx.scale(dpr, dpr);
+      outline(ctx, r, season);
+      ctx.fill();
+    }
+    cache.set(key, stamp);
+    return stamp;
+  };
+}
+
+/** Рисует частицу; `soft` — доля под стеклом (`covered`): под блоком вместо чёткой фигуры ложится размытый отпечаток. */
+export function draw(ctx: CanvasRenderingContext2D, p: Particle, season: Season, t: number, light: boolean, soft = 0, stamp?: (p: Particle) => HTMLCanvasElement, dpr = 1): void {
+  const alpha = opacity(p, season, t);
+  ctx.save();
+  ctx.translate(swayed(p, t), p.y);
+  if (!round(season)) ctx.rotate(p.rot + t * p.vr);
+  if (soft > 0 && stamp) {
+    const image = stamp(p);
+    const side = image.width / dpr;
+    ctx.globalAlpha = alpha * soft;
+    ctx.drawImage(image, -side / 2, -side / 2, side, side);
+  }
+  if (soft < 1) {
+    ctx.globalAlpha = alpha * (1 - soft);
+    ctx.fillStyle = p.c;
+    outline(ctx, p.r, season);
     ctx.fill();
+    // на светлом фоне снегу нужен тонкий контур
     if (season === 'winter' && light) {
       ctx.strokeStyle = 'rgba(70,120,185,.55)';
       ctx.lineWidth = 0.8;
       ctx.stroke();
     }
-  } else {
-    const r = p.r;
-    ctx.rotate(p.rot + t * p.vr);
-    if (season === 'spring') {
-      ctx.moveTo(0, -r);
-      ctx.bezierCurveTo(r * 0.95, -r * 0.6, r * 0.7, r * 0.6, 0, r * 0.55);
-      ctx.bezierCurveTo(-r * 0.7, r * 0.6, -r * 0.95, -r * 0.6, 0, -r);
-    } else {
-      ctx.moveTo(0, -r);
-      ctx.quadraticCurveTo(r * 0.9, -r * 0.1, 0, r);
-      ctx.quadraticCurveTo(-r * 0.9, -r * 0.1, 0, -r);
-    }
-    ctx.fill();
   }
   ctx.restore();
 }

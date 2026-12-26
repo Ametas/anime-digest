@@ -1,5 +1,3 @@
-import { useEffect } from 'react';
-
 /** Сколько ждать после возврата в окно, прежде чем снова запускать декор, мс. */
 export const WAKE_MS = 500;
 
@@ -34,9 +32,4 @@ export function onAwake(change: (awake: boolean) => void): () => void {
     window.removeEventListener('focus', focus);
     document.removeEventListener('visibilitychange', update);
   };
-}
-
-/** Ставит `data-asleep` у `<html>`, пока страница спит: бесконечные CSS-анимации (`data-ambient`) в это время стоят (base.css). */
-export function useSleepFlag(): void {
-  useEffect(() => onAwake((awake) => { document.documentElement.toggleAttribute('data-asleep', !awake); }), []);
 }
