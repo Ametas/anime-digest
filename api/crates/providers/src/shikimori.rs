@@ -163,12 +163,12 @@ impl ShikimoriProvider {
     }
 }
 
-/// Ответ `/api/topics?forum=news` → записи, привязанные к аниме. Записи о манге, ранобэ и без привязки пропускаем.
-pub fn parse_news(json: &Value, base: &str) -> Result<Vec<NewsItem>, String> {
+/// Ответ `/api/topics?forum=news` → записи, привязанные к тайтлам вида `media`. Остальные, в том числе о ранобэ и без привязки, пропускаем.
+pub fn parse_news(json: &Value, media: MediaType, base: &str) -> Result<Vec<NewsItem>, String> {
     let list = json.as_array().ok_or("news is not an array")?;
     Ok(list
         .iter()
-        .filter(|t| t["linked_type"] == "Anime")
+        .filter(|t| t["linked_type"] == linked_type(media))
         .filter_map(|t| {
             let id = t["id"].as_i64()?;
             Some(NewsItem {
@@ -181,7 +181,7 @@ pub fn parse_news(json: &Value, base: &str) -> Result<Vec<NewsItem>, String> {
                     .flatten()
                     .filter_map(|v| v.as_str().map(str::to_lowercase))
                     .collect(),
-                anime_id: t["linked_id"].as_i64()?.to_string(),
+                external_id: t["linked_id"].as_i64()?.to_string(),
                 comments: t["comments_count"]
                     .as_i64()
                     .and_then(|n| n.try_into().ok())
@@ -193,6 +193,14 @@ pub fn parse_news(json: &Value, base: &str) -> Result<Vec<NewsItem>, String> {
             })
         })
         .collect())
+}
+
+/// Вид тайтла, как его называет новостной раздел.
+fn linked_type(media: MediaType) -> &'static str {
+    match media {
+        MediaType::Anime => "Anime",
+        MediaType::Manga => "Manga",
+    }
 }
 
 /// Номера манги, связанной так, как названо (`related { relationKind manga { id } }`).
@@ -516,23 +524,33 @@ impl Provider for ShikimoriProvider {
     }
 
     /// «С этим смотрят»: REST `GET /api/animes/{id}/similar`, массив тайтлов в порядке Shikimori.
-    async fn news(&self, call: Call) -> Result<Vec<NewsItem>, ProviderError> {
-        let query = [("forum", "news".into()), ("limit", "30".into())];
+    async fn news(&self, media: MediaType, call: Call) -> Result<Vec<NewsItem>, ProviderError> {
+        let query = [
+            ("forum", "news".into()),
+            ("linked_type", linked_type(media).into()),
+            ("limit", "30".into()),
+        ];
         let json = self.get_json(call, "/api/topics", &query).await?;
-        parse_news(&json, &self.settings.base_url).map_err(ProviderError::BadResponse)
+        parse_news(&json, media, &self.settings.base_url).map_err(ProviderError::BadResponse)
     }
 
-    async fn articles(&self, call: Call, external_id: &str) -> Result<Vec<String>, ProviderError> {
+    async fn articles(
+        &self,
+        media: MediaType,
+        call: Call,
+        external_id: &str,
+    ) -> Result<Vec<String>, ProviderError> {
         let ids = clean_ids(&[external_id.to_owned()]);
         let Some(id) = ids.first() else {
             return Err(ProviderError::NotFound);
         };
         let query = format!(
-            "{{ animes(ids: {}, limit: 1, censored: false) {{ externalLinks {{ kind url }} }} }}",
+            "{{ {}(ids: {}, limit: 1, censored: false) {{ externalLinks {{ kind url }} }} }}",
+            root(media),
             gql_string(id)
         );
         let json = self.query(call, &query).await?;
-        let links = json["data"]["animes"][0]["externalLinks"].as_array();
+        let links = json["data"][root(media)][0]["externalLinks"].as_array();
         Ok(links
             .into_iter()
             .flatten()
@@ -1172,7 +1190,7 @@ mod tests {
     }
 
     #[test]
-    fn news_keep_only_anime_records_without_markup() {
+    fn news_keep_only_records_of_the_asked_kind_without_markup() {
         let raw = json!([
             {"id": 5, "topic_title": "Анонс «X»", "linked_type": "Anime", "linked_id": 63751, "comments_count": 38,
              "body": "Сериал «[anime=63751]Кресло[/anime]» получит [b]второй сезон[/b].\n\n[replies=143]",
@@ -1180,14 +1198,19 @@ mod tests {
             {"id": 6, "topic_title": "Манга", "linked_type": "Manga", "linked_id": 1, "body": "x", "created_at": "2026-12-21T11:28:43+03:00"},
             {"id": 7, "topic_title": "Без привязки", "linked_type": null, "body": "x", "created_at": "2026-12-21T11:28:43+03:00"},
         ]);
-        let news = parse_news(&raw, "https://source.example").unwrap();
+        let news = parse_news(&raw, MediaType::Anime, "https://source.example").unwrap();
         assert_eq!(news.len(), 1);
         assert_eq!(news[0].body, "Сериал «Кресло» получит второй сезон.");
-        assert_eq!((news[0].anime_id.as_str(), news[0].comments), ("63751", 38));
+        assert_eq!(
+            (news[0].external_id.as_str(), news[0].comments),
+            ("63751", 38)
+        );
         assert_eq!(news[0].tags, ["аниме", "анонс"]);
         assert_eq!(news[0].url, "https://source.example/forum/news/5");
         assert_eq!(news[0].at.to_rfc3339(), "2026-12-21T08:28:43.300+00:00");
-        assert!(parse_news(&json!({}), "x").is_err());
+        let manga = parse_news(&raw, MediaType::Manga, "x").unwrap();
+        assert_eq!((manga.len(), manga[0].id), (1, 6));
+        assert!(parse_news(&json!({}), MediaType::Anime, "x").is_err());
     }
 
     /// Живые ответы от 25.12.2026, сокращённые: «Берсерк» выходит (глав 0), «Vagabond» приостановлен, ранобэ приходит тем же списком.

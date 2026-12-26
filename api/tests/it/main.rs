@@ -54,6 +54,7 @@ mod manga_import;
 mod manga_invite;
 mod manga_recommend;
 mod manga_social;
+mod manga_stories;
 mod mascot_favorites;
 mod miniapp;
 mod notify;

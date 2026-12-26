@@ -37,10 +37,10 @@ export function NotePanel({ channel, data }: { channel: Channel; data: Editorial
             <Button size="sm" variant="outline" onClick={() => patch({ title: null })}>{t('editorial.note.detach')}</Button>
           </div>
         )
-        : channel === 'anime' && (
+        : (
           <>
             <p className={styles.hint}>{t('editorial.note.attachHint')}</p>
-            <TitlePicker actionLabel={t('editorial.note.attach')} blocked={() => null}
+            <TitlePicker media={channel} actionLabel={t('editorial.note.attach')} blocked={() => null}
               onPick={(item) => patch({ title: { id: item.title_id, name: item.name } })} />
           </>
         )}
@@ -51,7 +51,7 @@ export function NotePanel({ channel, data }: { channel: Channel; data: Editorial
             onClick={(event) => { if (event.currentTarget.form?.reportValidity()) submit(false); }}>{t('editorial.generate.draft')}</Button>
         </>}>
         <Select label={t('editorial.note.section')} value={draft.section} onValueChange={(v) => patch({ section: v as Draft['section'] })}
-          options={SECTIONS.map((value) => ({ value, label: t(`editorial.note.sections.${value}`) }))} />
+          options={SECTIONS.map((value) => ({ value, label: t(value === 'microscope' && channel === 'manga' ? 'editorial.rubrics.manga_microscope' : `editorial.note.sections.${value}`) }))} />
         <Select label={t('editorial.settings.author.label')} value={draft.author ?? NONE} onValueChange={(v) => patch({ author: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.note.authorDefault') }, ...data.authors.map((a) => ({ value: a, label: a }))]} />
         <Field label={t('editorial.note.headline')} required minLength={3} maxLength={HEADLINE} value={draft.headline}

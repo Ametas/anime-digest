@@ -278,7 +278,9 @@ async fn find_picks(db: &PgPool, names: &[String]) -> Result<Vec<TitleBrief>, Ap
         if ids.len() >= MAX_PICKS {
             break;
         }
-        let Ok(found) = catalog::admin_search(db, name, 1).await else {
+        let Ok(found) =
+            catalog::admin_search(db, crate::services::providers::MediaType::Anime, name, 1).await
+        else {
             continue;
         };
         if let Some(hit) = found.first()

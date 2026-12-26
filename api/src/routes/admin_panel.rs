@@ -267,6 +267,10 @@ pub async fn achievement_frames() -> Json<Vec<FrameView>> {
 pub struct PickerQuery {
     /// Часть названия, не короче 2 символов.
     pub q: String,
+    /// `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: crate::services::providers::MediaType,
 }
 
 /// Поиск тайтлов в каталоге для правил: название, внешний id Shikimori и франшиза.
@@ -280,7 +284,7 @@ pub async fn achievement_titles(
     State(state): State<AppState>,
     ApiQuery(q): ApiQuery<PickerQuery>,
 ) -> Result<Json<Vec<PickerItem>>, ApiError> {
-    Ok(Json(picker::search(&state.db, &q.q).await?))
+    Ok(Json(picker::search(&state.db, q.media, &q.q).await?))
 }
 
 /// Картинка награды с загруженной иконкой для админки (то же, что отдаёт сайт, но по админской сессии).

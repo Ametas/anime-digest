@@ -17,7 +17,7 @@ use anime_mascots::speech;
 /// Меньше голосов — итогов нет, проценты ничего не значат.
 const VOTES: i32 = 5;
 
-const THINK: &str = "Ты пишешь пост в рубрику «Мысли вслух» телеграм-канала об аниме. Скажи, что думаешь о теме из сообщения, так, будто споришь о ней вслух с приятелем: от своего лица, в своём характере, с первой фразы. \
+pub(super) const THINK: &str = "Ты пишешь пост в рубрику «Мысли вслух» телеграм-канала об аниме. Скажи, что думаешь о теме из сообщения, так, будто споришь о ней вслух с приятелем: от своего лица, в своём характере, с первой фразы. \
 Выбери сторону и держись её, а почему так думаешь, покажи на одной сценке из своей зрительской жизни, без названий. Сценка живая: что случилось, кто что сказал, кто это видел. \
 Общих рассуждений о зрителях и вывода на все случаи не нужно. Довод другой стороны вспоминай, только если он \
 правда тебя смущает, взвешивать всё поровну не нужно. По-русски, всего до шестисот пятидесяти знаков. Части поста по порядку. Главная мысль: твоя сторона одной фразой. Подзаголовок и сценка до двухсот пятидесяти знаков. \
@@ -25,7 +25,7 @@ const THINK: &str = "Ты пишешь пост в рубрику «Мысли �
 Текст интересен и без голосования. Это мнение, а не справка: не приводи факты, \
 даты, цифры и названия тайтлов, не упоминай реальных людей и студии. Не здоровайся, не подписывайся, не повторяй вопрос дословно. \
 Без ссылок, хэштегов, эмодзи и другой разметки. ";
-const REACT: &str = "Ты пишешь пост в рубрику «Итоги и реакции» телеграм-канала об аниме. Несколько дней назад коллега по редакции рассуждал на тему из сообщения, \
+pub(super) const REACT: &str = "Ты пишешь пост в рубрику «Итоги и реакции» телеграм-канала об аниме. Несколько дней назад коллега по редакции рассуждал на тему из сообщения, \
 читатели проголосовали. Отреагируй от своего лица, в своём характере, с первой фразы: согласись или поспорь с коллегой по-дружески и скажи читателям, что ты думаешь об их выборе. Беспристрастный разбор голосования не нужен. \
 По-русски, всего до пятисот знаков. Части поста по порядку. Главная мысль: что ты думаешь о выборе читателей, одной фразой. Подзаголовок и абзац до двухсот пятидесяти знаков: в чём коллега \
 прав или нет. Последняя фраза: чем ты закончишь этот спор. Результаты стоят в посте отдельно: цифры не повторяй, \
@@ -61,7 +61,7 @@ pub struct EditorialPoll {
 
 /// Опрос выпуска, если он положен рубрике.
 pub(super) fn poll(rubric: EditorialRubric, facts: &serde_json::Value) -> Option<EditorialPoll> {
-    if rubric != EditorialRubric::Thoughts {
+    if !rubric.is(EditorialRubric::Thoughts) {
         return None;
     }
     let topic = Thought::deserialize(facts).ok()?.topic;
@@ -73,17 +73,19 @@ pub(super) fn poll(rubric: EditorialRubric, facts: &serde_json::Value) -> Option
 
 /// Пост, на который отвечает выпуск.
 pub(super) fn reply_to(rubric: EditorialRubric, facts: &serde_json::Value) -> Option<i32> {
-    (rubric == EditorialRubric::Recap)
+    rubric
+        .is(EditorialRubric::Recap)
         .then(|| Recap::deserialize(facts).ok()?.message_id)
         .flatten()
 }
 
 pub(super) async fn collect(
     conn: &mut PgConnection,
+    rubric: EditorialRubric,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
     let test = !target.live();
-    Ok(topics::next(conn, EditorialRubric::Thoughts, test)
+    Ok(topics::next(conn, rubric, test)
         .await?
         .map(|topic| Snapshot {
             topic: Some(topic.id),
@@ -94,6 +96,7 @@ pub(super) async fn collect(
 /// Последний опубликованный за неделю пост с опросом, на который ещё не отвечали.
 pub(super) async fn collect_recap(
     conn: &mut PgConnection,
+    channel: EditorialChannel,
     day: NaiveDate,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
@@ -105,23 +108,26 @@ pub(super) async fn collect_recap(
         Option<i32>,
         Option<i32>,
         Option<Vec<i32>>,
+        i64,
     );
     let test = !target.live();
     let source: Option<Source> = sqlx::query_as(concat!(
-        "select p.id,p.facts,v.author,v.caption,v.message_id,p.poll_id,p.votes
+        "select p.id,p.facts,v.author,v.caption,v.message_id,p.poll_id,p.votes,p.channel
         from hub.editorial_posts p join hub.editorial_versions v using(id)
-        where p.rubric='thoughts' and p.channel is not null and v.state='published' and p.day between $1::date-6 and $1 and ",
+        where p.rubric=$3 and p.channel is not null and v.state='published' and p.day between $1::date-6 and $1 and ",
         still_posted!("p.channel", "v.message_id"),
         "
         and ($2 or (p.poll_id is not null and not exists(select from hub.editorial_posts r
-             where r.rubric='recap' and r.channel is not null and r.closed_at is null and (r.facts->>'post')::bigint=p.id)))
+             where r.rubric=$4 and r.channel is not null and r.closed_at is null and (r.facts->>'post')::bigint=p.id)))
         order by p.day desc limit 1",
     ))
     .bind(day)
     .bind(test)
+    .bind(channel.thoughts())
+    .bind(channel.recap())
     .fetch_optional(&mut *conn)
     .await?;
-    let Some((post, facts, colleague, text, message_id, poll_id, votes)) = source else {
+    let Some((post, facts, colleague, text, message_id, poll_id, votes, at)) = source else {
         return Ok(None);
     };
     let Ok(Thought { topic }) = Thought::deserialize(facts) else {
@@ -135,7 +141,7 @@ pub(super) async fn collect_recap(
             .map(|i| 13 - 4 * i.min(3))
             .collect(),
         (None, false) => {
-            let data = serde_json::json!({"id":post,"poll_id":poll_id});
+            let data = serde_json::json!({"id":post,"poll_id":poll_id,"channel":at});
             events::emit(conn, "editorial.poll", None, data).await?;
             return Ok(None);
         }
@@ -176,27 +182,27 @@ pub async fn save_votes(
         return Err(ApiError::invalid("invalid votes"));
     }
     let mut tx = db.begin().await?;
-    let done = sqlx::query(
-        "update hub.editorial_posts set votes=$3 where id=$1 and channel=$2 and rubric='thoughts' and votes is null
-        and cardinality($3::int[])=jsonb_array_length(facts->'topic'->'options')",
+    let asked: Option<EditorialRubric> = sqlx::query_scalar(
+        "update hub.editorial_posts set votes=$3 where id=$1 and channel=$2 and rubric=any($4) and votes is null
+        and cardinality($3::int[])=jsonb_array_length(facts->'topic'->'options')
+        returning rubric",
     )
     .bind(id)
     .bind(channel)
     .bind(votes)
-    .execute(&mut *tx)
-    .await?
-    .rows_affected()
-        == 1;
-    if done {
+    .bind([EditorialRubric::Thoughts.code(), EditorialRubric::MangaThoughts.code()])
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(rubric) = asked {
         // автосбор ждал только голосов
         sqlx::query("update hub.editorial_rubrics set checked_at=null where code=$1")
-            .bind(EditorialRubric::Recap)
+            .bind(rubric.channel().recap())
             .execute(&mut *tx)
             .await?;
         wake(&mut tx).await?;
     }
     tx.commit().await?;
-    Ok(done)
+    Ok(asked.is_some())
 }
 
 /// Текст целиком пишет модель, шаблонной замены у рассуждения нет.
@@ -218,7 +224,7 @@ pub(super) async fn compose(
     let essay = Essay {
         author,
         wishes: &job.prompt,
-        task,
+        task: &job.rubric.channel().task(task),
         facts: &facts,
         note: &job.note,
         memory: Memory {

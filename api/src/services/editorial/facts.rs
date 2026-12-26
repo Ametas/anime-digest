@@ -10,7 +10,7 @@ pub struct EditorialFact {
     pub quote: String,
 }
 
-const BRIEF: &str = "Ты — редактор, который проверяет факты. Выпиши из источника факты для короткого поста об аниме. Каждый факт — одно законченное предложение \
+pub(super) const BRIEF: &str = "Ты — редактор, который проверяет факты. Выпиши из источника факты для короткого поста об аниме. Каждый факт — одно законченное предложение \
 по-русски, понятное без контекста, и к нему дословная цитата из источника на языке источника: непрерывный отрывок до трёхсот знаков, скопированный без изменений и \
 сокращений. Факт утверждает ровно то, что сказано в цитате: если там предположение или слова участника, так и напиши. Числа в факте только те, что есть в цитате, \
 и цифрами. Не добавляй ничего от себя, не выписывай сюжет, оценки критиков, продажи и списки. Ответь только массивом JSON без пояснений: \
@@ -20,11 +20,12 @@ const BRIEF: &str = "Ты — редактор, который проверяе�
 pub(super) async fn extract(
     llm: &Llm,
     model: &ModelSpec,
+    channel: EditorialChannel,
     focus: &str,
     source: &str,
     patience: std::time::Duration,
 ) -> Result<Vec<EditorialFact>, channel_voice::Silent> {
-    let system = vec![BRIEF.into(), focus.into()];
+    let system = vec![channel.task(BRIEF), focus.into()];
     let text = format!("Источник:\n{source}");
     let answer = channel_voice::ask_within(patience, llm, model, system, text).await?;
     Ok(confirmed(json_items(&answer), source))

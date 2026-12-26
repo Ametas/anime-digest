@@ -1,7 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Field, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
-import { type Picked, useTitleSearch } from './hooks';
+import { type Media, type Picked, useTitleSearch } from './hooks';
 import styles from './Awards.module.css';
 
 /** Почему результат нельзя взять: ключ причины в `awards.picker.blocked`; `null` — можно. */
@@ -11,11 +11,11 @@ export type Blocked = 'added' | 'noShikimori' | 'noFranchise';
  * Подбор тайтла по каталогу: поиск по названию, результаты в прокручиваемом окне (сервер отдаёт не больше 12), у каждого год, тип и,
  * если взять нельзя, понятная причина. `blocked` решает, можно ли взять результат.
  */
-export function TitlePicker({ onPick, actionLabel, blocked }: { onPick: (item: Picked) => void; actionLabel: string; blocked: (item: Picked) => Blocked | null }) {
+export function TitlePicker({ media = 'anime', onPick, actionLabel, blocked }: { media?: Media; onPick: (item: Picked) => void; actionLabel: string; blocked: (item: Picked) => Blocked | null }) {
   const { t } = useTranslation('admin');
   const [text, setText] = useState('');
   const q = useDebounce(text, 250);
-  const found = useTitleSearch(q);
+  const found = useTitleSearch(q, media);
   return (
     <div className={styles.picker}>
       <Field label={t('awards.picker.search')} value={text} onChange={(e) => setText(e.target.value)} placeholder={t('awards.picker.placeholder')} />

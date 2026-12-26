@@ -7,7 +7,7 @@ use super::{
 };
 use crate::services::channel_voice::{self, Silent};
 
-const TASK: &str = "Ты — главный редактор телеграм-канала об аниме. Перед тобой пронумерованные факты. Найди среди них одну историю, которую захочется \
+pub(super) const TASK: &str = "Ты — главный редактор телеграм-канала об аниме. Перед тобой пронумерованные факты. Найди среди них одну историю, которую захочется \
 пересказать другу: решение и что из него вышло, неожиданную причину, трудность и как из неё выкрутились, странную деталь с объяснением. Титры и справка \
 историей не считаются: кто поёт и озвучивает, какая студия, кто лицензировал, когда и где показали, сколько серий, что вышло на дисках. Выбери от двух до пяти \
 фактов, из которых складывается именно эта история, в порядке рассказа. Остальные не бери, даже если они верны. Оцени историю честно: 5 — такое пересылают \
@@ -31,8 +31,8 @@ struct Choice {
 
 /// `patience` — сколько ждать: выбор идёт в фоне. `None` — истории нет или она слабее `least`.
 pub(super) async fn choose(
-    llm: &Llm,
-    model: &ModelSpec,
+    claim: &topics::Claim,
+    channel: EditorialChannel,
     subject: &str,
     found: &[EditorialFact],
     least: i32,
@@ -44,7 +44,14 @@ pub(super) async fn choose(
         .map(|(i, f)| format!("{}. {}", i + 1, f.fact))
         .collect();
     let text = format!("Тема: {subject}\nФакты:\n{}", list.join("\n"));
-    let answer = channel_voice::ask_within(patience, llm, model, vec![TASK.into()], text).await?;
+    let answer = channel_voice::ask_within(
+        patience,
+        &claim.llm,
+        &claim.model,
+        vec![channel.task(TASK)],
+        text,
+    )
+    .await?;
     let choice = facts::json_items::<Choice>(&answer).into_iter().next();
     Ok(choice.and_then(|c| accept(c, found, least)))
 }

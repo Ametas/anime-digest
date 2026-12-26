@@ -263,6 +263,7 @@ async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
 /// Поиск по каталогу для админки (подбор тайтлов в правила наград): только локальный каталог, без пользователя и без запроса к источникам.
 pub async fn admin_search(
     db: &PgPool,
+    media: MediaType,
     query: &str,
     limit: i64,
 ) -> Result<Vec<SearchItem>, ApiError> {
@@ -272,7 +273,7 @@ pub async fn admin_search(
             "query must be {MIN_QUERY_CHARS}..{MAX_QUERY_CHARS} characters"
         )));
     }
-    let mut items = local_search(db, 0, MediaType::Anime, &norm, limit, 0).await?;
+    let mut items = local_search(db, 0, media, &norm, limit, 0).await?;
     let ids: Vec<i64> = items.iter().map(|i| i.id).collect();
     let franchises = personal::franchise_ids(db, &ids).await?;
     for item in &mut items {

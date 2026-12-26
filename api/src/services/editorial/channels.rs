@@ -14,13 +14,45 @@ pub enum EditorialChannel {
     Manga,
 }
 
+/// Как слова общих заданий звучат в канале манги.
+const MANGA_WORDS: [(&str, &str); 6] = [
+    ("об аниме", "о манге"),
+    ("«Аниме под микроскопом»", "«Манга под микроскопом»"),
+    ("вокруг аниме", "вокруг манги"),
+    ("зрительской", "читательской"),
+    ("о зрителях", "о читателях"),
+    ("не смотрел", "не читал"),
+];
+
 impl EditorialChannel {
     /// Задание модели словами этого канала. Задания написаны для канала об аниме.
     pub(super) fn task(self, text: &str) -> String {
         match self {
             Self::Anime => text.to_owned(),
-            Self::Manga => text.replace("об аниме", "о манге"),
+            Self::Manga => MANGA_WORDS
+                .iter()
+                .fold(text.to_owned(), |t, (from, to)| t.replace(from, to)),
         }
+    }
+
+    /// Задание, которое словами не поправить: у манги свои термины и свои факты (`manga_tasks.rs`).
+    pub(super) fn pick<T>(self, anime: T, manga: T) -> T {
+        match self {
+            Self::Anime => anime,
+            Self::Manga => manga,
+        }
+    }
+
+    pub(super) fn thoughts(self) -> EditorialRubric {
+        self.pick(EditorialRubric::Thoughts, EditorialRubric::MangaThoughts)
+    }
+
+    pub(super) fn recap(self) -> EditorialRubric {
+        self.pick(EditorialRubric::Recap, EditorialRubric::MangaRecap)
+    }
+
+    pub(super) fn news(self) -> EditorialRubric {
+        self.pick(EditorialRubric::News, EditorialRubric::MangaNews)
     }
 
     /// Рубрика «Свой пост» этого канала.
@@ -94,10 +126,32 @@ mod tests {
                 .iter()
                 .all(|c| !manga.contains(c))
         );
-        assert_eq!(
-            EditorialChannel::Manga.task("канал об аниме"),
-            "канал о манге"
-        );
+    }
+
+    #[test]
+    fn shared_tasks_never_speak_of_watching_in_the_manga_channel() {
+        use super::super::{blurbs, chapters, facts, picks, pitch, stories, thoughts};
+        let shared = [
+            blurbs::TASK,
+            chapters::TASK,
+            facts::BRIEF,
+            picks::HIDDEN,
+            picks::WEEKEND,
+            pitch::TASK,
+            stories::DETAILS,
+            stories::FORM,
+            stories::MICROSCOPE,
+            thoughts::REACT,
+            thoughts::THINK,
+            crate::services::channel_voice::RETELL,
+        ];
+        for task in shared {
+            assert_eq!(EditorialChannel::Anime.task(task), task);
+            let manga = EditorialChannel::Manga.task(task).to_lowercase();
+            for word in ["аниме", "зрител", "смотре"] {
+                assert!(!manga.contains(word), "{word}: {manga}");
+            }
+        }
     }
 
     #[test]

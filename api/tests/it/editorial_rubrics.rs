@@ -304,7 +304,7 @@ pub async fn model(db: &PgPool, mock: &Mock, rubric: &str) -> Llm {
     Llm::new(LlmConfig::from_vars(&get).unwrap())
 }
 /// Настройки рубрики: выпуск сегодня.
-async fn schedule(db: &PgPool, rubric: &str, mode: &str) {
+pub async fn schedule(db: &PgPool, rubric: &str, mode: &str) {
     let today = (Utc::now() + Duration::hours(3))
         .date_naive()
         .weekday()
@@ -330,11 +330,11 @@ async fn events(db: &PgPool, topic: &str) -> i64 {
         .unwrap()
 }
 
-const IDEAS: &str = r#"[{"question":"Опенинг: смотреть или мотать?","angle":"Ритуал против нетерпения.","options":["Смотрю","Мотаю"]},
+pub const IDEAS: &str = r#"[{"question":"Опенинг: смотреть или мотать?","angle":"Ритуал против нетерпения.","options":["Смотрю","Мотаю"]},
 {"question":"Дубляж или субтитры?","angle":"Комфорт против голоса актёра.","options":["Дубляж","Субтитры"]},
 {"question":"Филлеры нужны?","angle":"Отдых против темпа.","options":["Да","Нет"]},
 {"question":"Лишняя четвёртая тема?","angle":"Больше, чем просили.","options":["Да","Нет"]}]"#;
-const THOUGHT: &str = "Я каждый раз клянусь промотать опенинг и каждый раз пою его до конца. Соседи уже знают слова.\n\nА вы сильнее меня?";
+pub const THOUGHT: &str = "Я каждый раз клянусь промотать опенинг и каждый раз пою его до конца. Соседи уже знают слова.\n\nА вы сильнее меня?";
 
 #[sqlx::test]
 async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
@@ -637,7 +637,7 @@ async fn a_thought_without_the_model_fails_and_a_lost_poll_is_reported(db: PgPoo
 }
 
 /// Источники фактов на фальшивом сервере: Shikimori и Википедия.
-async fn research(mock: &Mock) -> Research {
+pub async fn research(mock: &Mock) -> Research {
     let prefix = format!("research-{}:", uuid::Uuid::new_v4());
     let sources = super::providers::registry(mock, "shikimori", &[], &prefix).await;
     Research::new(
@@ -646,7 +646,7 @@ async fn research(mock: &Mock) -> Research {
     )
 }
 /// Статья: вступление, сюжет и раздел о производстве с тремя фактами.
-fn article(title: &str) -> Reply {
+pub fn article(title: &str) -> Reply {
     let facts = "The series was made in about 6 months by a small team. The final script was written after episode 7 aired. \
         The composer recorded the piano with a microphone inside it. ";
     let text = format!(
@@ -659,14 +659,14 @@ fn article(title: &str) -> Reply {
             .to_string(),
     )
 }
-const FACTS: &str = r#"[{"fact":"Сериал сделали примерно за 6 месяцев.","quote":"The series was made in about 6 months"},
+pub const FACTS: &str = r#"[{"fact":"Сериал сделали примерно за 6 месяцев.","quote":"The series was made in about 6 months"},
 {"fact":"Сценарий финала дописывали после показа 7 серии.","quote":"The final script was written after episode 7 aired."},
 {"fact":"Композитор записывал пианино микрофоном внутри корпуса.","quote":"recorded the piano with a microphone inside it"},
 {"fact":"Сериал окупился за 3 дня.","quote":"The series paid off in 3 days"}]"#;
 /// Выбор редактора: история из фактов 2 и 1.
-const PITCH: &str =
+pub const PITCH: &str =
     r#"[{"facts":[2,1],"hook":"Финал дописывали, когда показ уже шёл.","score":5}]"#;
-const STORY: &str = "Финал писали на бегу\n\nКоротко: сериал сделали за 6 месяцев.\n\n== Дописывали в эфире ==\n\nСценарий последней серии заканчивали, когда показ уже шёл. Я бы на их месте не спала.\n\nИтог: Зато теперь понятно, откуда это напряжение.";
+pub const STORY: &str = "Финал писали на бегу\n\nКоротко: сериал сделали за 6 месяцев.\n\n== Дописывали в эфире ==\n\nСценарий последней серии заканчивали, когда показ уже шёл. Я бы на их месте не спала.\n\nИтог: Зато теперь понятно, откуда это напряжение.";
 
 #[sqlx::test]
 async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {

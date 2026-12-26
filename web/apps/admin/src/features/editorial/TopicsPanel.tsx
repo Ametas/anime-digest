@@ -3,7 +3,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Accordion, AccordionItem, Badge, Button, EmptyState, ExternalLink, Panel, SkeletonRows, toast } from '@anime-hub/ui';
 import { Cluster } from '../../shared/Cluster';
 import styles from './Editorial.module.css';
-import { type EditorialSearch, type EditorialStatus, type EditorialTopic, type Rubric, searching, useDecideTopic, useEditorialBusy, useMoreTopics, useTopics } from './useEditorial';
+import { type EditorialSearch, type EditorialStatus, type EditorialTopic, type Rubric, searching, useDecideTopic, useEditorialBusy, useMoreTopics, useTopics, twin } from './useEditorial';
 
 /** Что сейчас делает поиск тем и чем кончился прошлый: иначе не понять, работает он или ничего не нашёл. */
 function SearchStatus({ search }: { search: EditorialSearch }) {
@@ -85,7 +85,7 @@ export function TopicsPanel({ data }: { data: EditorialStatus }) {
   const noModel = data.settings.model == null;
   return (
     <Panel title={t('editorial.topics.title')} aside={t('editorial.topics.count', { n: topics.length })} flow>
-      <p className={styles.hint}>{t(`editorial.topics.hint.${data.rubric}`)}</p>
+      <p className={styles.hint}>{t(`editorial.topics.hint.${twin(data.rubric)}`)}</p>
       {noModel && <p className={styles.warn} role="alert">{t('editorial.topics.noModel')}</p>}
       <Cluster>
         <Button variant="outline" disabled={busy || noModel || waiting} loading={more.isPending || waiting}

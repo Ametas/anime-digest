@@ -3,7 +3,7 @@ import { Badge, Button, EmptyState, Field, Select } from '@anime-hub/ui';
 import { type ReactNode, useState } from 'react';
 import { Cluster } from '../../../shared/Cluster';
 import { states } from '../states';
-import type { Rubric } from '../useEditorial';
+import { type Rubric, twin } from '../useEditorial';
 import { addTo, type ChannelSchedule, fromClock, isoDay, moveTo, neighbours, onDay, patchRubric, removeFrom, replace, type RubricPlan, type SchedulePlan, toClock, WEEK } from './plan';
 import styles from './Schedule.module.css';
 
@@ -102,7 +102,7 @@ function RubricSlot({ rubric: r, day, schedule, plan, onChange, onOpen }: Edit &
         <div className={styles.fields}>
           <Select label={t('editorial.plan.topics.target')} value={String(r.topics_target)} onValueChange={(v) => patch({ topics_target: Number(v) })}
             options={TARGETS.map((n) => ({ value: String(n), label: t('editorial.plan.topics.targetOf', { count: n }) }))} />
-          {r.rubric !== 'details' && <Select label={t('editorial.plan.topics.who')} value={r.topics_auto ? 'auto' : 'owner'} onValueChange={(v) => patch({ topics_auto: v === 'auto' })}
+          {twin(r.rubric) !== 'details' && <Select label={t('editorial.plan.topics.who')} value={r.topics_auto ? 'auto' : 'owner'} onValueChange={(v) => patch({ topics_auto: v === 'auto' })}
             options={(['owner', 'auto'] as const).map((who) => ({ value: who, label: t(`editorial.plan.topics.${who}`) }))} />}
         </div>
       )}

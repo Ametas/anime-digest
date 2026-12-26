@@ -10,7 +10,7 @@ use super::{
 };
 use crate::services::{
     channel_voice,
-    providers::{Call, Registry},
+    providers::{Call, MediaType, Registry},
 };
 
 /// Меньше фактов на пост не хватит.
@@ -71,11 +71,12 @@ struct Material {
 /// Темы «Под микроскопом»: предлагает модель, но до владельца доходят только подтверждённые статьёй.
 pub(super) async fn microscope(
     db: &PgPool,
+    rubric: EditorialRubric,
     claim: &Claim,
     r: &Research,
     progress: &mut Progress<'_>,
 ) -> anyhow::Result<()> {
-    let known = topics::known(db, EditorialRubric::Microscope).await?;
+    let known = topics::known(db, rubric).await?;
     let mut text = "Нужно тем: 4.".to_owned();
     if !known.is_empty() {
         text.push_str(&format!(
@@ -83,7 +84,8 @@ pub(super) async fn microscope(
             known.join("\n— ")
         ));
     }
-    let system = vec![IDEAS.into(), claim.prompt.clone()];
+    let ideas = rubric.channel().pick(IDEAS, manga_tasks::IDEAS);
+    let system = vec![ideas.into(), claim.prompt.clone()];
     let answer = channel_voice::ask_within(PATIENCE, &claim.llm, &claim.model, system, text)
         .await
         .map_err(|s| EditorialSearchStep::Ideas.trouble(s))?;
@@ -95,7 +97,6 @@ pub(super) async fn microscope(
         let ok = topics::plain_line(&idea.question, 10, 200)
             && topics::plain_line(&idea.angle, 5, 400)
             && topics::plain_line(&idea.article, 2, 200);
-        let rubric = EditorialRubric::Microscope;
         if !ok || topics::repeated(&mut *db.acquire().await?, rubric, &idea.question).await? {
             continue;
         }
@@ -109,7 +110,8 @@ pub(super) async fn microscope(
         }
         let text = article.as_ref().and_then(|a| a.full());
         let subject = format!("{} {}", idea.question, idea.angle);
-        let (found, verdict) = match learn(claim, SCOPE, &subject, EXPLANATION, text).await {
+        let (found, verdict) = match learn(claim, rubric, SCOPE, &subject, EXPLANATION, text).await
+        {
             Ok(read) => read,
             Err(trouble) => {
                 progress.stumble(trouble).await?;
@@ -135,6 +137,7 @@ pub(super) async fn microscope(
 /// Тайтлы «Особенностей» выбирает система: заметные, хорошо оценённые, начало истории. Одобряется сразу готовый пост.
 pub(super) async fn details(
     db: &PgPool,
+    rubric: EditorialRubric,
     claim: &Claim,
     r: &Research,
     progress: &mut Progress<'_>,
@@ -142,14 +145,17 @@ pub(super) async fn details(
     let Some(provider) = r.sources.get("shikimori") else {
         return Ok(());
     };
+    let channel = rubric.channel();
+    let media = channel.pick(MediaType::Anime, MediaType::Manga);
+    let focus = channel.pick(DETAILS, manga_tasks::DETAILS);
     let mut missing = claim.want;
     let mut reads = 0;
-    for (id, name, external) in candidates(db).await? {
+    for (id, name, external) in candidates(db, rubric).await? {
         if missing <= 0 || reads >= READS {
             break;
         }
         progress.check(&name).await?;
-        let links = provider.articles(Call::worker(), &external).await?;
+        let links = provider.articles(media, Call::worker(), &external).await?;
         // английские статьи о производстве подробнее, русская — запасная
         let mut links: Vec<_> = links.into_iter().filter(|l| !l.contains("//ja.")).collect();
         links.sort_by_key(|l| !l.contains("//en."));
@@ -163,7 +169,7 @@ pub(super) async fn details(
             }
         }
         reads += usize::from(text.is_some());
-        let (found, verdict) = match learn(claim, DETAILS, &name, STORY, text).await {
+        let (found, verdict) = match learn(claim, rubric, focus, &name, STORY, text).await {
             Ok(read) => read,
             Err(trouble) => {
                 progress.stumble(trouble).await?;
@@ -179,26 +185,30 @@ pub(super) async fn details(
             title: Some(id),
             facts,
         };
-        store(db, EditorialRubric::Details, claim.auto, material).await?;
+        store(db, rubric, claim.auto, material).await?;
         progress.verdict(verdict).await?;
     }
     Ok(())
 }
 
 // Дешёвые условия и перемешивание — заранее: франшизу проверяем только у первых подошедших, а не у всего каталога.
-async fn candidates(db: &PgPool) -> Result<Vec<(i64, String, String)>, sqlx::Error> {
+async fn candidates(
+    db: &PgPool,
+    rubric: EditorialRubric,
+) -> Result<Vec<(i64, String, String)>, sqlx::Error> {
     sqlx::query_as(concat!(
         "with ranked as (
       select t.id,percent_rank() over (order by t.members) as popularity from catalog.titles t
-      where t.media_type='anime' and t.members>0 and ",
-        visible!("t"),
+      where t.media_type=$2 and t.members>0 and ",
+        visible_any!("t"),
         "), known as materialized (
-      select title_id,lower(question) as name from hub.editorial_topics where rubric='details'),
+      select title_id,lower(question) as name from hub.editorial_topics where rubric=$3),
       fit as materialized (
       select t.id,coalesce(nullif(t.name_ru,''),t.name_orig) as name,x.external_id
       from ranked r join catalog.titles t on t.id=r.id
-      join catalog.title_external_ids x on x.title_id=t.id and x.provider='shikimori' and x.media_type='anime'
-      where r.popularity>=0.8 and t.score>=7 and t.kind in ('tv','movie','ona','ova') and t.release_status='released'),
+      join catalog.title_external_ids x on x.title_id=t.id and x.provider='shikimori' and x.media_type=$2
+      where r.popularity>=0.8 and t.score>=7 and (t.kind in ('tv','movie','ona','ova') and t.release_status='released'
+        or t.kind in ('manga','manhwa','manhua') and t.release_status<>'anons')),
       mixed as materialized (select * from fit order by random())
       select t.id,m.name,m.external_id from mixed m join catalog.titles t on t.id=m.id
       where not exists(select from known k where k.title_id=t.id or k.name=lower(m.name)) and not ",
@@ -206,6 +216,8 @@ async fn candidates(db: &PgPool) -> Result<Vec<(i64, String, String)>, sqlx::Err
         " limit $1"
     ))
     .bind(TRIES as i64)
+    .bind(rubric.channel())
+    .bind(rubric)
     .fetch_all(db)
     .await
 }
@@ -213,6 +225,7 @@ async fn candidates(db: &PgPool) -> Result<Vec<(i64, String, String)>, sqlx::Err
 /// Читает статью и ищет в фактах историю. Пусто — поста не выйдет, причина в вердикте. Ошибка — модель не ответила: статью ещё прочитаем, помечать её рано.
 async fn learn(
     claim: &Claim,
+    rubric: EditorialRubric,
     focus: &str,
     subject: &str,
     least: i32,
@@ -221,13 +234,20 @@ async fn learn(
     let Some(text) = text else {
         return Ok((None, EditorialSearchVerdict::NoText));
     };
-    let found = facts::extract(&claim.llm, &claim.reader, focus, &text, PATIENCE)
-        .await
-        .map_err(|s| EditorialSearchStep::Reading.trouble(s))?;
+    let found = facts::extract(
+        &claim.llm,
+        &claim.reader,
+        rubric.channel(),
+        focus,
+        &text,
+        PATIENCE,
+    )
+    .await
+    .map_err(|s| EditorialSearchStep::Reading.trouble(s))?;
     if found.len() < MIN_FACTS {
         return Ok((None, EditorialSearchVerdict::FewFacts));
     }
-    let story = pitch::choose(&claim.llm, &claim.model, subject, &found, least, PATIENCE)
+    let story = pitch::choose(claim, rubric.channel(), subject, &found, least, PATIENCE)
         .await
         .map_err(|s| EditorialSearchStep::Choosing.trouble(s))?;
     let verdict = if story.is_some() {
@@ -247,7 +267,7 @@ async fn store(
     let state = match rubric {
         _ if m.facts.is_empty() => "empty",
         // тайтлы «Особенностей» одобрять нечего: решают по готовому посту
-        EditorialRubric::Details => "approved",
+        r if r.is(EditorialRubric::Details) => "approved",
         _ if auto => "approved",
         _ => "proposed",
     };

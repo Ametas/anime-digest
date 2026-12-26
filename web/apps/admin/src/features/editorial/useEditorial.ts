@@ -15,6 +15,9 @@ export type EditorialTopic = Schema['EditorialTopic'];
 export type EditorialTopics = Schema['EditorialTopics'];
 export type EditorialSearch = Schema['EditorialSearch'];
 
+/** Рубрика канала манги устроена как одноимённая у аниме: правила экрана у них общие. */
+export const twin = (rubric: Rubric) => rubric.replace(/^manga_/, '');
+
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 const key = ['admin', 'editorial'] as const;
 export const editorialKey = key;

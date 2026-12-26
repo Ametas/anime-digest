@@ -4,8 +4,8 @@ use anime_api::services::{channel_memory, editorial::*};
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use sqlx::PgPool;
 
-const MANGA: i64 = -777;
-const BOTH: Channels = Channels {
+pub const MANGA: i64 = -777;
+pub const BOTH: Channels = Channels {
     anime: Some(CHANNEL),
     manga: Some(MANGA),
 };
@@ -14,7 +14,7 @@ fn today() -> NaiveDate {
     (Utc::now() + Duration::hours(3)).date_naive()
 }
 
-async fn poll(db: &PgPool, channel: i64) -> Option<EditorialTask> {
+pub async fn poll(db: &PgPool, channel: i64) -> Option<EditorialTask> {
     let ask = EditorialRequest {
         channel,
         ..req("poll", 0, 0, 0)
@@ -23,7 +23,7 @@ async fn poll(db: &PgPool, channel: i64) -> Option<EditorialTask> {
 }
 
 /// Закончившаяся манга с жанром «драма»; известность растёт с номером.
-async fn shelf(db: &PgPool, keys: std::ops::Range<i64>, members: i32) -> Vec<i64> {
+pub async fn shelf(db: &PgPool, keys: std::ops::Range<i64>, members: i32) -> Vec<i64> {
     let ids: Vec<i64> = sqlx::query_scalar(
         "insert into catalog.titles(name_orig,media_type,release_status,chapters_total,volumes_total,synced_at,kind,score,members,
             poster_url,description,aired_on,shikimori_id)
@@ -277,7 +277,7 @@ async fn each_channel_has_its_own_week_memory_and_notes(db: PgPool) {
     };
     let mut manga = week(EditorialChannel::Manga).await;
     assert!(manga.plan.digest.is_none());
-    assert_eq!(manga.plan.rubrics.len(), 4);
+    assert_eq!(manga.plan.rubrics.len(), 9);
     assert!(
         manga
             .plan

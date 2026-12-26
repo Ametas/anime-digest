@@ -251,6 +251,16 @@ paths:
         required: true
         schema:
           type: string
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -10557,8 +10567,13 @@ components:
       - hidden
       - manga_after
       - manga_chapters
+      - manga_details
       - manga_hidden
+      - manga_microscope
+      - manga_news
       - manga_note
+      - manga_recap
+      - manga_thoughts
       - manga_weekend
       - microscope
       - news
