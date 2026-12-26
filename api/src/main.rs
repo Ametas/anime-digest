@@ -68,7 +68,7 @@ async fn main() -> Result<()> {
     tokio::spawn(anime_api::services::editorial::run(
         db.clone(),
         llm.clone(),
-        anime_api::services::editorial::channel(&config),
+        anime_api::services::editorial::channels(&config),
         site,
         anime_api::services::editorial::Research::new(wiki, providers.clone()),
     ));

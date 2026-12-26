@@ -67,8 +67,11 @@ pub(super) fn written(
     model: Option<&str>,
     remarked: bool,
 ) -> Option<String> {
-    use EditorialRubric::{Binge, Focus, Hidden, Weekend};
-    if !matches!(rubric, Binge | Focus | Hidden | Weekend) {
+    use EditorialRubric::{Binge, Focus, Hidden, MangaAfter, MangaHidden, MangaWeekend, Weekend};
+    if !matches!(
+        rubric,
+        Binge | Focus | Hidden | Weekend | MangaAfter | MangaHidden | MangaWeekend
+    ) {
         return None;
     }
     let Some(model) = model else {

@@ -3,22 +3,23 @@ import { Badge, Button, EmptyState, Sheet, SkeletonRows, toast } from '@anime-hu
 import { Cluster } from '../../../shared/Cluster';
 import styles from './Memory.module.css';
 import { Quote } from './Quote';
+import type { Channel } from '../useEditorial';
 import { type MascotMemory, type RememberedPost, useForget, useMemory } from './useMemory';
 
 /** Что маскоты помнят о канале и сколько это добавит к запросу модели. Лишний пост можно забыть, не удаляя. */
-export function MemorySheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function MemorySheet({ channel, open, onOpenChange }: { channel: Channel; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation('admin');
-  const q = useMemory(open);
+  const q = useMemory(channel, open);
   return (
     <Sheet open={open} onOpenChange={onOpenChange} title={t('editorial.memory.title')} closeLabel={t('editorial.memory.close')}>
       {q.isPending && <SkeletonRows rows={6} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
-      {q.data && <Memory memory={q.data} />}
+      {q.data && <Memory channel={channel} memory={q.data} />}
     </Sheet>
   );
 }
 
-function Memory({ memory }: { memory: MascotMemory }) {
+function Memory({ channel, memory }: { channel: Channel; memory: MascotMemory }) {
   const { t } = useTranslation('admin');
   return (
     <div className={styles.memory}>
@@ -43,7 +44,7 @@ function Memory({ memory }: { memory: MascotMemory }) {
       <section className={styles.part}>
         <h3>{t('editorial.memory.posts')}</h3>
         {memory.posts.length === 0 && <EmptyState title={t('editorial.memory.empty')} />}
-        <ul className={styles.posts}>{memory.posts.map((p) => <Remembered key={p.message_id} post={p} />)}</ul>
+        <ul className={styles.posts}>{memory.posts.map((p) => <Remembered key={p.message_id} channel={channel} post={p} />)}</ul>
       </section>
     </div>
   );
@@ -54,10 +55,10 @@ function Lines({ title, lines }: { title: string; lines: string[] }) {
   return <div className={styles.lines}><span>{title}</span><ul>{lines.map((line) => <li key={line}>{line}</li>)}</ul></div>;
 }
 
-function Remembered({ post }: { post: RememberedPost }) {
+function Remembered({ channel, post }: { channel: Channel; post: RememberedPost }) {
   const { t } = useTranslation('admin');
   const { dayMonth } = useFormat();
-  const forget = useForget();
+  const forget = useForget(channel);
   const name = t(`editorial.memory.names.${post.author}`);
   const label = { name, topic: post.topic, id: post.message_id };
   return (

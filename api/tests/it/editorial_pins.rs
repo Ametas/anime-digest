@@ -1,5 +1,5 @@
 //! Закреп в теме модерации и судьба одобренного выпуска, который переписали: выходит только то, что одобрено сейчас.
-use super::editorial::{CHANNEL, create, poll, prepare, req, seed, send};
+use super::editorial::{CHANNELS, create, poll, prepare, req, seed, send};
 use anime_api::services::editorial::*;
 use chrono::{Duration, Utc};
 use sqlx::PgPool;
@@ -19,7 +19,7 @@ async fn pins(db: &PgPool) -> Vec<String> {
 async fn publish_time(db: &PgPool) {
     let day = (Utc::now() + Duration::hours(3)).date_naive();
     let evening = day.and_hms_opt(20, 30, 0).unwrap().and_utc();
-    refresh(db, Some(CHANNEL), evening).await.unwrap();
+    refresh(db, CHANNELS, evening).await.unwrap();
 }
 
 #[sqlx::test]
@@ -79,6 +79,6 @@ async fn the_pin_is_removed_however_the_edition_leaves_the_queue(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    refresh(&db, Some(CHANNEL), Utc::now()).await.unwrap();
+    refresh(&db, CHANNELS, Utc::now()).await.unwrap();
     assert_eq!(pins(&db).await[2..], ["+60", "-60"]);
 }

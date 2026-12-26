@@ -3,6 +3,8 @@ mod background;
 mod binge;
 mod blurbs;
 mod card;
+mod channels;
+mod chapters;
 mod facts;
 mod focus;
 mod history;
@@ -13,6 +15,7 @@ mod picks;
 mod pitch;
 mod posters;
 mod prose;
+mod read_on;
 mod recovery;
 mod research;
 mod rubric;
@@ -24,6 +27,7 @@ mod titles;
 mod topics;
 mod wikipedia;
 pub use super::editorial_flow::EditorialState;
+pub use channels::{Channels, EditorialChannel, channel, channels};
 pub(super) use picks::sequel;
 pub use rubric::EditorialRubric;
 #[derive(
@@ -407,9 +411,4 @@ async fn reserve(
     .execute(conn)
     .await?;
     Ok(())
-}
-
-pub fn channel(config: &crate::config::Config) -> Option<i64> {
-    let chat = config.web.moderation_chat_id.filter(|id| *id < 0)?;
-    config.digest_channel_id.filter(|v| *v != chat)
 }

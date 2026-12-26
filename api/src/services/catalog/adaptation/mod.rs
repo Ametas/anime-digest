@@ -130,6 +130,15 @@ pub async fn sources(
     if !cfg.manga.get() {
         return Ok(Vec::new());
     }
+    Ok(load(&mut *db.acquire().await?, Some(user_id), anime_id).await?)
+}
+
+/// То же без проверки, включён ли раздел: так берёт первоисточники редакция. `user_id` нужен только отметке «в дневнике».
+pub async fn load(
+    conn: &mut PgConnection,
+    user_id: Option<i64>,
+    anime_id: i64,
+) -> Result<Vec<AnimeSource>, sqlx::Error> {
     let rows: Vec<SourceRow> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
@@ -149,10 +158,10 @@ pub async fn sources(
     .bind(anime_id)
     .bind(user_id)
     .bind(NOT_FROM_A_BOOK.as_slice())
-    .fetch_all(db)
+    .fetch_all(&mut *conn)
     .await?;
     let manga: Vec<i64> = rows.iter().map(|r| r.title.t_id).collect();
-    let seasons = seasons_of(db, &manga).await?;
+    let seasons = seasons_of(conn, &manga).await?;
     let mut list: Vec<AnimeSource> = rows
         .into_iter()
         .map(|r| {
@@ -191,11 +200,11 @@ pub async fn sources(
 
 /// Вышел ли у этой манги сериал позже данного: тогда логичнее сначала досмотреть.
 pub async fn has_later_season(
-    db: &PgPool,
+    conn: &mut PgConnection,
     manga_id: i64,
     anime_id: i64,
 ) -> Result<bool, sqlx::Error> {
-    let seasons = seasons_of(db, &[manga_id]).await?;
+    let seasons = seasons_of(conn, &[manga_id]).await?;
     Ok(
         seasons.last().is_some_and(|s| s.id != anime_id)
             && seasons.iter().any(|s| s.id == anime_id),
@@ -203,7 +212,7 @@ pub async fn has_later_season(
 }
 
 /// Начавшиеся сериалы по этой манге в порядке выхода. Фильмы, спешлы и короткие ролики сезонов не считают.
-async fn seasons_of(db: &PgPool, manga: &[i64]) -> Result<Vec<SeasonRow>, sqlx::Error> {
+async fn seasons_of(conn: &mut PgConnection, manga: &[i64]) -> Result<Vec<SeasonRow>, sqlx::Error> {
     sqlx::query_as(
         "select v.manga_id, a.id, a.name_orig, a.aired_on
          from catalog.v_anime_sources v join catalog.titles a on a.id = v.anime_id
@@ -211,7 +220,7 @@ async fn seasons_of(db: &PgPool, manga: &[i64]) -> Result<Vec<SeasonRow>, sqlx::
          order by a.aired_on nulls last, a.id",
     )
     .bind(manga)
-    .fetch_all(db)
+    .fetch_all(conn)
     .await
 }
 

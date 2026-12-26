@@ -72,7 +72,11 @@ pub(super) async fn write(db: &PgPool, llm: &Llm, job: &Job, mut titles: Vec<Tit
     let system = vec![
         author.character().prompt(),
         job.prompt.clone(),
-        format!("{TASK} {} {LIVE}", channel_role::blurb(author)),
+        format!(
+            "{} {} {LIVE}",
+            job.rubric.channel().task(TASK),
+            channel_role::blurb(author)
+        ),
     ];
     let Ok(answer) = ask(&llm, &model, system, text).await else {
         return titles;

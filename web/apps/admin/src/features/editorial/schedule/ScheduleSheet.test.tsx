@@ -22,7 +22,7 @@ async function show(schedule = base) {
   const onOpenChange = vi.fn();
   const onOpenRubric = vi.fn();
   const calls = stubApi((c) => ({ body: c.method === 'PUT' ? { ...schedule, plan: c.body } : schedule }));
-  await renderApp(<><TodayLine /><ScheduleSheet open onOpenChange={onOpenChange} onOpenRubric={onOpenRubric} /></>);
+  await renderApp(<><TodayLine channel="anime" /><ScheduleSheet channel="anime" open onOpenChange={onOpenChange} onOpenRubric={onOpenRubric} /></>);
   await screen.findByRole('tablist');
   return { onOpenChange, onOpenRubric, saved: () => calls.filter((c) => c.method === 'PUT').map((c) => c.body as ChannelSchedule['plan']) };
 }
@@ -80,11 +80,11 @@ it('несохранённую неделю не теряет молча', async
 
 it('сегодняшний план одной строкой, на паузе вместо него предупреждение', async () => {
   stubApi(() => ({ body: base }));
-  const view = await renderApp(<TodayLine />);
+  const view = await renderApp(<TodayLine channel="anime" />);
   expect(await screen.findByText('Сегодня: 09:00 Утренний дайджест · 14:00 Новости · 19:00 Особенности тайтлов (ждёт одобрения)')).toBeInTheDocument();
   view.unmount();
   stubApi(() => ({ body: { ...base, plan: { ...base.plan, paused_until: '2026-12-31' } } }));
-  await renderApp(<TodayLine />);
+  await renderApp(<TodayLine channel="anime" />);
   expect(await screen.findByText(/Канал на паузе до 31 дек/)).toBeInTheDocument();
 });
 
@@ -103,4 +103,18 @@ it('запас тем: сколько держать, кто одобряет и
 it.each([['running', /поиск уже идёт/], ['model', /последний поиск сорвался/], [null, /Поиск начнётся сам/]] as const)('пустой запас, поиск %s', async (search, text) => {
   await show({ ...base, plan: { ...base.plan, rubrics: [rubric('thoughts', [2])] }, outlook: [outlook('thoughts', { stock: 0, proposed: 0, search })] });
   expect(screen.getByText(text)).toBeInTheDocument();
+});
+
+it('у канала манги своя неделя: без дайджеста, запросы с каналом', async () => {
+  const manga: ChannelSchedule = { ...base, plan: { ...base.plan, digest: null, rubrics: [rubric('manga_chapters', [1, 2, 3, 4, 5, 6, 7], { publish_minute: 600 })] }, outlook: [outlook('manga_chapters')] };
+  const calls = stubApi((c) => ({ body: c.method === 'PUT' ? { ...manga, plan: c.body } : manga }));
+  await renderApp(<><TodayLine channel="manga" /><ScheduleSheet channel="manga" open onOpenChange={() => {}} onOpenRubric={() => {}} /></>);
+  expect(await screen.findByRole('dialog', { name: 'Расписание канала манги' })).toBeInTheDocument();
+  expect(await screen.findByRole('article', { name: 'Новые главы' })).toBeInTheDocument();
+  expect(screen.queryByRole('article', { name: 'Утренний дайджест' })).toBeNull();
+  expect(screen.getByText('Сегодня: 10:00 Новые главы')).toBeInTheDocument();
+  await userEvent.click(screen.getByRole('button', { name: 'Убрать из дня' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Сохранить расписание' }));
+  await vi.waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+  expect(calls.every((c) => c.query.includes('channel=manga'))).toBe(true);
 });

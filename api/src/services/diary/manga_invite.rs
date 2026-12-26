@@ -107,7 +107,7 @@ pub async fn offer(
         return Ok(None);
     };
     let manga_id = source.title.id;
-    if adaptation::has_later_season(db, manga_id, anime_id).await? {
+    if adaptation::has_later_season(&mut *db.acquire().await?, manga_id, anime_id).await? {
         return Ok(None);
     }
     let declined: bool = sqlx::query_scalar(

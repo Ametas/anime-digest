@@ -1,7 +1,7 @@
 //! Недельный план канала: сохранение целиком, время выхода, пауза и дайджест без одобрения.
 use super::{
     channel_memory::{clock, digest, morning, state},
-    editorial::{CHANNEL, client, notices, poll, prepare, req, send},
+    editorial::{CHANNEL, CHANNELS, client, notices, poll, prepare, req, send},
     editorial_rubrics::{at, shelf},
 };
 use anime_api::services::{channel_digest, editorial::*};
@@ -12,7 +12,9 @@ fn today() -> chrono::NaiveDate {
     (Utc::now() + Duration::hours(3)).date_naive()
 }
 async fn plan(db: &PgPool) -> ChannelSchedule {
-    schedule(db, &client(), Some(CHANNEL)).await.unwrap()
+    schedule(db, &client(), EditorialChannel::Anime, Some(CHANNEL))
+        .await
+        .unwrap()
 }
 async fn store(db: &PgPool, plan: SchedulePlan) -> Result<(), String> {
     save_schedule(db, &client(), "admin", plan)
@@ -58,7 +60,7 @@ async fn the_plan_starts_as_the_standard_one_and_refuses_nonsense(db: PgPool) {
     type Spoil = fn(&mut SchedulePlan);
     let spoils: [Spoil; 7] = [
         |p| p.rubrics[0].topics_target = 11,
-        |p| p.digest.publish_minute = 900,
+        |p| p.digest.as_mut().unwrap().publish_minute = 900,
         |p| p.rubrics[0].publish_minute = 100,
         |p| p.rubrics[0].weekdays = vec![8],
         |p| p.rubrics[0].author = Some("Никто".into()),
@@ -80,26 +82,26 @@ async fn a_rubric_comes_out_at_the_chosen_time(db: PgPool) {
     wanted.paused_until = Some(today());
     store(&db, wanted).await.unwrap();
     // на паузе ничего не собирается
-    refresh(&db, Some(CHANNEL), at(9)).await.unwrap();
+    refresh(&db, CHANNELS, at(9)).await.unwrap();
     assert!(whole_history(&db).await.unwrap().is_empty());
     store(&db, only_hidden(&db, 630).await).await.unwrap();
     let mut resumed = plan(&db).await.plan;
     resumed.paused_until = Some(today() - Duration::days(1));
     store(&db, resumed).await.unwrap();
-    refresh(&db, Some(CHANNEL), at(8) - Duration::minutes(1))
+    refresh(&db, CHANNELS, at(8) - Duration::minutes(1))
         .await
         .unwrap();
     assert!(whole_history(&db).await.unwrap().is_empty());
-    refresh(&db, Some(CHANNEL), at(8)).await.unwrap();
+    refresh(&db, CHANNELS, at(8)).await.unwrap();
     prepare(&db).await;
     let task = poll(&db).await.unwrap();
     assert!(send(&db, req("reviewing", task.id, 1, 7)).await);
     assert!(send(&db, req("approve", task.id, 1, 7)).await);
-    refresh(&db, Some(CHANNEL), at(10) + Duration::minutes(29))
+    refresh(&db, CHANNELS, at(10) + Duration::minutes(29))
         .await
         .unwrap();
     assert!(poll(&db).await.is_none());
-    refresh(&db, Some(CHANNEL), at(10) + Duration::minutes(30))
+    refresh(&db, CHANNELS, at(10) + Duration::minutes(30))
         .await
         .unwrap();
     let task = poll(&db).await.unwrap();
@@ -120,9 +122,12 @@ async fn a_rubric_comes_out_at_the_chosen_time(db: PgPool) {
 async fn the_digest_follows_its_own_time_and_mode(db: PgPool) {
     let id = morning(&db).await;
     let mut wanted = plan(&db).await.plan;
-    assert_eq!(wanted.digest.mode, EditorialMode::Moderated);
-    wanted.digest.mode = EditorialMode::Auto;
-    wanted.digest.publish_minute = 11 * 60;
+    assert_eq!(
+        wanted.digest.as_ref().unwrap().mode,
+        EditorialMode::Moderated
+    );
+    wanted.digest.as_mut().unwrap().mode = EditorialMode::Auto;
+    wanted.digest.as_mut().unwrap().publish_minute = 11 * 60;
     store(&db, wanted).await.unwrap();
     assert!(digest(&db, "poll", 0, 0, false, "10:39").await.1.is_none());
     let task = digest(&db, "poll", 0, 0, false, "10:40").await.1.unwrap();

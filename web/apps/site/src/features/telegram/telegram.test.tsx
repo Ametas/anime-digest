@@ -56,6 +56,7 @@ describe('запуск миниаппа', () => {
 
   it.each([
     ['anime-5_bot-diary', { path: '/anime/5', tag: 'bot-diary' }],
+    ['manga-7_channel-manga-chapters', { path: '/manga/7', tag: 'channel-manga-chapters' }],
     ['diary', { path: '/diary' }],
     ['anime-5_bot-diary_d17', { path: '/anime/5', tag: 'bot-diary', delivery: 17 }],
     ['friends_invite_inv-abcdefgh234567ab', { path: '/friends', tag: 'invite', invite: 'abcdefgh234567ab' }],

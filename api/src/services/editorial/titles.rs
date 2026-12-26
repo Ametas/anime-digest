@@ -9,6 +9,7 @@ macro_rules! editorial_title_cols {
     () => {
         "t.id,coalesce(nullif(t.name_ru,''),t.name_orig) as name,t.name_orig as orig,
          t.episodes_total as episodes,t.duration_min as duration,t.poster_url as poster,
+         t.media_type='manga' as manga,t.chapters_total as chapters,t.volumes_total as volumes,
          t.score::float8 as score,extract(year from t.aired_on)::int as year,t.kind,t.description as about,
          array(select g.name_ru from catalog.title_genres tg join catalog.genres g on g.id=tg.genre_id
                where tg.title_id=t.id and not g.is_adult order by g.id limit 3) as genres"
@@ -41,6 +42,20 @@ pub(super) struct Title {
     pub blurb: Option<blurbs::Blurb>,
     #[serde(default)]
     pub genres: Vec<String>,
+    /// Манга, манхва или маньхуа: вместо серий главы и тома.
+    #[serde(default)]
+    #[sqlx(default)]
+    pub manga: bool,
+    #[serde(default)]
+    #[sqlx(default)]
+    pub chapters: Option<i32>,
+    #[serde(default)]
+    #[sqlx(default)]
+    pub volumes: Option<i32>,
+    /// Своё у рубрики манги: вышедшие главы («60–62») или на чём остановилось аниме.
+    #[serde(default)]
+    #[sqlx(default)]
+    pub mark: Option<String>,
     /// Тестовый пример из каталога: факты рубрики для него не проверялись.
     #[serde(default)]
     #[sqlx(default)]
@@ -62,33 +77,37 @@ pub(super) struct Event {
 impl Event {
     /// «Премьера в четверг, 25 декабря».
     pub fn label(&self) -> Option<String> {
-        const MONTHS: [&str; 12] = [
-            "января",
-            "февраля",
-            "марта",
-            "апреля",
-            "мая",
-            "июня",
-            "июля",
-            "августа",
-            "сентября",
-            "октября",
-            "ноября",
-            "декабря",
-        ];
         let day = self.day?;
         Some(format!(
-            "{} {}, {} {}",
+            "{} {}, {}",
             if self.premiere {
                 "Премьера"
             } else {
                 "Финал"
             },
             channel_memory::on_weekday(day),
-            day.day(),
-            MONTHS[day.month0() as usize]
+            day_month(day)
         ))
     }
+}
+
+/// «25 декабря».
+pub(super) fn day_month(day: NaiveDate) -> String {
+    const MONTHS: [&str; 12] = [
+        "января",
+        "февраля",
+        "марта",
+        "апреля",
+        "мая",
+        "июня",
+        "июля",
+        "августа",
+        "сентября",
+        "октября",
+        "ноября",
+        "декабря",
+    ];
+    format!("{} {}", day.day(), MONTHS[day.month0() as usize])
 }
 
 /// Снимок выпуска в `editorial_posts.facts`. До появления тем это был просто список тайтлов — читаем оба вида.
@@ -221,7 +240,7 @@ pub(super) async fn still_visible(
     let ids = Facts::load(conn, id).await?.ids();
     let visible: i64 = sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where t.id=any($1) and ",
-        visible!("t")
+        visible_any!("t")
     ))
     .bind(&ids)
     .fetch_one(conn)
@@ -231,6 +250,22 @@ pub(super) async fn still_visible(
     } else {
         rubric::Check::Invalid
     })
+}
+
+/// Сверка списка: выпадают только скрытые тайтлы.
+pub(super) async fn keep_visible(
+    conn: &mut PgConnection,
+    id: i64,
+) -> Result<rubric::Check, sqlx::Error> {
+    let facts = Facts::load(conn, id).await?;
+    let ok: Vec<i64> = sqlx::query_scalar(concat!(
+        "select t.id from catalog.titles t where t.id=any($1) and ",
+        visible_any!("t")
+    ))
+    .bind(facts.ids())
+    .fetch_all(conn)
+    .await?;
+    Ok(facts.keep(|t| ok.contains(&t.id)))
 }
 
 #[cfg(test)]
@@ -252,6 +287,10 @@ pub(super) mod tests {
             blurb: None,
             genres: vec!["Драма".into(), "Фантастика".into()],
             example: false,
+            manga: false,
+            chapters: None,
+            volumes: None,
+            mark: None,
             event: Event::default(),
         }
     }

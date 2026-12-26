@@ -16,8 +16,8 @@ export interface Start {
 /** Разбирает параметр запуска: `anime-5_channel-news` — тайтл из поста, `anime-5_bot-diary_d17` — из уведомления, `friends_invite_inv-<код>` — приглашение. */
 export function parseStart(param: string | null): Start {
   const [screen = '', tag, extra = ''] = (param ?? '').split('_', 3);
-  const title = /^anime-(\d{1,18})$/.exec(screen)?.[1];
-  const path = title ? `/anime/${title}` : Object.hasOwn(SCREENS, screen) ? SCREENS[screen] : undefined;
+  const [, media, id] = /^(anime|manga)-(\d{1,18})$/.exec(screen) ?? [];
+  const path = id ? `/${media}/${id}` : Object.hasOwn(SCREENS, screen) ? SCREENS[screen] : undefined;
   const delivery = /^d(\d{1,15})$/.exec(extra)?.[1];
   const invite = /^inv-([a-z2-7]{16})$/.exec(extra)?.[1];
   return {

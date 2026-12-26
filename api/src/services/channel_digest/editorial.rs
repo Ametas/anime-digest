@@ -8,6 +8,7 @@ use crate::{
         catalog::public::page::esc,
         channel_memory::Echo,
         channel_reaction::Reaction,
+        channel_table::{END, Wide},
         channel_voice::{self, Ask, Memory, escape},
         llm::{Llm, ModelSpec, Provider, registry},
     },
@@ -31,28 +32,23 @@ pub(super) struct Edition {
     pub markdown: String,
 }
 
-/// Таблицы выпуска. Telegram на телефоне переносит текст ячейки по пределу ещё до того, как растянет таблицу: при двух столбцах это половина
-/// ширины, при трёх две трети. Поэтому столбцов всегда три, а название занимает два: ему хватает места, и таблица не шире экрана
-/// (`docs/editorial.md`, «Ширина таблиц»). Объединения ячеек в Markdown нет, отсюда теги.
-fn table_head(dub: bool) -> &'static str {
+/// Какая таблица у группы: с озвучкой номер серии стоит справа, у эфира слева время, а серия рядом с названием.
+fn layout(dub: bool) -> (Wide, [&'static str; 2]) {
     if dub {
-        "<table bordered><tr><td colspan=\"2\" align=\"left\"><b>Тайтл</b></td><td align=\"right\"><b>Серия</b></td></tr>"
+        (Wide::First, ["Тайтл", "Серия"])
     } else {
-        "<table bordered><tr><td align=\"left\"><b>МСК</b></td><td colspan=\"2\" align=\"left\"><b>Тайтл и серия</b></td></tr>"
+        (Wide::Last, ["МСК", "Тайтл и серия"])
     }
 }
 
 fn table_row(r: &Episode, name: &str, tag: &str) -> String {
     let (name, n) = (esc(name), r.episode);
+    let (wide, _) = layout(r.dub);
     if r.dub {
-        format!(
-            "<tr><td colspan=\"2\" align=\"left\">{name}</td><td align=\"right\">{n}{tag}</td></tr>"
-        )
+        wide.row([&name, &format!("{n}{tag}")])
     } else {
         let time = r.air.as_deref().unwrap_or("—");
-        format!(
-            "<tr><td align=\"left\">{time}</td><td colspan=\"2\" align=\"left\">{name} · серия {n}{tag}</td></tr>"
-        )
+        wide.row([time, &format!("{name} · серия {n}{tag}")])
     }
 }
 
@@ -115,7 +111,8 @@ pub(super) fn render(
                 if shown > 0 {
                     markdown.push_str("\n\n---")
                 }
-                markdown.push_str(&format!("\n\n**{title}**\n\n{}", table_head(r.dub)));
+                let (wide, labels) = layout(r.dub);
+                markdown.push_str(&format!("\n\n**{title}**\n\n{}", wide.head(labels)));
                 plain.push_str(&format!("\n\n{title}"));
                 first = false;
             }
@@ -124,7 +121,7 @@ pub(super) fn render(
             shown += 1;
         }
         if !first {
-            markdown.push_str("</table>")
+            markdown.push_str(END)
         }
     }
     let mut note = String::new();

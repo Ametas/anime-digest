@@ -224,6 +224,24 @@ func (e BreakerState) Valid() bool {
 	}
 }
 
+// Defines values for EditorialChannel.
+const (
+	EditorialChannelAnime EditorialChannel = "anime"
+	EditorialChannelManga EditorialChannel = "manga"
+)
+
+// Valid indicates whether the value is a known member of the EditorialChannel enum.
+func (e EditorialChannel) Valid() bool {
+	switch e {
+	case EditorialChannelAnime:
+		return true
+	case EditorialChannelManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EditorialMode.
 const (
 	Auto      EditorialMode = "auto"
@@ -247,16 +265,21 @@ func (e EditorialMode) Valid() bool {
 
 // Defines values for EditorialRubric.
 const (
-	EditorialRubricBinge      EditorialRubric = "binge"
-	EditorialRubricDetails    EditorialRubric = "details"
-	EditorialRubricFocus      EditorialRubric = "focus"
-	EditorialRubricHidden     EditorialRubric = "hidden"
-	EditorialRubricMicroscope EditorialRubric = "microscope"
-	EditorialRubricNews       EditorialRubric = "news"
-	EditorialRubricNote       EditorialRubric = "note"
-	EditorialRubricRecap      EditorialRubric = "recap"
-	EditorialRubricThoughts   EditorialRubric = "thoughts"
-	EditorialRubricWeekend    EditorialRubric = "weekend"
+	EditorialRubricBinge         EditorialRubric = "binge"
+	EditorialRubricDetails       EditorialRubric = "details"
+	EditorialRubricFocus         EditorialRubric = "focus"
+	EditorialRubricHidden        EditorialRubric = "hidden"
+	EditorialRubricMangaAfter    EditorialRubric = "manga_after"
+	EditorialRubricMangaChapters EditorialRubric = "manga_chapters"
+	EditorialRubricMangaHidden   EditorialRubric = "manga_hidden"
+	EditorialRubricMangaNote     EditorialRubric = "manga_note"
+	EditorialRubricMangaWeekend  EditorialRubric = "manga_weekend"
+	EditorialRubricMicroscope    EditorialRubric = "microscope"
+	EditorialRubricNews          EditorialRubric = "news"
+	EditorialRubricNote          EditorialRubric = "note"
+	EditorialRubricRecap         EditorialRubric = "recap"
+	EditorialRubricThoughts      EditorialRubric = "thoughts"
+	EditorialRubricWeekend       EditorialRubric = "weekend"
 )
 
 // Valid indicates whether the value is a known member of the EditorialRubric enum.
@@ -269,6 +292,16 @@ func (e EditorialRubric) Valid() bool {
 	case EditorialRubricFocus:
 		return true
 	case EditorialRubricHidden:
+		return true
+	case EditorialRubricMangaAfter:
+		return true
+	case EditorialRubricMangaChapters:
+		return true
+	case EditorialRubricMangaHidden:
+		return true
+	case EditorialRubricMangaNote:
+		return true
+	case EditorialRubricMangaWeekend:
 		return true
 	case EditorialRubricMicroscope:
 		return true
@@ -2399,6 +2432,9 @@ type EditorialAccepted struct {
 	Accepted bool `json:"accepted"`
 }
 
+// EditorialChannel defines model for EditorialChannel.
+type EditorialChannel string
+
 // EditorialFact defines model for EditorialFact.
 type EditorialFact struct {
 	Fact string `json:"fact"`
@@ -2421,8 +2457,11 @@ type EditorialMode string
 
 // EditorialNote defines model for EditorialNote.
 type EditorialNote struct {
-	Author   *string `json:"author"`
-	Headline string  `json:"headline"`
+	Author *string `json:"author"`
+
+	// Channel В какой канал.
+	Channel  *EditorialChannel `json:"channel,omitempty"`
+	Headline string            `json:"headline"`
 
 	// Section Раздел: заголовок обложки.
 	Section NoteSection `json:"section"`
@@ -4882,7 +4921,7 @@ type ScheduleKind string
 
 // SchedulePlan defines model for SchedulePlan.
 type SchedulePlan struct {
-	Digest DigestPlan `json:"digest"`
+	Digest *DigestPlan `json:"digest"`
 
 	// PausedUntil Пауза всего канала до этого дня включительно: новые выпуски не собираются.
 	PausedUntil *openapi_types.Date `json:"paused_until"`
@@ -6372,6 +6411,16 @@ type AdminEditorialGenerateParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
 }
 
+// AdminMascotMemoryParams defines parameters for AdminMascotMemory.
+type AdminMascotMemoryParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
+}
+
+// AdminMascotForgetParams defines parameters for AdminMascotForget.
+type AdminMascotForgetParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
+}
+
 // AdminEditorialPublishParams defines parameters for AdminEditorialPublish.
 type AdminEditorialPublishParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
@@ -6380,6 +6429,16 @@ type AdminEditorialPublishParams struct {
 // AdminEditorialRemoveParams defines parameters for AdminEditorialRemove.
 type AdminEditorialRemoveParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
+// AdminChannelScheduleParams defines parameters for AdminChannelSchedule.
+type AdminChannelScheduleParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
+}
+
+// AdminSaveChannelScheduleParams defines parameters for AdminSaveChannelSchedule.
+type AdminSaveChannelScheduleParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
 }
 
 // AdminEditorialTopicsParams defines parameters for AdminEditorialTopics.
@@ -7800,15 +7859,15 @@ type ClientInterface interface {
 	AdminEditorialHistory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminMascotMemory performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
-	AdminMascotMemory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminMascotMemory(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminMascotForgetWithBody performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
 	// with any type of body and a specified content type.
-	AdminMascotForgetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminMascotForgetWithBody(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminMascotForget performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 	// Takes a body of the `application/json` content type.
-	AdminMascotForget(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminMascotForget(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialNoteWithBody performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
@@ -7835,15 +7894,15 @@ type ClientInterface interface {
 	AdminEditorialRemove(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminChannelSchedule performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
-	AdminChannelSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminChannelSchedule(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminSaveChannelScheduleWithBody performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
 	// with any type of body and a specified content type.
-	AdminSaveChannelScheduleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminSaveChannelScheduleWithBody(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminSaveChannelSchedule performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 	// Takes a body of the `application/json` content type.
-	AdminSaveChannelSchedule(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminSaveChannelSchedule(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialTopics performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	AdminEditorialTopics(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10510,8 +10569,8 @@ func (c *Client) AdminEditorialHistory(ctx context.Context, reqEditors ...Reques
 }
 
 // AdminMascotMemory performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
-func (c *Client) AdminMascotMemory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminMascotMemoryRequest(c.Server)
+func (c *Client) AdminMascotMemory(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotMemoryRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10524,8 +10583,8 @@ func (c *Client) AdminMascotMemory(ctx context.Context, reqEditors ...RequestEdi
 
 // AdminMascotForgetWithBody performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) AdminMascotForgetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminMascotForgetRequestWithBody(c.Server, contentType, body)
+func (c *Client) AdminMascotForgetWithBody(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotForgetRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10538,8 +10597,8 @@ func (c *Client) AdminMascotForgetWithBody(ctx context.Context, contentType stri
 
 // AdminMascotForget performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) AdminMascotForget(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminMascotForgetRequest(c.Server, body)
+func (c *Client) AdminMascotForget(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotForgetRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10635,8 +10694,8 @@ func (c *Client) AdminEditorialRemove(ctx context.Context, params *AdminEditoria
 }
 
 // AdminChannelSchedule performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
-func (c *Client) AdminChannelSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminChannelScheduleRequest(c.Server)
+func (c *Client) AdminChannelSchedule(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminChannelScheduleRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10649,8 +10708,8 @@ func (c *Client) AdminChannelSchedule(ctx context.Context, reqEditors ...Request
 
 // AdminSaveChannelScheduleWithBody performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) AdminSaveChannelScheduleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminSaveChannelScheduleRequestWithBody(c.Server, contentType, body)
+func (c *Client) AdminSaveChannelScheduleWithBody(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveChannelScheduleRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10663,8 +10722,8 @@ func (c *Client) AdminSaveChannelScheduleWithBody(ctx context.Context, contentTy
 
 // AdminSaveChannelSchedule performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) AdminSaveChannelSchedule(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminSaveChannelScheduleRequest(c.Server, body)
+func (c *Client) AdminSaveChannelSchedule(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveChannelScheduleRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -16774,7 +16833,7 @@ func NewAdminEditorialHistoryRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminMascotMemoryRequest constructs an http.Request for the AdminMascotMemory method
-func NewAdminMascotMemoryRequest(server string) (*http.Request, error) {
+func NewAdminMascotMemoryRequest(server string, params *AdminMascotMemoryParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -16790,6 +16849,33 @@ func NewAdminMascotMemoryRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -16801,18 +16887,18 @@ func NewAdminMascotMemoryRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminMascotForgetRequest calls the generic AdminMascotForget builder with application/json body
-func NewAdminMascotForgetRequest(server string, body AdminMascotForgetJSONRequestBody) (*http.Request, error) {
+func NewAdminMascotForgetRequest(server string, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAdminMascotForgetRequestWithBody(server, "application/json", bodyReader)
+	return NewAdminMascotForgetRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewAdminMascotForgetRequestWithBody constructs an http.Request for the AdminMascotForget method, with any body, and a specified content type
-func NewAdminMascotForgetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewAdminMascotForgetRequestWithBody(server string, params *AdminMascotForgetParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -16828,6 +16914,33 @@ func NewAdminMascotForgetRequestWithBody(server string, contentType string, body
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
@@ -17015,7 +17128,7 @@ func NewAdminEditorialRemoveRequestWithBody(server string, params *AdminEditoria
 }
 
 // NewAdminChannelScheduleRequest constructs an http.Request for the AdminChannelSchedule method
-func NewAdminChannelScheduleRequest(server string) (*http.Request, error) {
+func NewAdminChannelScheduleRequest(server string, params *AdminChannelScheduleParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -17031,6 +17144,33 @@ func NewAdminChannelScheduleRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -17042,18 +17182,18 @@ func NewAdminChannelScheduleRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminSaveChannelScheduleRequest calls the generic AdminSaveChannelSchedule builder with application/json body
-func NewAdminSaveChannelScheduleRequest(server string, body AdminSaveChannelScheduleJSONRequestBody) (*http.Request, error) {
+func NewAdminSaveChannelScheduleRequest(server string, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAdminSaveChannelScheduleRequestWithBody(server, "application/json", bodyReader)
+	return NewAdminSaveChannelScheduleRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewAdminSaveChannelScheduleRequestWithBody constructs an http.Request for the AdminSaveChannelSchedule method, with any body, and a specified content type
-func NewAdminSaveChannelScheduleRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewAdminSaveChannelScheduleRequestWithBody(server string, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -17069,6 +17209,33 @@ func NewAdminSaveChannelScheduleRequestWithBody(server string, contentType strin
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
@@ -26385,17 +26552,17 @@ type ClientWithResponsesInterface interface {
 	// AdminMascotMemoryWithResponse performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminMascotMemoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error)
+	AdminMascotMemoryWithResponse(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error)
 
 	// AdminMascotForgetWithBodyWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminMascotForgetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
+	AdminMascotForgetWithBodyWithResponse(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
 
 	// AdminMascotForgetWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	AdminMascotForgetWithResponse(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
+	AdminMascotForgetWithResponse(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
 
 	// AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
@@ -26430,17 +26597,17 @@ type ClientWithResponsesInterface interface {
 	// AdminChannelScheduleWithResponse performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminChannelScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error)
+	AdminChannelScheduleWithResponse(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error)
 
 	// AdminSaveChannelScheduleWithBodyWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
+	AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
 
 	// AdminSaveChannelScheduleWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	AdminSaveChannelScheduleWithResponse(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
+	AdminSaveChannelScheduleWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
 
 	// AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	//
@@ -42458,8 +42625,8 @@ func (c *ClientWithResponses) AdminEditorialHistoryWithResponse(ctx context.Cont
 // AdminMascotMemoryWithResponse performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminMascotMemoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error) {
-	rsp, err := c.AdminMascotMemory(ctx, reqEditors...)
+func (c *ClientWithResponses) AdminMascotMemoryWithResponse(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error) {
+	rsp, err := c.AdminMascotMemory(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42470,8 +42637,8 @@ func (c *ClientWithResponses) AdminMascotMemoryWithResponse(ctx context.Context,
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminMascotForgetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
-	rsp, err := c.AdminMascotForgetWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) AdminMascotForgetWithBodyWithResponse(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
+	rsp, err := c.AdminMascotForgetWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42480,8 +42647,8 @@ func (c *ClientWithResponses) AdminMascotForgetWithBodyWithResponse(ctx context.
 
 // AdminMascotForgetWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminMascotForgetWithResponse(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
-	rsp, err := c.AdminMascotForget(ctx, body, reqEditors...)
+func (c *ClientWithResponses) AdminMascotForgetWithResponse(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
+	rsp, err := c.AdminMascotForget(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42557,8 +42724,8 @@ func (c *ClientWithResponses) AdminEditorialRemoveWithResponse(ctx context.Conte
 // AdminChannelScheduleWithResponse performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminChannelScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error) {
-	rsp, err := c.AdminChannelSchedule(ctx, reqEditors...)
+func (c *ClientWithResponses) AdminChannelScheduleWithResponse(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error) {
+	rsp, err := c.AdminChannelSchedule(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42569,8 +42736,8 @@ func (c *ClientWithResponses) AdminChannelScheduleWithResponse(ctx context.Conte
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
-	rsp, err := c.AdminSaveChannelScheduleWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
+	rsp, err := c.AdminSaveChannelScheduleWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42579,8 +42746,8 @@ func (c *ClientWithResponses) AdminSaveChannelScheduleWithBodyWithResponse(ctx c
 
 // AdminSaveChannelScheduleWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminSaveChannelScheduleWithResponse(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
-	rsp, err := c.AdminSaveChannelSchedule(ctx, body, reqEditors...)
+func (c *ClientWithResponses) AdminSaveChannelScheduleWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
+	rsp, err := c.AdminSaveChannelSchedule(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

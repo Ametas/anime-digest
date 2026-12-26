@@ -1957,6 +1957,8 @@ export interface components {
              */
             titles: number;
         };
+        /** @enum {string} */
+        EditorialChannel: "anime" | "manga";
         EditorialFact: {
             fact: string;
             /** @description Дословный отрывок источника, на котором держится факт. */
@@ -1973,6 +1975,8 @@ export interface components {
         EditorialMode: "manual" | "moderated" | "auto";
         EditorialNote: {
             author?: string | null;
+            /** @description В какой канал. */
+            channel?: components["schemas"]["EditorialChannel"];
             headline: string;
             section: components["schemas"]["NoteSection"];
             /** @description Первоисточник: `https://…`. */
@@ -2036,7 +2040,7 @@ export interface components {
             message_id: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "manga_after" | "manga_chapters" | "manga_hidden" | "manga_note" | "manga_weekend" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
         EditorialSearch: {
             checked: components["schemas"]["EditorialSearchItem"][];
             /** @description Что проверяется сейчас; пусто — темы придумывает модель. */
@@ -3145,7 +3149,7 @@ export interface components {
             titles: components["schemas"]["NamedTitle"][];
         };
         SchedulePlan: {
-            digest: components["schemas"]["DigestPlan"];
+            digest?: components["schemas"]["DigestPlan"] | null;
             /**
              * Format: date
              * @description Пауза всего канала до этого дня включительно: новые выпуски не собираются.
@@ -5409,7 +5413,9 @@ export interface operations {
     };
     admin_mascot_memory: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5436,7 +5442,9 @@ export interface operations {
     };
     admin_mascot_forget: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5604,7 +5612,9 @@ export interface operations {
     };
     admin_channel_schedule: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5631,7 +5641,9 @@ export interface operations {
     };
     admin_save_channel_schedule: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;

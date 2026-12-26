@@ -3,18 +3,18 @@ import { Button, Field, FormGrid, Panel, Select, Switch, toast } from '@anime-hu
 import { useState } from 'react';
 import { TitlePicker } from '../awards';
 import styles from './Editorial.module.css';
-import { type EditorialNote, type EditorialStatus, useEditorialBusy, useSendNote } from './useEditorial';
+import { type Channel, type EditorialNote, type EditorialStatus, useEditorialBusy, useSendNote } from './useEditorial';
 
 const NONE = '__none__';
 const SECTIONS: EditorialNote['section'][] = ['details', 'microscope', 'news', 'other'];
 const HEADLINE = 120;
 const TEXT = 3000;
 
-type Draft = Omit<EditorialNote, 'title_id' | 'test'> & { title: { id: number; name: string } | null };
+type Draft = Omit<EditorialNote, 'title_id' | 'test' | 'channel'> & { title: { id: number; name: string } | null };
 const empty: Draft = { section: 'details', headline: '', text: '', source: '', voice: false, author: null, title: null };
 
 /** «Свой пост»: готовый текст или заметки для пересказа голосом маскота. Тест оставляет форму, черновик очищает. */
-export function NotePanel({ data }: { data: EditorialStatus }) {
+export function NotePanel({ channel, data }: { channel: Channel; data: EditorialStatus }) {
   const { t } = useTranslation('admin');
   const busy = useEditorialBusy();
   const send = useSendNote();
@@ -23,7 +23,7 @@ export function NotePanel({ data }: { data: EditorialStatus }) {
   const submit = (test: boolean) => {
     if (busy) return;
     const { title, ...body } = draft;
-    send.mutate({ ...body, source: draft.source?.trim() || null, title_id: title?.id ?? null, test }, {
+    send.mutate({ ...body, channel, source: draft.source?.trim() || null, title_id: title?.id ?? null, test }, {
       onSuccess: () => { if (!test) setDraft(empty); toast.success(t(test ? 'editorial.generate.testSent' : 'editorial.generate.draftSent')); },
       onError: () => toast.error(t('editorial.note.error')),
     });
@@ -37,7 +37,7 @@ export function NotePanel({ data }: { data: EditorialStatus }) {
             <Button size="sm" variant="outline" onClick={() => patch({ title: null })}>{t('editorial.note.detach')}</Button>
           </div>
         )
-        : (
+        : channel === 'anime' && (
           <>
             <p className={styles.hint}>{t('editorial.note.attachHint')}</p>
             <TitlePicker actionLabel={t('editorial.note.attach')} blocked={() => null}

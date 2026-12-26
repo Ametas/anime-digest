@@ -22,11 +22,12 @@ pub enum NoteSection {
 }
 
 impl NoteSection {
-    pub(super) fn cover(self) -> [&'static str; 2] {
+    pub(super) fn cover(self, channel: EditorialChannel) -> [&'static str; 2] {
+        let manga = channel == EditorialChannel::Manga;
         match self {
             Self::Details => ["Особенности", "тайтлов"],
-            Self::Microscope => ["Аниме", "под микроскопом"],
-            Self::News => ["Новости", "аниме"],
+            Self::Microscope => [if manga { "Манга" } else { "Аниме" }, "под микроскопом"],
+            Self::News => ["Новости", if manga { "манги" } else { "аниме" }],
             Self::Other => ["Заметка", "редакции"],
         }
     }
@@ -35,6 +36,9 @@ impl NoteSection {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditorialNote {
+    /// В какой канал.
+    #[serde(default)]
+    pub channel: EditorialChannel,
     pub section: NoteSection,
     pub headline: String,
     /// Готовый текст с разметкой Telegram или, если `voice`, заметки с фактами.
@@ -88,10 +92,11 @@ impl EditorialNote {
             titles = sqlx::query_as(concat!(
                 "select ",
                 editorial_title_cols!(),
-                " from catalog.titles t where t.id=$1 and ",
-                visible!("t")
+                " from catalog.titles t where t.id=$1 and t.media_type=$2 and ",
+                visible_any!("t")
             ))
             .bind(id)
+            .bind(self.channel)
             .fetch_all(conn)
             .await?;
             if titles.is_empty() {
@@ -129,15 +134,17 @@ pub async fn submit(
     db: &PgPool,
     actor: &str,
     body: EditorialNote,
-    channel: Option<i64>,
+    channels: Channels,
 ) -> Result<(), ApiError> {
     body.validate()?;
+    let channel = channels.of(body.channel);
+    let rubric = body.channel.note();
     if !body.test && channel.is_none() {
         return Err(ApiError::invalid("live editions require a channel"));
     }
     let day = (Utc::now() + chrono::Duration::hours(3)).date_naive();
     let mut tx = db.begin().await?;
-    let mut settings = lock_settings(&mut tx, EditorialRubric::Note).await?;
+    let mut settings = lock_settings(&mut tx, rubric).await?;
     if body.author.is_some() {
         settings.author = body.author.clone();
     }
@@ -145,16 +152,9 @@ pub async fn submit(
     let target = channel
         .filter(|_| !body.test)
         .map_or(Target::Preview, Target::Live);
-    let id = insert(
-        &mut tx,
-        EditorialRubric::Note,
-        day,
-        target,
-        snapshot,
-        &settings,
-    )
-    .await?
-    .ok_or_else(|| ApiError::Conflict("cannot create the edition".into()))?;
+    let id = insert(&mut tx, rubric, day, target, snapshot, &settings)
+        .await?
+        .ok_or_else(|| ApiError::Conflict("cannot create the edition".into()))?;
     events::audit(
         &mut tx,
         "admin",
@@ -194,7 +194,10 @@ pub(super) async fn prepare(
         Essay {
             author,
             wishes: &job.prompt,
-            task: &format!("{}{RETELL}{MARKS}", channel_role::tells(author)),
+            task: &job
+                .rubric
+                .channel()
+                .task(&format!("{}{RETELL}{MARKS}", channel_role::tells(author))),
             facts: &format!("Заметки редактора:\n{}", draft.text),
             note: &job.note,
             // владелец пишет сам: коллег в его пост не зовём
@@ -207,7 +210,13 @@ pub(super) async fn prepare(
         .write(&llm, &model, |_| true)
         .await
     };
-    let cover = titles::cover(bin, job, draft.section.cover(), &draft.headline, &titles);
+    let cover = titles::cover(
+        bin,
+        job,
+        draft.section.cover(job.rubric.channel()),
+        &draft.headline,
+        &titles,
+    );
     let (cover, told) = tokio::join!(cover, told);
     let (plain, rich) = render(&draft, told.as_deref(), titles.first(), author, site);
     Ok(Edition {
@@ -259,6 +268,7 @@ mod tests {
 
     fn note() -> EditorialNote {
         EditorialNote {
+            channel: EditorialChannel::Anime,
             section: NoteSection::Details,
             headline: "Почему *это* работает".into(),
             text: "Первый **абзац** с фактом.\n\nВторой абзац.".into(),
