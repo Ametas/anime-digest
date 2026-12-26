@@ -4,6 +4,7 @@ import { ChevronLeft, X } from 'lucide-react';
 import { memo, type ReactNode, useCallback, useRef } from 'react';
 import { useDecorHold } from '../../hooks/decor';
 import { useSwipe } from '../../hooks/useSwipe';
+import { SheetClosing } from './closing';
 import styles from './Sheet.module.css';
 
 export interface SheetProps {
@@ -120,16 +121,18 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
   );
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Kept open={open}>
-        <Dialog.Portal>
-          {popup ? (
-            <Dialog.Overlay className={clsx(styles.overlay, styles.stage, (size === 'cinema' || size === 'viewport') && styles.dark)}>{dialog}</Dialog.Overlay>
-          ) : (
-            <Dialog.Overlay className={styles.overlay} data-backdrop="" />
-          )}
-          {!popup && dialog}
-        </Dialog.Portal>
-      </Kept>
+      <SheetClosing value={!open}>
+        <Kept open={open}>
+          <Dialog.Portal>
+            {popup ? (
+              <Dialog.Overlay className={clsx(styles.overlay, styles.stage, (size === 'cinema' || size === 'viewport') && styles.dark)}>{dialog}</Dialog.Overlay>
+            ) : (
+              <Dialog.Overlay className={styles.overlay} data-backdrop="" />
+            )}
+            {!popup && dialog}
+          </Dialog.Portal>
+        </Kept>
+      </SheetClosing>
     </Dialog.Root>
   );
 }
