@@ -1,43 +1,21 @@
-/* Раскладка считает ширину самого профиля (рядом боковая панель сайта), а не окна. */
 .root { container: profile / inline-size; }
+.page { max-inline-size: 88rem; margin-inline: auto; }
+.closed, .note, .error { color: var(--muted); font-size: 0.8125rem; }
+.error { color: var(--bad); }
+.toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 14px 0 24px; border-bottom: 1px solid var(--line); }
+.toolbar .tabs { gap: 6px clamp(14px, 2.5cqi, 36px); font-size: 0.875rem; font-weight: 700; }
+.cols:not([hidden]) { display: grid; align-items: start; gap: 24px 3cqi; }
+.watching, .favorites { container: shelves / inline-size; min-width: 0; }
+.aside { min-width: 0; }
+.favorites { order: 2; }
 
-.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; max-inline-size: 120rem; margin-inline: auto; }
-
-.closed, .note { margin: 0; color: var(--muted); font-size: 0.8125rem; }
-
-.error { margin: 0; color: var(--bad); font-size: 0.8125rem; }
-
-.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 14px; min-width: 0; }
-
-.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px 24px; align-items: start; min-width: 0; }
-
-.watching, .favorites, .activity, .aside { min-width: 0; }
-
-/* две колонки: основная слева, жанры и доступ справа на всю её высоту */
-@container profile (min-width: 56rem) {
-  .cols { grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem); }
-  .watching, .favorites, .activity { grid-column: 1; }
-  .aside { grid-column: 2; grid-row: 1 / span 3; }
+@container profile (min-width: 54rem) {
+  .cols:has(.aside:not(:only-child)) { grid-template-columns: minmax(0, 1fr) max(20rem, 30%); grid-template-rows: auto 1fr; }
+  .aside:not(:only-child) { grid-column: 2; grid-row: 1 / span 2; }
+  .aside:only-child { max-width: 32rem; }
 }
 
-/* шире 64rem плитки итогов встают справа от шапки (3 в ряд), а не отдельной строкой */
-@container profile (min-width: 64rem) {
-  .page { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
-  .page > :first-child { grid-column: 1; }
-  .page:not(:has(.stats)) > :first-child { grid-column: 1 / -1; }
-  .stats { grid-column: 2; grid-row: 1; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .stats > :nth-child(5):last-child { grid-column: span 2; }
-  .stats > :nth-child(4):last-child { grid-column: 1 / -1; }
-  .closed, .note, .cols { grid-column: 1 / -1; }
-}
-
-/* широкий профиль: три колонки на всю страницу, колонки шапки и плиток те же, что у блоков ниже: обложки и любимое, лента, боковая */
-@container profile (min-width: 88rem) {
-  .page { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(20rem, 24rem); }
-  .stats { grid-column: 2 / -1; }
-  .cols { grid-template-columns: subgrid; }
-  .watching { grid-column: 1; grid-row: 1; }
-  .favorites { grid-column: 1; grid-row: 2; }
-  .activity { grid-column: 2; grid-row: 1 / span 2; }
-  .aside { grid-column: 3; grid-row: 1 / span 2; }
+@container profile (max-width: 47rem) {
+  .toolbar { flex-direction: column-reverse; gap: 4px; margin-bottom: 8px; }
+  .toolbar .tabs { width: 100%; justify-content: space-between; gap: 4px; font-size: clamp(0.625rem, 3.2cqi, 0.875rem); }
 }

@@ -7,6 +7,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { AchievementShelf } from '../achievements';
 import { FriendProfile, ProfileScreen } from './ProfileScreen';
 
 const title = (id: number, name: string) => ({ id, name, kind: 'tv', year: 2024, poster_url: null });
@@ -61,10 +62,11 @@ describe('профиль', () => {
     expect(await screen.findByRole('heading', { name: 'Аня' })).toBeInTheDocument();
     expect(screen.getByText('PRO')).toBeInTheDocument();
     expect(screen.getByText('8,5')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Фрирен' })).toHaveLength(2); // «смотрит» и недавнее
+    expect(screen.getByRole('button', { name: 'Фрирен' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Монстр' })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Жанры' })).toHaveTextContent('Драма');
-    expect(screen.getAllByText('7 серий')).toHaveLength(2);
+    await userEvent.click(screen.getByRole('tab', { name: 'Активность' }));
+    expect(screen.getByText('7 серий')).toBeInTheDocument();
   });
 
   it('раздел «Манга»: главы вместо серий, достижения те же', async () => {
@@ -72,11 +74,12 @@ describe('профиль', () => {
     await mount(<ProfileScreen slots={{ achievements: (shelf) => <p>наград: {shelf.unlocked}</p> }} />);
     await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
     expect(await screen.findByText('Глав')).toBeInTheDocument();
-    expect(screen.getByText('Читает')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Сейчас читает' })).toBeInTheDocument();
+    expect(screen.getByText('Читаю')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Сейчас читаю' })).toBeInTheDocument();
     expect(screen.getByText('глава 386 из 400')).toBeInTheDocument();
-    expect(screen.getByText('386 глав')).toBeInTheDocument();
     expect(screen.getByText('наград: 1')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Активность' }));
+    expect(screen.getByText('386 глав')).toBeInTheDocument();
   });
 
   it('профиль друга с закрытым дневником: имя и общие друзья, без итогов', async () => {
@@ -130,5 +133,42 @@ describe('профиль', () => {
     await mount(<ProfileScreen />);
     await screen.findByRole('heading', { name: 'Аня' });
     expect(screen.queryByLabelText('Достижения-слот')).not.toBeInTheDocument();
+  });
+
+  it('предпросмотр убирает закрытые разделы и тариф, выход возвращает полный профиль', async () => {
+    stub({
+      'GET /v1/me/profile': { status: 200, body: own },
+      'GET /v1/me/profile/settings': { status: 200, body: {
+        show_stats: false, show_favorites: false, show_activity: false, show_genres: false,
+        show_watching: true, show_mutual: true, show_achievements: false,
+      } },
+    });
+    await mount(<ProfileScreen slots={{ achievements: () => <p>Витрина</p> }} />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Что видят друзья' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Предпросмотр для друзей' }));
+    await screen.findByRole('button', { name: 'Выйти из просмотра' });
+    expect(screen.queryByText('PRO')).toBeNull();
+    expect(screen.queryByText('Витрина')).toBeNull();
+    expect(screen.queryByLabelText('Итоги дневника')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Жанры' })).toBeNull();
+    expect(screen.getAllByRole('tab')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Фрирен' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Выйти из просмотра' }));
+    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    expect(screen.getByText('Витрина')).toBeInTheDocument();
+  });
+
+  it('на обзоре три знака, из счётчика доступна вся полка и с клавиатуры можно вернуться к обзору', async () => {
+    const items = [1, 2, 3, 4].map((n) => ({ ...own.achievements.items[0], code: 'award' + n, title: 'Награда ' + n, mascot: 'aya' }));
+    const body = { ...own, achievements: { ...own.achievements, items, unlocked: 4, mascot: 'aya' } };
+    stub({ 'GET /v1/me/profile': { status: 200, body } });
+    await mount(<ProfileScreen slots={{ achievements: (shelf, self, onMore) => <AchievementShelf shelf={shelf} self={self} onMore={onMore} /> }} />);
+    await screen.findByRole('button', { name: '4 из 10' });
+    expect(screen.getAllByRole('button', { name: /Награда/ })).toHaveLength(3);
+    await userEvent.click(screen.getByRole('button', { name: '4 из 10' }));
+    expect(screen.getByRole('tab', { name: 'Достижения' })).toHaveFocus();
+    expect(screen.getByText('Награда 4')).toBeInTheDocument();
+    await userEvent.keyboard('{Home}');
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Обзор' })).toHaveAttribute('aria-selected', 'true'));
   });
 });

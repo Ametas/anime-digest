@@ -7,3 +7,4 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 export const WithoutAside: Story = { args: { aside: undefined } };
+export const Plain: Story = { args: { plain: true, title: 'Любимое', aside: 'Все' } };

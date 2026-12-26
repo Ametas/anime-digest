@@ -13,7 +13,7 @@ export function ActivityBlock({ items, aside }: { items: Profile['activity']; as
   const { openTitle } = useOpenTitle();
   const now = new Date();
   return (
-    <Section title={t('profile.activity.title')} aside={aside}>
+    <Section plain title={t('profile.activity.title')} aside={aside}>
       <ol className={styles.timeline}>
         {items.map((e) => {
           const l = eventLabel(e);

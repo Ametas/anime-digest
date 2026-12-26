@@ -35,3 +35,12 @@ describe('Carousel', () => {
     expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: -340 }));
   });
 });
+
+it('ряд с заголовком показывает стрелки только при переполнении', () => {
+  render(<Carousel heading={<h3>Смотрю</h3>} label="Смотрю" prevLabel="Назад" nextLabel="Дальше"><li>Тайтл</li></Carousel>);
+  expect(screen.queryByRole('button')).toBeNull();
+  const track = screen.getByRole('list');
+  Object.defineProperties(track, { clientWidth: { value: 300 }, scrollWidth: { value: 600 } });
+  fireEvent.scroll(track);
+  expect(screen.getByRole('button', { name: 'Дальше' }).parentElement?.parentElement).toContainElement(screen.getByRole('heading'));
+});

@@ -1,5 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { SettingRow, Sheet, SkeletonSettings, Switch } from '@anime-hub/ui';
+import { Button, SettingRow, Sheet, SkeletonSettings, Switch } from '@anime-hub/ui';
 import { type ProfileBlock, useProfileSettings, useSaveProfileSettings } from './hooks';
 import styles from './Profile.module.css';
 
@@ -7,7 +7,7 @@ import styles from './Profile.module.css';
 export const BLOCKS = ['stats', 'watching', 'genres', 'favorites', 'activity', 'achievements', 'mutual'] as const satisfies readonly ProfileBlock[];
 
 /** Шторка «Что видят друзья»: выключатели блоков профиля. Уровень доступа (кто и что видит) задаётся на экране друзей, здесь — только состав профиля. */
-export function ProfileSettingsSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+export function ProfileSettingsSheet({ open, onOpenChange, onPreview }: { onPreview: () => void; open: boolean; onOpenChange: (open: boolean) => void }) {
   const { t } = useTranslation('site');
   const settings = useProfileSettings();
   const save = useSaveProfileSettings();
@@ -21,6 +21,7 @@ export function ProfileSettingsSheet({ open, onOpenChange }: { open: boolean; on
             onCheckedChange={(v) => save.mutate({ [`show_${b}`]: v })} />
         </SettingRow>
       ))}
+      {settings.data && <Button disabled={save.isPending} onClick={onPreview}>{t('profile.preview')}</Button>}
       {save.isError && <p role="alert" className={styles.error}>{t('settings.saveError')}</p>}
     </Sheet>
   );
