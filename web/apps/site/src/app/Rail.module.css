@@ -19,6 +19,10 @@
 
 .nav { position: relative; display: grid; gap: 6px; }
 
+/* пока капсула растёт, пункты проступают от середины: содержимое стоит по центру обёртки, лишнее скрыто */
+.grow { display: grid; align-content: center; }
+.grow[data-growing] { overflow: hidden; }
+
 /* круглый индикатор перетекает к текущему разделу с пружиной (позицию пишет `useSlider`) */
 .indicator { position: absolute; top: 0; left: 0; width: 44px; height: 44px; border-radius: var(--r-round); background: var(--fill); opacity: var(--sl-o, 0); transform: translate(var(--sl-x, 0), var(--sl-y, 0)); pointer-events: none; }
 
@@ -79,7 +83,8 @@
 @media (max-width: 45rem) {
   .rail { top: auto; right: max(12px, var(--safe-right)); bottom: max(12px, var(--safe-bottom)); left: max(12px, var(--safe-left)); flex-direction: row; gap: 0; padding: 6px; translate: none; touch-action: none; }
   .rail .logo { display: none; }
-  .nav { display: flex; flex: 1; align-items: center; justify-content: space-around; }
+  .grow { flex: 1; }
+  .nav { display: flex; align-items: center; justify-content: space-around; }
   .group { display: contents; }
   .sep, .extra { display: none; }
   .more { display: grid; }

@@ -11451,6 +11451,18 @@ components:
           description: Включена сейчас.
         key:
           type: string
+    Features:
+      type: object
+      description: 'Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.'
+      required:
+      - recommendations
+      - identify
+      properties:
+        identify:
+          type: boolean
+          description: '«Что за аниме»: поиск по кадру.'
+        recommendations:
+          type: boolean
     FeaturesList:
       type: object
       description: Переключаемые функции (замена флагов `.env`).
@@ -13797,6 +13809,7 @@ components:
       - referral_code
       - created_at
       - settings
+      - features
       properties:
         created_at:
           type: string
@@ -13805,6 +13818,8 @@ components:
           type:
           - string
           - 'null'
+        features:
+          $ref: '#/components/schemas/Features'
         language:
           type: string
         referral_code:

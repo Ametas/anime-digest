@@ -53,6 +53,14 @@ pub struct Settings {
     pub quiet_to: Option<String>,
 }
 
+/// Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
+#[derive(Debug, Clone, Copy, Default, Serialize, ToSchema)]
+pub struct Features {
+    pub recommendations: bool,
+    /// «Что за аниме»: поиск по кадру.
+    pub identify: bool,
+}
+
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Profile {
     pub user_id: i64,
@@ -65,6 +73,7 @@ pub struct Profile {
     pub referral_code: String,
     pub created_at: DateTime<Utc>,
     pub settings: Settings,
+    pub features: Features,
 }
 
 pub async fn profile(db: &PgPool, user_id: i64) -> Result<Profile, ApiError> {
@@ -106,6 +115,7 @@ pub async fn profile(db: &PgPool, user_id: i64) -> Result<Profile, ApiError> {
             quiet_from: r.9,
             quiet_to: r.10,
         },
+        features: Features::default(),
     })
 }
 

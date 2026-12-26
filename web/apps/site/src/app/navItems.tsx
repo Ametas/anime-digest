@@ -1,7 +1,6 @@
 import { DiaryIcon, FriendsIcon, HeartIcon, HomeIcon, ProfileIcon, ScheduleIcon, SearchIcon, SettingsIcon, SparkIcon, StatsIcon } from '@anime-hub/ui';
 import { matchPath } from 'react-router';
-import { useIdentifyStatus } from '../features/identify';
-import { useRecFacets } from '../features/recommendations';
+import { useProfile } from '../features/session';
 
 /** Разделы сайта: порядок и группы как в демо (главная · дневник, расписание, поиск, … · настройки). Одно место для панели и меню «Ещё». */
 const GROUPS = [
@@ -24,11 +23,10 @@ export type NavItem = (typeof GROUPS)[number][number];
 /** На узком экране в нижней панели только эти разделы; остальные — в меню «Ещё». */
 export const PRIMARY: ReadonlySet<string> = new Set(['home', 'diary', 'schedule', 'search']);
 
-/** Группы разделов без выключенных функций: «Что за аниме» и «Рекомендации» видны, только когда функция включена (API отвечает 404, пока она выключена). */
+/** Группы разделов без выключенных функций. Что включено, говорит профиль: он уже загружен к первому кадру меню, поэтому пункты не появляются с опозданием. */
 export function useNavGroups(): NavItem[][] {
-  const hasIdentify = useIdentifyStatus().isSuccess;
-  const hasRecommendations = useRecFacets().isSuccess;
-  return GROUPS.map((g) => g.filter((item) => (item.key !== 'identify' || hasIdentify) && (item.key !== 'recommendations' || hasRecommendations)));
+  const features = useProfile().data?.features;
+  return GROUPS.map((g) => g.filter((item) => (item.key !== 'identify' && item.key !== 'recommendations') || features?.[item.key]));
 }
 
 /** Открыт ли сейчас раздел из меню «Ещё» (тариф и админка тоже там): тогда на узком экране подсвечена кнопка «Ещё». */

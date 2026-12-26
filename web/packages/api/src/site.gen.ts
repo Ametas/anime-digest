@@ -3310,6 +3310,12 @@ export interface components {
              */
             used?: number | null;
         };
+        /** @description Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком. */
+        Features: {
+            /** @description «Что за аниме»: поиск по кадру. */
+            identify: boolean;
+            recommendations: boolean;
+        };
         FoundTitles: {
             items: components["schemas"]["TitleBrief"][];
         };
@@ -4120,6 +4126,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             display_name?: string | null;
+            features: components["schemas"]["Features"];
             language: string;
             /** @description Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`. */
             referral_code: string;
