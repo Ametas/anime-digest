@@ -103,6 +103,16 @@ async fn main() -> Result<()> {
             }
         });
     }
+    {
+        let db = state.db.clone();
+        tokio::spawn(async move {
+            match anime_api::services::diary::achievements::portraits::install(&db).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(portraits = n, "mascot portraits installed"),
+                Err(err) => tracing::warn!(error = %err, "cannot install mascot portraits"),
+            }
+        });
+    }
     let listener = TcpListener::bind(SocketAddr::from(([0, 0, 0, 0], port))).await?;
     tracing::info!(port, billing_mode = ?state.config.billing.mode, "api listening");
 

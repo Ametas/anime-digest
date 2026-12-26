@@ -1447,7 +1447,7 @@ export interface components {
         Achievement: {
             /** @description SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`. */
             artwork: string;
-            /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
+            /** @description Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
             artwork_url?: string | null;
             /** @description Для закрытого секрета — нейтральный ключ `secret_<n>`. */
             code: string;
@@ -3122,7 +3122,7 @@ export interface components {
         RuleView: {
             /** @description Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`). */
             artwork: string;
-            /** @description Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута. */
+            /** @description Картинка с загруженной иконкой (допишите `&size=`); путь админского маршрута. */
             artwork_url?: string | null;
             code: string;
             condition: string;

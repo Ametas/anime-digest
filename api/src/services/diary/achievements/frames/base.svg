@@ -4,7 +4,7 @@
  <linearGradient id="p" x2=".5" y2="1"><stop stop-color="#ffdec2"/><stop offset=".5" stop-color="#ff94bf"/><stop offset="1" stop-color="#a84190"/></linearGradient>
  <linearGradient id="g" x2=".4" y2="1"><stop stop-color="#fff5c9"/><stop offset="1" stop-color="#ff984b"/></linearGradient>
  <path id="spark" d="M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10"/>
- <clipPath id="crop"><circle cx="80" cy="80" r="52"/></clipPath>
+ <clipPath id="crop"><circle cx="80" cy="80" r="52.6"/></clipPath>
 </defs>
-<circle fill="url(#bg)" cx="80" cy="80" r="62"/>
+<circle fill="url(#bg)" cx="80" cy="80" r="53"/>
 <g clip-path="url(#crop)">

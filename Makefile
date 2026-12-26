@@ -55,6 +55,10 @@ gen: ## openapi.yaml из Rust → Go-клиент в libs/go/apiclient
 		-o ../../libs/go/apiclient/client.gen.go ../../contracts/openapi.yaml
 	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-gen $(WEB_ELSE)
 
+.PHONY: frames
+frames: ## Рамки наград: копия геометрии из API в компонент сайта
+	cp api/src/services/diary/achievements/frames/wings.json web/packages/ui/src/primitives/Medallion/wings.json
+
 .PHONY: new-bot
 new-bot: ## Новый бот из шаблона: make new-bot name=xxx [visible=yes] [title="Название"]
 	@deploy/scripts/new-bot.sh "$(name)" "$(visible)" "$(title)"

@@ -8,7 +8,7 @@ import styles from './Achievements.module.css';
 export type Item = components['schemas']['Achievement'];
 
 /** Картинка награды с загруженной иконкой нужного разрешения (128, 256, 512 или 1024); у встроенных иконок ссылки нет. */
-const sized = (item: Item, size: number) => (item.artwork_url ? `${item.artwork_url}?size=${size}` : null);
+const sized = (item: Item, size: number) => (item.artwork_url ? `${item.artwork_url}&size=${size}` : null);
 
 /** Карточка награды: знак, название, условие и прогресс; по нажатию — всплывающая карточка с репликой маскота: хозяина награды, а у остальных — маскота дня. */
 export function Award({ item, mascot: today }: { item: Item; mascot: Mascot }) {

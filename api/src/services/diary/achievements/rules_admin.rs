@@ -37,7 +37,7 @@ pub struct RuleView {
     pub replies: Replies,
     /// Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
     pub artwork: &'static str,
-    /// Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+    /// Картинка с загруженной иконкой (допишите `&size=`); путь админского маршрута.
     pub artwork_url: Option<String>,
     /// Названия тайтлов правила `titles` по внешним id Shikimori (в порядке `ids`); id, которого нет в каталоге, остаётся без названия.
     pub titles: Vec<NamedTitle>,
@@ -110,7 +110,7 @@ fn view(r: RuleRow, names: &Names) -> RuleView {
     let artwork_url = r
         .icon_id
         .filter(|_| uploaded)
-        .map(|id| format!("/api/v1/admin/achievements/art/{id}/{}", rarity.as_str()));
+        .map(|id| super::art::url("/api/v1/admin/achievements/art", id, rarity));
     let (titles, franchise) = names.of(&r);
     RuleView {
         artwork,
