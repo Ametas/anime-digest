@@ -2387,6 +2387,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: Раздел каталога; без значения — аниме.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
       responses:
         '200':
           content:
@@ -2444,6 +2450,12 @@ paths:
         required: false
         schema:
           type: string
+      - name: media
+        in: query
+        description: Раздел каталога; без значения — аниме.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
       responses:
         '200':
           content:
@@ -2477,6 +2489,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: Раздел каталога; без значения — аниме.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
       - name: limit
         in: query
         description: Сколько карточек в порции (1–100, по умолчанию 40).
@@ -12725,6 +12743,9 @@ components:
           - string
           - 'null'
           description: 'Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`.'
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: Раздел, к которому относится ответ; без значения — аниме.
         text:
           type: string
           description: 'Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив).'
@@ -15847,6 +15868,9 @@ components:
           - 'null'
           format: int64
           description: Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: Раздел каталога; без значения — аниме.
         model:
           type: string
           description: Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами.

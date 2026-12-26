@@ -1,5 +1,7 @@
 //! Проверка подбора манги на открытых списках читателей (`docs/manga/recommendations.md`): тот же код порядка, что в выдаче, без базы. Данные в репозиторий не
 //! кладём, папку задаёт `MANGA_EVAL_DIR`: `mangas.json`, `animes.json` (каталог Shikimori), `lists.json` (списки без имён и номеров людей), `similar.json`.
+//! Проба тегов: рядом лежит `tags.json` (`{"vocab": "v2", "tags": {номер: ["school", "comedy:2"]}}`), тогда кандидаты и история — только манга из него, а
+//! известность по-прежнему считается по всему каталогу. Пустые списки тегов дают точку сравнения на той же выборке.
 //! Запуск: `cargo test --release -p anime-recommend manga_order -- --ignored --nocapture`.
 
 use std::collections::{HashMap, HashSet};
@@ -10,10 +12,13 @@ use super::place;
 use crate::{
     co_watch::{self, CoWatch, key_of},
     order::{Candidate, Weights, features_of, rank_with},
-    similar::{Item, Model, Params, Space, genre_feature},
+    similar::{Item, Model, Params, Space},
     taste::{self, ProfileEntry, TitleSignal},
 };
-use anime_core::diary::Status;
+use anime_core::{
+    diary::Status,
+    vocab::{self, feature_key, level_feature},
+};
 use anime_providers::{GenreEntry, MediaType, adult::hidden_by_genres};
 
 #[derive(Deserialize)]
@@ -49,7 +54,34 @@ const CO: [(f64, f64); 7] = [
     (1.0, 1.0),
     (1.0, 1.5),
 ];
+/// Разметка пробы: словарь и теги манги (уровень — через двоеточие).
+#[derive(Deserialize)]
+struct Tags {
+    vocab: String,
+    tags: HashMap<i64, Vec<String>>,
+}
+
+impl Tags {
+    fn read() -> Option<Self> {
+        let dir = std::env::var("MANGA_EVAL_DIR").expect("MANGA_EVAL_DIR");
+        std::path::Path::new(&format!("{dir}/tags.json"))
+            .exists()
+            .then(|| read("tags.json"))
+    }
+
+    fn of(&self, id: i64) -> Vec<(String, Option<i16>)> {
+        self.tags[&id]
+            .iter()
+            .map(|t| match t.split_once(':') {
+                Some((k, l)) => (k.to_string(), l.parse().ok()),
+                None => (t.clone(), None),
+            })
+            .collect()
+    }
+}
+
 struct Data {
+    tags: Option<Tags>,
     /// Видимая манга по одной на историю и та же манга поимённо.
     pool: Vec<Candidate>,
     by_id: HashMap<i64, Title>,
@@ -91,6 +123,7 @@ impl Data {
         }
         titles.extend(animes);
         let mut d = Data {
+            tags: Tags::read(),
             pool: vec![],
             by_id: HashMap::new(),
             franchises: HashMap::new(),
@@ -103,6 +136,9 @@ impl Data {
         let mut members: Vec<i32> = titles[..count].iter().map(|t| t.members).collect();
         members.sort_unstable();
         for (i, t) in titles.into_iter().enumerate() {
+            if d.tags.as_ref().is_some_and(|x| !x.tags.contains_key(&t.id)) {
+                continue;
+            }
             let next = d.franchises.len() as i64 + 1;
             let franchise = t
                 .franchise
@@ -115,24 +151,35 @@ impl Data {
             }
             let names: Vec<String> = t.genres.iter().map(|g| g.1.clone()).collect();
             if i < count {
-                for (id, n) in ids.iter().zip(&names) {
-                    *df.entry(genre_feature(*id, n)).or_default() += 1;
-                }
-                d.pool.push(Candidate {
+                let (tag_keys, tag_levels) = d
+                    .tags
+                    .as_ref()
+                    .map(|x| x.of(t.id))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .unzip();
+                let c = Candidate {
                     id: t.id,
                     score: t.score,
                     members: t.members,
                     genre_ids: ids,
                     genre_names: names,
-                    tag_keys: vec![],
-                    tag_levels: vec![],
+                    tag_keys,
+                    tag_levels,
                     franchise,
                     popularity: members.partition_point(|m| *m < t.members) as f64 / count as f64,
-                });
+                };
+                for f in features_of(&c) {
+                    *df.entry(f).or_default() += 1;
+                }
+                d.pool.push(c);
             }
             d.by_id.insert(t.id, t);
         }
-        d.space = Space::from_df(df, count as i64);
+        d.space = Space::from_df(df, d.pool.len() as i64);
+        if let Some(v) = d.tags.as_ref().and_then(|t| vocab::known(&t.vocab)) {
+            d.space = d.space.with_vocab(v);
+        }
         // «похожие» указывают и на то, чего в пуле нет: такие места отбрасываем, номер места прежний
         let keys: HashMap<i64, i64> = d
             .pool
@@ -162,6 +209,7 @@ impl Data {
             .iter()
             .filter_map(|(id, status, score)| {
                 let t = self.by_id.get(&(id + shift))?;
+                let marks = self.tags.as_ref().map(|x| x.of(t.id)).unwrap_or_default();
                 Some(ProfileEntry {
                     title_id: t.id,
                     status: match status.as_str() {
@@ -177,8 +225,11 @@ impl Data {
                         .iter()
                         .map(|(_, ru, en)| (self.genres[en], ru.clone()))
                         .collect(),
-                    tags: vec![],
-                    levels: vec![],
+                    tags: marks.iter().map(|(t, l)| feature_key(t, *l)).collect(),
+                    levels: marks
+                        .iter()
+                        .filter_map(|(t, l)| Some(level_feature(t, (*l)?)))
+                        .collect(),
                     name: t.name.clone(),
                     franchise: t.franchise.as_ref().map(|f| self.franchises[f]),
                 })

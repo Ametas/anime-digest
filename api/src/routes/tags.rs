@@ -10,6 +10,7 @@ use crate::{
     auth::AdminUser,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
+    services::providers::MediaType,
     services::tags::{
         batch::{self, BatchPreview, Scope, StartBatch},
         manual::{self, ManualCards, ManualImport, ManualImportResult, ManualInstructions},
@@ -107,6 +108,9 @@ pub struct BatchPreviewQuery {
     pub vocab_version: Option<String>,
     /// Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз.
     pub sample_heads: Option<i64>,
+    /// Раздел каталога; без значения — аниме.
+    #[serde(default)]
+    pub media: MediaType,
 }
 
 /// Предпросмотр боевой разметки: сколько тайтлов уйдёт в пакет и примерно сколько это стоит.
@@ -122,7 +126,7 @@ pub async fn batch_preview(
     ApiQuery(q): ApiQuery<BatchPreviewQuery>,
 ) -> Result<Json<BatchPreview>, ApiError> {
     let owner = owner(&state, admin).await?;
-    let scope = Scope::parse(q.vocab_version.as_deref(), q.sample_heads)?;
+    let scope = Scope::parse(q.vocab_version.as_deref(), q.sample_heads, q.media)?;
     Ok(Json(
         batch::preview(
             &state.db,
@@ -162,6 +166,9 @@ pub async fn start_batch(
 pub struct ManualInstructionsQuery {
     /// Версия словаря (`v2` или `v3`); без значения — действующая.
     pub vocab_version: Option<String>,
+    /// Раздел каталога; без значения — аниме.
+    #[serde(default)]
+    pub media: MediaType,
 }
 
 /// Инструкция для ручной разметки: вставляется в чат с моделью один раз перед первой порцией (когда API поставщика недоступен).
@@ -173,7 +180,10 @@ pub async fn manual_instructions(
     ApiQuery(q): ApiQuery<ManualInstructionsQuery>,
 ) -> Result<Json<ManualInstructions>, ApiError> {
     owner(&state, admin).await?;
-    Ok(Json(manual::instructions(q.vocab_version.as_deref())?))
+    Ok(Json(manual::instructions(
+        q.vocab_version.as_deref(),
+        q.media,
+    )?))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -183,6 +193,9 @@ pub struct ManualCardsQuery {
     pub vocab_version: Option<String>,
     /// Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки).
     pub sample_heads: Option<i64>,
+    /// Раздел каталога; без значения — аниме.
+    #[serde(default)]
+    pub media: MediaType,
     /// Сколько карточек в порции (1–100, по умолчанию 40).
     pub limit: Option<i64>,
 }
@@ -196,7 +209,7 @@ pub async fn manual_next(
     ApiQuery(q): ApiQuery<ManualCardsQuery>,
 ) -> Result<Json<ManualCards>, ApiError> {
     let owner = owner(&state, admin).await?;
-    let scope = Scope::parse(q.vocab_version.as_deref(), q.sample_heads)?;
+    let scope = Scope::parse(q.vocab_version.as_deref(), q.sample_heads, q.media)?;
     Ok(Json(
         manual::next_cards(&state.db, owner, &scope, q.limit).await?,
     ))

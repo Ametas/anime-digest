@@ -157,6 +157,7 @@ version = "0.1.0"
 dependencies = [
  "anime-core",
  "anime-llm",
+ "anime-providers",
  "anime-recommend",
  "chrono",
  "serde",

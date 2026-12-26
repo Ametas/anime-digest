@@ -3715,6 +3715,9 @@ type ManualImport struct {
 	// Label Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`.
 	Label *string `json:"label"`
 
+	// Media Раздел, к которому относится ответ; без значения — аниме.
+	Media *MediaType `json:"media,omitempty"`
+
 	// Text Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив).
 	Text string `json:"text"`
 
@@ -5296,6 +5299,9 @@ type StartBatch struct {
 	// Limit Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
 	Limit *int64 `json:"limit"`
 
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `json:"media,omitempty"`
+
 	// Model Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами.
 	Model string `json:"model"`
 
@@ -6562,12 +6568,18 @@ type TagsBatchPreviewParams struct {
 
 	// SampleHeads Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз.
 	SampleHeads *int64 `form:"sample_heads,omitempty" json:"sample_heads,omitempty"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
 }
 
 // TagsManualInstructionsParams defines parameters for TagsManualInstructions.
 type TagsManualInstructionsParams struct {
 	// VocabVersion Версия словаря (`v2` или `v3`); без значения — действующая.
 	VocabVersion *string `form:"vocab_version,omitempty" json:"vocab_version,omitempty"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
 }
 
 // TagsManualNextParams defines parameters for TagsManualNext.
@@ -6577,6 +6589,9 @@ type TagsManualNextParams struct {
 
 	// SampleHeads Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки).
 	SampleHeads *int64 `form:"sample_heads,omitempty" json:"sample_heads,omitempty"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
 
 	// Limit Сколько карточек в порции (1–100, по умолчанию 40).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
@@ -18456,6 +18471,18 @@ func NewTagsBatchPreviewRequest(server string, params *TagsBatchPreviewParams) (
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -18550,6 +18577,18 @@ func NewTagsManualInstructionsRequest(server string, params *TagsManualInstructi
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -18607,6 +18646,18 @@ func NewTagsManualNextRequest(server string, params *TagsManualNextParams) (*htt
 		if params.SampleHeads != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sample_heads", *params.SampleHeads, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

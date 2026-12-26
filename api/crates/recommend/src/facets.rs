@@ -111,10 +111,11 @@ pub async fn load(db: &PgPool, media: MediaType) -> Result<Facets, ApiError> {
             })
         })
         .collect();
-    // настроение считается по тегам: у манги разметки нет, переключатели ничего бы не меняли
-    let (tones, moods) = match media {
-        MediaType::Anime => (mood::TONES.to_vec(), mood::INDEPENDENT.to_vec()),
-        MediaType::Manga => (vec![], vec![]),
+    // настроение считается по тегам: пока размечено меньше половины манги, переключатели почти ничего бы не меняли
+    let (tones, moods) = if media.is_anime() || tagged_titles * 2 >= visible_titles.max(1) {
+        (mood::TONES.to_vec(), mood::INDEPENDENT.to_vec())
+    } else {
+        (vec![], vec![])
     };
     Ok(Facets {
         tones,
