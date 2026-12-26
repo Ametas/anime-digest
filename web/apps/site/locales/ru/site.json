@@ -288,6 +288,10 @@
     "invite": {
       "title": "Читаем дальше?",
       "covered": "Аниме дошло до главы {{to}} из {{total}}",
+      "coveredSeasons": "Глав в аниме: {{to}} из {{total}}",
+      "continuePlace": "Читать: {{place}}",
+      "anywayPlace": "Всё равно: {{place}}",
+      "savedPlace": "Читаю. Дальше {{place}}",
       "continue": "Читать с {{chapter}}‑й главы",
       "anyway": "Всё равно с {{chapter}}‑й",
       "start": "С начала",
@@ -314,6 +318,14 @@
       "volume": "Здесь по том {{volume}}",
       "ofTotal": "{{range}} из {{total}}",
       "next": "Дальше с главы {{chapter}}",
+      "nextPlace": "Дальше: {{place}}",
+      "seasonRange": "Здесь сезон {{season}}, главы {{from}}–{{to}}",
+      "seasonUpTo": "Здесь по сезон {{season}}, главу {{to}}",
+      "seasonTotal": "{{range}}. Всего глав: {{total}}",
+      "place": {
+        "season": "сезон {{season}} с начала",
+        "chapter": "сезон {{season}}, глава {{chapter}}"
+      },
       "whole": "Аниме рассказало всю историю",
       "differs": "Местами аниме расходится с первоисточником.",
       "inDiary": "в дневнике",
@@ -478,6 +490,7 @@
       "card": "Карточка тайтла",
       "franchiseCard": "Франшиза",
       "close": "Закрыть",
+      "back": "Назад",
       "status": "Статус",
       "progress": "Прогресс",
       "watched": "{{percent}}% просмотрено",

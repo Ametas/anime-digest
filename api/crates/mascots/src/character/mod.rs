@@ -68,6 +68,8 @@ pub struct Reading {
     pub ask: [&'static str; 2],
     /// Известен только том.
     pub volume: &'static str,
+    /// Главы манхвы считают внутри сезонов, номеров не называем: приглашение и ответ на согласие.
+    pub seasons: [&'static str; 2],
     /// Аниме расходится с первоисточником: зовём читать с начала.
     pub differs: &'static str,
     /// Согласились продолжить.
@@ -203,7 +205,9 @@ mod tests {
             let c = m.character();
             let l = &c.lines;
             let r = &c.reading;
-            let ready = [&l.binge, &l.weekend, &l.hidden, &l.focus, &r.ask];
+            let ready = [
+                &l.binge, &l.weekend, &l.hidden, &l.focus, &r.ask, &r.seasons,
+            ];
             for line in c
                 .samples
                 .iter()

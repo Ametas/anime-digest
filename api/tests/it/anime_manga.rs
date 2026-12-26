@@ -96,7 +96,7 @@ async fn the_card_of_a_season_tells_where_to_read_on(pool: PgPool) {
         (1, 0),
         "заметка нужна раз в месяц"
     );
-    let coverage = |from: f64, to: f64, volume: i32| json!({"from": from, "to": to, "volume": volume, "next": to + 1.0, "total": 147, "differs": false, "url": LINK});
+    let coverage = |from: f64, to: f64, volume: i32| json!({"from": from, "to": to, "volume": volume, "next": to + 1.0, "total": 147, "differs": false, "in_season": null, "url": LINK});
     assert_eq!(
         s.sources(s.first).await[0]["coverage"],
         coverage(1.0, 60.0, 7)
@@ -171,4 +171,53 @@ async fn hidden_manga_is_not_shown_and_a_failed_request_is_repeated(pool: PgPool
         0,
         "без связи с серией источник глав не трогаем"
     );
+}
+
+/// Манхва вроде «Башни Бога»: главы считают внутри сезонов. Полоса и прогресс берут общий счёт, а место называется сезоном.
+#[sqlx::test]
+async fn chapters_counted_within_seasons_still_give_a_bar(pool: PgPool) {
+    let s = scene(pool).await;
+    assert_eq!(s.fetch().await, 1);
+    s.mu.lock().unwrap().notes.insert(
+        SERIES,
+        json!({"latest_chapter": 235,
+            "status": "652 Chapters (Ongoing)  \n20 Volumes (Ongoing)\n\nS1: 78 Chapters + Prologue  \nS2: 337 Chapters + Prologue  \nS3: 235 Chapters",
+            "anime": {"start": "S1, Chap 0 (S1) / S2, Chap 1 (S2)", "end": "S1, Chap 78 (S1) / S2, Chap 110 (S2)"}}),
+    );
+    assert_eq!(s.notes().await, 1);
+    let place = |season: i32, chapter: f64| json!({"season": season, "chapter": chapter});
+    let first = s.sources(s.first).await[0]["coverage"].clone();
+    assert_eq!(
+        (
+            &first["from"],
+            &first["to"],
+            &first["next"],
+            &first["total"]
+        ),
+        (&json!(1.0), &json!(79.0), &json!(80.0), &json!(652))
+    );
+    assert_eq!(
+        first["in_season"],
+        json!({"from": place(1, 0.0), "to": place(1, 78.0), "next": place(2, 0.0)})
+    );
+    let second = s.sources(s.second).await[0]["coverage"].clone();
+    assert_eq!(second["in_season"]["next"], place(2, 111.0));
+
+    // приглашение не называет общих номеров, а в дневнике отмечены все рассказанные главы
+    let card = format!("/v1/catalog/titles/{}", s.second);
+    let entry = json!({"title_id": s.second, "status": "completed"});
+    s.app
+        .post("/v1/me/diary/entries", TOK_DIARY, USER, entry)
+        .await;
+    let invite = s.app.get(&card, TOK_DIARY, USER).await.body["invite"].clone();
+    let line = invite["line"].as_str().unwrap();
+    assert!(!line.contains(|c: char| c.is_ascii_digit()), "{line}");
+    let path = format!("/v1/me/diary/manga-invites/{}", s.second);
+    let r = s
+        .app
+        .post(&path, TOK_DIARY, USER, json!({"answer": "continue"}))
+        .await;
+    assert_eq!(r.body["entry"]["progress"], 190, "{:?}", r.body);
+    let line = r.body["line"].as_str().unwrap();
+    assert!(!line.contains(|c: char| c.is_ascii_digit()), "{line}");
 }

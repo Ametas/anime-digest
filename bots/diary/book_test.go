@@ -153,3 +153,23 @@ func TestKnownChaptersAreMarkedReadFromTheMangaCard(t *testing.T) {
 		t.Errorf("отметка: %v %q", b.api.calls, b.tg.shownText())
 	}
 }
+
+// «Башня Бога»: главы считают внутри сезонов, и общий номер ничего бы не сказал.
+func TestTheNextSeasonIsNamedInsteadOfACommonNumber(t *testing.T) {
+	place := func(season int32, chapter float64) *apiclient.SeasonPlace {
+		return &apiclient.SeasonPlace{Season: season, Chapter: chapter}
+	}
+	tower := func(next *apiclient.SeasonPlace) *apiclient.TitleCard {
+		return season(&apiclient.AnimeCoverage{To: p(79.0), Next: p(80.0), Total: p(int32(652)), InSeason: &apiclient.InSeason{To: *place(1, 78), Next: next}})
+	}
+	v := cardView("ru", cardFromTitle(tower(place(2, 0))), "m", cardOpts{})
+	if !strings.Contains(v.Text, "Дальше читать: сезон 2 с начала") || !strings.Contains(v.Text, "79 / 652") || strings.Contains(v.Text, "главы 80") {
+		t.Errorf("карточка: %q", v.Text)
+	}
+	card := tower(place(2, 111))
+	card.Invite = &apiclient.MangaInvite{Mascot: "rei", Line: "Начните оттуда.", MangaId: 300, Next: p(191.0)}
+	b := buttonOf(cardView("ru", cardFromTitle(card), "m", cardOpts{}), "iv:7:c")
+	if b == nil || !strings.Contains(b.Text, "Читать: сезон 2, глава 111") {
+		t.Errorf("приглашение: %+v", b)
+	}
+}

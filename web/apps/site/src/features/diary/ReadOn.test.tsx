@@ -35,6 +35,18 @@ describe('«Читать дальше»', () => {
     expect(screen.getByRole('link', { name: 'Фрирен' })).toHaveAttribute('href', '/manga/300-sousou-no-frieren');
   });
 
+  it('главы считают внутри сезонов: место называется сезоном, полоса берёт общий счёт', async () => {
+    const in_season = { from: { season: 1, chapter: 0 }, to: { season: 1, chapter: 78 }, next: { season: 2, chapter: 0 } };
+    const view = await show([source({ from: 1, to: 79, next: 80, total: 652, in_season })]);
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.getByText('Здесь сезон 1, главы 0–78. Всего глав: 652')).toBeInTheDocument();
+    expect(screen.getByText('Дальше: сезон 2 с начала')).toBeInTheDocument();
+    view.unmount();
+    await show([source({ from: null, to: 190, next: 191, total: 652, in_season: { from: null, to: { season: 2, chapter: 110 }, next: { season: 2, chapter: 111 } } })]);
+    expect(screen.getByText('Здесь по сезон 2, главу 110. Всего глав: 652')).toBeInTheDocument();
+    expect(screen.getByText('Дальше: сезон 2, глава 111')).toBeInTheDocument();
+  });
+
   it('без числа глав полосы нет, а дошедшее до конца аниме дальше не зовёт', async () => {
     const view = await show([source({ total: null, from: null })]);
     expect(screen.queryByRole('progressbar')).toBeNull();

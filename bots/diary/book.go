@@ -32,6 +32,18 @@ func (b *Bot) fillBook(ctx context.Context, c *cardData) {
 // chapterText — номер главы без лишних нулей: 80, 81.5.
 func chapterText(n float64) string { return strconv.FormatFloat(n, 'f', -1, 64) }
 
+// nextPlace — откуда читать дальше, если главы манхвы считают внутри сезонов; пусто — счёт общий, хватит номера главы.
+func nextPlace(lang string, cover *apiclient.AnimeCoverage) string {
+	if cover == nil || cover.InSeason == nil || cover.InSeason.Next == nil {
+		return ""
+	}
+	next := cover.InSeason.Next
+	if next.Chapter <= 1 {
+		return i18n.T(lang, "diary.place_season", "season", next.Season)
+	}
+	return i18n.T(lang, "diary.place_chapter", "season", next.Season, "chapter", chapterText(next.Chapter))
+}
+
 // count — необязательное число ответа: поля нет — ноль.
 func count(n *int32) int32 {
 	if n == nil {
@@ -65,7 +77,9 @@ func bookFacts(lang string, c cardData) []string {
 	if c.Invite != nil {
 		return lines // остальное сказал маскот
 	}
-	if cover.Next != nil {
+	if place := nextPlace(lang, cover); place != "" {
+		lines = append(lines, i18n.T(lang, "diary.book_next_place", "place", place))
+	} else if cover.Next != nil {
 		lines = append(lines, i18n.T(lang, "diary.book_next", "chapter", chapterText(*cover.Next)))
 	} else {
 		lines = append(lines, i18n.T(lang, "diary.book_whole"))
@@ -86,7 +100,9 @@ func appendBook(lang string, rows [][]Button, c cardData, back string) [][]Butto
 	}
 	kind := kindLabel(lang, c.Source.Title.Kind)
 	text := i18n.T(lang, "diary.btn_book", "kind", kind)
-	if cover := c.Source.Coverage; cover != nil && cover.Next != nil {
+	if place := nextPlace(lang, c.Source.Coverage); place != "" {
+		text = i18n.T(lang, "diary.btn_book_place", "kind", kind, "place", place)
+	} else if cover := c.Source.Coverage; cover != nil && cover.Next != nil {
 		text = i18n.T(lang, "diary.btn_book_from", "kind", kind, "chapter", chapterText(*cover.Next))
 	}
 	return append(rows, row(btn(text, actTitle, strconv.FormatInt(c.Source.Title.Id, 10), backCard(c.ID))))
@@ -98,9 +114,17 @@ func inviteRows(lang string, c cardData, back string) [][]Button {
 		return btn(i18n.T(lang, key, args...), actInvite, strconv.FormatInt(c.ID, 10), code, back)
 	}
 	later := answer("diary.invite_later", "l")
+	place := ""
+	if c.Source != nil {
+		place = nextPlace(lang, c.Source.Coverage)
+	}
 	switch next := c.Invite.Next; {
 	case next == nil:
 		return [][]Button{row(answer("diary.invite_add", "s")), row(later)}
+	case place != "" && c.Invite.FromStart:
+		return [][]Button{row(answer("diary.invite_from_start", "s")), row(answer("diary.invite_anyway_place", "c", "place", place)), row(later)}
+	case place != "":
+		return [][]Button{row(answer("diary.invite_continue_place", "c", "place", place)), row(answer("diary.invite_start", "s"), later)}
 	case c.Invite.FromStart:
 		return [][]Button{row(answer("diary.invite_from_start", "s")), row(answer("diary.invite_anyway", "c", "chapter", chapterText(*next)), later)}
 	default:

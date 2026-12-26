@@ -1,6 +1,7 @@
 //! Связь аниме с мангой (`docs/manga/anime-link.md`): по чему оно снято, до какой главы дошло и с какой читать дальше.
 //! Связи даёт Shikimori (`catalog.anime_sources`), главы — заметки MangaUpdates (`catalog.anime_coverage`), сезоны по тайтлам раскладывает [`coverage`].
 
+pub mod arcs;
 pub mod coverage;
 
 use anyhow::Result;
@@ -14,6 +15,7 @@ use crate::{
     error::ApiError,
     services::providers::{ProvidersConfig, mangaupdates::AnimeNotes},
 };
+use arcs::Arcs;
 use coverage::{Covered, Season};
 
 /// Сколько первоисточников показываем: у популярных ранобэ бывает по пять адаптаций.
@@ -51,7 +53,36 @@ pub struct AnimeCoverage {
     pub total: Option<i32>,
     /// Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё.
     pub differs: bool,
+    /// Есть, если главы манхвы считают внутри сезонов: показывать нужно эти номера, а общие годятся для полосы и прогресса.
+    pub in_season: Option<InSeason>,
     pub url: Option<String>,
+}
+
+/// Глава внутри сезона манхвы; пролог — нулевая.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+pub struct SeasonPlace {
+    pub season: u32,
+    pub chapter: f64,
+}
+
+impl std::fmt::Display for SeasonPlace {
+    /// «сезон 2, глава 111», «сезон 2 с начала».
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.chapter <= 1.0 {
+            write!(f, "сезон {} с начала", self.season)
+        } else {
+            write!(f, "сезон {}, глава {}", self.season, self.chapter)
+        }
+    }
+}
+
+/// То же место, но со счётом глав внутри сезонов: так их нумеруют у части манхвы и сам источник, и читалки.
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+pub struct InSeason {
+    pub from: Option<SeasonPlace>,
+    pub to: SeasonPlace,
+    /// Откуда читать дальше.
+    pub next: Option<SeasonPlace>,
 }
 
 /// Записывает первоисточники аниме: набор источника заменяет прежний, отметка о запросе у оставшихся сохраняется.
@@ -87,14 +118,16 @@ pub async fn store(
 
 pub async fn store_notes(db: &PgPool, title_id: i64, notes: &AnimeNotes) -> Result<()> {
     sqlx::query(
-        "insert into catalog.anime_coverage (title_id, starts, ends, latest_chapter) values ($1, $2, $3, $4)
+        "insert into catalog.anime_coverage (title_id, starts, ends, latest_chapter, status) values ($1, $2, $3, $4, $5)
          on conflict (title_id) do update
-         set starts = excluded.starts, ends = excluded.ends, latest_chapter = excluded.latest_chapter, checked_at = now()",
+         set starts = excluded.starts, ends = excluded.ends, latest_chapter = excluded.latest_chapter,
+             status = excluded.status, checked_at = now()",
     )
     .bind(title_id)
     .bind(&notes.start)
     .bind(&notes.end)
     .bind(notes.latest_chapter)
+    .bind(&notes.status)
     .execute(db)
     .await?;
     Ok(())
@@ -108,6 +141,7 @@ struct SourceRow {
     from_a_book: bool,
     starts: Option<String>,
     ends: Option<String>,
+    status: Option<String>,
     latest: Option<i32>,
     url: Option<String>,
 }
@@ -143,7 +177,7 @@ pub async fn load(
         "select ",
         title_brief_cols!("t"),
         ", exists (select 1 from diary.entries e where e.user_id = $2 and e.title_id = t.id) as in_diary,
-           coalesce(a.origin <> all($3), true) as from_a_book, c.starts, c.ends,
+           coalesce(a.origin <> all($3), true) as from_a_book, c.starts, c.ends, c.status,
            greatest(c.latest_chapter, (select floor(max(s.episode))::int from catalog.schedule_events s
                                        where s.title_id = t.id and s.kind = 'chapter_en')) as latest,
            (select x.url from catalog.title_external_ids x where x.title_id = t.id and x.provider = 'mangaupdates' limit 1) as url
@@ -174,10 +208,11 @@ pub async fn load(
                     aired_on: s.aired_on,
                 })
                 .collect();
+            let arcs = Arcs::read(r.status.as_deref().unwrap_or_default());
             let notes = (r.starts.as_deref(), r.ends.as_deref());
             let covered = match notes {
                 (Some(starts), Some(ends)) if r.from_a_book => {
-                    coverage::covered(&ours, starts, ends).remove(&anime_id)
+                    coverage::covered(&ours, starts, ends, &arcs).remove(&anime_id)
                 }
                 _ => None,
             };
@@ -188,7 +223,7 @@ pub async fn load(
             let total = r.title.t_chapters_total.filter(|_| finished).or(r.latest);
             AnimeSource {
                 in_diary: r.in_diary,
-                coverage: covered.map(|c| describe(&c, total, finished, r.url)),
+                coverage: covered.map(|c| describe(&c, &arcs, total, finished, r.url)),
                 title: r.title.into(),
             }
         })
@@ -224,8 +259,31 @@ async fn seasons_of(conn: &mut PgConnection, manga: &[i64]) -> Result<Vec<Season
     .await
 }
 
-fn describe(c: &Covered, total: Option<i32>, finished: bool, url: Option<String>) -> AnimeCoverage {
+fn describe(
+    c: &Covered,
+    arcs: &Arcs,
+    total: Option<i32>,
+    finished: bool,
+    url: Option<String>,
+) -> AnimeCoverage {
     let to = c.to.chapter;
+    let place = |(season, chapter)| SeasonPlace { season, chapter };
+    let in_season = c.to.own.map(|own| InSeason {
+        from: c.from.as_ref().and_then(|f| f.own).map(place),
+        to: place(own),
+        next: if c.to.inside {
+            Some(own)
+        } else {
+            arcs.after(own)
+        }
+        .map(place),
+    });
+    // последняя глава, о которой пишет источник, у такой манхвы — номер внутри сезона
+    let total = if in_season.is_some() {
+        Some(arcs.total())
+    } else {
+        total
+    };
     // источник мог отстать: всего глав не меньше, чем рассказало аниме
     let total = total.filter(|n| to.is_none_or(|to| f64::from(*n) >= to.floor()));
     let next = to
@@ -238,6 +296,7 @@ fn describe(c: &Covered, total: Option<i32>, finished: bool, url: Option<String>
         next,
         total,
         differs: c.to.differs,
+        in_season,
         url,
     }
 }
@@ -257,7 +316,7 @@ mod tests {
 
     #[test]
     fn reading_goes_on_from_the_next_chapter_unless_the_story_is_over() {
-        let next = |c, total, finished| describe(&c, total, finished, None).next;
+        let next = |c, total, finished| describe(&c, &Arcs::default(), total, finished, None).next;
         assert_eq!(next(stop(80.0, false), Some(147), false), Some(81.0));
         assert_eq!(next(stop(81.3, false), Some(212), true), Some(82.0));
         assert_eq!(
@@ -280,7 +339,7 @@ mod tests {
     #[test]
     fn a_total_smaller_than_the_anime_is_not_shown() {
         assert_eq!(
-            describe(&stop(55.0, false), Some(9), false, None).total,
+            describe(&stop(55.0, false), &Arcs::default(), Some(9), false, None).total,
             None
         );
     }

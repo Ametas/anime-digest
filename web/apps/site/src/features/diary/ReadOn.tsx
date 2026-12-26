@@ -5,6 +5,7 @@ import { type CSSProperties, useId } from 'react';
 import { Link } from 'react-router';
 import { mediaOf } from '../media';
 import styles from './ReadOn.module.css';
+import { seasonPlace } from './seasonPlace';
 import { TitleCover } from './TitleCover';
 import { titlePath } from './titlePath';
 
@@ -15,14 +16,16 @@ type Coverage = components['schemas']['AnimeCoverage'];
 function Covered({ coverage: c, name }: { coverage: Coverage; name: string }) {
   const { t } = useTranslation('site');
   const share = (chapter: number) => (c.total ? (chapter / c.total) * 100 : 0);
-  const range = c.to == null
+  const own = c.in_season;
+  const whole = c.to != null && c.total != null;
+  const range = own ? t(own.from && own.from.season === own.to.season ? 'diary.readOn.seasonRange' : 'diary.readOn.seasonUpTo', { season: own.to.season, from: own.from?.chapter, to: own.to.chapter }) : c.to == null
     ? t('diary.readOn.volume', { volume: c.volume })
     : t(c.from == null ? 'diary.readOn.upTo' : 'diary.readOn.range', { from: c.from, to: c.to });
   return (
     <>
-      {c.to != null && c.total != null && <Progress value={share(c.to)} from={share((c.from ?? 1) - 1)} aria-label={t('diary.readOn.bar', { name })} />}
-      <p className={styles.range}>{c.to != null && c.total != null ? t('diary.readOn.ofTotal', { range, total: c.total }) : range}</p>
-      {c.next != null && <p className={styles.next}>{t('diary.readOn.next', { chapter: c.next })}</p>}
+      {whole && <Progress value={share(c.to!)} from={share((c.from ?? 1) - 1)} aria-label={t('diary.readOn.bar', { name })} />}
+      <p className={styles.range}>{whole ? t(own ? 'diary.readOn.seasonTotal' : 'diary.readOn.ofTotal', { range, total: c.total }) : range}</p>
+      {c.next != null && <p className={styles.next}>{own?.next ? t('diary.readOn.nextPlace', { place: seasonPlace(t, own.next) }) : t('diary.readOn.next', { chapter: c.next })}</p>}
       {c.to != null && c.next == null && <p className={styles.next}>{t('diary.readOn.whole')}</p>}
       {c.differs && <p className={styles.note}>{t('diary.readOn.differs')}</p>}
     </>
