@@ -1217,3 +1217,24 @@ async fn admin_grant_validates_input(pool: PgPool) {
         .await;
     assert_eq!(missing.status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn the_profile_says_which_menu_features_are_on(pool: PgPool) {
+    let app = TestApp::with_vars(pool.clone(), &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    let me = app.get("/v1/me", TOK_DIARY, 1).await.body;
+    assert_eq!(
+        me["features"],
+        json!({"recommendations": true, "identify": false})
+    );
+    // ответ на правку профиля такой же: клиент кладёт его на место прежнего
+    let patched = app
+        .call(
+            Method::PATCH,
+            "/v1/me",
+            Some(TOK_DIARY),
+            Some(1),
+            Some(json!({"display_name": "Аня"})),
+        )
+        .await;
+    assert_eq!(patched.body["features"]["recommendations"], true);
+}

@@ -55,6 +55,7 @@ export { reducedMotion } from './hooks/useReducedMotion';
 export { useGridColumns } from './hooks/useGridColumns';
 export { useEnterAnimation } from './hooks/useEnterAnimation';
 export { resetRise, useRise } from './hooks/useRise';
+export { useGrow } from './hooks/useGrow';
 export { useSlider } from './hooks/useSlider';
 export { type SwipeOptions, useSwipe } from './hooks/useSwipe';
 export { useTypeOut } from './hooks/useTypeOut';

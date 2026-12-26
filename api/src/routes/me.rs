@@ -10,10 +10,22 @@ use crate::{
         diary,
         entitlements::{self, Entitlements, FeatureState, UsageRequest, UsageResult},
         referrals::{self, ReferralInfo},
-        users::{self, BotState, BotStateRequest, PatchProfile, Profile, PutSettings, Settings},
+        users::{
+            self, BotState, BotStateRequest, Features, PatchProfile, Profile, PutSettings, Settings,
+        },
     },
     state::AppState,
 };
+
+/// Профиль с включёнными функциями: их знает приложение, а не база.
+fn with_features(state: &AppState, mut profile: Profile) -> Json<Profile> {
+    let config = state.providers.config();
+    profile.features = Features {
+        recommendations: config.recommendations.get(),
+        identify: config.identify.get(),
+    };
+    Json(profile)
+}
 
 /// Профиль и общие настройки. Пользователь создаётся при первом обращении.
 #[utoipa::path(
@@ -32,7 +44,8 @@ pub async fn get_me(
     State(state): State<AppState>,
     ctx: AuthContext,
 ) -> Result<Json<Profile>, ApiError> {
-    Ok(Json(users::profile(&state.db, ctx.user_id).await?))
+    let profile = users::profile(&state.db, ctx.user_id).await?;
+    Ok(with_features(&state, profile))
 }
 
 /// Изменить часовой пояс (IANA), язык и имя. Передавать нужно только меняемые поля.
@@ -54,15 +67,9 @@ pub async fn patch_me(
     ctx: AuthContext,
     ApiJson(body): ApiJson<PatchProfile>,
 ) -> Result<Json<Profile>, ApiError> {
-    Ok(Json(
-        users::patch_profile(
-            &state.db,
-            &state.config.supported_languages,
-            ctx.user_id,
-            body,
-        )
-        .await?,
-    ))
+    let languages = &state.config.supported_languages;
+    let profile = users::patch_profile(&state.db, languages, ctx.user_id, body).await?;
+    Ok(with_features(&state, profile))
 }
 
 /// Заменить общие настройки: время дайджеста, тихие часы, общий выключатель уведомлений.

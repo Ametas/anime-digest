@@ -3006,6 +3006,13 @@ type FeatureStatus struct {
 	Key     string `json:"key"`
 }
 
+// Features Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
+type Features struct {
+	// Identify «Что за аниме»: поиск по кадру.
+	Identify        bool `json:"identify"`
+	Recommendations bool `json:"recommendations"`
+}
+
 // FeaturesList Переключаемые функции (замена флагов `.env`).
 type FeaturesList struct {
 	Items []FeatureStatus `json:"items"`
@@ -4229,7 +4236,10 @@ type Problem struct {
 type Profile struct {
 	CreatedAt   time.Time `json:"created_at"`
 	DisplayName *string   `json:"display_name"`
-	Language    string    `json:"language"`
+
+	// Features Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
+	Features Features `json:"features"`
+	Language string   `json:"language"`
 
 	// ReferralCode Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`.
 	ReferralCode string   `json:"referral_code"`

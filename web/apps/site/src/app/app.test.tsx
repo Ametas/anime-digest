@@ -66,6 +66,20 @@ describe('вход и выход', () => {
     expect(screen.getByRole('link', { name: 'Тариф' })).toHaveAttribute('href', '/pro');
   });
 
+  it('включённые функции приходят с профилем: пункт меню есть сразу и без своего запроса', async () => {
+    const asked: string[] = [];
+    await renderAt('/schedule', (input) => {
+      const path = new URL((input as Request).url).pathname.replace('/api', '');
+      asked.push(path);
+      return path === '/v1/me' ? json(200, { ...profile, features: { recommendations: true, identify: false } }) : json(404, { status: 404, title: 'Not found' });
+    });
+    await screen.findByRole('navigation', { name: 'Разделы' });
+    expect(screen.getByRole('link', { name: 'Рекомендации' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Что за аниме' })).toBeNull();
+    expect(asked).not.toContain('/v1/me/recommendations/facets');
+    expect(asked).not.toContain('/v1/me/identify');
+  });
+
   it('без сессии (401) ведёт на страницу входа и не показывает экран', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
