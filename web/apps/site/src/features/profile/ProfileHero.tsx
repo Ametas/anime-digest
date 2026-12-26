@@ -1,9 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, ScheduleIcon } from '@anime-hub/ui';
+import { Badge, ScheduleIcon, initialOf } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
 import { type Media, wordsFor } from '../media';
 import type { Profile } from './hooks';
-import { initialOf } from './model';
 import styles from './ProfileHero.module.css';
 
 /** Итоги строкой поверх обложки: пять чисел вместо плиток `Stat`, у которых своя подложка и рамка. */

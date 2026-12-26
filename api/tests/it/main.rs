@@ -33,6 +33,7 @@ mod editorial_rubrics;
 mod franchise_flags;
 mod franchises;
 mod friends;
+mod friends_feed;
 mod friends_perf;
 mod friends_profile;
 mod hub_api;

@@ -5662,6 +5662,38 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/friends/feed:
+    get:
+      tags:
+      - friends
+      summary: '«Что нового»: события всех друзей, открывших вам ленту (уровень `history`), аниме и манга вместе, новые первыми.'
+      operationId: get_friends_feed
+      parameters:
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendsFeed'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/friends/invites:
     get:
       tags:
@@ -5804,6 +5836,26 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NamesSaved'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/friends/now:
+    get:
+      tags:
+      - friends
+      summary: 'Что друзья смотрят сейчас и когда были активны. Только открывшие вам дневник; время — у тех, кто открыл ленту. Не кешировать: отзыв действует сразу.'
+      operationId: get_friends_now
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FriendsNow'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       security:
       - on_behalf_of: []
         service_token: []
@@ -11473,6 +11525,25 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FeatureStatus'
+    FeedItem:
+      type: object
+      required:
+      - link_id
+      - name
+      - event
+      - in_diary
+      properties:
+        event:
+          $ref: '#/components/schemas/FriendEvent'
+        in_diary:
+          type: boolean
+          description: Тайтл уже есть в вашем дневнике.
+        link_id:
+          type: integer
+          format: int64
+        name:
+          type: string
+          description: 'Имя друга: его alias, иначе имя из хаба.'
     FoundTitles:
       type: object
       required:
@@ -12066,6 +12137,26 @@ components:
         used:
           type: integer
           format: int64
+    FriendNow:
+      type: object
+      required:
+      - link_id
+      - watching
+      properties:
+        last_active:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Последняя отметка в дневнике; поля нет, если друг не открыл вам ленту.
+        link_id:
+          type: integer
+          format: int64
+        watching:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileWatching'
+          description: Что друг смотрит и читает сейчас, последнее отмеченное первым; пусто, если нечего показать или он это скрыл.
     FriendSettings:
       type: object
       required:
@@ -12083,6 +12174,30 @@ components:
         default_level:
           $ref: '#/components/schemas/Level'
           description: Что вы показываете всем друзьям по умолчанию. Личная настройка для конкретного друга выше общей; по умолчанию `none`.
+    FriendsFeed:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedItem'
+        next_cursor:
+          type:
+          - string
+          - 'null'
+          description: Курсор следующей страницы; пусто на последней.
+    FriendsNow:
+      type: object
+      description: Только друзья, открывшие вам дневник (уровень `list` и выше).
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FriendNow'
     GenreCount:
       type: object
       required:

@@ -1,0 +1,9 @@
+.avatar { display: grid; flex: none; place-items: center; inline-size: 48px; aspect-ratio: 1; border-radius: var(--r-round); font: 800 1.125rem var(--display); }
+
+.xs { inline-size: 20px; font-size: 0.5625rem; }
+
+.tone0 { background: var(--fill); color: var(--on-fill); }
+.tone1 { background: var(--paper); color: var(--ink); }
+.tone2 { background: var(--deep); color: var(--on-fill); }
+.tone3 { background: var(--lav); color: var(--ink); }
+.tone4 { background: var(--card2); color: var(--fg); }

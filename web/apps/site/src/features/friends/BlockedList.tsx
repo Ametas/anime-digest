@@ -12,7 +12,7 @@ export function BlockedList() {
   if (items.length === 0) return null;
   return (
     <Section title={t('friends.blocked.title')} aside={t('friends.blocked.hint')}>
-      <ul className={styles.invites}>
+      <ul className={styles.plain}>
         {items.map((b) => (
           <li key={b.id}>
             <span>{b.name}</span>

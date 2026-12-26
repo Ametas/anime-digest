@@ -47,11 +47,14 @@ async function mount(ui: React.ReactElement) {
 afterEach(() => vi.unstubAllGlobals());
 
 const friend = { link_id: 5, name: 'Аня', since: '2026-01-01T00:00:00Z', i_show: 'list', i_show_custom: false, they_show: 'ratings', accept_shares: true };
+const anime = (id: number, name: string, total: number) => ({ id, name, kind: 'tv', episodes_total: total, sources: [] });
 const base = {
   'GET /v1/me/friends': { items: [friend], used: 1, limit: 10 },
   'GET /v1/me/friends/settings': { accept_shares: true, default_level: 'list', alias: null },
   'GET /v1/me/friends/invites': [],
   'GET /v1/me/friends/blocks': [],
+  'GET /v1/me/friends/now': { items: [] },
+  'GET /v1/me/friends/feed': { items: [], next_cursor: null },
   'GET /v1/bots': [{ code: 'diary', name: 'Дневник', url: 'https://t.me/diary_bot' }],
 };
 
@@ -136,8 +139,8 @@ describe('посоветовать другу', () => {
     const share = (id: number, name: string) => ({ id, from_name: 'Аня', created_at: '2026-01-01T00:00:00Z', title: { id, name, kind: 'manga', sources: [], manga: {} } });
     const calls = stub({ ...base, 'GET /v1/me/friends/shares': [share(3, 'Берсерк'), share(4, 'Бродяга')], 'POST /v1/me/friends/shares/3/accept': { title_id: 3, added: true }, 'POST /v1/me/friends/shares/4/decline': {} });
     await mount(<FriendsScreen />);
-    expect(await screen.findByRole('heading', { name: 'Друзья советуют' })).toBeInTheDocument();
-    expect(screen.getAllByText('советует Аня')).toHaveLength(2);
+    expect(await screen.findByRole('heading', { name: 'Вам советуют' })).toBeInTheDocument();
+    expect(screen.getAllByText(/^Аня · /)).toHaveLength(2);
     const loaded = () => calls.filter((c) => c.method === 'GET' && c.path === '/v1/me/friends/shares').length;
     await userEvent.click(screen.getByRole('button', { name: 'Добавить в дневник: Берсерк' }));
     await vi.waitFor(() => expect(loaded()).toBe(2));
@@ -148,12 +151,71 @@ describe('посоветовать другу', () => {
 });
 
 describe('экран друзей', () => {
-  it('список: имя ведёт в дневник друга, видно, что он показывает, и счёт по лимиту', async () => {
-    stub(base);
+  it('карточка ведёт в дневник друга и показывает, что он смотрит и когда был активен', async () => {
+    const today = new Date();
+    stub({ ...base, 'GET /v1/me/friends/now': { items: [{ link_id: 5, last_active: today.toISOString(), watching: [{ title: anime(7, 'Фрирен', 28), progress: 14 }] }] } });
     await mount(<FriendsScreen />);
     expect(await screen.findByRole('link', { name: 'Аня' })).toHaveAttribute('href', '/friends/5');
-    expect(screen.getByText('Он показывает: список и оценки')).toBeInTheDocument();
     expect(screen.getByText('1 из 10')).toBeInTheDocument();
+    const covers = await screen.findByRole('list', { name: 'Смотрит сейчас: Аня' });
+    expect(within(covers).getByText('Фрирен')).toBeInTheDocument();
+    expect(within(covers).getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.getByText(/^сегодня в \d\d:\d\d$/)).toBeInTheDocument();
+  });
+
+  it('закрытый дневник: карточка есть, а времени и обложек нет', async () => {
+    stub({ ...base, 'GET /v1/me/friends': { items: [{ ...friend, they_show: 'none' }], used: 1, limit: 10 } });
+    await mount(<FriendsScreen />);
+    expect(await screen.findByText('Дневник пока закрыт.')).toBeInTheDocument();
+    expect(screen.getByText(/^в друзьях: январь 2026/)).toBeInTheDocument();
+  });
+
+  it('лента: дни, слова события, «+» берёт тайтл в планы, а то, что уже в дневнике, отмечено', async () => {
+    const event = (id: number, name: string, kind: string, data: object) => ({ kind, data, at: new Date().toISOString(), title: anime(id, name, 12) });
+    const feed = { next_cursor: null, items: [
+      { link_id: 5, name: 'Аня', in_diary: false, event: event(7, 'Фрирен', 'progress', { to: 19 }) },
+      { link_id: 6, name: 'Боря', in_diary: true, event: event(8, 'Монстр', 'rating', { to: 10 }) },
+    ] };
+    const calls = stub({ ...base, 'GET /v1/me/friends/feed': feed, 'POST /v1/me/diary/entries': { created: true, entry: {} } });
+    await mount(<FriendsScreen />);
+    expect(await screen.findByText('сегодня')).toBeInTheDocument();
+    expect(screen.getByText('19 серий')).toBeInTheDocument();
+    expect(screen.getByText('оценка 10')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Уже в дневнике: Монстр' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'В планы: Фрирен' }));
+    expect(await screen.findByRole('img', { name: 'Уже в дневнике: Фрирен' })).toBeInTheDocument();
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ status: 'planned', title_id: 7 });
+  });
+
+  it('без друзей зовёт пригласить; «У меня есть код» открывает шторку сразу на вводе кода', async () => {
+    stub({ ...base, 'GET /v1/me/friends': { items: [], used: 0, limit: 10 } });
+    await mount(<FriendsScreen />);
+    expect(await screen.findByText('Смотреть вместе интереснее')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'У меня есть код' }));
+    expect(await screen.findByLabelText('Код или ссылка от друга')).toBeInTheDocument();
+  });
+
+  it('«Как меня видят»: уровень на кнопке, смена уровня уходит в API и не трогает ленту', async () => {
+    const calls = stub({ ...base, 'PUT /v1/me/friends/settings': { accept_shares: true, default_level: 'history', alias: null } });
+    await mount(<FriendsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Вы показываете: список' }));
+    const loads = (path: string) => calls.filter((c) => c.method === 'GET' && c.path === path).length;
+    const level = await screen.findByRole('radio', { name: 'Всё, включая ленту' });
+    const [before, settings] = [loads('/v1/me/friends/feed'), loads('/v1/me/friends/settings')];
+    await userEvent.click(level);
+    await vi.waitFor(() => expect(loads('/v1/me/friends/settings')).toBeGreaterThan(settings));
+    expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ default_level: 'history', accept_shares: true });
+    expect(loads('/v1/me/friends/feed')).toBe(before);
+  });
+
+  it('уровень для одного друга меняется в меню на его карточке', async () => {
+    const calls = stub({ ...base, 'PUT /v1/me/friends/5/prefs': friend });
+    await mount(<FriendsScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Настройки друга: Аня' }));
+    expect(await screen.findByRole('radio', { name: 'Как всем: список' })).toBeChecked();
+    expect(screen.getByText('Вам открыто: список и оценки')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('radio', { name: 'Ничего' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ level: 'none' }));
   });
 
   it('приглашение по коду: сначала видно, кто зовёт, затем осознанное принятие; ссылка с кодом очищается', async () => {
@@ -164,6 +226,8 @@ describe('экран друзей', () => {
     });
     await mount(<FriendsScreen />);
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Пригласить друга' }));
+    await user.click(await screen.findByRole('radio', { name: 'Мне прислали' }));
     await user.type(await screen.findByLabelText('Код или ссылка от друга'), 'https://t.me/diary_bot?start=inv_abc123');
     await user.click(screen.getByRole('button', { name: 'Проверить' }));
     expect(await screen.findByText('Вас приглашает Вера.')).toBeInTheDocument();
@@ -193,6 +257,7 @@ describe('экран друзей', () => {
     const calls = stub({ ...base, 'DELETE /v1/me/friends/5': {} });
     await mount(<FriendsScreen />);
     const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Настройки друга: Аня' }));
     await user.click(await screen.findByRole('button', { name: 'Убрать из друзей' }));
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Да' }));

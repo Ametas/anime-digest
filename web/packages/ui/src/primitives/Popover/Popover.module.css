@@ -1,0 +1,24 @@
+/* панель растёт и гаснет от своей кнопки, а не из центра */
+.panel {
+  z-index: 80;
+  max-width: calc(100vw - 24px);
+  padding: 6px;
+  border: 1px solid var(--bd);
+  border-radius: var(--r-md);
+  background: var(--s1);
+  box-shadow: var(--shadow-pop);
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+
+.panel[data-state='open'] { animation: pop var(--dur) var(--spring); }
+.panel[data-state='closed'] { animation: unpop var(--dur-fast) ease-in; }
+
+.menu { display: flex; flex-direction: column; gap: 10px; width: 19rem; max-height: calc(var(--radix-popover-content-available-height) - 12px); padding: 14px; overflow-y: auto; }
+
+@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(0.94); } }
+
+@keyframes unpop { to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel[data-state] { animation: none; }
+}

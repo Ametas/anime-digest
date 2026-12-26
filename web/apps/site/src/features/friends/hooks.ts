@@ -61,10 +61,38 @@ export function useFriendDiary(linkId: number, media: Media, status: Status | nu
   });
 }
 
-/** Что после изменения связей перезапрашивается: список, друзья по тайтлам и страницы дневников. */
-function useRefreshFriends() {
+/** Что смотрят друзья и когда были активны. Не кешируется: друг мог закрыть дневник. */
+export function useFriendsNow() {
+  return useQuery({
+    queryKey: [...KEY, 'now'],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/friends/now', { signal })).data!,
+    staleTime: 0,
+  });
+}
+
+const FEED_PAGE = 10;
+
+/** «Что нового»: отметки всех друзей, открывших ленту, страницами по курсору. */
+export function useFriendsFeed() {
+  return useInfiniteQuery({
+    queryKey: [...KEY, 'feed'],
+    initialPageParam: null as string | null,
+    queryFn: async ({ pageParam, signal }) => (await createSiteClient().GET('/v1/me/friends/feed', { params: { query: { cursor: pageParam ?? undefined, limit: FEED_PAGE } }, signal })).data!,
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    staleTime: 0,
+  });
+}
+
+/** Тайтл из ленты взяли в планы: в ленте он теперь «в дневнике», в том числе в других строках. */
+export function useRefreshFeed() {
   const queryClient = useQueryClient();
-  return () => queryClient.invalidateQueries({ queryKey: KEY });
+  return () => void queryClient.invalidateQueries({ queryKey: [...KEY, 'feed'] });
+}
+
+/** Что перезапрашивается после изменения. Без имён — всё о друзьях (связь появилась или исчезла), с именами — только названные запросы. */
+function useRefreshFriends(...parts: string[]) {
+  const queryClient = useQueryClient();
+  return () => Promise.all((parts.length > 0 ? parts.map((p) => [...KEY, p]) : [KEY]).map((queryKey) => queryClient.invalidateQueries({ queryKey })));
 }
 
 /** Мои настройки видимости для друзей: общий уровень, имя для друзей, приём рекомендаций. */
@@ -76,7 +104,7 @@ export function useFriendSettings() {
 }
 
 export function usePutFriendSettings() {
-  const refresh = useRefreshFriends();
+  const refresh = useRefreshFriends('settings', 'list', 'one');
   return useMutation({
     mutationFn: async (body: components['schemas']['PutFriendSettings']) => (await createSiteClient().PUT('/v1/me/friends/settings', { body })).data!,
     onSuccess: refresh,
@@ -85,7 +113,7 @@ export function usePutFriendSettings() {
 
 /** Личная настройка для одного друга: уровень (или «как у всех») и приём его рекомендаций. */
 export function usePutPrefs(linkId: number) {
-  const refresh = useRefreshFriends();
+  const refresh = useRefreshFriends('list', 'one');
   return useMutation({
     mutationFn: async (body: components['schemas']['PutPrefs']) => (await createSiteClient().PUT('/v1/me/friends/{link_id}/prefs', { params: { path: { link_id: linkId } }, body })).data!,
     onSuccess: refresh,
@@ -116,7 +144,7 @@ export function useBlocks() {
 }
 
 export function useUnblock() {
-  const refresh = useRefreshFriends();
+  const refresh = useRefreshFriends('blocks');
   return useMutation({
     mutationFn: async (id: number) => { await createSiteClient().DELETE('/v1/me/friends/blocks/{id}', { params: { path: { id } } }); },
     onSuccess: refresh,
@@ -132,7 +160,7 @@ export function useInvites() {
 }
 
 export function useCreateInvite() {
-  const refresh = useRefreshFriends();
+  const refresh = useRefreshFriends('invites');
   return useMutation({
     mutationFn: async () => (await createSiteClient().POST('/v1/me/friends/invites', { body: {} })).data!,
     onSuccess: refresh,
@@ -140,7 +168,7 @@ export function useCreateInvite() {
 }
 
 export function useRevokeInvite() {
-  const refresh = useRefreshFriends();
+  const refresh = useRefreshFriends('invites');
   return useMutation({
     mutationFn: async (id: number) => { await createSiteClient().DELETE('/v1/me/friends/invites/{id}', { params: { path: { id } } }); },
     onSuccess: refresh,

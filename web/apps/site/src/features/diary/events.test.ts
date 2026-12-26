@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eventLabel, initialOf, shareOf, whenLabel } from './model';
+import { eventLabel, whenLabel } from './events';
 
 const base = { at: '2026-12-14T10:00:00Z', title: { id: 1, name: 'x' } } as never;
 
@@ -10,22 +10,6 @@ describe('eventLabel', () => {
     expect(eventLabel({ ...(base as object), kind: 'rating', data: { from: 7, to: 9 } } as never).values).toEqual({ rating: 9 });
     expect(eventLabel({ ...(base as object), kind: 'status', data: { status: 'completed' } } as never).values).toEqual({ status: 'completed' });
     expect(eventLabel({ ...(base as object), kind: 'weird', data: {} } as never).key).toBe('profile.activity.other');
-  });
-});
-
-describe('initialOf', () => {
-  it('берёт первую букву имени, в том числе из эмодзи-пар', () => {
-    expect(initialOf('  аня')).toBe('А');
-    expect(initialOf('')).toBe('?');
-  });
-});
-
-describe('shareOf', () => {
-  it('считает долю и не выходит за 0…100', () => {
-    expect(shareOf(18, 28)).toBe(64);
-    expect(shareOf(40, 28)).toBe(100);
-    expect(shareOf(5, null)).toBe(0);
-    expect(shareOf(-1, 10)).toBe(0);
   });
 });
 

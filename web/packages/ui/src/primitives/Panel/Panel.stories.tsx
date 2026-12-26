@@ -10,6 +10,9 @@ export const Plain: Story = {};
 export const WithTitle: Story = { args: { title: 'Лимиты' } };
 export const WithAside: Story = { args: { title: 'Тариф', aside: <Badge tone="pro">Pro</Badge> } };
 
+/** `interactive`: карточка открывается целиком. */
+export const Interactive: Story = { args: { title: 'Мира', interactive: true } };
+
 /** `flow`: таблица, фильтры, форма и кнопка идут столбцом с ровными промежутками. */
 export const Flow: Story = {
   args: {

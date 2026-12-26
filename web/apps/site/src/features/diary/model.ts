@@ -72,3 +72,13 @@ export function percent(entry: Entry): number {
 export function glyphOf(name: string): string {
   return [...name.trim()][0]?.toUpperCase() ?? '·';
 }
+
+/** Сколько у тайтла всего серий, а у манги — глав; `null` — неизвестно. */
+export function totalOf(title: Entry['title']): number | null {
+  return (title.manga ? title.manga.chapters_total : title.episodes_total) ?? null;
+}
+
+/** Доля просмотренного, 0…100; без числа серий — 0. */
+export function shareOf(progress: number, total: number | null): number {
+  return total ? Math.max(0, Math.min(100, Math.round((progress / total) * 100))) : 0;
+}

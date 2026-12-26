@@ -1,6 +1,6 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, ExternalLink, Field, Section } from '@anime-hub/ui';
+import { Button, ExternalLink, Field, Segmented, Sheet } from '@anime-hub/ui';
 import { type FormEvent, useEffect, useState } from 'react';
 import { forgetInvite, pendingInvite } from '../telegram';
 import { useAcceptInvite, useCreateInvite, useInvites, useInviteTargets, usePreviewInvite, useRevokeInvite } from './hooks';
@@ -28,7 +28,7 @@ function CreateInvite() {
   return (
     <div className={styles.block}>
       <p className={styles.hint}>{t('friends.invite.createHint')}</p>
-      <Button variant="fill" size="sm" loading={create.isPending} onClick={() => { setCopied(false); create.mutate(); }}>{t('friends.invite.create')}</Button>
+      <Button variant="fill" loading={create.isPending} onClick={() => { setCopied(false); create.mutate(); }}>{t('friends.invite.create')}</Button>
       {link && (
         <div className={styles.link} role="status">
           <Field label={t('friends.invite.linkLabel')} readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
@@ -90,7 +90,7 @@ function InviteList() {
   if (active.length === 0) return null;
   const date = new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long' });
   return (
-    <ul className={styles.invites} aria-label={t('friends.invite.listLabel')}>
+    <ul className={styles.plain} aria-label={t('friends.invite.listLabel')}>
       {active.map((i) => (
         <li key={i.id}>
           <span>{t('friends.invite.until', { date: date.format(new Date(i.expires_at)), left: i.max_uses - i.uses })}</span>
@@ -101,16 +101,18 @@ function InviteList() {
   );
 }
 
-/** Добавить друга: пригласить ссылкой или принять чужой код. Друзей добавляют только по приглашению (бот и сайт — одно правило). */
-export function InviteBlock() {
+export type InviteTab = 'link' | 'code';
+
+/** Шторка «Новый друг»: своя ссылка или чужой код. Друзей добавляют только по приглашению (бот и сайт — одно правило). */
+export function InviteSheet({ open, onOpenChange, tab, onTab }: { open: boolean; onOpenChange: (open: boolean) => void; tab: InviteTab; onTab: (tab: InviteTab) => void }) {
   const { t } = useTranslation('site');
   return (
-    <Section title={t('friends.invite.title')}>
-      <div className={styles.two}>
-        <CreateInvite />
-        <AcceptInvite />
+    <Sheet size="narrow" open={open} onOpenChange={onOpenChange} title={t('friends.invite.title')} closeLabel={t('friends.close')}>
+      <div className={styles.sheet}>
+        <Segmented<InviteTab> block aria-label={t('friends.invite.title')} value={tab} onValueChange={onTab}
+          options={[{ value: 'link', label: t('friends.invite.tabLink') }, { value: 'code', label: t('friends.invite.tabCode') }]} />
+        {tab === 'link' ? <><CreateInvite /><InviteList /></> : <AcceptInvite />}
       </div>
-      <InviteList />
-    </Section>
+    </Sheet>
   );
 }

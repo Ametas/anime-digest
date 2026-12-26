@@ -9,16 +9,16 @@ use common::{Resp, TOK_ADMIN, TOK_DIARY, TestApp};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-const A: i64 = 7101;
-const B: i64 = 7102;
-const C: i64 = 7103;
-const D: i64 = 7104;
+pub const A: i64 = 7101;
+pub const B: i64 = 7102;
+pub const C: i64 = 7103;
+pub const D: i64 = 7104;
 
-async fn call(app: &TestApp, m: Method, path: &str, user: i64, body: Option<Value>) -> Resp {
+pub async fn call(app: &TestApp, m: Method, path: &str, user: i64, body: Option<Value>) -> Resp {
     app.call(m, path, Some(TOK_DIARY), Some(user), body).await
 }
 
-async fn befriend(app: &TestApp, a: i64, b: i64) -> i64 {
+pub async fn befriend(app: &TestApp, a: i64, b: i64) -> i64 {
     let r = call(
         app,
         Method::POST,
@@ -41,7 +41,7 @@ async fn befriend(app: &TestApp, a: i64, b: i64) -> i64 {
     r.body["link_id"].as_i64().unwrap()
 }
 
-async fn set_level(app: &TestApp, owner: i64, link: i64, level: &str) {
+pub async fn set_level(app: &TestApp, owner: i64, link: i64, level: &str) {
     let r = call(
         app,
         Method::PUT,
@@ -53,7 +53,7 @@ async fn set_level(app: &TestApp, owner: i64, link: i64, level: &str) {
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
 }
 
-async fn setup(pool: PgPool) -> TestApp {
+pub async fn setup(pool: PgPool) -> TestApp {
     let app = TestApp::new(pool).await;
     for (tg, name) in [(A, "Аня"), (B, "Боря"), (C, "Вика"), (D, "Глеб")] {
         let id = app.user_id(tg).await;
@@ -237,7 +237,7 @@ async fn a_foreign_blocked_or_unknown_link_gives_the_same_not_found(pool: PgPool
     assert_eq!(shape(&blocked), shape(&unknown), "отказы неразличимы");
 }
 
-async fn put_settings(app: &TestApp, user: i64, body: Value) -> Resp {
+pub async fn put_settings(app: &TestApp, user: i64, body: Value) -> Resp {
     call(
         app,
         Method::PUT,

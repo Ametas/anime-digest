@@ -16,3 +16,5 @@ export { ReadNext } from './ReadNext';
 export { FactTiles, LevelBars, TagBadges } from './TitleFacts';
 export { useEntry, useEntryPreview, useFranchise, useTitleCard } from './hooks';
 export { titleIdOf, titlePath } from './titlePath';
+export { useEventText, whenLabel } from './events';
+export { TitleProgress } from './TitleProgress';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Entry, glyphOf, maxProgress, percent, rowKey, shownEpisodes } from './model';
+import { type Entry, glyphOf, maxProgress, percent, rowKey, shownEpisodes, shareOf } from './model';
 
 const entry = (progress: number, aired: number, total: number | null): Entry => ({
   status: 'watching', progress, updated_at: '2026-01-01T00:00:00Z', completed_now: false,
@@ -33,5 +33,14 @@ describe('glyphOf', () => {
     expect(glyphOf('  фрирен')).toBe('Ф');
     expect(glyphOf('呪術廻戦')).toBe('呪');
     expect(glyphOf('')).toBe('·');
+  });
+});
+
+describe('shareOf', () => {
+  it('считает долю и не выходит за 0…100', () => {
+    expect(shareOf(18, 28)).toBe(64);
+    expect(shareOf(40, 28)).toBe(100);
+    expect(shareOf(5, null)).toBe(0);
+    expect(shareOf(-1, 10)).toBe(0);
   });
 });
