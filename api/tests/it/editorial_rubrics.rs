@@ -1044,7 +1044,7 @@ async fn the_author_describes_titles_in_character(db: PgPool) {
     // третье описание оборвано: вместо него целые предложения каталога
     assert_eq!(
         t.markdown
-            .matches("align=\"left\">Описание. Описание.")
+            .matches("</table>\n\nОписание. Описание.")
             .count(),
         1,
         "{}",

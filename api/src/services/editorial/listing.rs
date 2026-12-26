@@ -182,9 +182,9 @@ mod tests {
             rich.contains("**Заголовок**\n\nЕщё \\*одна\\*?\n\n---\n\n<table bordered>"),
             "{rich}"
         );
-        assert_eq!(rich.matches("</table>\n\n---\n\n<table").count(), 1);
+        assert_eq!(rich.matches("\n\n---\n\n<table").count(), 2);
         assert!(
-            rich.ends_with("</table>\n\nПометка.\n\n| 💜 Ая |\n|:---|"),
+            rich.ends_with("Учёный шлёт письма в прошлое.\n\nПометка.\n\n| 💜 Ая |\n|:---|"),
             "{rich}"
         );
         assert!(plain.contains("Первый\nДрама") && plain.ends_with("Пометка.\n\n💜 Ая"));

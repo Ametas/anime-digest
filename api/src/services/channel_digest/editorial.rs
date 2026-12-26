@@ -5,6 +5,7 @@ use super::Episode;
 use crate::{
     error::ApiError,
     services::{
+        catalog::public::page::esc,
         channel_memory::Echo,
         channel_reaction::Reaction,
         channel_voice::{self, Ask, Memory, escape},
@@ -28,6 +29,31 @@ fn greeting(day: NaiveDate, v: &Character) -> &'static str {
 pub(super) struct Edition {
     pub plain: String,
     pub markdown: String,
+}
+
+/// Таблицы выпуска. Telegram на телефоне переносит текст ячейки по пределу ещё до того, как растянет таблицу: при двух столбцах это половина
+/// ширины, при трёх две трети. Поэтому столбцов всегда три, а название занимает два: ему хватает места, и таблица не шире экрана
+/// (`docs/editorial.md`, «Ширина таблиц»). Объединения ячеек в Markdown нет, отсюда теги.
+fn table_head(dub: bool) -> &'static str {
+    if dub {
+        "<table bordered><tr><td colspan=\"2\" align=\"left\"><b>Тайтл</b></td><td align=\"right\"><b>Серия</b></td></tr>"
+    } else {
+        "<table bordered><tr><td align=\"left\"><b>МСК</b></td><td colspan=\"2\" align=\"left\"><b>Тайтл и серия</b></td></tr>"
+    }
+}
+
+fn table_row(r: &Episode, name: &str, tag: &str) -> String {
+    let (name, n) = (esc(name), r.episode);
+    if r.dub {
+        format!(
+            "<tr><td colspan=\"2\" align=\"left\">{name}</td><td align=\"right\">{n}{tag}</td></tr>"
+        )
+    } else {
+        let time = r.air.as_deref().unwrap_or("—");
+        format!(
+            "<tr><td align=\"left\">{time}</td><td colspan=\"2\" align=\"left\">{name} · серия {n}{tag}</td></tr>"
+        )
+    }
 }
 
 pub(super) fn render(
@@ -81,11 +107,7 @@ pub(super) fn render(
             };
             let time = r.air.as_deref().unwrap_or("—");
             let label = if r.dub { "•" } else { time };
-            let row = if r.dub {
-                format!("\n| {} | {}{tag} |", escape(&name), r.episode)
-            } else {
-                format!("\n| {time} | {} | {}{tag} |", escape(&name), r.episode)
-            };
+            let row = table_row(r, &name, tag);
             if row.chars().count() > 1000 {
                 continue;
             }
@@ -93,18 +115,16 @@ pub(super) fn render(
                 if shown > 0 {
                     markdown.push_str("\n\n---")
                 }
-                markdown.push_str(&format!("\n\n**{title}**\n\n"));
-                markdown.push_str(if r.dub {
-                    "| Тайтл | Серия |\n|:---|---:|"
-                } else {
-                    "| МСК | Тайтл | Серия |\n|:---|:---|---:|"
-                });
+                markdown.push_str(&format!("\n\n**{title}**\n\n{}", table_head(r.dub)));
                 plain.push_str(&format!("\n\n{title}"));
                 first = false;
             }
             markdown.push_str(&row);
             plain.push_str(&format!("\n{label} {name} — {}{tag}", r.episode));
             shown += 1;
+        }
+        if !first {
+            markdown.push_str("</table>")
         }
     }
     let mut note = String::new();
@@ -222,7 +242,7 @@ mod tests {
         let episode = |dub, aired, time: &str| Episode {
             title_id: 1,
             at: None,
-            name: "Тайтл | *ссылка*\n# тест".into(),
+            name: "Тайтл | *ссылка*\n# <тест>".into(),
             episode: 5.,
             dub,
             aired,
@@ -254,9 +274,12 @@ mod tests {
                 1
             );
             assert!(!md.lines().any(|line| line.starts_with('#')));
-            assert!(md.contains(r"Тайтл \| \*ссылка\* \# тест"));
+            // длинное название занимает два столбца из трёх, номер серии эфира стоит рядом с ним
+            assert!(md.contains(r#"<tr><td colspan="2" align="left">Тайтл | *ссылка* # &lt;тест&gt;</td><td align="right">5</td></tr></table>"#), "{md}");
+            assert!(md.contains(r#"<tr><td align="left">17:25</td><td colspan="2" align="left">Тайтл | *ссылка* # &lt;тест&gt; · серия 5</td></tr>"#), "{md}");
+            assert_eq!(md.matches("<table").count(), md.matches("</table>").count());
             assert!(md.find("17:25").unwrap() < md.find("18:55").unwrap());
-            assert_eq!(md.matches("Тайтл \\|").count(), 4);
+            assert_eq!(md.matches("Тайтл |").count(), 4);
         }
     }
 

@@ -1,5 +1,6 @@
-//! Карточка тайтла в посте — таблица Telegram: название со ссылкой, жанры, строка коротких фактов по ячейкам, описание.
-//! На телефоне ширина таблицы равна сумме ячеек, поэтому по ячейкам стоит только короткое: иначе таблица шире экрана и описание уезжает вбок.
+//! Карточка тайтла в посте — таблица Telegram: название со ссылкой, жанры, строка коротких фактов по ячейкам. Описание идёт абзацем под ней:
+//! в ячейке Telegram на телефоне переносит текст раньше края (`docs/editorial.md`, «Ширина таблиц»). По ячейкам стоит только короткое,
+//! иначе таблица шире экрана.
 //! Объединения ячеек в Markdown нет, поэтому таблица идёт тегами: Rich Markdown их принимает, но разметку внутри не разбирает.
 use super::{
     blurbs,
@@ -10,7 +11,7 @@ use crate::services::catalog::{
     public::page::{self, esc},
     slug::slug,
 };
-use crate::services::providers::MediaType;
+use crate::services::{channel_voice::escape, providers::MediaType};
 
 /// Наш сайт, миниапп хаба (если включён) и метка рубрики: по ней аналитика узнаёт, какой пост привёл человека (Telegram этого не сообщает).
 #[derive(Clone, Copy)]
@@ -55,7 +56,9 @@ impl Title {
             ),
             None => esc(&name),
         };
-        let cols = facts.len().max(1);
+        // при двух столбцах длинная строка переносится уже на половине ширины, поэтому первый факт занимает два и столбцов становится три
+        let spread = usize::from(facts.len() == 2);
+        let cols = (facts.len() + spread).max(1);
         // ячейка во всю ширину; у таблицы из одного столбца объединять нечего
         let wide = |align: &str, html: &str| {
             let span = if cols > 1 {
@@ -75,14 +78,18 @@ impl Title {
         if !facts.is_empty() {
             let cells: String = facts
                 .iter()
-                .map(|f| format!("<td align=\"center\">{}</td>", esc(f)))
+                .enumerate()
+                .map(|(i, f)| {
+                    let span = if i < spread { " colspan=\"2\"" } else { "" };
+                    format!("<td{span} align=\"center\">{}</td>", esc(f))
+                })
                 .collect();
             rich.push_str(&format!("<tr>{cells}</tr>"));
         }
-        if let Some(about) = &about {
-            rich.push_str(&wide("left", &esc(about)));
-        }
         rich.push_str("</table>");
+        if let Some(about) = &about {
+            rich.push_str(&format!("\n\n{}", escape(about)));
+        }
         let plain = [Some(name), event, kind, Some(facts.join(" · ")), about]
             .into_iter()
             .flatten()
@@ -126,7 +133,7 @@ mod tests {
     use chrono::NaiveDate;
 
     #[test]
-    fn the_card_is_a_table_with_a_centered_link_and_a_wide_description() {
+    fn the_card_is_a_table_with_a_centered_link_and_the_description_goes_below() {
         let (plain, rich) = title("Врата <Штейна> & \"Ко\"").card(
             Some(Site {
                 base: "https://site.example",
@@ -140,8 +147,7 @@ mod tests {
             "<table bordered>\
 <tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate?from=channel-news\">Врата &lt;Штейна&gt; &amp; &quot;Ко&quot;</a></b></td></tr>\
 <tr><td colspan=\"3\" align=\"center\">Драма, Фантастика</td></tr>\
-<tr><td align=\"center\">12 эп.</td><td align=\"center\">≈ 4 ч 36 мин</td><td align=\"center\">★ 8.4</td></tr>\
-<tr><td colspan=\"3\" align=\"left\">Учёный шлёт письма в прошлое.</td></tr></table>"
+<tr><td align=\"center\">12 эп.</td><td align=\"center\">≈ 4 ч 36 мин</td><td align=\"center\">★ 8.4</td></tr></table>\n\nУчёный шлёт письма в прошлое."
         );
         assert_eq!(
             plain,
@@ -175,6 +181,12 @@ mod tests {
             t.card(None, false).1,
             "<table bordered><tr><td align=\"center\"><b>Т</b></td></tr></table>"
         );
+        // два факта: столбцов всё равно три, иначе жанры переносились бы на половине ширины
+        (t.genres, t.duration, t.score) = (vec!["Драма".into()], Some(24), Some(8.4));
+        assert!(t.card(None, false).1.ends_with(
+            "<tr><td colspan=\"3\" align=\"center\">Драма</td></tr><tr><td colspan=\"2\" align=\"center\">≈ 24 мин</td><td align=\"center\">★ 8.4</td></tr></table>"
+        ), "{}", t.card(None, false).1);
+        (t.genres, t.score) = (vec![], None);
         t.kind = Some("movie".into());
         (t.duration, t.episodes) = (Some(120), Some(1));
         assert_eq!(t.cells(), ["фильм", "≈ 2 ч"]);
