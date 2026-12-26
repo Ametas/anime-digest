@@ -77,7 +77,7 @@ func checkScreen(t *testing.T, name string, v View, limit int) {
 
 func TestMenuShowsCountsLimitAndOneTapLists(t *testing.T) {
 	sum := apiclient.Summary{Counts: apiclient.StatusCounts{Watching: 2, Planned: 1, Completed: 3}, Total: 6, Used: 6, Limit: p(int64(300))}
-	v := menuView("ru", &sum)
+	v := menuView("ru", &sum, nil)
 	checkScreen(t, "menu", v, maxText)
 	// счётчики по статусам — в тексте, а список открывается одной кнопкой «Мой дневник» (вкладки и фильтры — на экране списка)
 	for _, want := range []string{"Всего: 6", "занято 6 из 300", "Смотрю 2", "Запланировано 1", "Просмотрено 3", "Мой дневник (6)", "Поиск"} {
@@ -89,12 +89,12 @@ func TestMenuShowsCountsLimitAndOneTapLists(t *testing.T) {
 		t.Error("список открывается одной кнопкой по памяти, поиск — одним касанием, отдельных кнопок статусов на главной нет")
 	}
 	// без лимита (Pro) и пустой дневник
-	empty := menuView("ru", &apiclient.Summary{})
+	empty := menuView("ru", &apiclient.Summary{}, nil)
 	if !strings.Contains(empty.Text, "Пока пусто") || strings.Contains(empty.Text, "занято") {
 		t.Errorf("пустое меню: %q", empty.Text)
 	}
 	// без сводки (API недоступен) меню всё равно открывается и позволяет искать
-	if v := menuView("ru", nil); !hasData(v, "sq") {
+	if v := menuView("ru", nil, nil); !hasData(v, "sq") {
 		t.Error("меню без сводки должно содержать поиск")
 	}
 }
@@ -245,7 +245,7 @@ func TestExtremelyLongNamesAndNotesStayWithinTelegramLimits(t *testing.T) {
 			t.Errorf("кнопка длиннее 60 символов: %q", b.Text)
 		}
 	}
-	sr := searchResultsView("ru", long, &apiclient.SearchPage{Items: []apiclient.SearchItem{{Id: 1, Name: long, ReleaseStatus: "released"}}}, 1)
+	sr := catalogView(long, 1, false, catalogHit(1, long))
 	checkScreen(t, "search", sr, maxText)
 }
 
@@ -313,14 +313,10 @@ func TestListScreenHasEightRowsTabsSortAndPager(t *testing.T) {
 }
 
 func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *testing.T) {
-	page := &apiclient.SearchPage{
-		Items: []apiclient.SearchItem{
-			{Id: 1, Name: "Атака титанов", Kind: p("tv"), Year: p(int32(2013)), ReleaseStatus: "released"},
-			{Id: 2, Name: "Атака титанов: Финал", Kind: p("movie"), ReleaseStatus: "released", InDiary: p(apiclient.Completed)},
-		},
-		HasMore: true,
-	}
-	v := searchResultsView("ru", "атака", page, 1)
+	first, last := catalogHit(1, "Атака титанов"), catalogHit(2, "Атака титанов: Финал")
+	first.Kind, first.Year = p("tv"), p(int32(2013))
+	last.Kind, last.InDiary = p("movie"), p(apiclient.Completed)
+	v := catalogView("атака", 1, true, first, last)
 	checkScreen(t, "search", v, maxText)
 	got := texts(v)
 	for _, want := range []string{"Атака титанов · ТВ-сериал · 2013", "Атака титанов: Финал · Фильм", "атака"} {
@@ -328,7 +324,7 @@ func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *test
 			t.Errorf("нет %q:\n%s", want, got)
 		}
 	}
-	if !hasData(v, "t:1:s.1") || !hasData(v, "sp:2") {
+	if !hasData(v, "t:1:s.1") || !hasData(v, "sp:ab12c:2") {
 		t.Errorf("карточка помнит поиск, есть следующая страница: %v", allButtons(v))
 	}
 	// уже в дневнике — зелёная кнопка, без галочки в тексте
@@ -338,7 +334,7 @@ func TestSearchResultsShowNameKindYearAndMarkOwnedTitlesWithAGreenButton(t *test
 			t.Errorf("кнопка %q: стиль %q, галочка не нужна", b.Text, b.Style)
 		}
 	}
-	empty := searchResultsView("ru", "ъъъ", &apiclient.SearchPage{}, 1)
+	empty := catalogView("ъъъ", 1, false)
 	if !strings.Contains(empty.Text, "ничего не нашлось") || !hasData(empty, "sq") {
 		t.Errorf("пустой поиск: %q", empty.Text)
 	}
@@ -390,7 +386,7 @@ func TestEveryTextKeyUsedByTheViewsExists(t *testing.T) {
 	e.Note = p("n")
 	card := cardFromEntry(e)
 	for name, v := range map[string]View{
-		"menu":       menuView("ru", &apiclient.Summary{Total: 1, Limit: p(int64(3))}),
+		"menu":       menuView("ru", &apiclient.Summary{Total: 1, Limit: p(int64(3))}, nil),
 		"search":     searchPromptView("ru"),
 		"card":       cardView("ru", card, "m", cardOpts{}),
 		"done":       cardView("ru", card, "m", cardOpts{JustCompleted: true}),
@@ -498,7 +494,7 @@ func TestSettingsButtonsCarryTheTargetValueNotAToggle(t *testing.T) {
 // ---------- импорт ----------
 
 func TestImportSourceScreenOffersShikimoriKitsuAndTheInstructionForOtherSites(t *testing.T) {
-	v := importSourceView("ru")
+	v := importSourceView("ru", false)
 	checkScreen(t, "import-source", v, maxText)
 	if !hasData(v, "ims") || !hasData(v, "imk") || !hasData(v, "imf") || !hasData(v, "imy") || !hasData(v, "imh") || !strings.Contains(texts(v), "Kitsu") {
 		t.Errorf("%v", allButtons(v))
@@ -655,14 +651,6 @@ func TestCardTableKeepsEveryLineTheSameWidthAndWrapsLongNames(t *testing.T) {
 	}
 	if !strings.Contains(table, "…") {
 		t.Error("слишком длинное название обрезается многоточием")
-	}
-}
-
-func TestSearchWaitScreenHasNoButtonsAndNamesTheQuery(t *testing.T) {
-	v := searchWaitView("ru", "атака титанов")
-	checkScreen(t, "wait", v, maxText)
-	if !strings.Contains(v.Text, "Ищу «атака титанов»") || len(v.Rows) != 0 {
-		t.Errorf("%+v", v)
 	}
 }
 

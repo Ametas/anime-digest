@@ -22,7 +22,7 @@ pub(super) struct Def {
 
 // Значения лимитов ниже реальных порогов: Shikimori 5 rps/90 rpm (документация), AniList сейчас 30 rpm (заголовок X-RateLimit-Limit;
 // в документации 90), у MAL и AniLiberty числа не опубликованы — осторожные.
-pub(super) fn defs() -> [Def; 7] {
+pub(super) fn defs() -> [Def; 8] {
     [
         Def {
             code: "shikimori",
@@ -135,6 +135,23 @@ pub(super) fn defs() -> [Def; 7] {
             bulk: false,
             create: false,
             timeout: 15,
+            status: PolicyStatus::OwnerAccepted,
+            images: ImagePolicy::None,
+        },
+        // MangaUpdates: только лента вышедших глав. Допуск — решение владельца (25.12.2026, `docs/sources-policy.md`, раздел 12); предел поиска у источника
+        // около 2 запросов в секунду, нам хватает нескольких в час.
+        Def {
+            code: "mangaupdates",
+            prefix: "MANGAUPDATES",
+            base: "https://api.mangaupdates.com/v1",
+            rps: 1,
+            rpm_worker: 20,
+            rpm_api: 20,
+            ceil_rps: 2,
+            ceil_rpm: 60,
+            bulk: false,
+            create: false,
+            timeout: 20,
             status: PolicyStatus::OwnerAccepted,
             images: ImagePolicy::None,
         },

@@ -1,0 +1,6 @@
+.screen { display: grid; gap: 14px; min-width: 0; }
+
+.filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* восемь чисел: четыре в ряд, на телефоне два */
+.totals { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(9rem, 100% / 5), 1fr)); gap: 12px; }

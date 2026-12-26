@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
@@ -28,11 +29,11 @@ var cardCols = []int{8, 4, 14}
 const cardSource = "Shikimori" // откуда данные каталога
 
 // releaseLabel — статус выхода; у результата поиска источник может его не сообщить, тогда прочерк (а не ключ перевода).
-func releaseLabel(lang, status string) string {
+func releaseLabel(lang string, media apiclient.MediaType, status string) string {
 	if status == "" {
 		return "—"
 	}
-	return i18n.T(lang, "diary.rel_"+status)
+	return words(lang, media, "diary.rel_"+status)
 }
 
 // sourceLabel — подпись источника в таблице карточки: у карточки результата поиска свой источник, у остальных прежний.
@@ -67,7 +68,7 @@ func cardTable(lang string, c cardData) string {
 		year = strconv.Itoa(int(*c.Year))
 	}
 	kind := kindShort(lang, c.Kind)
-	status := releaseLabel(lang, c.ReleaseStatus)
+	status := releaseLabel(lang, c.Media, c.ReleaseStatus)
 	facts := status
 	if e := episodesLine(lang, c); e != "" {
 		facts = e + " · " + status
@@ -98,12 +99,16 @@ func kindShort(lang string, kind *string) string {
 
 // cardTail — строки карточки, которые относятся к дневнику (статус, прогресс, оценка, заметка), обычным текстом.
 func cardTail(lang string, c cardData) []string {
+	book := bookLines(lang, c)
 	if !c.InDiary {
-		return nil
+		return book
 	}
-	lines := []string{i18n.T(lang, "diary.card_status", "status", statusLabel(lang, c.Status))}
+	lines := []string{i18n.T(lang, "diary.card_status", "status", statusIn(lang, c.Media, c.Status))}
 	if !c.announced() {
-		lines = append(lines, i18n.T(lang, "diary.card_progress", "bar", progressBar(c.Progress, c.EpisodesTotal)))
+		lines = append(lines, words(lang, c.Media, "diary.card_progress", "bar", progressBar(c.Progress, c.EpisodesTotal)))
+		if c.Media == manga {
+			lines = append(lines, i18n.T(lang, "diary.card_progress_volumes", "bar", progressBar(c.Volumes, c.VolumesTotal)))
+		}
 	}
 	if c.Rating != nil {
 		lines = append(lines, i18n.T(lang, "diary.card_rating", "rating", *c.Rating))
@@ -114,7 +119,10 @@ func cardTail(lang string, c cardData) []string {
 	if c.AdvisedBy != "" {
 		lines = append(lines, i18n.T(lang, "diary.advised_"+c.AdvisedBy))
 	}
-	return lines
+	if c.Known > 0 {
+		lines = append(lines, i18n.T(lang, "diary.known", "last", c.Known))
+	}
+	return append(lines, book...)
 }
 
 // cardRich — тело карточки для Rich Message: настоящая таблица Telegram с рамкой (постер Screen ставит над ней сам). Блоки сверху вниз:
@@ -139,7 +147,7 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		episodes = "—"
 	}
 	rows = append(rows, []spa.RichCell{
-		{Text: kindShort(lang, c.Kind)}, {Text: year}, {Text: episodes}, {Text: releaseLabel(lang, c.ReleaseStatus)},
+		{Text: kindShort(lang, c.Kind)}, {Text: year}, {Text: episodes}, {Text: releaseLabel(lang, c.Media, c.ReleaseStatus)},
 	})
 	// Оценка прижата вправо в одну колонку, источник занимает остальное.
 	score := "—"
@@ -157,6 +165,12 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 		b.WriteString("<p><b>" + spa.HTMLEscape(head) + "</b></p>")
 	}
 	b.WriteString(spa.RichTable(rows...))
+	if c.Invite != nil {
+		b.WriteString("<p><b>" + i18n.T(lang, "diary.mascot_"+string(c.Invite.Mascot)) + "</b></p><p>" + spa.HTMLEscape(c.Invite.Line) + "</p>")
+	}
+	for _, line := range bookFacts(lang, c) {
+		b.WriteString("<p>" + spa.HTMLEscape(line) + "</p>")
+	}
 
 	if c.InDiary {
 		// Три колонки: подпись, значение и маленькая кнопка-карандаш (если она есть), которая открывает редактирование этой строки.
@@ -181,11 +195,17 @@ func cardRich(lang string, c cardData, head string, inline [][]Button, edit *car
 			return c
 		}
 		mine := [][]spa.RichCell{
-			{{Text: i18n.T(lang, "diary.row_status"), Bold: true, Colspan: 2}, {Text: statusLabel(lang, c.Status), Colspan: 3}, narrow(pencil(statusBtn))},
+			{{Text: i18n.T(lang, "diary.row_status"), Bold: true, Colspan: 2}, {Text: statusIn(lang, c.Media, c.Status), Colspan: 3}, narrow(pencil(statusBtn))},
 		}
 		// У анонса прогресса нет: смотреть пока нечего, шкала «0 / ?» только мешает.
 		if !c.announced() {
-			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_progress"), Bold: true, Colspan: 2}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 4}})
+			mine = append(mine, []spa.RichCell{{Text: words(lang, c.Media, "diary.row_progress"), Bold: true, Colspan: 2}, {Text: progressBar(c.Progress, c.EpisodesTotal), Colspan: 4}})
+			if c.Media == manga {
+				mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.row_volumes"), Bold: true, Colspan: 2}, {Text: progressBar(c.Volumes, c.VolumesTotal), Colspan: 4}})
+			}
+		}
+		if c.Known > 0 {
+			mine = append(mine, []spa.RichCell{{Text: i18n.T(lang, "diary.known", "last", c.Known), Colspan: 6}})
 		}
 		// Строки «Моя оценка» нет, пока оценка не выставлена: её ставит кнопка «Оценить» под карточкой, после чего строка появляется с кнопкой изменения.
 		if c.Rating != nil {

@@ -1,6 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Accordion, AccordionItem, Appear, Badge, Panel } from '@anime-hub/ui';
+import { Link } from 'react-router';
 import { PlanCards } from '../plan';
+import { PRIVACY_PAGE } from '../visits';
 import { LoginButton } from './LoginButton';
 import styles from './Landing.module.css';
 
@@ -79,6 +81,7 @@ export function FinalBlock() {
       </section>
       <footer className={styles.footer}>
         <span>{t('landing.footer.brand')}</span>
+        <Link to={PRIVACY_PAGE}>{t('visits.privacy.title')}</Link>
         <span>{t('landing.footer.data')}</span>
       </footer>
     </>

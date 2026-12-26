@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Accordion, AccordionItem, Badge, Button, Chip, Segmented, Select, SettingRow, Sheet, Switch } from '@anime-hub/ui';
 import { type ReactNode, useState } from 'react';
+import type { Media } from '../media';
 import { type Facets, type Filters, narrowed, NO_LIMITS, toggled, withoutLevel, years } from './model';
 import styles from './FilterSheet.module.css';
 
@@ -11,6 +12,8 @@ type Mode = 'need' | 'skip';
 type LevelChoice = 'any' | 'low' | 'high';
 
 interface Props {
+  /** У манги нет признака «побочная»: этого правила для неё нет. */
+  media: Media;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   facets: Facets;
@@ -59,7 +62,7 @@ function Tags({ facets, filters, set }: Pick<Props, 'facets' | 'filters' | 'set'
  * Все условия подбора в одной шторке, разделами. Применяются сразу: внизу видно, сколько тайтлов подходит. Год, вид, жанры и теги сужают выдачу и
  * сбрасываются одной кнопкой; «что показывать» — правила, они остаются.
  */
-export function FilterSheet({ open, onOpenChange, facets, filters, set, side, pool }: Props) {
+export function FilterSheet({ media, open, onOpenChange, facets, filters, set, side, pool }: Props) {
   const { t } = useTranslation('site');
   const { number } = useFormat();
   const levels = facets.tags.filter((o) => o.kind === 'level');
@@ -109,7 +112,7 @@ export function FilterSheet({ open, onOpenChange, facets, filters, set, side, po
           </AccordionItem>
         )}
         <AccordionItem value="rules" title={title('rules')}>
-          <SettingRow title={t('recommendations.rules.side')}><Switch aria-label={t('recommendations.rules.side')} checked={side} onCheckedChange={(v) => set({ side: v })} /></SettingRow>
+          {media === 'anime' && <SettingRow title={t('recommendations.rules.side')}><Switch aria-label={t('recommendations.rules.side')} checked={side} onCheckedChange={(v) => set({ side: v })} /></SettingRow>}
           <SettingRow title={t('recommendations.rules.prequels')}><Switch aria-label={t('recommendations.rules.prequels')} checked={filters.prequels} onCheckedChange={(prequels) => set({ prequels })} /></SettingRow>
           <SettingRow title={t('recommendations.rules.planned')}><Switch aria-label={t('recommendations.rules.planned')} checked={filters.planned} onCheckedChange={(planned) => set({ planned })} /></SettingRow>
         </AccordionItem>

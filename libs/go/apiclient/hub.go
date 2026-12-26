@@ -69,6 +69,14 @@ func decode[T any](body []byte, status int) (*T, error) {
 	return &v, nil
 }
 
+// noContent — итог запроса, у которого в ответе нет тела.
+func noContent(body []byte, status int) error {
+	if status < 200 || status > 299 {
+		return parseProblem(status, body)
+	}
+	return nil
+}
+
 // Hub — типизированная обёртка над сгенерированным клиентом для ботов: успешные ответы разбираются в модели,
 // ошибки — в *APIError. Пользователь и идентификатор запроса берутся из контекста (WithUser, WithRequestID).
 type Hub struct {
@@ -172,9 +180,9 @@ func (h *Hub) Bots(ctx context.Context) ([]BotInfo, error) {
 	return *v, nil
 }
 
-// RegisterSelf сообщает API Telegram username этого бота (результат getMe).
-func (h *Hub) RegisterSelf(ctx context.Context, username string) (*BotInfo, error) {
-	r, err := h.c.RegisterSelfWithResponse(ctx, RegisterSelf{Username: username})
+// RegisterSelf сообщает API Telegram username этого бота и включён ли у него главный миниапп (результат getMe).
+func (h *Hub) RegisterSelf(ctx context.Context, username string, miniApp bool) (*BotInfo, error) {
+	r, err := h.c.RegisterSelfWithResponse(ctx, RegisterSelf{Username: username, MiniApp: &miniApp})
 	if err != nil {
 		return nil, err
 	}

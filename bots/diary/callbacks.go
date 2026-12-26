@@ -37,6 +37,8 @@ const (
 	actDubSet          = "bd"  // bd:<тайтл>:<0|1>:<назад> — подписаться (1) или отписаться (0) от выхода русской озвучки (целевое значение)
 	actDubList         = "bl"  // список подписок на озвучку
 	actTitle           = "t"   // t:<тайтл>:<назад>
+	actInvite          = "iv"  // iv:<аниме>:<c|s|l>:<назад> — ответ маскоту, который зовёт в мангу: продолжить, с начала, не сейчас
+	actKnownRead       = "kr"  // kr:<манга>:<назад> — главы, знакомые по аниме, прочитаны
 	actAdd             = "a"   // a:<тайтл>:<p|w>:<назад>
 	actProgress        = "p"   // p:<тайтл>:<серия>:<назад>
 	actResetAsk        = "pz"  // pz:<тайтл>:<назад> — спросить, сбросить ли прогресс на 0
@@ -50,8 +52,15 @@ const (
 	actNotifyOff       = "nf"  // nf:<уведомление> — «Отписаться» из уведомления (реакция, подписка снята, сообщение удалено)
 	actEpisodeAsk      = "pn"  // pn:<тайтл>:<назад> — ввести номер серии текстом
 	actListMem         = "lm"  // lm — список в том виде, в каком его оставил пользователь (кнопка «Дневник» на главной)
-	actListGenre       = "lg"  // lg:<жанр|0> — фильтр списка по жанру (целевое значение, 0 — все жанры); запоминается в API
-	actListRating      = "lq"  // lq:<оценка|0> — фильтр списка по своей оценке (целевое значение, 0 — любые); запоминается в API
+	actListGenre       = "lg"  // lg:<жанр|0>:<раздел> — фильтр списка по жанру (целевое значение, 0 — все жанры); запоминается в API
+	actListRating      = "lq"  // lq:<оценка|0>:<раздел> — фильтр списка по своей оценке (целевое значение, 0 — любые); запоминается в API
+	actMangaMem        = "lmm" // lmm — то же для раздела «Манга»
+	actSearchMedia     = "sk"  // sk:<sid>:<a|A> — раздел поиска: аниме или манга
+	actMangaItem       = "ti"  // ti:<источник>:<id у источника>:<назад> — карточка манги, которой ещё нет в каталоге
+	actMangaAdd        = "ai"  // ai:<источник>:<id у источника>:<p|w>:<назад> — добавить мангу из источника
+	actVolume          = "v"   // v:<тайтл>:<том>:<назад> — отметить том манги (целевое значение)
+	actVolumeAsk       = "vn"  // vn:<тайтл>:<назад> — ввести номер тома текстом
+	actImportManga     = "imm" // импорт списка манги с Shikimori: просим ник
 	actStatsView       = "sv"  // sv:<период a|y|m>:<раздел o|r|g|d> — панель статистики
 	actStatsDrill      = "sd"  // sd:<g|r|s>:<значение> — переход из статистики в список с фильтром по жанру, оценке или статусу
 	actStatusMenu      = "sm"  // sm:<тайтл>:<назад>
@@ -131,8 +140,8 @@ func (c callback) Int(i int) (int, bool) {
 
 // Сколько аргументов обязано быть у действия: данные другой формы считаем испорченными.
 var arity = map[string]int{
-	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchisePages: 5, actCardPages: 3, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actFranchiseSource: 4, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actAdd: 3, actProgress: 3,
-	actResetAsk: 2, actResetYes: 2, actNotifyAll: 0, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actListGenre: 1, actListRating: 1, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
+	actMenu: 0, actList: 3, actSearchAsk: 0, actSearchPg: 2, actSourceSw: 2, actSearchMode: 2, actFranchise: 4, actFranchisePages: 5, actCardPages: 3, actFranchiseCard: 3, actFranchiseSrcAdd: 4, actMainOnlyCard: 4, actMainOnlyDiary: 3, actFranchiseView: 2, actFranchiseAdd: 2, actSourcePick: 2, actSourceSet: 3, actFranchiseSource: 4, actPrefSource: 1, actNop: 0, actSourceItem: 3, actSourceAdd: 4, actDubSet: 3, actDubList: 0, actTitle: 2, actInvite: 3, actKnownRead: 2, actAdd: 3, actProgress: 3,
+	actResetAsk: 2, actResetYes: 2, actNotifyAll: 0, actNotifyMenu: 2, actNotifySet: 3, actNotifyDub: 3, actNotifyLead: 2, actNotifyOpen: 2, actNotifyOff: 1, actEpisodeAsk: 2, actListMem: 0, actMangaMem: 0, actListGenre: 2, actListRating: 2, actSearchMedia: 2, actMangaItem: 3, actMangaAdd: 4, actVolume: 3, actVolumeAsk: 2, actImportManga: 0, actStatsView: 2, actStatsDrill: 2, actStatusMenu: 2, actStatusSet: 3, actStatusYes: 2, actRateMenu: 2, actRateSet: 3, actNoteAsk: 2,
 	actNoteClear: 2, actLinkMenu: 2, actLinkAsk: 2, actLinkDel: 2, actDelAsk: 2, actDelYes: 2, actStats: 1, actSettings: 0, actSetFlag: 2, actImport: 0, actImportSrc: 0, actImportKitsu: 0, actImportYummy: 0, actImportFile: 0, actImportHelp: 0, actImportRef: 1, actHelp: 0, actBack: 0,
 	actFriends: 0, actFriendOpen: 1, actFriendDiary: 3, actFriendLevel: 2, actFriendAccept: 2, actFriendDelAsk: 1, actFriendDelYes: 1, actFriendBlkAsk: 1, actFriendBlkYes: 1,
 	actInviteNew: 0, actShares: 0, actShareAccept: 1, actShareDecline: 1, actSharePick: 2, actShareSend: 3, actInviteYes: 1,
@@ -154,6 +163,10 @@ func parseCallback(data string) (callback, bool) {
 	if parts[0] == actFriendDiary && len(parts) == 2 {
 		parts = []string{actFriendDiary, parts[1], "a", "1"}
 	}
+	// Прежние фильтры списка: lg:<жанр> и lq:<оценка> — раздел аниме.
+	if (parts[0] == actListGenre || parts[0] == actListRating) && len(parts) == 2 {
+		parts = append(parts, "a")
+	}
 	if !known || len(parts)-1 != want {
 		return callback{}, false
 	}
@@ -169,7 +182,12 @@ func parseCallback(data string) (callback, bool) {
 
 // back — куда вернуться из карточки: `m`, `l.<статус>.<сорт>.<стр>`, `s.<стр>`, `f.<источник>.<id>.<стр состава>.<стр поиска>`, `c.<тайтл>` или `v.<франшиза>.<откуда пришли в франшизу>` (откуда — `m`, `l.<статус>.<сорт>.<стр>` или `c.<тайтл>`).
 func backList(status, sort string, page int) string {
-	return "l." + statusCode(status) + "." + sort + "." + strconv.Itoa(page)
+	return backTab(statusCode(status), sort, page)
+}
+
+// backTab — то же по коду вкладки (раздел записан в нём).
+func backTab(code, sort string, page int) string {
+	return "l." + code + "." + sort + "." + strconv.Itoa(page)
 }
 
 func backSearch(page int) string { return "s." + strconv.Itoa(page) }
@@ -202,7 +220,7 @@ func backCallback(token string) string {
 }
 
 func validListArgs(st, sort, page string) bool {
-	_, ok := statusCodes[st]
+	_, _, ok := listCode(st)
 	return ok && (sort == "r" || sort == "n") && isPositive(page)
 }
 

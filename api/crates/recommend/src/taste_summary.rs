@@ -15,6 +15,7 @@ use anime_core::{
     error::ApiError,
     vocab::{self, split_feature},
 };
+use anime_providers::MediaType;
 
 /// Сколько характерных признаков каждого вида показываем.
 const SHOWN_GENRES: usize = 8;
@@ -68,7 +69,7 @@ pub struct TasteSummary {
 
 pub async fn load(db: &PgPool, user_id: i64) -> Result<TasteSummary, ApiError> {
     let p = taste::load(db, user_id).await?;
-    let mut space = similar::load_space(db).await?;
+    let mut space = similar::load_space(db, MediaType::Anime).await?;
     let model = Model::build(&mut space, &p.titles);
     let names: HashMap<String, &str> = p
         .genres

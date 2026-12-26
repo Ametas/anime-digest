@@ -15,8 +15,19 @@ use crate::{
         source_add::{self, SourceCard},
         source_search::{self, SourceList, SourceSearchPage},
     },
+    services::providers::MediaType,
     state::AppState,
 };
+
+/// Раздел: аниме или манга.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct MediaParams {
+    /// `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
+}
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -29,6 +40,7 @@ pub struct SearchParams {
     pub offset: Option<i64>,
 }
 
+/// Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
 /// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 /// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 /// недоступность Shikimori на ответ не влияет.
@@ -52,7 +64,15 @@ pub async fn search(
     ApiQuery(p): ApiQuery<SearchParams>,
 ) -> Result<Json<SearchPage>, ApiError> {
     Ok(Json(
-        catalog::search(&state, ctx.user_id, &p.q, p.limit, p.offset).await?,
+        catalog::search(
+            &state,
+            ctx.user_id,
+            MediaType::Anime,
+            &p.q,
+            p.limit,
+            p.offset,
+        )
+        .await?,
     ))
 }
 
@@ -106,8 +126,9 @@ pub async fn similar(
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct SourceSearchParams {
-    /// Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
-    pub source: String,
+    /// Код источника из `GET /v1/catalog/sources` или `catalog` — свой каталог. Не указан — решает API: каталог, а если в нём пусто, источник
+    /// из настроек пользователя (не выбран — общий); следующие страницы просят с `source` из ответа. `all` зарезервирован и пока отвечает 400.
+    pub source: Option<String>,
     /// Строка поиска, 2..100 символов; русский, английский, ромадзи, японский.
     pub q: String,
     /// Страница с 1 (по умолчанию 1, не больше 10).
@@ -117,6 +138,10 @@ pub struct SourceSearchParams {
     /// Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
     /// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
     pub group: Option<bool>,
+    /// Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
 }
 
 /// Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
@@ -132,11 +157,14 @@ pub struct SourceSearchParams {
         (status = 401, body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn sources(State(state): State<AppState>, _ctx: AuthContext) -> Json<SourceList> {
-    Json(source_search::sources(&state))
+pub async fn sources(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<SourceList>, ApiError> {
+    Ok(Json(source_search::sources(&state, ctx.user_id).await?))
 }
 
-/// Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+/// Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 /// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 /// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 #[utoipa::path(
@@ -163,11 +191,12 @@ pub async fn source_search(
             &state,
             ctx.user_id,
             source_search::Request {
-                source: &p.source,
+                source: p.source.as_deref(),
                 query: &p.q,
                 page: p.page,
                 limit: p.limit,
                 group_franchises: p.group.unwrap_or(false),
+                media: p.media,
             },
         )
         .await?,
@@ -238,6 +267,7 @@ pub async fn source_franchise(
     params(
         ("source" = String, Path, description = "код источника из `GET /v1/catalog/sources`"),
         ("external_id" = String, Path, description = "идентификатор тайтла у источника"),
+        MediaParams,
     ),
     responses(
         (status = 200, body = SourceCard),
@@ -251,8 +281,9 @@ pub async fn source_title(
     State(state): State<AppState>,
     ctx: AuthContext,
     ApiPath((source, external_id)): ApiPath<(String, String)>,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<SourceCard>, ApiError> {
     Ok(Json(
-        source_add::card(&state, ctx.user_id, &source, &external_id).await?,
+        source_add::card(&state, ctx.user_id, &source, p.media, &external_id).await?,
     ))
 }

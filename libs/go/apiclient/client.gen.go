@@ -136,16 +136,16 @@ func (e AckAction) Valid() bool {
 
 // Defines values for AiRole.
 const (
-	Assistant AiRole = "assistant"
-	User      AiRole = "user"
+	AiRoleAssistant AiRole = "assistant"
+	AiRoleUser      AiRole = "user"
 )
 
 // Valid indicates whether the value is a known member of the AiRole enum.
 func (e AiRole) Valid() bool {
 	switch e {
-	case Assistant:
+	case AiRoleAssistant:
 		return true
-	case User:
+	case AiRoleUser:
 		return true
 	default:
 		return false
@@ -224,6 +224,24 @@ func (e BreakerState) Valid() bool {
 	}
 }
 
+// Defines values for EditorialChannel.
+const (
+	EditorialChannelAnime EditorialChannel = "anime"
+	EditorialChannelManga EditorialChannel = "manga"
+)
+
+// Valid indicates whether the value is a known member of the EditorialChannel enum.
+func (e EditorialChannel) Valid() bool {
+	switch e {
+	case EditorialChannelAnime:
+		return true
+	case EditorialChannelManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EditorialMode.
 const (
 	Auto      EditorialMode = "auto"
@@ -247,16 +265,26 @@ func (e EditorialMode) Valid() bool {
 
 // Defines values for EditorialRubric.
 const (
-	EditorialRubricBinge      EditorialRubric = "binge"
-	EditorialRubricDetails    EditorialRubric = "details"
-	EditorialRubricFocus      EditorialRubric = "focus"
-	EditorialRubricHidden     EditorialRubric = "hidden"
-	EditorialRubricMicroscope EditorialRubric = "microscope"
-	EditorialRubricNews       EditorialRubric = "news"
-	EditorialRubricNote       EditorialRubric = "note"
-	EditorialRubricRecap      EditorialRubric = "recap"
-	EditorialRubricThoughts   EditorialRubric = "thoughts"
-	EditorialRubricWeekend    EditorialRubric = "weekend"
+	EditorialRubricBinge           EditorialRubric = "binge"
+	EditorialRubricDetails         EditorialRubric = "details"
+	EditorialRubricFocus           EditorialRubric = "focus"
+	EditorialRubricHidden          EditorialRubric = "hidden"
+	EditorialRubricMangaAfter      EditorialRubric = "manga_after"
+	EditorialRubricMangaChapters   EditorialRubric = "manga_chapters"
+	EditorialRubricMangaDetails    EditorialRubric = "manga_details"
+	EditorialRubricMangaHidden     EditorialRubric = "manga_hidden"
+	EditorialRubricMangaMicroscope EditorialRubric = "manga_microscope"
+	EditorialRubricMangaNews       EditorialRubric = "manga_news"
+	EditorialRubricMangaNote       EditorialRubric = "manga_note"
+	EditorialRubricMangaRecap      EditorialRubric = "manga_recap"
+	EditorialRubricMangaThoughts   EditorialRubric = "manga_thoughts"
+	EditorialRubricMangaWeekend    EditorialRubric = "manga_weekend"
+	EditorialRubricMicroscope      EditorialRubric = "microscope"
+	EditorialRubricNews            EditorialRubric = "news"
+	EditorialRubricNote            EditorialRubric = "note"
+	EditorialRubricRecap           EditorialRubric = "recap"
+	EditorialRubricThoughts        EditorialRubric = "thoughts"
+	EditorialRubricWeekend         EditorialRubric = "weekend"
 )
 
 // Valid indicates whether the value is a known member of the EditorialRubric enum.
@@ -269,6 +297,26 @@ func (e EditorialRubric) Valid() bool {
 	case EditorialRubricFocus:
 		return true
 	case EditorialRubricHidden:
+		return true
+	case EditorialRubricMangaAfter:
+		return true
+	case EditorialRubricMangaChapters:
+		return true
+	case EditorialRubricMangaDetails:
+		return true
+	case EditorialRubricMangaHidden:
+		return true
+	case EditorialRubricMangaMicroscope:
+		return true
+	case EditorialRubricMangaNews:
+		return true
+	case EditorialRubricMangaNote:
+		return true
+	case EditorialRubricMangaRecap:
+		return true
+	case EditorialRubricMangaThoughts:
+		return true
+	case EditorialRubricMangaWeekend:
 		return true
 	case EditorialRubricMicroscope:
 		return true
@@ -428,6 +476,27 @@ func (e EditorialState) Valid() bool {
 	}
 }
 
+// Defines values for InviteAnswer.
+const (
+	InviteAnswerContinue InviteAnswer = "continue"
+	InviteAnswerLater    InviteAnswer = "later"
+	InviteAnswerStart    InviteAnswer = "start"
+)
+
+// Valid indicates whether the value is a known member of the InviteAnswer enum.
+func (e InviteAnswer) Valid() bool {
+	switch e {
+	case InviteAnswerContinue:
+		return true
+	case InviteAnswerLater:
+		return true
+	case InviteAnswerStart:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Level.
 const (
 	LevelHistory Level = "history"
@@ -470,6 +539,24 @@ func (e Mascot) Valid() bool {
 	case Rei:
 		return true
 	case Yuki:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MediaType.
+const (
+	MediaTypeAnime MediaType = "anime"
+	MediaTypeManga MediaType = "manga"
+)
+
+// Valid indicates whether the value is a known member of the MediaType enum.
+func (e MediaType) Valid() bool {
+	switch e {
+	case MediaTypeAnime:
+		return true
+	case MediaTypeManga:
 		return true
 	default:
 		return false
@@ -797,6 +884,48 @@ func (e StoryStatus) Valid() bool {
 	}
 }
 
+// Defines values for SupportState.
+const (
+	SupportStateContinued SupportState = "continued"
+	SupportStateSpam      SupportState = "spam"
+	SupportStateStarted   SupportState = "started"
+)
+
+// Valid indicates whether the value is a known member of the SupportState enum.
+func (e SupportState) Valid() bool {
+	switch e {
+	case SupportStateContinued:
+		return true
+	case SupportStateSpam:
+		return true
+	case SupportStateStarted:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SupportStatus.
+const (
+	SupportStatusClosed SupportStatus = "closed"
+	SupportStatusOpen   SupportStatus = "open"
+	SupportStatusSpam   SupportStatus = "spam"
+)
+
+// Valid indicates whether the value is a known member of the SupportStatus enum.
+func (e SupportStatus) Valid() bool {
+	switch e {
+	case SupportStatusClosed:
+		return true
+	case SupportStatusOpen:
+		return true
+	case SupportStatusSpam:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Tag.
 const (
 	Fresh     Tag = "fresh"
@@ -842,6 +971,396 @@ func (e Verdict) Valid() bool {
 	}
 }
 
+// Defines values for VisitEvent0Kind.
+const (
+	View VisitEvent0Kind = "view"
+)
+
+// Valid indicates whether the value is a known member of the VisitEvent0Kind enum.
+func (e VisitEvent0Kind) Valid() bool {
+	switch e {
+	case View:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for VisitEvent1Kind.
+const (
+	Time VisitEvent1Kind = "time"
+)
+
+// Valid indicates whether the value is a known member of the VisitEvent1Kind enum.
+func (e VisitEvent1Kind) Valid() bool {
+	switch e {
+	case Time:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AchievementTitlesParamsMedia.
+const (
+	AchievementTitlesParamsMediaAnime AchievementTitlesParamsMedia = "anime"
+	AchievementTitlesParamsMediaManga AchievementTitlesParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the AchievementTitlesParamsMedia enum.
+func (e AchievementTitlesParamsMedia) Valid() bool {
+	switch e {
+	case AchievementTitlesParamsMediaAnime:
+		return true
+	case AchievementTitlesParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminVisitsParamsWho.
+const (
+	AdminVisitsParamsWhoGuest AdminVisitsParamsWho = "guest"
+	AdminVisitsParamsWhoUser  AdminVisitsParamsWho = "user"
+)
+
+// Valid indicates whether the value is a known member of the AdminVisitsParamsWho enum.
+func (e AdminVisitsParamsWho) Valid() bool {
+	switch e {
+	case AdminVisitsParamsWhoGuest:
+		return true
+	case AdminVisitsParamsWhoUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminVisitReportParamsWho.
+const (
+	AdminVisitReportParamsWhoGuest AdminVisitReportParamsWho = "guest"
+	AdminVisitReportParamsWhoUser  AdminVisitReportParamsWho = "user"
+)
+
+// Valid indicates whether the value is a known member of the AdminVisitReportParamsWho enum.
+func (e AdminVisitReportParamsWho) Valid() bool {
+	switch e {
+	case AdminVisitReportParamsWhoGuest:
+		return true
+	case AdminVisitReportParamsWhoUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SearchSourceParamsMedia.
+const (
+	SearchSourceParamsMediaAnime SearchSourceParamsMedia = "anime"
+	SearchSourceParamsMediaManga SearchSourceParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the SearchSourceParamsMedia enum.
+func (e SearchSourceParamsMedia) Valid() bool {
+	switch e {
+	case SearchSourceParamsMediaAnime:
+		return true
+	case SearchSourceParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetSourceTitleParamsMedia.
+const (
+	GetSourceTitleParamsMediaAnime GetSourceTitleParamsMedia = "anime"
+	GetSourceTitleParamsMediaManga GetSourceTitleParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetSourceTitleParamsMedia enum.
+func (e GetSourceTitleParamsMedia) Valid() bool {
+	switch e {
+	case GetSourceTitleParamsMediaAnime:
+		return true
+	case GetSourceTitleParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiaryActivityParamsMedia.
+const (
+	DiaryActivityParamsMediaAnime DiaryActivityParamsMedia = "anime"
+	DiaryActivityParamsMediaManga DiaryActivityParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the DiaryActivityParamsMedia enum.
+func (e DiaryActivityParamsMedia) Valid() bool {
+	switch e {
+	case DiaryActivityParamsMediaAnime:
+		return true
+	case DiaryActivityParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListDiaryEntriesParamsMedia.
+const (
+	ListDiaryEntriesParamsMediaAnime ListDiaryEntriesParamsMedia = "anime"
+	ListDiaryEntriesParamsMediaManga ListDiaryEntriesParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the ListDiaryEntriesParamsMedia enum.
+func (e ListDiaryEntriesParamsMedia) Valid() bool {
+	switch e {
+	case ListDiaryEntriesParamsMediaAnime:
+		return true
+	case ListDiaryEntriesParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetDiaryFacetsParamsMedia.
+const (
+	GetDiaryFacetsParamsMediaAnime GetDiaryFacetsParamsMedia = "anime"
+	GetDiaryFacetsParamsMediaManga GetDiaryFacetsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetDiaryFacetsParamsMedia enum.
+func (e GetDiaryFacetsParamsMedia) Valid() bool {
+	switch e {
+	case GetDiaryFacetsParamsMediaAnime:
+		return true
+	case GetDiaryFacetsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListDiaryGroupsParamsMedia.
+const (
+	ListDiaryGroupsParamsMediaAnime ListDiaryGroupsParamsMedia = "anime"
+	ListDiaryGroupsParamsMediaManga ListDiaryGroupsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the ListDiaryGroupsParamsMedia enum.
+func (e ListDiaryGroupsParamsMedia) Valid() bool {
+	switch e {
+	case ListDiaryGroupsParamsMediaAnime:
+		return true
+	case ListDiaryGroupsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiaryStatsParamsMedia.
+const (
+	DiaryStatsParamsMediaAnime DiaryStatsParamsMedia = "anime"
+	DiaryStatsParamsMediaManga DiaryStatsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the DiaryStatsParamsMedia enum.
+func (e DiaryStatsParamsMedia) Valid() bool {
+	switch e {
+	case DiaryStatsParamsMediaAnime:
+		return true
+	case DiaryStatsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiarySummaryParamsMedia.
+const (
+	DiarySummaryParamsMediaAnime DiarySummaryParamsMedia = "anime"
+	DiarySummaryParamsMediaManga DiarySummaryParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the DiarySummaryParamsMedia enum.
+func (e DiarySummaryParamsMedia) Valid() bool {
+	switch e {
+	case DiarySummaryParamsMediaAnime:
+		return true
+	case DiarySummaryParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetFriendDiaryParamsMedia.
+const (
+	GetFriendDiaryParamsMediaAnime GetFriendDiaryParamsMedia = "anime"
+	GetFriendDiaryParamsMediaManga GetFriendDiaryParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetFriendDiaryParamsMedia enum.
+func (e GetFriendDiaryParamsMedia) Valid() bool {
+	switch e {
+	case GetFriendDiaryParamsMediaAnime:
+		return true
+	case GetFriendDiaryParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetFriendHistoryParamsMedia.
+const (
+	GetFriendHistoryParamsMediaAnime GetFriendHistoryParamsMedia = "anime"
+	GetFriendHistoryParamsMediaManga GetFriendHistoryParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetFriendHistoryParamsMedia enum.
+func (e GetFriendHistoryParamsMedia) Valid() bool {
+	switch e {
+	case GetFriendHistoryParamsMediaAnime:
+		return true
+	case GetFriendHistoryParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetFriendProfileParamsMedia.
+const (
+	GetFriendProfileParamsMediaAnime GetFriendProfileParamsMedia = "anime"
+	GetFriendProfileParamsMediaManga GetFriendProfileParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetFriendProfileParamsMedia enum.
+func (e GetFriendProfileParamsMedia) Valid() bool {
+	switch e {
+	case GetFriendProfileParamsMediaAnime:
+		return true
+	case GetFriendProfileParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetMyProfileParamsMedia.
+const (
+	GetMyProfileParamsMediaAnime GetMyProfileParamsMedia = "anime"
+	GetMyProfileParamsMediaManga GetMyProfileParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetMyProfileParamsMedia enum.
+func (e GetMyProfileParamsMedia) Valid() bool {
+	switch e {
+	case GetMyProfileParamsMediaAnime:
+		return true
+	case GetMyProfileParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecommendationsParamsMedia.
+const (
+	GetRecommendationsParamsMediaAnime GetRecommendationsParamsMedia = "anime"
+	GetRecommendationsParamsMediaManga GetRecommendationsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetRecommendationsParamsMedia enum.
+func (e GetRecommendationsParamsMedia) Valid() bool {
+	switch e {
+	case GetRecommendationsParamsMediaAnime:
+		return true
+	case GetRecommendationsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetContinuationsParamsMedia.
+const (
+	GetContinuationsParamsMediaAnime GetContinuationsParamsMedia = "anime"
+	GetContinuationsParamsMediaManga GetContinuationsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetContinuationsParamsMedia enum.
+func (e GetContinuationsParamsMedia) Valid() bool {
+	switch e {
+	case GetContinuationsParamsMediaAnime:
+		return true
+	case GetContinuationsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ListRecommendationDismissedParamsMedia.
+const (
+	ListRecommendationDismissedParamsMediaAnime ListRecommendationDismissedParamsMedia = "anime"
+	ListRecommendationDismissedParamsMediaManga ListRecommendationDismissedParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the ListRecommendationDismissedParamsMedia enum.
+func (e ListRecommendationDismissedParamsMedia) Valid() bool {
+	switch e {
+	case ListRecommendationDismissedParamsMediaAnime:
+		return true
+	case ListRecommendationDismissedParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetRecommendationFacetsParamsMedia.
+const (
+	GetRecommendationFacetsParamsMediaAnime GetRecommendationFacetsParamsMedia = "anime"
+	GetRecommendationFacetsParamsMediaManga GetRecommendationFacetsParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetRecommendationFacetsParamsMedia enum.
+func (e GetRecommendationFacetsParamsMedia) Valid() bool {
+	switch e {
+	case GetRecommendationFacetsParamsMediaAnime:
+		return true
+	case GetRecommendationFacetsParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetPublicTitlePageParamsMedia.
+const (
+	GetPublicTitlePageParamsMediaAnime GetPublicTitlePageParamsMedia = "anime"
+	GetPublicTitlePageParamsMediaManga GetPublicTitlePageParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the GetPublicTitlePageParamsMedia enum.
+func (e GetPublicTitlePageParamsMedia) Valid() bool {
+	switch e {
+	case GetPublicTitlePageParamsMediaAnime:
+		return true
+	case GetPublicTitlePageParamsMediaManga:
+		return true
+	default:
+		return false
+	}
+}
+
 // AcceptResult defines model for AcceptResult.
 type AcceptResult struct {
 	// Created `false` — вы уже были друзьями, ничего не изменилось.
@@ -854,7 +1373,7 @@ type Achievement struct {
 	// Artwork SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`.
 	Artwork string `json:"artwork"`
 
-	// ArtworkUrl Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
+	// ArtworkUrl Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
 	ArtworkUrl *string `json:"artwork_url"`
 
 	// Code Для закрытого секрета — нейтральный ключ `secret_<n>`.
@@ -985,10 +1504,18 @@ type AddAllResult struct {
 // AddFromSource defines model for AddFromSource.
 type AddFromSource struct {
 	// ExternalId Идентификатор тайтла у источника (из результата поиска).
-	ExternalId string  `json:"external_id"`
-	Note       *string `json:"note"`
-	Progress   *int32  `json:"progress"`
-	Rating     *int32  `json:"rating"`
+	ExternalId string `json:"external_id"`
+
+	// Media Что добавляем; по умолчанию аниме. У источника номера аниме и манги пересекаются, поэтому вид надо назвать.
+	Media *MediaType `json:"media,omitempty"`
+	Note  *string    `json:"note"`
+
+	// Progress Просмотрено серий; у манги — прочитано глав.
+	Progress *int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов (только манга).
+	ProgressVolumes *int32 `json:"progress_volumes"`
+	Rating          *int32 `json:"rating"`
 
 	// Source Код источника из `GET /v1/catalog/sources`.
 	Source string  `json:"source"`
@@ -1104,6 +1631,41 @@ type AiTurn struct {
 	// Seal Подпись из ответа (`seal`): у ответа маскота обязательна, без неё пара «вопрос — ответ» в разговор не попадает.
 	Seal *string `json:"seal"`
 	Text string  `json:"text"`
+}
+
+// AnimeCoverage Какие главы рассказало аниме. Данные MangaUpdates: показываем со ссылкой `url`.
+type AnimeCoverage struct {
+	// Differs Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё.
+	Differs  bool      `json:"differs"`
+	From     *float64  `json:"from"`
+	InSeason *InSeason `json:"in_season"`
+
+	// Next С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
+	Next *float64 `json:"next"`
+
+	// To Глава, на которой аниме остановилось; `null` — известен только том.
+	To *float64 `json:"to"`
+
+	// Total Сколько глав всего: у завершённой — итог, у выходящей — последняя известная.
+	Total  *int32  `json:"total"`
+	Url    *string `json:"url"`
+	Volume *int32  `json:"volume"`
+}
+
+// AnimeSource Манга (манхва, ранобэ), по которой снято аниме.
+type AnimeSource struct {
+	Coverage *AnimeCoverage `json:"coverage"`
+
+	// InDiary Уже есть в дневнике пользователя.
+	InDiary bool `json:"in_diary"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// AnswerInvite defines model for AnswerInvite.
+type AnswerInvite struct {
+	Answer InviteAnswer `json:"answer"`
 }
 
 // Appearance defines model for Appearance.
@@ -1350,6 +1912,8 @@ type BotEvent string
 
 // BotInfo defines model for BotInfo.
 type BotInfo struct {
+	// AppUrl Ссылка, открывающая миниапп бота (`https://t.me/<username>?startapp`); пусто, если миниапп не включён.
+	AppUrl      *string `json:"app_url"`
 	Code        string  `json:"code"`
 	Description *string `json:"description"`
 	Name        string  `json:"name"`
@@ -1591,9 +2155,12 @@ type Continuations struct {
 type CreateEntry struct {
 	Note     *string `json:"note"`
 	Progress *int32  `json:"progress"`
-	Rating   *int32  `json:"rating"`
-	Status   *Status `json:"status"`
-	TitleId  int64   `json:"title_id"`
+
+	// ProgressVolumes Прочитано томов (только манга).
+	ProgressVolumes *int32  `json:"progress_volumes"`
+	Rating          *int32  `json:"rating"`
+	Status          *Status `json:"status"`
+	TitleId         int64   `json:"title_id"`
 }
 
 // CreateInvite defines model for CreateInvite.
@@ -1899,6 +2466,9 @@ type EditorialAccepted struct {
 	Accepted bool `json:"accepted"`
 }
 
+// EditorialChannel defines model for EditorialChannel.
+type EditorialChannel string
+
 // EditorialFact defines model for EditorialFact.
 type EditorialFact struct {
 	Fact string `json:"fact"`
@@ -1921,8 +2491,11 @@ type EditorialMode string
 
 // EditorialNote defines model for EditorialNote.
 type EditorialNote struct {
-	Author   *string `json:"author"`
-	Headline string  `json:"headline"`
+	Author *string `json:"author"`
+
+	// Channel В какой канал.
+	Channel  *EditorialChannel `json:"channel,omitempty"`
+	Headline string            `json:"headline"`
 
 	// Section Раздел: заголовок обложки.
 	Section NoteSection `json:"section"`
@@ -2194,10 +2767,18 @@ type Entry struct {
 	// CompletedNow Истинно только в ответе на запрос, который перевёл запись в `completed` (бот предлагает оценку).
 	CompletedNow bool       `json:"completed_now"`
 	FinishedAt   *time.Time `json:"finished_at"`
-	Note         *string    `json:"note"`
-	Progress     int32      `json:"progress"`
-	Rating       *int32     `json:"rating"`
-	StartedAt    *time.Time `json:"started_at"`
+
+	// KnownChapters Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+	KnownChapters *int32  `json:"known_chapters"`
+	Note          *string `json:"note"`
+
+	// Progress Просмотрено серий; у манги — прочитано глав.
+	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; поля нет — это аниме.
+	ProgressVolumes *int32     `json:"progress_volumes"`
+	Rating          *int32     `json:"rating"`
+	StartedAt       *time.Time `json:"started_at"`
 
 	// Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
 	Status Status `json:"status"`
@@ -2212,11 +2793,17 @@ type EntryData struct {
 	AdvisedBy  *Mascot    `json:"advised_by"`
 	FinishedAt *time.Time `json:"finished_at"`
 
+	// KnownChapters Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+	KnownChapters *int32 `json:"known_chapters"`
+
 	// Note До 1000 символов.
 	Note *string `json:"note"`
 
-	// Progress На какой серии пользователь остановился.
+	// Progress На какой серии (у манги — главе) пользователь остановился.
 	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; поля нет — это аниме.
+	ProgressVolumes *int32 `json:"progress_volumes"`
 
 	// Rating 1..10; `null`, если не оценено. У `planned` оценки не бывает.
 	Rating    *int32     `json:"rating"`
@@ -2505,8 +3092,11 @@ type FranchiseCoverage struct {
 // FranchiseGroup Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
 // тайтл без франшизы — группа из одного тайтла (`group_key = null`). Порядок — по первому появлению на странице.
 type FranchiseGroup struct {
-	ExternalId string  `json:"external_id"`
-	GroupKey   *string `json:"group_key"`
+	ExternalId string `json:"external_id"`
+
+	// FranchiseId Франшиза каталога, если искали в каталоге: состав открывается по ней.
+	FranchiseId *int64  `json:"franchise_id"`
+	GroupKey    *string `json:"group_key"`
 
 	// InDiary Сколько из них уже в дневнике.
 	InDiary int64 `json:"in_diary"`
@@ -2679,7 +3269,11 @@ type FriendDiary struct {
 
 // FriendEntry defines model for FriendEntry.
 type FriendEntry struct {
+	// Progress Серия, у манги — глава.
 	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; только у манги.
+	ProgressVolumes *int32 `json:"progress_volumes"`
 
 	// Rating Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.
 	Rating *int32 `json:"rating"`
@@ -2876,10 +3470,13 @@ type ImportJob struct {
 	Added     int32     `json:"added"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
+	// Error Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`, `internal_error` (сбой у нас); у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
 	Error      *string            `json:"error"`
 	FinishedAt *time.Time         `json:"finished_at"`
 	Id         openapi_types.UUID `json:"id"`
+
+	// Media Чей список: `anime` или `manga`. У файла раздел определяется по нему самому.
+	Media MediaType `json:"media"`
 
 	// NotFound Нет в каталоге и на Shikimori.
 	NotFound int32 `json:"not_found"`
@@ -2905,6 +3502,15 @@ type ImportJob struct {
 	Username string `json:"username"`
 }
 
+// InSeason То же место, но со счётом глав внутри сезонов: так их нумеруют у части манхвы и сам источник, и читалки.
+type InSeason struct {
+	From *SeasonPlace `json:"from"`
+	Next *SeasonPlace `json:"next"`
+
+	// To Глава внутри сезона манхвы; пролог — нулевая.
+	To SeasonPlace `json:"to"`
+}
+
 // IncomingShare defines model for IncomingShare.
 type IncomingShare struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -2915,6 +3521,18 @@ type IncomingShare struct {
 
 	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 	Title TitleBrief `json:"title"`
+}
+
+// InviteAnswer defines model for InviteAnswer.
+type InviteAnswer string
+
+// InviteAnswered defines model for InviteAnswered.
+type InviteAnswered struct {
+	Entry *Entry `json:"entry"`
+
+	// Line Ответ маскота и запись о манге; пусто после «не сейчас».
+	Line   *string `json:"line"`
+	Mascot *Mascot `json:"mascot"`
 }
 
 // InviteCreated defines model for InviteCreated.
@@ -2971,6 +3589,18 @@ type InvoiceRequest struct {
 type KindCount struct {
 	Count int64   `json:"count"`
 	Kind  *string `json:"kind"`
+}
+
+// LatestChapter Последняя официально вышедшая глава на английском.
+type LatestChapter struct {
+	// At Когда источник её записал.
+	At time.Time `json:"at"`
+
+	// Number Номер; дробный у дополнительных глав (57.5).
+	Number float64 `json:"number"`
+
+	// Url Страница серии на MangaUpdates: источник данных обязательно показываем со ссылкой.
+	Url *string `json:"url"`
 }
 
 // Level Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
@@ -3045,6 +3675,29 @@ type LlmUsage struct {
 	Total    LlmSpend          `json:"total"`
 }
 
+// MangaBrief Что есть только у манги.
+type MangaBrief struct {
+	// ChaptersTotal Глав всего; пусто — неизвестно (обычно у выходящей).
+	ChaptersTotal *int32 `json:"chapters_total"`
+	VolumesTotal  *int32 `json:"volumes_total"`
+}
+
+// MangaInvite defines model for MangaInvite.
+type MangaInvite struct {
+	// FromStart Аниме разошлось с первоисточником: главным стоит предложить чтение с начала.
+	FromStart bool   `json:"from_start"`
+	Line      string `json:"line"`
+
+	// MangaId К какой манге зовёт: первая в `adapted_from`.
+	MangaId int64 `json:"manga_id"`
+
+	// Mascot Маскот.
+	Mascot Mascot `json:"mascot"`
+
+	// Next С какой главы предлагает читать; `null` — известен только том, остаётся добавить мангу и читать с начала.
+	Next *float64 `json:"next"`
+}
+
 // ManualCards defines model for ManualCards.
 type ManualCards struct {
 	// Count Сколько карточек в этой порции.
@@ -3061,6 +3714,9 @@ type ManualCards struct {
 type ManualImport struct {
 	// Label Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`.
 	Label *string `json:"label"`
+
+	// Media Раздел, к которому относится ответ; без значения — аниме.
+	Media *MediaType `json:"media,omitempty"`
 
 	// Text Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив).
 	Text string `json:"text"`
@@ -3136,6 +3792,15 @@ type MatchedTag struct {
 	Bucket *string `json:"bucket"`
 	Key    string  `json:"key"`
 	Ru     string  `json:"ru"`
+}
+
+// MediaType Что за произведение: колонка `media_type` каталога.
+type MediaType string
+
+// MiniAppLoginBody Данные запуска миниаппа, как их передал Telegram.
+type MiniAppLoginBody struct {
+	// InitData Строка `initData` целиком: подпись покрывает все её поля.
+	InitData string `json:"init_data"`
 }
 
 // MissingNote defines model for MissingNote.
@@ -3297,10 +3962,13 @@ type PasskeyView struct {
 type PatchEntry struct {
 	Note *string `json:"note"`
 
-	// Progress На какой серии пользователь остановился (целевое значение, а не «+1»).
-	Progress *int32  `json:"progress"`
-	Rating   *int32  `json:"rating"`
-	Status   *Status `json:"status"`
+	// Progress На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
+	Progress *int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов (только манга); из главы не выводится.
+	ProgressVolumes *int32  `json:"progress_volumes"`
+	Rating          *int32  `json:"rating"`
+	Status          *Status `json:"status"`
 }
 
 // PatchProfile defines model for PatchProfile.
@@ -3616,7 +4284,7 @@ type ProfileStats struct {
 	AverageRating *float64 `json:"average_rating"`
 	Completed     int64    `json:"completed"`
 
-	// Episodes Отмеченных серий всего.
+	// Episodes Отмеченных серий всего; у манги — глав.
 	Episodes int64 `json:"episodes"`
 
 	// Rated Оценённых тайтлов и средняя оценка (только с уровня `ratings`).
@@ -3881,6 +4549,16 @@ type PutSubscription struct {
 	WithDub *bool `json:"with_dub"`
 }
 
+// PutSupportStatus defines model for PutSupportStatus.
+type PutSupportStatus struct {
+	Status SupportStatus `json:"status"`
+}
+
+// PutSupportTopic defines model for PutSupportTopic.
+type PutSupportTopic struct {
+	TopicId int64 `json:"topic_id"`
+}
+
 // PutTagReview defines model for PutTagReview.
 type PutTagReview struct {
 	// Missing Чего не хватает (до 500 знаков).
@@ -4032,6 +4710,9 @@ type Recommendation struct {
 	// MatchedTags Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
 	MatchedTags []MatchedTag `json:"matched_tags"`
 
+	// OriginalOf Манга: аниме вашего дневника с той же историей (обычно экранизация).
+	OriginalOf *string `json:"original_of"`
+
 	// SimilarTo Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет.
 	SimilarTo []string `json:"similar_to"`
 
@@ -4114,6 +4795,9 @@ type RefundResult struct {
 
 // RegisterSelf defines model for RegisterSelf.
 type RegisterSelf struct {
+	// MiniApp Включён ли главный миниапп (`has_main_web_app` из getMe).
+	MiniApp *bool `json:"mini_app,omitempty"`
+
 	// Username Telegram username бота без @ (результат getMe).
 	Username string `json:"username"`
 }
@@ -4203,7 +4887,7 @@ type RuleView struct {
 	// Artwork Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`).
 	Artwork string `json:"artwork"`
 
-	// ArtworkUrl Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+	// ArtworkUrl Картинка с загруженной иконкой (допишите `&size=`); путь админского маршрута.
 	ArtworkUrl *string         `json:"artwork_url"`
 	Code       string          `json:"code"`
 	Condition  string          `json:"condition"`
@@ -4283,7 +4967,7 @@ type ScheduleKind string
 
 // SchedulePlan defines model for SchedulePlan.
 type SchedulePlan struct {
-	Digest DigestPlan `json:"digest"`
+	Digest *DigestPlan `json:"digest"`
 
 	// PausedUntil Пауза всего канала до этого дня включительно: новые выпуски не собираются.
 	PausedUntil *openapi_types.Date `json:"paused_until"`
@@ -4295,6 +4979,8 @@ type SchedulePlan struct {
 
 // SearchItem defines model for SearchItem.
 type SearchItem struct {
+	// ChaptersTotal Глав и томов (только манга).
+	ChaptersTotal *int32 `json:"chapters_total"`
 	EpisodesAired int32  `json:"episodes_aired"`
 	EpisodesTotal *int32 `json:"episodes_total"`
 
@@ -4315,6 +5001,7 @@ type SearchItem struct {
 	// ReleaseStatus `anons`, `ongoing`, `released`.
 	ReleaseStatus string   `json:"release_status"`
 	Score         *float64 `json:"score"`
+	VolumesTotal  *int32   `json:"volumes_total"`
 	Year          *int32   `json:"year"`
 }
 
@@ -4334,6 +5021,12 @@ type SearchPage struct {
 
 // SearchStatus defines model for SearchStatus.
 type SearchStatus string
+
+// SeasonPlace Глава внутри сезона манхвы; пролог — нулевая.
+type SeasonPlace struct {
+	Chapter float64 `json:"chapter"`
+	Season  int32   `json:"season"`
+}
 
 // SecretDetails defines model for SecretDetails.
 type SecretDetails struct {
@@ -4401,7 +5094,7 @@ type ShelfItem struct {
 	// Artwork SVG в base64 без префикса (у награды с загруженной иконкой только рамка).
 	Artwork string `json:"artwork"`
 
-	// ArtworkUrl Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024).
+	// ArtworkUrl Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024).
 	ArtworkUrl *string `json:"artwork_url"`
 	Code       string  `json:"code"`
 
@@ -4468,12 +5161,13 @@ type SourceCard struct {
 	GroupKey *string  `json:"group_key"`
 
 	// ImageUrl Адрес изображения источника, только если политика разрешает показ.
-	ImageUrl *string   `json:"image_url"`
-	InDiary  *Status   `json:"in_diary"`
-	Kind     *string   `json:"kind"`
-	Names    []HitName `json:"names"`
+	ImageUrl *string     `json:"image_url"`
+	InDiary  *Status     `json:"in_diary"`
+	Kind     *string     `json:"kind"`
+	Manga    *MangaBrief `json:"manga"`
+	Names    []HitName   `json:"names"`
 
-	// ReleaseStatus `anons`, `ongoing`, `released` (если источник сообщил).
+	// ReleaseStatus `anons`, `ongoing`, `released`, у манги ещё `paused` и `discontinued` (если источник сообщил).
 	ReleaseStatus *string  `json:"release_status"`
 	Score         *float64 `json:"score"`
 	Source        string   `json:"source"`
@@ -4513,10 +5207,11 @@ type SourceHit struct {
 	GroupKey *string `json:"group_key"`
 
 	// ImageUrl Адрес изображения источника, только если политика разрешает показ (`images`).
-	ImageUrl *string   `json:"image_url"`
-	InDiary  *Status   `json:"in_diary"`
-	Kind     *string   `json:"kind"`
-	Names    []HitName `json:"names"`
+	ImageUrl *string     `json:"image_url"`
+	InDiary  *Status     `json:"in_diary"`
+	Kind     *string     `json:"kind"`
+	Manga    *MangaBrief `json:"manga"`
+	Names    []HitName   `json:"names"`
 
 	// SideStory Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
 	// франшизы (`source-franchise`); в результатах поиска всегда `false`.
@@ -4541,6 +5236,9 @@ type SourceInfo struct {
 	// Images Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает).
 	Images bool `json:"images"`
 
+	// Manga Есть ли у источника каталог манги (и включена ли манга).
+	Manga bool `json:"manga"`
+
 	// Name Официальное название источника (данные, а не оформление).
 	Name string `json:"name"`
 
@@ -4556,8 +5254,14 @@ type SourceInfo struct {
 
 // SourceList defines model for SourceList.
 type SourceList struct {
-	// DefaultSource Источник по умолчанию (`null`, если список пуст).
+	// Chapters Источник вышедших глав включён: у манги есть уведомления о новых главах.
+	Chapters bool `json:"chapters"`
+
+	// DefaultSource Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.
 	DefaultSource *string `json:"default_source"`
+
+	// Manga Манга включена: экраны показывают раздел «Манга».
+	Manga bool `json:"manga"`
 
 	// Sources Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу).
 	Sources []SourceInfo `json:"sources"`
@@ -4580,9 +5284,11 @@ type SourceSearchPage struct {
 	RetryAfterSecs *int64 `json:"retry_after_secs"`
 
 	// Retryable Стоит ли повторить запрос позже.
-	Retryable bool         `json:"retryable"`
-	Source    string       `json:"source"`
-	Status    SearchStatus `json:"status"`
+	Retryable bool `json:"retryable"`
+
+	// Source Где искали: код источника или `catalog`. С ним запрашивают следующие страницы.
+	Source string       `json:"source"`
+	Status SearchStatus `json:"status"`
 }
 
 // StartBatch defines model for StartBatch.
@@ -4592,6 +5298,9 @@ type StartBatch struct {
 
 	// Limit Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
 	Limit *int64 `json:"limit"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `json:"media,omitempty"`
 
 	// Model Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами.
 	Model string `json:"model"`
@@ -4605,6 +5314,9 @@ type StartBatch struct {
 
 // StartImport defines model for StartImport.
 type StartImport struct {
+	// Media Какой список переносить: `anime` (по умолчанию) или `manga` (умеет Shikimori).
+	Media *MediaType `json:"media,omitempty"`
+
 	// Source Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`, `yummyanime`).
 	Source string `json:"source"`
 
@@ -4636,10 +5348,10 @@ type Stats struct {
 	ByMonth  []MonthPoint `json:"by_month"`
 	ByStatus StatusCounts `json:"by_status"`
 
-	// Episodes Просмотрено серий.
+	// Episodes Просмотрено серий; у манги — прочитано глав.
 	Episodes int64 `json:"episodes"`
 
-	// Minutes Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+	// Minutes Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога. У манги всегда ноль: сколько читают главу, источники не знают.
 	Minutes int64 `json:"minutes"`
 
 	// MinutesIsEstimate Всегда `true`: время считается приблизительно.
@@ -4654,6 +5366,9 @@ type Stats struct {
 
 	// Total Тайтлов в выборке периода.
 	Total int64 `json:"total"`
+
+	// Volumes Прочитано томов; только у манги, у аниме поля нет.
+	Volumes *int64 `json:"volumes"`
 }
 
 // Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
@@ -4792,6 +5507,55 @@ type Summary struct {
 
 	// Used Сколько записей занято по счётчику лимита.
 	Used int64 `json:"used"`
+}
+
+// SupportAnswer Сообщение команды: в каком топике оно написано и на что отвечает.
+type SupportAnswer struct {
+	ReplyTo *int64 `json:"reply_to"`
+	TopicId *int64 `json:"topic_id"`
+}
+
+// SupportPerson Что показать команде в карточке нового топика.
+type SupportPerson struct {
+	// Anime Сколько записей в дневнике: аниме и манга.
+	Anime    int64     `json:"anime"`
+	Manga    int64     `json:"manga"`
+	PlanName string    `json:"plan_name"`
+	Since    time.Time `json:"since"`
+}
+
+// SupportPost defines model for SupportPost.
+type SupportPost struct {
+	// MessageId Копия в топике.
+	MessageId int64 `json:"message_id"`
+
+	// UserMessageId Сообщение человека в личке с ботом.
+	UserMessageId int64 `json:"user_message_id"`
+}
+
+// SupportRecipient Кому передать ответ команды.
+type SupportRecipient struct {
+	Language   string `json:"language"`
+	TelegramId int64  `json:"telegram_id"`
+
+	// UserMessageId Сообщение человека, на которое отвечают; пусто — ответ не на конкретное сообщение.
+	UserMessageId *int64 `json:"user_message_id"`
+}
+
+// SupportState defines model for SupportState.
+type SupportState string
+
+// SupportStatus defines model for SupportStatus.
+type SupportStatus string
+
+// SupportThread defines model for SupportThread.
+type SupportThread struct {
+	// Person Что показать команде в карточке нового топика.
+	Person SupportPerson `json:"person"`
+	State  SupportState  `json:"state"`
+
+	// TopicId Топик человека; пусто — его ещё нет, бот создаёт его и сообщает номер.
+	TopicId *int64 `json:"topic_id"`
 }
 
 // SystemInfo defines model for SystemInfo.
@@ -5116,14 +5880,15 @@ type TitleBrief struct {
 	EpisodesTotal *int32 `json:"episodes_total"`
 
 	// FranchiseId Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы (заполняется при выдаче).
-	FranchiseId *int64  `json:"franchise_id"`
-	Id          int64   `json:"id"`
-	Kind        *string `json:"kind"`
-	Name        string  `json:"name"`
-	NameOrig    string  `json:"name_orig"`
-	PosterUrl   *string `json:"poster_url"`
+	FranchiseId *int64      `json:"franchise_id"`
+	Id          int64       `json:"id"`
+	Kind        *string     `json:"kind"`
+	Manga       *MangaBrief `json:"manga"`
+	Name        string      `json:"name"`
+	NameOrig    string      `json:"name_orig"`
+	PosterUrl   *string     `json:"poster_url"`
 
-	// ReleaseStatus `anons`, `ongoing`, `released`.
+	// ReleaseStatus `anons`, `ongoing`, `released`; у манги ещё `paused` и `discontinued`.
 	ReleaseStatus string   `json:"release_status"`
 	Score         *float64 `json:"score"`
 
@@ -5141,9 +5906,10 @@ type TitleCard struct {
 	DubSubscribed bool `json:"dub_subscribed"`
 
 	// DubSubscriptionAvailable Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.
-	DubSubscriptionAvailable bool       `json:"dub_subscription_available"`
-	Entry                    *EntryData `json:"entry"`
-	Levels                   []TagBadge `json:"levels"`
+	DubSubscriptionAvailable bool         `json:"dub_subscription_available"`
+	Entry                    *EntryData   `json:"entry"`
+	Invite                   *MangaInvite `json:"invite"`
+	Levels                   []TagBadge   `json:"levels"`
 
 	// Tags Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок).
 	Tags  []TagBadge   `json:"tags"`
@@ -5152,6 +5918,9 @@ type TitleCard struct {
 
 // TitleDetails defines model for TitleDetails.
 type TitleDetails struct {
+	// AdaptedFrom Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен.
+	AdaptedFrom *[]AnimeSource `json:"adapted_from,omitempty"`
+
 	// AgeRating Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
 	AgeRating *string             `json:"age_rating"`
 	AiredOn   *openapi_types.Date `json:"aired_on"`
@@ -5167,13 +5936,15 @@ type TitleDetails struct {
 	EpisodesTotal *int32 `json:"episodes_total"`
 
 	// FranchiseId Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы.
-	FranchiseId *int64   `json:"franchise_id"`
-	Genres      []string `json:"genres"`
-	Id          int64    `json:"id"`
-	Kind        *string  `json:"kind"`
+	FranchiseId   *int64         `json:"franchise_id"`
+	Genres        []string       `json:"genres"`
+	Id            int64          `json:"id"`
+	Kind          *string        `json:"kind"`
+	LatestChapter *LatestChapter `json:"latest_chapter"`
 
 	// Links Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
 	Links    []TitleLink `json:"links"`
+	Manga    *MangaBrief `json:"manga"`
 	Name     string      `json:"name"`
 	NameOrig string      `json:"name_orig"`
 
@@ -5204,8 +5975,13 @@ type TitleFriend struct {
 	LinkId int64 `json:"link_id"`
 
 	// Name Как человек называется у друзей: его alias, иначе имя из хаба.
-	Name     string `json:"name"`
-	Progress int32  `json:"progress"`
+	Name string `json:"name"`
+
+	// Progress Серия, у манги — глава.
+	Progress int32 `json:"progress"`
+
+	// ProgressVolumes Прочитано томов; только у манги.
+	ProgressVolumes *int32 `json:"progress_volumes"`
 
 	// Rating Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
 	Rating *int32 `json:"rating"`
@@ -5241,7 +6017,7 @@ type TitleNotify struct {
 	Subscribed bool           `json:"subscribed"`
 	TitleId    int64          `json:"title_id"`
 
-	// UnavailableReason Почему нельзя: `finished` (тайтл завершён) или `not_found`.
+	// UnavailableReason Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`.
 	UnavailableReason *string `json:"unavailable_reason"`
 	WithDub           bool    `json:"with_dub"`
 }
@@ -5384,6 +6160,236 @@ type VibixSettings struct {
 	PageSize     int32 `json:"page_size"`
 }
 
+// VisitBody defines model for VisitBody.
+type VisitBody struct {
+	// App Сайт открыт миниаппом Telegram: в отчётах вместо браузера стоит Telegram.
+	App    *bool        `json:"app,omitempty"`
+	Events []VisitEvent `json:"events"`
+
+	// From Метка из ссылки (`?from=`).
+	From *string `json:"from"`
+
+	// Referrer Откуда пришли (`document.referrer`); сохраняется только имя сайта.
+	Referrer *string `json:"referrer"`
+}
+
+// VisitChoice Считаем ли посещения этого браузера.
+type VisitChoice struct {
+	Counted bool `json:"counted"`
+
+	// KeepDays Сколько дней хранятся подробности.
+	KeepDays int32 `json:"keep_days"`
+
+	// SupportUrl Куда написать о данных и по любым вопросам: бот хаба, сразу на вводе вопроса. Пусто — поддержка не настроена.
+	SupportUrl *string `json:"support_url"`
+}
+
+// VisitChoiceBody defines model for VisitChoiceBody.
+type VisitChoiceBody struct {
+	Counted bool `json:"counted"`
+}
+
+// VisitCohort Кто впервые пришёл на этой неделе и сколько из них было на сайте в следующие.
+type VisitCohort struct {
+	People int64 `json:"people"`
+
+	// Returned По неделям после первой; недели, которые ещё не наступили, в список не входят.
+	Returned []int64 `json:"returned"`
+
+	// Week Понедельник недели.
+	Week openapi_types.Date `json:"week"`
+}
+
+// VisitDay defines model for VisitDay.
+type VisitDay struct {
+	Day    openapi_types.Date `json:"day"`
+	Guests int64              `json:"guests"`
+	Users  int64              `json:"users"`
+	Views  int64              `json:"views"`
+	Visits int64              `json:"visits"`
+}
+
+// VisitDetails defines model for VisitDetails.
+type VisitDetails struct {
+	Hits []VisitHit `json:"hits"`
+
+	// Others Другие визиты того же посетителя, новые первыми.
+	Others []VisitRow `json:"others"`
+
+	// Total Сколько всего визитов посетителя хранится.
+	Total int64    `json:"total"`
+	Visit VisitRow `json:"visit"`
+}
+
+// VisitEvent Что случилось на странице.
+type VisitEvent struct {
+	union json.RawMessage
+}
+
+// VisitEvent0 Открыли страницу.
+type VisitEvent0 struct {
+	Kind VisitEvent0Kind `json:"kind"`
+	Path string          `json:"path"`
+}
+
+// VisitEvent0Kind defines model for VisitEvent.0.Kind.
+type VisitEvent0Kind string
+
+// VisitEvent1 Сколько секунд страницу смотрели с прошлого отчёта.
+type VisitEvent1 struct {
+	Kind    VisitEvent1Kind `json:"kind"`
+	Path    string          `json:"path"`
+	Seconds int32           `json:"seconds"`
+}
+
+// VisitEvent1Kind defines model for VisitEvent.1.Kind.
+type VisitEvent1Kind string
+
+// VisitFunnel Путь от гостя до постоянного пользователя. Гостей и вошедших мы не связываем, поэтому первые два шага это просто числа одного периода.
+type VisitFunnel struct {
+	// Added Из вошедших добавили аниме.
+	Added int64 `json:"added"`
+
+	// Entered Вошли через Telegram за период.
+	Entered int64 `json:"entered"`
+	Guests  int64 `json:"guests"`
+
+	// Returned Из вошедших вернулись в другой день.
+	Returned int64 `json:"returned"`
+}
+
+// VisitHit defines model for VisitHit.
+type VisitHit struct {
+	At time.Time `json:"at"`
+
+	// Kind `view` — открыли страницу, `action` — что-то сделали.
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	Seconds int32  `json:"seconds"`
+
+	// Title Тайтл страницы, если он ещё есть в каталоге.
+	Title *string `json:"title"`
+}
+
+// VisitHour Визиты по часам недели.
+type VisitHour struct {
+	Hour   int32 `json:"hour"`
+	Visits int64 `json:"visits"`
+
+	// Weekday 1 — понедельник, 7 — воскресенье.
+	Weekday int32 `json:"weekday"`
+}
+
+// VisitList defines model for VisitList.
+type VisitList struct {
+	Items []VisitRow `json:"items"`
+
+	// Next Значение `before` для следующей страницы; пусто — это конец списка.
+	Next *int64 `json:"next"`
+}
+
+// VisitPage defines model for VisitPage.
+type VisitPage struct {
+	// Entries Сколько визитов начались и закончились на этой странице.
+	Entries int64  `json:"entries"`
+	Exits   int64  `json:"exits"`
+	Page    string `json:"page"`
+	People  int64  `json:"people"`
+
+	// Seconds Среднее активное время на просмотр, секунды.
+	Seconds int64 `json:"seconds"`
+	Views   int64 `json:"views"`
+}
+
+// VisitReport defines model for VisitReport.
+type VisitReport struct {
+	Actions  []VisitShare `json:"actions"`
+	Browsers []VisitShare `json:"browsers"`
+
+	// Cohorts Не зависит от выбранного периода: всегда последние недели.
+	Cohorts   []VisitCohort `json:"cohorts"`
+	Countries []VisitShare  `json:"countries"`
+	Days      []VisitDay    `json:"days"`
+	Devices   []VisitShare  `json:"devices"`
+
+	// Funnel Путь от гостя до постоянного пользователя. Гостей и вошедших мы не связываем, поэтому первые два шага это просто числа одного периода.
+	Funnel VisitFunnel `json:"funnel"`
+	Hours  []VisitHour `json:"hours"`
+	Online int64       `json:"online"`
+	Pages  []VisitPage `json:"pages"`
+
+	// Previous Такой же отрезок перед этим.
+	Previous  VisitTotals  `json:"previous"`
+	Referrers []VisitShare `json:"referrers"`
+	Sources   []VisitShare `json:"sources"`
+	Systems   []VisitShare `json:"systems"`
+	Tags      []VisitShare `json:"tags"`
+	Titles    []VisitTitle `json:"titles"`
+
+	// Totals Главные числа периода.
+	Totals VisitTotals `json:"totals"`
+}
+
+// VisitRow defines model for VisitRow.
+type VisitRow struct {
+	Actions   int32   `json:"actions"`
+	Browser   string  `json:"browser"`
+	Country   *string `json:"country"`
+	Device    string  `json:"device"`
+	EntryPage string  `json:"entry_page"`
+	ExitPage  string  `json:"exit_page"`
+
+	// Guest Начало случайного номера гостя: отличить одного гостя от другого.
+	Guest     *string   `json:"guest"`
+	Id        int64     `json:"id"`
+	LastAt    time.Time `json:"last_at"`
+	Name      *string   `json:"name"`
+	Os        string    `json:"os"`
+	Referrer  string    `json:"referrer"`
+	Repeated  bool      `json:"repeated"`
+	Seconds   int32     `json:"seconds"`
+	Source    string    `json:"source"`
+	StartedAt time.Time `json:"started_at"`
+	Tag       string    `json:"tag"`
+
+	// TelegramId Пусто у гостя.
+	TelegramId *int64 `json:"telegram_id"`
+	Views      int32  `json:"views"`
+}
+
+// VisitShare Строка разреза: источник, страна, устройство и так далее.
+type VisitShare struct {
+	Count  int64  `json:"count"`
+	Key    string `json:"key"`
+	People int64  `json:"people"`
+}
+
+// VisitTitle defines model for VisitTitle.
+type VisitTitle struct {
+	Id     int64  `json:"id"`
+	Name   string `json:"name"`
+	People int64  `json:"people"`
+	Views  int64  `json:"views"`
+}
+
+// VisitTotals Главные числа периода.
+type VisitTotals struct {
+	// Actions Действия: поиск, добавление, вопрос маскоту и так далее.
+	Actions int64 `json:"actions"`
+
+	// Bounces Визиты из одной страницы без действий.
+	Bounces int64 `json:"bounces"`
+
+	// Newcomers Кто пришёл впервые за срок хранения.
+	Newcomers int64 `json:"newcomers"`
+	People    int64 `json:"people"`
+
+	// Seconds Секунд активного времени на все визиты.
+	Seconds int64 `json:"seconds"`
+	Views   int64 `json:"views"`
+	Visits  int64 `json:"visits"`
+}
+
 // VocabEntry defines model for VocabEntry.
 type VocabEntry struct {
 	Key string `json:"key"`
@@ -5427,7 +6433,13 @@ type AdminAchievementArtParams struct {
 type AchievementTitlesParams struct {
 	// Q Часть названия, не короче 2 символов.
 	Q string `form:"q" json:"q"`
+
+	// Media `anime` (по умолчанию) или `manga`.
+	Media *AchievementTitlesParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// AchievementTitlesParamsMedia defines parameters for AchievementTitles.
+type AchievementTitlesParamsMedia string
 
 // LlmUsageParams defines parameters for LlmUsage.
 type LlmUsageParams struct {
@@ -5460,6 +6472,16 @@ type AdminEditorialGenerateParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
 }
 
+// AdminMascotMemoryParams defines parameters for AdminMascotMemory.
+type AdminMascotMemoryParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
+}
+
+// AdminMascotForgetParams defines parameters for AdminMascotForget.
+type AdminMascotForgetParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
+}
+
 // AdminEditorialPublishParams defines parameters for AdminEditorialPublish.
 type AdminEditorialPublishParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
@@ -5468,6 +6490,16 @@ type AdminEditorialPublishParams struct {
 // AdminEditorialRemoveParams defines parameters for AdminEditorialRemove.
 type AdminEditorialRemoveParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
+// AdminChannelScheduleParams defines parameters for AdminChannelSchedule.
+type AdminChannelScheduleParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
+}
+
+// AdminSaveChannelScheduleParams defines parameters for AdminSaveChannelSchedule.
+type AdminSaveChannelScheduleParams struct {
+	Channel *EditorialChannel `form:"channel,omitempty" json:"channel,omitempty"`
 }
 
 // AdminEditorialTopicsParams defines parameters for AdminEditorialTopics.
@@ -5536,12 +6568,18 @@ type TagsBatchPreviewParams struct {
 
 	// SampleHeads Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз.
 	SampleHeads *int64 `form:"sample_heads,omitempty" json:"sample_heads,omitempty"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
 }
 
 // TagsManualInstructionsParams defines parameters for TagsManualInstructions.
 type TagsManualInstructionsParams struct {
 	// VocabVersion Версия словаря (`v2` или `v3`); без значения — действующая.
 	VocabVersion *string `form:"vocab_version,omitempty" json:"vocab_version,omitempty"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
 }
 
 // TagsManualNextParams defines parameters for TagsManualNext.
@@ -5551,6 +6589,9 @@ type TagsManualNextParams struct {
 
 	// SampleHeads Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки).
 	SampleHeads *int64 `form:"sample_heads,omitempty" json:"sample_heads,omitempty"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
 
 	// Limit Сколько карточек в порции (1–100, по умолчанию 40).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
@@ -5599,6 +6640,41 @@ type SetUserAchievementParams struct {
 	Year *int32 `form:"year,omitempty" json:"year,omitempty"`
 }
 
+// AdminVisitsParams defines parameters for AdminVisits.
+type AdminVisitsParams struct {
+	// Days Сколько последних дней, считая сегодняшний: 1..=90.
+	Days *int32                `form:"days,omitempty" json:"days,omitempty"`
+	Who  *AdminVisitsParamsWho `form:"who,omitempty" json:"who,omitempty"`
+
+	// Staff Показать и администраторов.
+	Staff *bool `form:"staff,omitempty" json:"staff,omitempty"`
+
+	// Source Только из этого источника.
+	Source *string `form:"source,omitempty" json:"source,omitempty"`
+
+	// TelegramId Визиты одного пользователя по Telegram id; администратор показывается и без `staff`.
+	TelegramId *int64 `form:"telegram_id,omitempty" json:"telegram_id,omitempty"`
+
+	// Before Номер последнего визита прошлой страницы.
+	Before *int64 `form:"before,omitempty" json:"before,omitempty"`
+}
+
+// AdminVisitsParamsWho defines parameters for AdminVisits.
+type AdminVisitsParamsWho string
+
+// AdminVisitReportParams defines parameters for AdminVisitReport.
+type AdminVisitReportParams struct {
+	// Days Сколько последних дней, считая сегодняшний: 1..=90.
+	Days *int32                     `form:"days,omitempty" json:"days,omitempty"`
+	Who  *AdminVisitReportParamsWho `form:"who,omitempty" json:"who,omitempty"`
+
+	// Staff Показать и администраторов.
+	Staff *bool `form:"staff,omitempty" json:"staff,omitempty"`
+}
+
+// AdminVisitReportParamsWho defines parameters for AdminVisitReport.
+type AdminVisitReportParamsWho string
+
 // SearchCatalogParams defines parameters for SearchCatalog.
 type SearchCatalogParams struct {
 	// Q Строка поиска, 2..100 символов. Регистр и `ё/е` не важны, опечатки терпимы.
@@ -5632,8 +6708,9 @@ type GetSourceFranchiseParams struct {
 
 // SearchSourceParams defines parameters for SearchSource.
 type SearchSourceParams struct {
-	// Source Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
-	Source string `form:"source" json:"source"`
+	// Source Код источника из `GET /v1/catalog/sources` или `catalog` — свой каталог. Не указан — решает API: каталог, а если в нём пусто, источник
+	// из настроек пользователя (не выбран — общий); следующие страницы просят с `source` из ответа. `all` зарезервирован и пока отвечает 400.
+	Source *string `form:"source,omitempty" json:"source,omitempty"`
 
 	// Q Строка поиска, 2..100 символов; русский, английский, ромадзи, японский.
 	Q string `form:"q" json:"q"`
@@ -5647,7 +6724,22 @@ type SearchSourceParams struct {
 	// Group Режим «по франшизам»: у источников, которые не называют франшизу в результатах (AniLiberty, Annict…), строки одной франшизы склеиваются
 	// (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
 	Group *bool `form:"group,omitempty" json:"group,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404.
+	Media *SearchSourceParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// SearchSourceParamsMedia defines parameters for SearchSource.
+type SearchSourceParamsMedia string
+
+// GetSourceTitleParams defines parameters for GetSourceTitle.
+type GetSourceTitleParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetSourceTitleParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetSourceTitleParamsMedia defines parameters for GetSourceTitle.
+type GetSourceTitleParamsMedia string
 
 // MyAchievementsParams defines parameters for MyAchievements.
 type MyAchievementsParams struct {
@@ -5659,7 +6751,13 @@ type MyAchievementsParams struct {
 type DiaryActivityParams struct {
 	// Weeks Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника.
 	Weeks *int64 `form:"weeks,omitempty" json:"weeks,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *DiaryActivityParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// DiaryActivityParamsMedia defines parameters for DiaryActivity.
+type DiaryActivityParamsMedia string
 
 // ListDiaryEntriesParams defines parameters for ListDiaryEntries.
 type ListDiaryEntriesParams struct {
@@ -5683,7 +6781,13 @@ type ListDiaryEntriesParams struct {
 
 	// Limit Размер страницы, 1..50 (по умолчанию 8).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *ListDiaryEntriesParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// ListDiaryEntriesParamsMedia defines parameters for ListDiaryEntries.
+type ListDiaryEntriesParamsMedia string
 
 // GetDiaryFacetsParams defines parameters for GetDiaryFacets.
 type GetDiaryFacetsParams struct {
@@ -5692,7 +6796,13 @@ type GetDiaryFacetsParams struct {
 
 	// GenreId Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей.
 	GenreId *int64 `form:"genre_id,omitempty" json:"genre_id,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *GetDiaryFacetsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// GetDiaryFacetsParamsMedia defines parameters for GetDiaryFacets.
+type GetDiaryFacetsParamsMedia string
 
 // ListDiaryFranchisesParams defines parameters for ListDiaryFranchises.
 type ListDiaryFranchisesParams struct {
@@ -5729,7 +6839,13 @@ type ListDiaryGroupsParams struct {
 
 	// Limit Размер страницы, 1..50 (по умолчанию 8).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *ListDiaryGroupsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// ListDiaryGroupsParamsMedia defines parameters for ListDiaryGroups.
+type ListDiaryGroupsParamsMedia string
 
 // StartDiaryImportFileParams defines parameters for StartDiaryImportFile.
 type StartDiaryImportFileParams struct {
@@ -5741,7 +6857,22 @@ type StartDiaryImportFileParams struct {
 type DiaryStatsParams struct {
 	// Period `all` (по умолчанию) или `year`.
 	Period *Period `form:"period,omitempty" json:"period,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *DiaryStatsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// DiaryStatsParamsMedia defines parameters for DiaryStats.
+type DiaryStatsParamsMedia string
+
+// DiarySummaryParams defines parameters for DiarySummary.
+type DiarySummaryParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *DiarySummaryParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// DiarySummaryParamsMedia defines parameters for DiarySummary.
+type DiarySummaryParamsMedia string
 
 // GetFriendDiaryParams defines parameters for GetFriendDiary.
 type GetFriendDiaryParams struct {
@@ -5753,13 +6884,34 @@ type GetFriendDiaryParams struct {
 
 	// Limit Размер страницы, 1..30 (по умолчанию 10).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *GetFriendDiaryParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// GetFriendDiaryParamsMedia defines parameters for GetFriendDiary.
+type GetFriendDiaryParamsMedia string
 
 // GetFriendHistoryParams defines parameters for GetFriendHistory.
 type GetFriendHistoryParams struct {
 	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
 	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Media Раздел: `anime` (по умолчанию) или `manga`.
+	Media *GetFriendHistoryParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// GetFriendHistoryParamsMedia defines parameters for GetFriendHistory.
+type GetFriendHistoryParamsMedia string
+
+// GetFriendProfileParams defines parameters for GetFriendProfile.
+type GetFriendProfileParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetFriendProfileParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetFriendProfileParamsMedia defines parameters for GetFriendProfile.
+type GetFriendProfileParamsMedia string
 
 // IdentifyFrameParams defines parameters for IdentifyFrame.
 type IdentifyFrameParams struct {
@@ -5767,8 +6919,20 @@ type IdentifyFrameParams struct {
 	Cropped *bool `form:"cropped,omitempty" json:"cropped,omitempty"`
 }
 
+// GetMyProfileParams defines parameters for GetMyProfile.
+type GetMyProfileParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetMyProfileParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetMyProfileParamsMedia defines parameters for GetMyProfile.
+type GetMyProfileParamsMedia string
+
 // GetRecommendationsParams defines parameters for GetRecommendations.
 type GetRecommendationsParams struct {
+	// Media Раздел: аниме (по умолчанию) или манга. У манги нет тегов и настроений: такие фильтры ничего не найдут.
+	Media *GetRecommendationsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+
 	// YearFrom Год выхода от (включительно).
 	YearFrom *int32 `form:"year_from,omitempty" json:"year_from,omitempty"`
 
@@ -5810,11 +6974,38 @@ type GetRecommendationsParams struct {
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// GetRecommendationsParamsMedia defines parameters for GetRecommendations.
+type GetRecommendationsParamsMedia string
+
 // GetContinuationsParams defines parameters for GetContinuations.
 type GetContinuationsParams struct {
+	// Media Раздел: аниме (по умолчанию) или манга.
+	Media *GetContinuationsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+
 	// Limit Сколько продолжений вернуть, 1–50 (по умолчанию 20).
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// GetContinuationsParamsMedia defines parameters for GetContinuations.
+type GetContinuationsParamsMedia string
+
+// ListRecommendationDismissedParams defines parameters for ListRecommendationDismissed.
+type ListRecommendationDismissedParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *ListRecommendationDismissedParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// ListRecommendationDismissedParamsMedia defines parameters for ListRecommendationDismissed.
+type ListRecommendationDismissedParamsMedia string
+
+// GetRecommendationFacetsParams defines parameters for GetRecommendationFacets.
+type GetRecommendationFacetsParams struct {
+	// Media `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).
+	Media *GetRecommendationFacetsParamsMedia `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// GetRecommendationFacetsParamsMedia defines parameters for GetRecommendationFacets.
+type GetRecommendationFacetsParamsMedia string
 
 // GetOnHoldParams defines parameters for GetOnHold.
 type GetOnHoldParams struct {
@@ -5839,6 +7030,9 @@ type GetPublicFranchiseParams struct {
 	// MainOnly Только основная история (по умолчанию да): по признаку из каталога, источник не спрашиваем.
 	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
 }
+
+// GetPublicTitlePageParamsMedia defines parameters for GetPublicTitlePage.
+type GetPublicTitlePageParamsMedia string
 
 // SearchPublicTitlesParams defines parameters for SearchPublicTitles.
 type SearchPublicTitlesParams struct {
@@ -5992,6 +7186,9 @@ type AdminPasskeyLoginVerifyJSONRequestBody = PasskeyLoginBody
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = TelegramLoginBody
 
+// MiniappJSONRequestBody defines body for Miniapp for application/json ContentType.
+type MiniappJSONRequestBody = MiniAppLoginBody
+
 // RegisterSelfJSONRequestBody defines body for RegisterSelf for application/json ContentType.
 type RegisterSelfJSONRequestBody = RegisterSelf
 
@@ -6045,6 +7242,9 @@ type StartDiaryImportJSONRequestBody = StartImport
 
 // PutDiaryListViewJSONRequestBody defines body for PutDiaryListView for application/json ContentType.
 type PutDiaryListViewJSONRequestBody = ListView
+
+// AnswerMangaInviteJSONRequestBody defines body for AnswerMangaInvite for application/json ContentType.
+type AnswerMangaInviteJSONRequestBody = AnswerInvite
 
 // PutDiarySettingsJSONRequestBody defines body for PutDiarySettings for application/json ContentType.
 type PutDiarySettingsJSONRequestBody = PutDiarySettings
@@ -6111,6 +7311,24 @@ type AutoRenewJSONRequestBody = AutoRenewRequest
 
 // SuccessfulJSONRequestBody defines body for Successful for application/json ContentType.
 type SuccessfulJSONRequestBody = SuccessfulPaymentRequest
+
+// RecordVisitJSONRequestBody defines body for RecordVisit for application/json ContentType.
+type RecordVisitJSONRequestBody = VisitBody
+
+// PutVisitChoiceJSONRequestBody defines body for PutVisitChoice for application/json ContentType.
+type PutVisitChoiceJSONRequestBody = VisitChoiceBody
+
+// SupportRecipientJSONRequestBody defines body for SupportRecipient for application/json ContentType.
+type SupportRecipientJSONRequestBody = SupportAnswer
+
+// AddSupportPostJSONRequestBody defines body for AddSupportPost for application/json ContentType.
+type AddSupportPostJSONRequestBody = SupportPost
+
+// PutSupportTopicJSONRequestBody defines body for PutSupportTopic for application/json ContentType.
+type PutSupportTopicJSONRequestBody = PutSupportTopic
+
+// PutSupportStatusJSONRequestBody defines body for PutSupportStatus for application/json ContentType.
+type PutSupportStatusJSONRequestBody = PutSupportStatus
 
 // AsTelegramFieldValue0 returns the union data inside the TelegramFieldValue as a TelegramFieldValue0
 func (t TelegramFieldValue) AsTelegramFieldValue0() (TelegramFieldValue0, error) {
@@ -6198,6 +7416,68 @@ func (t TelegramFieldValue) MarshalJSON() ([]byte, error) {
 }
 
 func (t *TelegramFieldValue) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsVisitEvent0 returns the union data inside the VisitEvent as a VisitEvent0
+func (t VisitEvent) AsVisitEvent0() (VisitEvent0, error) {
+	var body VisitEvent0
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromVisitEvent0 overwrites any union data inside the VisitEvent as the provided VisitEvent0
+func (t *VisitEvent) FromVisitEvent0(v VisitEvent0) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeVisitEvent0 performs a merge with any union data inside the VisitEvent, using the provided VisitEvent0
+func (t *VisitEvent) MergeVisitEvent0(v VisitEvent0) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsVisitEvent1 returns the union data inside the VisitEvent as a VisitEvent1
+func (t VisitEvent) AsVisitEvent1() (VisitEvent1, error) {
+	var body VisitEvent1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromVisitEvent1 overwrites any union data inside the VisitEvent as the provided VisitEvent1
+func (t *VisitEvent) FromVisitEvent1(v VisitEvent1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeVisitEvent1 performs a merge with any union data inside the VisitEvent, using the provided VisitEvent1
+func (t *VisitEvent) MergeVisitEvent1(v VisitEvent1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t VisitEvent) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *VisitEvent) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -6649,15 +7929,15 @@ type ClientInterface interface {
 	AdminEditorialHistory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminMascotMemory performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
-	AdminMascotMemory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminMascotMemory(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminMascotForgetWithBody performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
 	// with any type of body and a specified content type.
-	AdminMascotForgetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminMascotForgetWithBody(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminMascotForget performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 	// Takes a body of the `application/json` content type.
-	AdminMascotForget(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminMascotForget(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialNoteWithBody performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
@@ -6684,15 +7964,15 @@ type ClientInterface interface {
 	AdminEditorialRemove(ctx context.Context, params *AdminEditorialRemoveParams, body AdminEditorialRemoveJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminChannelSchedule performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
-	AdminChannelSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminChannelSchedule(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminSaveChannelScheduleWithBody performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
 	// with any type of body and a specified content type.
-	AdminSaveChannelScheduleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminSaveChannelScheduleWithBody(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminSaveChannelSchedule performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 	// Takes a body of the `application/json` content type.
-	AdminSaveChannelSchedule(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+	AdminSaveChannelSchedule(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminEditorialTopics performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	AdminEditorialTopics(ctx context.Context, params *AdminEditorialTopicsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7018,6 +8298,21 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
 	UserUnblock(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AdminVisits Журнал визитов, новые первыми.
+	//
+	// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+	AdminVisits(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminVisitReport Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+	//
+	// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+	AdminVisitReport(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminVisit Что было внутри визита и другие визиты того же посетителя.
+	//
+	// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+	AdminVisit(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// AdminPasskeyLoginOptions Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 	//
 	// Corresponds with POST /v1/auth/access/passkey/options (the `AdminPasskeyLoginOptions` operationId).
@@ -7089,6 +8384,24 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
 	Login(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// MiniappWithBody Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	MiniappWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Miniapp Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	Miniapp(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListBots Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 	//
 	// Corresponds with GET /v1/bots (the `ListBots` operationId).
@@ -7110,7 +8423,8 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SearchCatalog Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// SearchCatalog Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+	// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 	// недоступность Shikimori на ответ не влияет.
 	//
@@ -7123,7 +8437,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
 	GetSourceFranchise(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SearchSource Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+	// SearchSource Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 	// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 	//
@@ -7134,7 +8448,7 @@ type ClientInterface interface {
 	// `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
 	//
 	// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-	GetSourceTitle(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetSourceTitle(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSearchSources Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
@@ -7336,6 +8650,11 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntry(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// MarkKnownRead Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+	//
+	// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+	MarkKnownRead(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteWatchLink Убрать ссылку записи (идемпотентно).
 	//
 	// Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
@@ -7466,7 +8785,7 @@ type ClientInterface interface {
 	ActiveDiaryImport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// StartDiaryImportFileWithBody Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-	// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+	// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 	// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 	// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
@@ -7505,6 +8824,20 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
 	PutDiaryListView(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AnswerMangaInviteWithBody Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInviteWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerMangaInvite Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInvite(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetDiarySettings Настройки модуля (флаги только хранятся).
 	//
 	// Corresponds with GET /v1/me/diary/settings (the `GetDiarySettings` operationId).
@@ -7533,7 +8866,7 @@ type ClientInterface interface {
 	// DiarySummary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 	//
 	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-	DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DiarySummary(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutTitleSourceWithBody Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
 	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
@@ -7728,7 +9061,7 @@ type ClientInterface interface {
 	// и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
 	//
 	// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-	GetFriendProfile(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetFriendProfile(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SendFriendShareWithBody Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
@@ -7825,7 +9158,7 @@ type ClientInterface interface {
 	// GetMyProfile Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
 	//
 	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-	GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetMyProfile(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetProfileSettings Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
 	//
@@ -7882,7 +9215,7 @@ type ClientInterface interface {
 	// ListRecommendationDismissed Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
 	//
 	// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-	ListRecommendationDismissed(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	ListRecommendationDismissed(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RestoreRecommendation Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
 	//
@@ -7897,7 +9230,7 @@ type ClientInterface interface {
 	// GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-	GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetRecommendationFacets(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOnHold «Вернуться к отложенному»: тайтлы дневника в статусе «отложено», сначала те, чья франшиза зашла лучше, потом по давности. Франшиза, которая явно не зашла, не предлагается.
 	//
@@ -8078,11 +9411,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
 	GetPublicFranchise(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
-	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-	GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+	GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicPlans Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
 	//
@@ -8114,6 +9447,41 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
 	GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetVisitChoice Считаются ли посещения этого браузера и сколько дней хранятся.
+	//
+	// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+	GetVisitChoice(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecordVisitWithBody События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RecordVisit События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisit(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutVisitChoiceWithBody Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoiceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutVisitChoice Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoice(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Get Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
 	// (тема, свой сезон, свои эффекты) хранится на его устройстве и сильнее сезона, но не сильнее запрета эффектов.
@@ -8155,6 +9523,67 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
 	SiteStory(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SupportRecipientWithBody Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+	SupportRecipientWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SupportRecipient Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+	SupportRecipient(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SupportMessage Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
+	//
+	// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+	SupportMessage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSupportPostWithBody Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSupportPost Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPost(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSupportTopicWithBody Запомнить топик, созданный для человека.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopicWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSupportTopic Запомнить топик, созданный для человека.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopic(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSupportStatusWithBody Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatusWithBody(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutSupportStatus Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatus(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // Health Живость: процесс отвечает. Зависимости не проверяются (для этого `/ready`).
@@ -9210,8 +10639,8 @@ func (c *Client) AdminEditorialHistory(ctx context.Context, reqEditors ...Reques
 }
 
 // AdminMascotMemory performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
-func (c *Client) AdminMascotMemory(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminMascotMemoryRequest(c.Server)
+func (c *Client) AdminMascotMemory(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotMemoryRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9224,8 +10653,8 @@ func (c *Client) AdminMascotMemory(ctx context.Context, reqEditors ...RequestEdi
 
 // AdminMascotForgetWithBody performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) AdminMascotForgetWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminMascotForgetRequestWithBody(c.Server, contentType, body)
+func (c *Client) AdminMascotForgetWithBody(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotForgetRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9238,8 +10667,8 @@ func (c *Client) AdminMascotForgetWithBody(ctx context.Context, contentType stri
 
 // AdminMascotForget performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) AdminMascotForget(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminMascotForgetRequest(c.Server, body)
+func (c *Client) AdminMascotForget(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminMascotForgetRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9335,8 +10764,8 @@ func (c *Client) AdminEditorialRemove(ctx context.Context, params *AdminEditoria
 }
 
 // AdminChannelSchedule performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
-func (c *Client) AdminChannelSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminChannelScheduleRequest(c.Server)
+func (c *Client) AdminChannelSchedule(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminChannelScheduleRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -9349,8 +10778,8 @@ func (c *Client) AdminChannelSchedule(ctx context.Context, reqEditors ...Request
 
 // AdminSaveChannelScheduleWithBody performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
 // with any type of body and a specified content type.
-func (c *Client) AdminSaveChannelScheduleWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminSaveChannelScheduleRequestWithBody(c.Server, contentType, body)
+func (c *Client) AdminSaveChannelScheduleWithBody(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveChannelScheduleRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9363,8 +10792,8 @@ func (c *Client) AdminSaveChannelScheduleWithBody(ctx context.Context, contentTy
 
 // AdminSaveChannelSchedule performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 // Takes a body of the `application/json` content type.
-func (c *Client) AdminSaveChannelSchedule(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewAdminSaveChannelScheduleRequest(c.Server, body)
+func (c *Client) AdminSaveChannelSchedule(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminSaveChannelScheduleRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10259,6 +11688,51 @@ func (c *Client) UserUnblock(ctx context.Context, telegramId int64, body UserUnb
 	return c.Client.Do(req)
 }
 
+// AdminVisits Журнал визитов, новые первыми.
+//
+// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+func (c *Client) AdminVisits(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVisitsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminVisitReport Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+//
+// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+func (c *Client) AdminVisitReport(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVisitReportRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminVisit Что было внутри визита и другие визиты того же посетителя.
+//
+// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+func (c *Client) AdminVisit(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVisitRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // AdminPasskeyLoginOptions Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 //
 // Corresponds with POST /v1/auth/access/passkey/options (the `AdminPasskeyLoginOptions` operationId).
@@ -10450,6 +11924,44 @@ func (c *Client) Login(ctx context.Context, body LoginJSONRequestBody, reqEditor
 	return c.Client.Do(req)
 }
 
+// MiniappWithBody Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *Client) MiniappWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMiniappRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Miniapp Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *Client) Miniapp(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMiniappRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListBots Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 //
 // Corresponds with GET /v1/bots (the `ListBots` operationId).
@@ -10501,7 +12013,8 @@ func (c *Client) RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestB
 	return c.Client.Do(req)
 }
 
-// SearchCatalog Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// SearchCatalog Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 // Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 // недоступность Shikimori на ответ не влияет.
 //
@@ -10534,7 +12047,7 @@ func (c *Client) GetSourceFranchise(ctx context.Context, params *GetSourceFranch
 	return c.Client.Do(req)
 }
 
-// SearchSource Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+// SearchSource Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 // Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 // `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 //
@@ -10555,8 +12068,8 @@ func (c *Client) SearchSource(ctx context.Context, params *SearchSourceParams, r
 // `404` — источник не допущен, тайтла нет у источника, он скрыт или 18+; `429` — квота запросов к источникам; `503` — источник недоступен.
 //
 // Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-func (c *Client) GetSourceTitle(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetSourceTitleRequest(c.Server, source, externalId)
+func (c *Client) GetSourceTitle(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSourceTitleRequest(c.Server, source, externalId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -11107,6 +12620,21 @@ func (c *Client) PatchDiaryEntry(ctx context.Context, titleId int64, body PatchD
 	return c.Client.Do(req)
 }
 
+// MarkKnownRead Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+//
+// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+func (c *Client) MarkKnownRead(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkKnownReadRequest(c.Server, titleId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteWatchLink Убрать ссылку записи (идемпотентно).
 //
 // Corresponds with DELETE /v1/me/diary/entries/{title_id}/link (the `DeleteWatchLink` operationId).
@@ -11417,7 +12945,7 @@ func (c *Client) ActiveDiaryImport(ctx context.Context, reqEditors ...RequestEdi
 }
 
 // StartDiaryImportFileWithBody Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 // (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 // (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //
@@ -11516,6 +13044,40 @@ func (c *Client) PutDiaryListView(ctx context.Context, body PutDiaryListViewJSON
 	return c.Client.Do(req)
 }
 
+// AnswerMangaInviteWithBody Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *Client) AnswerMangaInviteWithBody(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerMangaInviteRequestWithBody(c.Server, titleId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerMangaInvite Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *Client) AnswerMangaInvite(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerMangaInviteRequest(c.Server, titleId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetDiarySettings Настройки модуля (флаги только хранятся).
 //
 // Corresponds with GET /v1/me/diary/settings (the `GetDiarySettings` operationId).
@@ -11584,8 +13146,8 @@ func (c *Client) DiaryStats(ctx context.Context, params *DiaryStatsParams, reqEd
 // DiarySummary Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
 //
 // Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-func (c *Client) DiarySummary(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewDiarySummaryRequest(c.Server)
+func (c *Client) DiarySummary(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiarySummaryRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12109,8 +13671,8 @@ func (c *Client) PutFriendPrefs(ctx context.Context, linkId int64, body PutFrien
 // и заблокированная связь — единый `404`. Никнейма и тарифа друга в ответе нет.
 //
 // Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-func (c *Client) GetFriendProfile(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetFriendProfileRequest(c.Server, linkId)
+func (c *Client) GetFriendProfile(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendProfileRequest(c.Server, linkId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12356,8 +13918,8 @@ func (c *Client) SubscribeTitleNotify(ctx context.Context, titleId int64, body S
 // GetMyProfile Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.
 //
 // Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-func (c *Client) GetMyProfile(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetMyProfileRequest(c.Server)
+func (c *Client) GetMyProfile(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMyProfileRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12503,8 +14065,8 @@ func (c *Client) GetContinuations(ctx context.Context, params *GetContinuationsP
 // ListRecommendationDismissed Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
 //
 // Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-func (c *Client) ListRecommendationDismissed(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewListRecommendationDismissedRequest(c.Server)
+func (c *Client) ListRecommendationDismissed(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRecommendationDismissedRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12548,8 +14110,8 @@ func (c *Client) DismissRecommendation(ctx context.Context, titleId int64, reqEd
 // GetRecommendationFacets Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.
 //
 // Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-func (c *Client) GetRecommendationFacets(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetRecommendationFacetsRequest(c.Server)
+func (c *Client) GetRecommendationFacets(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetRecommendationFacetsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13009,12 +14571,12 @@ func (c *Client) GetPublicFranchise(ctx context.Context, id int64, params *GetPu
 	return c.Client.Do(req)
 }
 
-// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
-// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-func (c *Client) GetPublicTitlePage(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicTitlePageRequest(c.Server, id)
+// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+func (c *Client) GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitlePageRequest(c.Server, media, id)
 	if err != nil {
 		return nil, err
 	}
@@ -13106,6 +14668,91 @@ func (c *Client) GetPublicTitle(ctx context.Context, id int64, reqEditors ...Req
 // Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
 func (c *Client) GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicTitleSimilarRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetVisitChoice Считаются ли посещения этого браузера и сколько дней хранятся.
+//
+// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+func (c *Client) GetVisitChoice(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetVisitChoiceRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecordVisitWithBody События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *Client) RecordVisitWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecordVisitRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RecordVisit События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *Client) RecordVisit(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRecordVisitRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutVisitChoiceWithBody Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *Client) PutVisitChoiceWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutVisitChoiceRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutVisitChoice Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *Client) PutVisitChoice(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutVisitChoiceRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -13227,6 +14874,157 @@ func (c *Client) SiteStories(ctx context.Context, params *SiteStoriesParams, req
 // Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
 func (c *Client) SiteStory(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSiteStoryRequest(c.Server, slug)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SupportRecipientWithBody Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+func (c *Client) SupportRecipientWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSupportRecipientRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SupportRecipient Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+func (c *Client) SupportRecipient(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSupportRecipientRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SupportMessage Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
+//
+// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+func (c *Client) SupportMessage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSupportMessageRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSupportPostWithBody Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *Client) AddSupportPostWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSupportPostRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSupportPost Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *Client) AddSupportPost(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSupportPostRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSupportTopicWithBody Запомнить топик, созданный для человека.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *Client) PutSupportTopicWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportTopicRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSupportTopic Запомнить топик, созданный для человека.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *Client) PutSupportTopic(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportTopicRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSupportStatusWithBody Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *Client) PutSupportStatusWithBody(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportStatusRequestWithBody(c.Server, topicId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutSupportStatus Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *Client) PutSupportStatus(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutSupportStatusRequest(c.Server, topicId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -13591,6 +15389,18 @@ func NewAchievementTitlesRequest(server string, params *AchievementTitlesParams)
 			for _, qp := range strings.Split(queryFrag, "&") {
 				rawQueryFragments = append(rawQueryFragments, qp)
 			}
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {
@@ -15105,7 +16915,7 @@ func NewAdminEditorialHistoryRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminMascotMemoryRequest constructs an http.Request for the AdminMascotMemory method
-func NewAdminMascotMemoryRequest(server string) (*http.Request, error) {
+func NewAdminMascotMemoryRequest(server string, params *AdminMascotMemoryParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -15121,6 +16931,33 @@ func NewAdminMascotMemoryRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -15132,18 +16969,18 @@ func NewAdminMascotMemoryRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminMascotForgetRequest calls the generic AdminMascotForget builder with application/json body
-func NewAdminMascotForgetRequest(server string, body AdminMascotForgetJSONRequestBody) (*http.Request, error) {
+func NewAdminMascotForgetRequest(server string, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAdminMascotForgetRequestWithBody(server, "application/json", bodyReader)
+	return NewAdminMascotForgetRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewAdminMascotForgetRequestWithBody constructs an http.Request for the AdminMascotForget method, with any body, and a specified content type
-func NewAdminMascotForgetRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewAdminMascotForgetRequestWithBody(server string, params *AdminMascotForgetParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -15159,6 +16996,33 @@ func NewAdminMascotForgetRequestWithBody(server string, contentType string, body
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
@@ -15346,7 +17210,7 @@ func NewAdminEditorialRemoveRequestWithBody(server string, params *AdminEditoria
 }
 
 // NewAdminChannelScheduleRequest constructs an http.Request for the AdminChannelSchedule method
-func NewAdminChannelScheduleRequest(server string) (*http.Request, error) {
+func NewAdminChannelScheduleRequest(server string, params *AdminChannelScheduleParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -15362,6 +17226,33 @@ func NewAdminChannelScheduleRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -15373,18 +17264,18 @@ func NewAdminChannelScheduleRequest(server string) (*http.Request, error) {
 }
 
 // NewAdminSaveChannelScheduleRequest calls the generic AdminSaveChannelSchedule builder with application/json body
-func NewAdminSaveChannelScheduleRequest(server string, body AdminSaveChannelScheduleJSONRequestBody) (*http.Request, error) {
+func NewAdminSaveChannelScheduleRequest(server string, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
 	buf, err := runtime.JSONMarshal(body)
 	if err != nil {
 		return nil, err
 	}
 	bodyReader = bytes.NewReader(buf)
-	return NewAdminSaveChannelScheduleRequestWithBody(server, "application/json", bodyReader)
+	return NewAdminSaveChannelScheduleRequestWithBody(server, params, "application/json", bodyReader)
 }
 
 // NewAdminSaveChannelScheduleRequestWithBody constructs an http.Request for the AdminSaveChannelSchedule method, with any body, and a specified content type
-func NewAdminSaveChannelScheduleRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+func NewAdminSaveChannelScheduleRequestWithBody(server string, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -15400,6 +17291,33 @@ func NewAdminSaveChannelScheduleRequestWithBody(server string, contentType strin
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
@@ -16553,6 +18471,18 @@ func NewTagsBatchPreviewRequest(server string, params *TagsBatchPreviewParams) (
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -16647,6 +18577,18 @@ func NewTagsManualInstructionsRequest(server string, params *TagsManualInstructi
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -16704,6 +18646,18 @@ func NewTagsManualNextRequest(server string, params *TagsManualNextParams) (*htt
 		if params.SampleHeads != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "sample_heads", *params.SampleHeads, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -17447,6 +19401,232 @@ func NewUserUnblockRequestWithBody(server string, telegramId int64, contentType 
 	return req, nil
 }
 
+// NewAdminVisitsRequest constructs an http.Request for the AdminVisits method
+func NewAdminVisitsRequest(server string, params *AdminVisitsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/visits"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Days != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "days", *params.Days, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Who != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "who", *params.Who, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Staff != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "staff", *params.Staff, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Source != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", *params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.TelegramId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "telegram_id", *params.TelegramId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Before != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminVisitReportRequest constructs an http.Request for the AdminVisitReport method
+func NewAdminVisitReportRequest(server string, params *AdminVisitReportParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/visits/report"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Days != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "days", *params.Days, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Who != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "who", *params.Who, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Staff != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "staff", *params.Staff, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminVisitRequest constructs an http.Request for the AdminVisit method
+func NewAdminVisitRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/visits/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewAdminPasskeyLoginOptionsRequest constructs an http.Request for the AdminPasskeyLoginOptions method
 func NewAdminPasskeyLoginOptionsRequest(server string) (*http.Request, error) {
 	var err error
@@ -17743,6 +19923,46 @@ func NewLoginRequestWithBody(server string, contentType string, body io.Reader) 
 	return req, nil
 }
 
+// NewMiniappRequest calls the generic Miniapp builder with application/json body
+func NewMiniappRequest(server string, body MiniappJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMiniappRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewMiniappRequestWithBody constructs an http.Request for the Miniapp method, with any body, and a specified content type
+func NewMiniappRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/telegram/miniapp"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListBotsRequest constructs an http.Request for the ListBots method
 func NewListBotsRequest(server string) (*http.Request, error) {
 	var err error
@@ -18006,12 +20226,16 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
-		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
-			return nil, err
-		} else {
-			for _, qp := range strings.Split(queryFrag, "&") {
-				rawQueryFragments = append(rawQueryFragments, qp)
+		if params.Source != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "source", *params.Source, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
 			}
+
 		}
 
 		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
@@ -18058,6 +20282,18 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -18073,7 +20309,7 @@ func NewSearchSourceRequest(server string, params *SearchSourceParams) (*http.Re
 }
 
 // NewGetSourceTitleRequest constructs an http.Request for the GetSourceTitle method
-func NewGetSourceTitleRequest(server string, source string, externalId string) (*http.Request, error) {
+func NewGetSourceTitleRequest(server string, source string, externalId string, params *GetSourceTitleParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -18103,6 +20339,33 @@ func NewGetSourceTitleRequest(server string, source string, externalId string) (
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -18649,6 +20912,18 @@ func NewDiaryActivityRequest(server string, params *DiaryActivityParams) (*http.
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -18870,6 +21145,18 @@ func NewListDiaryEntriesRequest(server string, params *ListDiaryEntriesParams) (
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -19079,6 +21366,40 @@ func NewPatchDiaryEntryRequestWithBody(server string, titleId int64, contentType
 	return req, nil
 }
 
+// NewMarkKnownReadRequest constructs an http.Request for the MarkKnownRead method
+func NewMarkKnownReadRequest(server string, titleId int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/entries/" + pathParam0 + "/known-read"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteWatchLinkRequest constructs an http.Request for the DeleteWatchLink method
 func NewDeleteWatchLinkRequest(server string, titleId int64) (*http.Request, error) {
 	var err error
@@ -19271,6 +21592,18 @@ func NewGetDiaryFacetsRequest(server string, params *GetDiaryFacetsParams) (*htt
 		if params.GenreId != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genre_id", *params.GenreId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -19655,6 +21988,18 @@ func NewListDiaryGroupsRequest(server string, params *ListDiaryGroupsParams) (*h
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -19920,6 +22265,53 @@ func NewPutDiaryListViewRequestWithBody(server string, contentType string, body 
 	return req, nil
 }
 
+// NewAnswerMangaInviteRequest calls the generic AnswerMangaInvite builder with application/json body
+func NewAnswerMangaInviteRequest(server string, titleId int64, body AnswerMangaInviteJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerMangaInviteRequestWithBody(server, titleId, "application/json", bodyReader)
+}
+
+// NewAnswerMangaInviteRequestWithBody constructs an http.Request for the AnswerMangaInvite method, with any body, and a specified content type
+func NewAnswerMangaInviteRequestWithBody(server string, titleId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/manga-invites/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetDiarySettingsRequest constructs an http.Request for the GetDiarySettings method
 func NewGetDiarySettingsRequest(server string) (*http.Request, error) {
 	var err error
@@ -20027,6 +22419,18 @@ func NewDiaryStatsRequest(server string, params *DiaryStatsParams) (*http.Reques
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -20042,7 +22446,7 @@ func NewDiaryStatsRequest(server string, params *DiaryStatsParams) (*http.Reques
 }
 
 // NewDiarySummaryRequest constructs an http.Request for the DiarySummary method
-func NewDiarySummaryRequest(server string) (*http.Request, error) {
+func NewDiarySummaryRequest(server string, params *DiarySummaryParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -20058,6 +22462,33 @@ func NewDiarySummaryRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -20881,6 +23312,18 @@ func NewGetFriendDiaryRequest(server string, linkId int64, params *GetFriendDiar
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -20954,6 +23397,18 @@ func NewGetFriendHistoryRequest(server string, linkId int64, params *GetFriendHi
 
 		}
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -21016,7 +23471,7 @@ func NewPutFriendPrefsRequestWithBody(server string, linkId int64, contentType s
 }
 
 // NewGetFriendProfileRequest constructs an http.Request for the GetFriendProfile method
-func NewGetFriendProfileRequest(server string, linkId int64) (*http.Request, error) {
+func NewGetFriendProfileRequest(server string, linkId int64, params *GetFriendProfileParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -21039,6 +23494,33 @@ func NewGetFriendProfileRequest(server string, linkId int64) (*http.Request, err
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -21436,7 +23918,7 @@ func NewSubscribeTitleNotifyRequestWithBody(server string, titleId int64, conten
 }
 
 // NewGetMyProfileRequest constructs an http.Request for the GetMyProfile method
-func NewGetMyProfileRequest(server string) (*http.Request, error) {
+func NewGetMyProfileRequest(server string, params *GetMyProfileParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -21452,6 +23934,33 @@ func NewGetMyProfileRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -21556,6 +24065,18 @@ func NewGetRecommendationsRequest(server string, params *GetRecommendationsParam
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.YearFrom != nil {
 
@@ -21822,6 +24343,18 @@ func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
 
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
@@ -21849,7 +24382,7 @@ func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (
 }
 
 // NewListRecommendationDismissedRequest constructs an http.Request for the ListRecommendationDismissed method
-func NewListRecommendationDismissedRequest(server string) (*http.Request, error) {
+func NewListRecommendationDismissedRequest(server string, params *ListRecommendationDismissedParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -21865,6 +24398,33 @@ func NewListRecommendationDismissedRequest(server string) (*http.Request, error)
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -21944,7 +24504,7 @@ func NewDismissRecommendationRequest(server string, titleId int64) (*http.Reques
 }
 
 // NewGetRecommendationFacetsRequest constructs an http.Request for the GetRecommendationFacets method
-func NewGetRecommendationFacetsRequest(server string) (*http.Request, error) {
+func NewGetRecommendationFacetsRequest(server string, params *GetRecommendationFacetsParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -21960,6 +24520,33 @@ func NewGetRecommendationFacetsRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -22723,12 +25310,19 @@ func NewGetPublicFranchiseRequest(server string, id int64, params *GetPublicFran
 }
 
 // NewGetPublicTitlePageRequest constructs an http.Request for the GetPublicTitlePage method
-func NewGetPublicTitlePageRequest(server string, id int64) (*http.Request, error) {
+func NewGetPublicTitlePageRequest(server string, media GetPublicTitlePageParamsMedia, id int64) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
 
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "media", media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
 	if err != nil {
 		return nil, err
 	}
@@ -22738,7 +25332,7 @@ func NewGetPublicTitlePageRequest(server string, id int64) (*http.Request, error
 		return nil, err
 	}
 
-	operationPath := "/v1/public/pages/anime/" + pathParam0
+	operationPath := "/v1/public/pages/" + pathParam0 + "/" + pathParam1
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -22951,6 +25545,113 @@ func NewGetPublicTitleSimilarRequest(server string, id int64) (*http.Request, er
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetVisitChoiceRequest constructs an http.Request for the GetVisitChoice method
+func NewGetVisitChoiceRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/visit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRecordVisitRequest calls the generic RecordVisit builder with application/json body
+func NewRecordVisitRequest(server string, body RecordVisitJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRecordVisitRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewRecordVisitRequestWithBody constructs an http.Request for the RecordVisit method, with any body, and a specified content type
+func NewRecordVisitRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/visit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutVisitChoiceRequest calls the generic PutVisitChoice builder with application/json body
+func NewPutVisitChoiceRequest(server string, body PutVisitChoiceJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutVisitChoiceRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutVisitChoiceRequestWithBody constructs an http.Request for the PutVisitChoice method, with any body, and a specified content type
+func NewPutVisitChoiceRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/visit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -23286,6 +25987,200 @@ func NewSiteStoryRequest(server string, slug string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewSupportRecipientRequest calls the generic SupportRecipient builder with application/json body
+func NewSupportRecipientRequest(server string, body SupportRecipientJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSupportRecipientRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewSupportRecipientRequestWithBody constructs an http.Request for the SupportRecipient method, with any body, and a specified content type
+func NewSupportRecipientRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/support/answers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewSupportMessageRequest constructs an http.Request for the SupportMessage method
+func NewSupportMessageRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/support/messages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddSupportPostRequest calls the generic AddSupportPost builder with application/json body
+func NewAddSupportPostRequest(server string, body AddSupportPostJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddSupportPostRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewAddSupportPostRequestWithBody constructs an http.Request for the AddSupportPost method, with any body, and a specified content type
+func NewAddSupportPostRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/support/posts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutSupportTopicRequest calls the generic PutSupportTopic builder with application/json body
+func NewPutSupportTopicRequest(server string, body PutSupportTopicJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutSupportTopicRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutSupportTopicRequestWithBody constructs an http.Request for the PutSupportTopic method, with any body, and a specified content type
+func NewPutSupportTopicRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/support/topic"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutSupportStatusRequest calls the generic PutSupportStatus builder with application/json body
+func NewPutSupportStatusRequest(server string, topicId int64, body PutSupportStatusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutSupportStatusRequestWithBody(server, topicId, "application/json", bodyReader)
+}
+
+// NewPutSupportStatusRequestWithBody constructs an http.Request for the PutSupportStatus method, with any body, and a specified content type
+func NewPutSupportStatusRequestWithBody(server string, topicId int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "topic_id", topicId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/support/topics/" + pathParam0 + "/status"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -23775,17 +26670,17 @@ type ClientWithResponsesInterface interface {
 	// AdminMascotMemoryWithResponse performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminMascotMemoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error)
+	AdminMascotMemoryWithResponse(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error)
 
 	// AdminMascotForgetWithBodyWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminMascotForgetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
+	AdminMascotForgetWithBodyWithResponse(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
 
 	// AdminMascotForgetWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	AdminMascotForgetWithResponse(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
+	AdminMascotForgetWithResponse(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error)
 
 	// AdminEditorialNoteWithBodyWithResponse performs a POST /v1/admin/editorial/note (the `AdminEditorialNote` operationId) request,
 	// with any type of body and a specified content type.
@@ -23820,17 +26715,17 @@ type ClientWithResponsesInterface interface {
 	// AdminChannelScheduleWithResponse performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminChannelScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error)
+	AdminChannelScheduleWithResponse(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error)
 
 	// AdminSaveChannelScheduleWithBodyWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request,
 	// with any type of body and a specified content type.
 	//
 	// Returns a wrapper object for the known response body format(s).
-	AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
+	AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
 
 	// AdminSaveChannelScheduleWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	AdminSaveChannelScheduleWithResponse(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
+	AdminSaveChannelScheduleWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error)
 
 	// AdminEditorialTopicsWithResponse performs a GET /v1/admin/editorial/topics (the `AdminEditorialTopics` operationId) request.
 	//
@@ -24216,6 +27111,27 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/users/{telegram_id}/unblock (the `UserUnblock` operationId).
 	UserUnblockWithResponse(ctx context.Context, telegramId int64, body UserUnblockJSONRequestBody, reqEditors ...RequestEditorFn) (*UserUnblockResponse, error)
 
+	// AdminVisitsWithResponse Журнал визитов, новые первыми.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+	AdminVisitsWithResponse(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*AdminVisitsResponse, error)
+
+	// AdminVisitReportWithResponse Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+	AdminVisitReportWithResponse(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*AdminVisitReportResponse, error)
+
+	// AdminVisitWithResponse Что было внутри визита и другие визиты того же посетителя.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+	AdminVisitWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AdminVisitResponse, error)
+
 	// AdminPasskeyLoginOptionsWithResponse Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -24303,6 +27219,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/telegram/login (the `Login` operationId).
 	LoginWithResponse(ctx context.Context, body LoginJSONRequestBody, reqEditors ...RequestEditorFn) (*LoginResponse, error)
 
+	// MiniappWithBodyWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	MiniappWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MiniappResponse, error)
+
+	// MiniappWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+	// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+	MiniappWithResponse(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*MiniappResponse, error)
+
 	// ListBotsWithResponse Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -24326,7 +27260,8 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/bots/self (the `RegisterSelf` operationId).
 	RegisterSelfWithResponse(ctx context.Context, body RegisterSelfJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterSelfResponse, error)
 
-	// SearchCatalogWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+	// SearchCatalogWithResponse Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+	// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 	// Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 	// недоступность Shikimori на ответ не влияет.
 	//
@@ -24343,7 +27278,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/catalog/source-franchise (the `GetSourceFranchise` operationId).
 	GetSourceFranchiseWithResponse(ctx context.Context, params *GetSourceFranchiseParams, reqEditors ...RequestEditorFn) (*GetSourceFranchiseResponse, error)
 
-	// SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+	// SearchSourceWithResponse Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 	// Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 	// `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 	//
@@ -24358,7 +27293,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-	GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error)
+	GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error)
 
 	// ListSearchSourcesWithResponse Источники, доступные пользователю для живого поиска: только допущенные политикой (`confirmed`, `owner_accepted`) и включённые.
 	// Список пуст, если живого поиска нет; тогда остаётся поиск по каталогу (`/v1/catalog/search`).
@@ -24592,6 +27527,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/me/diary/entries/{title_id} (the `PatchDiaryEntry` operationId).
 	PatchDiaryEntryWithResponse(ctx context.Context, titleId int64, body PatchDiaryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchDiaryEntryResponse, error)
 
+	// MarkKnownReadWithResponse Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+	MarkKnownReadWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*MarkKnownReadResponse, error)
+
 	// DeleteWatchLinkWithResponse Убрать ссылку записи (идемпотентно).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -24738,7 +27680,7 @@ type ClientWithResponsesInterface interface {
 	ActiveDiaryImportWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ActiveDiaryImportResponse, error)
 
 	// StartDiaryImportFileWithBodyWithResponse Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-	// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+	// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 	// (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 	// (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 	//
@@ -24783,6 +27725,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/me/diary/list-view (the `PutDiaryListView` operationId).
 	PutDiaryListViewWithResponse(ctx context.Context, body PutDiaryListViewJSONRequestBody, reqEditors ...RequestEditorFn) (*PutDiaryListViewResponse, error)
 
+	// AnswerMangaInviteWithBodyWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInviteWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error)
+
+	// AnswerMangaInviteWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+	AnswerMangaInviteWithResponse(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error)
+
 	// GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -24817,7 +27773,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-	DiarySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error)
+	DiarySummaryWithResponse(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error)
 
 	// PutTitleSourceWithBodyWithResponse Выбрать источник данных для одного тайтла (карточка → «Изм.» у подписи источников). Выбор действует только для этого тайтла и перекрывает
 	// общий из настроек; `source = null` — сбросить. В ответе — предложение применить выбор ко всей франшизе (если есть что переключать). `404` — тайтла нет
@@ -25052,7 +28008,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-	GetFriendProfileWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error)
+	GetFriendProfileWithResponse(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error)
 
 	// SendFriendShareWithBodyWithResponse Отправить тайтл другу (рекомендация; текста нет). Повтор той же рекомендации идемпотентен. Суточный лимит и лимит ожидающих на друга — `429`.
 	// Отправитель не узнаёт, принял ли получатель, отклонил, проигнорировал или выключил приём.
@@ -25161,7 +28117,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-	GetMyProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error)
+	GetMyProfileWithResponse(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error)
 
 	// GetProfileSettingsWithResponse Что я показываю в профиле друзьям: выключатели блоков поверх уровня доступа. Своя страница профиля показывает всё.
 	//
@@ -25228,7 +28184,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-	ListRecommendationDismissedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error)
+	ListRecommendationDismissedWithResponse(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error)
 
 	// RestoreRecommendationWithResponse Отменить «Не интересно»: вернуть тайтл и его франшизу в подбор. Повтор не ошибка.
 	//
@@ -25249,7 +28205,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-	GetRecommendationFacetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error)
+	GetRecommendationFacetsWithResponse(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error)
 
 	// GetOnHoldWithResponse «Вернуться к отложенному»: тайтлы дневника в статусе «отложено», сначала те, чья франшиза зашла лучше, потом по давности. Франшиза, которая явно не зашла, не предлагается.
 	//
@@ -25450,13 +28406,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
 	GetPublicFranchiseWithResponse(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*GetPublicFranchiseResponse, error)
 
-	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
-	// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-	GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
+	// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+	GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
 
 	// GetPublicPlansWithResponse Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
 	//
@@ -25500,6 +28456,43 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
 	GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error)
+
+	// GetVisitChoiceWithResponse Считаются ли посещения этого браузера и сколько дней хранятся.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+	GetVisitChoiceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetVisitChoiceResponse, error)
+
+	// RecordVisitWithBodyWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error)
+
+	// RecordVisitWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+	// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+	RecordVisitWithResponse(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error)
+
+	// PutVisitChoiceWithBodyWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoiceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error)
+
+	// PutVisitChoiceWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+	PutVisitChoiceWithResponse(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error)
 
 	// GetWithResponse Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
 	// (тема, свой сезон, свои эффекты) хранится на его устройстве и сильнее сезона, но не сильнее запрета эффектов.
@@ -25557,6 +28550,69 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/site/stories/{slug} (the `SiteStory` operationId).
 	SiteStoryWithResponse(ctx context.Context, slug string, reqEditors ...RequestEditorFn) (*SiteStoryResponse, error)
+
+	// SupportRecipientWithBodyWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+	SupportRecipientWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error)
+
+	// SupportRecipientWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+	SupportRecipientWithResponse(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error)
+
+	// SupportMessageWithResponse Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+	SupportMessageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SupportMessageResponse, error)
+
+	// AddSupportPostWithBodyWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error)
+
+	// AddSupportPostWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+	AddSupportPostWithResponse(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error)
+
+	// PutSupportTopicWithBodyWithResponse Запомнить топик, созданный для человека.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopicWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error)
+
+	// PutSupportTopicWithResponse Запомнить топик, созданный для человека.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+	PutSupportTopicWithResponse(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error)
+
+	// PutSupportStatusWithBodyWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatusWithBodyWithResponse(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error)
+
+	// PutSupportStatusWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+	PutSupportStatusWithResponse(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error)
 }
 
 type HealthResponse struct {
@@ -30706,6 +33762,171 @@ func (r UserUnblockResponse) ContentType() string {
 	return ""
 }
 
+type AdminVisitsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminVisitsResponse) GetJSON200() *VisitList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminVisitsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVisitsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVisitsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVisitsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVisitsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVisitsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminVisitReportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitReport
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminVisitReportResponse) GetJSON200() *VisitReport {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminVisitReportResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVisitReportResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVisitReportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVisitReportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVisitReportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVisitReportResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminVisitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitDetails
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AdminVisitResponse) GetJSON200() *VisitDetails {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVisitResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AdminVisitResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVisitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVisitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVisitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVisitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type AdminPasskeyLoginOptionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -31215,6 +34436,61 @@ func (r LoginResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r LoginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MiniappResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r MiniappResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r MiniappResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r MiniappResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r MiniappResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MiniappResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MiniappResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MiniappResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -32865,6 +36141,54 @@ func (r PatchDiaryEntryResponse) ContentType() string {
 	return ""
 }
 
+type MarkKnownReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Entry
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkKnownReadResponse) GetJSON200() *Entry {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r MarkKnownReadResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkKnownReadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkKnownReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkKnownReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkKnownReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteWatchLinkResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -33821,6 +37145,61 @@ func (r PutDiaryListViewResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutDiaryListViewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerMangaInviteResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InviteAnswered
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerMangaInviteResponse) GetJSON200() *InviteAnswered {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AnswerMangaInviteResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r AnswerMangaInviteResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerMangaInviteResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerMangaInviteResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerMangaInviteResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerMangaInviteResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -37712,6 +41091,129 @@ func (r GetPublicTitleSimilarResponse) ContentType() string {
 	return ""
 }
 
+type GetVisitChoiceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VisitChoice
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetVisitChoiceResponse) GetJSON200() *VisitChoice {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetVisitChoiceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetVisitChoiceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetVisitChoiceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetVisitChoiceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RecordVisitResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RecordVisitResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r RecordVisitResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RecordVisitResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RecordVisitResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RecordVisitResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutVisitChoiceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutVisitChoiceResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r PutVisitChoiceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutVisitChoiceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutVisitChoiceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutVisitChoiceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -38125,6 +41627,267 @@ func (r SiteStoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SiteStoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SupportRecipientResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SupportRecipient
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SupportRecipientResponse) GetJSON200() *SupportRecipient {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SupportRecipientResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SupportRecipientResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r SupportRecipientResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SupportRecipientResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SupportRecipientResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SupportRecipientResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SupportMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SupportThread
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SupportMessageResponse) GetJSON200() *SupportThread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r SupportMessageResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r SupportMessageResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r SupportMessageResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r SupportMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SupportMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SupportMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SupportMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddSupportPostResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AddSupportPostResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AddSupportPostResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r AddSupportPostResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddSupportPostResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddSupportPostResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddSupportPostResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutSupportTopicResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutSupportTopicResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutSupportTopicResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutSupportTopicResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutSupportTopicResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutSupportTopicResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutSupportTopicResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutSupportStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutSupportStatusResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutSupportStatusResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutSupportStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutSupportStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutSupportStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutSupportStatusResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -38980,8 +42743,8 @@ func (c *ClientWithResponses) AdminEditorialHistoryWithResponse(ctx context.Cont
 // AdminMascotMemoryWithResponse performs a GET /v1/admin/editorial/memory (the `AdminMascotMemory` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminMascotMemoryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error) {
-	rsp, err := c.AdminMascotMemory(ctx, reqEditors...)
+func (c *ClientWithResponses) AdminMascotMemoryWithResponse(ctx context.Context, params *AdminMascotMemoryParams, reqEditors ...RequestEditorFn) (*AdminMascotMemoryResponse, error) {
+	rsp, err := c.AdminMascotMemory(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -38992,8 +42755,8 @@ func (c *ClientWithResponses) AdminMascotMemoryWithResponse(ctx context.Context,
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminMascotForgetWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
-	rsp, err := c.AdminMascotForgetWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) AdminMascotForgetWithBodyWithResponse(ctx context.Context, params *AdminMascotForgetParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
+	rsp, err := c.AdminMascotForgetWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -39002,8 +42765,8 @@ func (c *ClientWithResponses) AdminMascotForgetWithBodyWithResponse(ctx context.
 
 // AdminMascotForgetWithResponse performs a POST /v1/admin/editorial/memory (the `AdminMascotForget` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminMascotForgetWithResponse(ctx context.Context, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
-	rsp, err := c.AdminMascotForget(ctx, body, reqEditors...)
+func (c *ClientWithResponses) AdminMascotForgetWithResponse(ctx context.Context, params *AdminMascotForgetParams, body AdminMascotForgetJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminMascotForgetResponse, error) {
+	rsp, err := c.AdminMascotForget(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -39079,8 +42842,8 @@ func (c *ClientWithResponses) AdminEditorialRemoveWithResponse(ctx context.Conte
 // AdminChannelScheduleWithResponse performs a GET /v1/admin/editorial/schedule (the `AdminChannelSchedule` operationId) request.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminChannelScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error) {
-	rsp, err := c.AdminChannelSchedule(ctx, reqEditors...)
+func (c *ClientWithResponses) AdminChannelScheduleWithResponse(ctx context.Context, params *AdminChannelScheduleParams, reqEditors ...RequestEditorFn) (*AdminChannelScheduleResponse, error) {
+	rsp, err := c.AdminChannelSchedule(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -39091,8 +42854,8 @@ func (c *ClientWithResponses) AdminChannelScheduleWithResponse(ctx context.Conte
 // with any type of body and a specified content type.
 //
 // Returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
-	rsp, err := c.AdminSaveChannelScheduleWithBody(ctx, contentType, body, reqEditors...)
+func (c *ClientWithResponses) AdminSaveChannelScheduleWithBodyWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
+	rsp, err := c.AdminSaveChannelScheduleWithBody(ctx, params, contentType, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -39101,8 +42864,8 @@ func (c *ClientWithResponses) AdminSaveChannelScheduleWithBodyWithResponse(ctx c
 
 // AdminSaveChannelScheduleWithResponse performs a PUT /v1/admin/editorial/schedule (the `AdminSaveChannelSchedule` operationId) request.
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-func (c *ClientWithResponses) AdminSaveChannelScheduleWithResponse(ctx context.Context, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
-	rsp, err := c.AdminSaveChannelSchedule(ctx, body, reqEditors...)
+func (c *ClientWithResponses) AdminSaveChannelScheduleWithResponse(ctx context.Context, params *AdminSaveChannelScheduleParams, body AdminSaveChannelScheduleJSONRequestBody, reqEditors ...RequestEditorFn) (*AdminSaveChannelScheduleResponse, error) {
+	rsp, err := c.AdminSaveChannelSchedule(ctx, params, body, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -39829,6 +43592,45 @@ func (c *ClientWithResponses) UserUnblockWithResponse(ctx context.Context, teleg
 	return ParseUserUnblockResponse(rsp)
 }
 
+// AdminVisitsWithResponse Журнал визитов, новые первыми.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
+func (c *ClientWithResponses) AdminVisitsWithResponse(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*AdminVisitsResponse, error) {
+	rsp, err := c.AdminVisits(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVisitsResponse(rsp)
+}
+
+// AdminVisitReportWithResponse Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/visits/report (the `AdminVisitReport` operationId).
+func (c *ClientWithResponses) AdminVisitReportWithResponse(ctx context.Context, params *AdminVisitReportParams, reqEditors ...RequestEditorFn) (*AdminVisitReportResponse, error) {
+	rsp, err := c.AdminVisitReport(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVisitReportResponse(rsp)
+}
+
+// AdminVisitWithResponse Что было внутри визита и другие визиты того же посетителя.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/visits/{id} (the `AdminVisit` operationId).
+func (c *ClientWithResponses) AdminVisitWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*AdminVisitResponse, error) {
+	rsp, err := c.AdminVisit(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVisitResponse(rsp)
+}
+
 // AdminPasskeyLoginOptionsWithResponse Параметры входа по passkey для администратора, вошедшего на сайт. Нет ключей — `409` (сессию открывает `/v1/auth/access/session`).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -39988,6 +43790,36 @@ func (c *ClientWithResponses) LoginWithResponse(ctx context.Context, body LoginJ
 	return ParseLoginResponse(rsp)
 }
 
+// MiniappWithBodyWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *ClientWithResponses) MiniappWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MiniappResponse, error) {
+	rsp, err := c.MiniappWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMiniappResponse(rsp)
+}
+
+// MiniappWithResponse Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+// устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+// Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/telegram/miniapp (the `Miniapp` operationId).
+func (c *ClientWithResponses) MiniappWithResponse(ctx context.Context, body MiniappJSONRequestBody, reqEditors ...RequestEditorFn) (*MiniappResponse, error) {
+	rsp, err := c.Miniapp(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMiniappResponse(rsp)
+}
+
 // ListBotsWithResponse Боты экосистемы, которых показываем людям: название, описание, ссылка. Служебных ботов здесь нет.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -40029,7 +43861,8 @@ func (c *ClientWithResponses) RegisterSelfWithResponse(ctx context.Context, body
 	return ParseRegisterSelfResponse(rsp)
 }
 
-// SearchCatalogWithResponse Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+// SearchCatalogWithResponse Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+// Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
 // Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
 // недоступность Shikimori на ответ не влияет.
 //
@@ -40058,7 +43891,7 @@ func (c *ClientWithResponses) GetSourceFranchiseWithResponse(ctx context.Context
 	return ParseGetSourceFranchiseResponse(rsp)
 }
 
-// SearchSourceWithResponse Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+// SearchSourceWithResponse Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
 // Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
 // `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
 //
@@ -40079,8 +43912,8 @@ func (c *ClientWithResponses) SearchSourceWithResponse(ctx context.Context, para
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/catalog/source-titles/{source}/{external_id} (the `GetSourceTitle` operationId).
-func (c *ClientWithResponses) GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error) {
-	rsp, err := c.GetSourceTitle(ctx, source, externalId, reqEditors...)
+func (c *ClientWithResponses) GetSourceTitleWithResponse(ctx context.Context, source string, externalId string, params *GetSourceTitleParams, reqEditors ...RequestEditorFn) (*GetSourceTitleResponse, error) {
+	rsp, err := c.GetSourceTitle(ctx, source, externalId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -40523,6 +44356,19 @@ func (c *ClientWithResponses) PatchDiaryEntryWithResponse(ctx context.Context, t
 	return ParsePatchDiaryEntryResponse(rsp)
 }
 
+// MarkKnownReadWithResponse Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/entries/{title_id}/known-read (the `MarkKnownRead` operationId).
+func (c *ClientWithResponses) MarkKnownReadWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*MarkKnownReadResponse, error) {
+	rsp, err := c.MarkKnownRead(ctx, titleId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkKnownReadResponse(rsp)
+}
+
 // DeleteWatchLinkWithResponse Убрать ссылку записи (идемпотентно).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -40777,7 +44623,7 @@ func (c *ClientWithResponses) ActiveDiaryImportWithResponse(ctx context.Context,
 }
 
 // StartDiaryImportFileWithBodyWithResponse Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-// из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+// из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
 // (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
 // (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
 //
@@ -40858,6 +44704,32 @@ func (c *ClientWithResponses) PutDiaryListViewWithResponse(ctx context.Context, 
 	return ParsePutDiaryListViewResponse(rsp)
 }
 
+// AnswerMangaInviteWithBodyWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *ClientWithResponses) AnswerMangaInviteWithBodyWithResponse(ctx context.Context, titleId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error) {
+	rsp, err := c.AnswerMangaInviteWithBody(ctx, titleId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerMangaInviteResponse(rsp)
+}
+
+// AnswerMangaInviteWithResponse Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/manga-invites/{title_id} (the `AnswerMangaInvite` operationId).
+func (c *ClientWithResponses) AnswerMangaInviteWithResponse(ctx context.Context, titleId int64, body AnswerMangaInviteJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerMangaInviteResponse, error) {
+	rsp, err := c.AnswerMangaInvite(ctx, titleId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerMangaInviteResponse(rsp)
+}
+
 // GetDiarySettingsWithResponse Настройки модуля (флаги только хранятся).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -40916,8 +44788,8 @@ func (c *ClientWithResponses) DiaryStatsWithResponse(ctx context.Context, params
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/diary/summary (the `DiarySummary` operationId).
-func (c *ClientWithResponses) DiarySummaryWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error) {
-	rsp, err := c.DiarySummary(ctx, reqEditors...)
+func (c *ClientWithResponses) DiarySummaryWithResponse(ctx context.Context, params *DiarySummaryParams, reqEditors ...RequestEditorFn) (*DiarySummaryResponse, error) {
+	rsp, err := c.DiarySummary(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -41349,8 +45221,8 @@ func (c *ClientWithResponses) PutFriendPrefsWithResponse(ctx context.Context, li
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/friends/{link_id}/profile (the `GetFriendProfile` operationId).
-func (c *ClientWithResponses) GetFriendProfileWithResponse(ctx context.Context, linkId int64, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error) {
-	rsp, err := c.GetFriendProfile(ctx, linkId, reqEditors...)
+func (c *ClientWithResponses) GetFriendProfileWithResponse(ctx context.Context, linkId int64, params *GetFriendProfileParams, reqEditors ...RequestEditorFn) (*GetFriendProfileResponse, error) {
+	rsp, err := c.GetFriendProfile(ctx, linkId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -41548,8 +45420,8 @@ func (c *ClientWithResponses) SubscribeTitleNotifyWithResponse(ctx context.Conte
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/profile (the `GetMyProfile` operationId).
-func (c *ClientWithResponses) GetMyProfileWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error) {
-	rsp, err := c.GetMyProfile(ctx, reqEditors...)
+func (c *ClientWithResponses) GetMyProfileWithResponse(ctx context.Context, params *GetMyProfileParams, reqEditors ...RequestEditorFn) (*GetMyProfileResponse, error) {
+	rsp, err := c.GetMyProfile(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -41669,8 +45541,8 @@ func (c *ClientWithResponses) GetContinuationsWithResponse(ctx context.Context, 
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/recommendations/dismissed (the `ListRecommendationDismissed` operationId).
-func (c *ClientWithResponses) ListRecommendationDismissedWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error) {
-	rsp, err := c.ListRecommendationDismissed(ctx, reqEditors...)
+func (c *ClientWithResponses) ListRecommendationDismissedWithResponse(ctx context.Context, params *ListRecommendationDismissedParams, reqEditors ...RequestEditorFn) (*ListRecommendationDismissedResponse, error) {
+	rsp, err := c.ListRecommendationDismissed(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -41708,8 +45580,8 @@ func (c *ClientWithResponses) DismissRecommendationWithResponse(ctx context.Cont
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me/recommendations/facets (the `GetRecommendationFacets` operationId).
-func (c *ClientWithResponses) GetRecommendationFacetsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error) {
-	rsp, err := c.GetRecommendationFacets(ctx, reqEditors...)
+func (c *ClientWithResponses) GetRecommendationFacetsWithResponse(ctx context.Context, params *GetRecommendationFacetsParams, reqEditors ...RequestEditorFn) (*GetRecommendationFacetsResponse, error) {
+	rsp, err := c.GetRecommendationFacets(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42077,14 +45949,14 @@ func (c *ClientWithResponses) GetPublicFranchiseWithResponse(ctx context.Context
 	return ParseGetPublicFranchiseResponse(rsp)
 }
 
-// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
 // Returns a wrapper object for the known response body format(s).
 //
-// Corresponds with GET /v1/public/pages/anime/{id} (the `GetPublicTitlePage` operationId).
-func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error) {
-	rsp, err := c.GetPublicTitlePage(ctx, id, reqEditors...)
+// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
+func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error) {
+	rsp, err := c.GetPublicTitlePage(ctx, media, id, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -42168,6 +46040,73 @@ func (c *ClientWithResponses) GetPublicTitleSimilarWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseGetPublicTitleSimilarResponse(rsp)
+}
+
+// GetVisitChoiceWithResponse Считаются ли посещения этого браузера и сколько дней хранятся.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/visit (the `GetVisitChoice` operationId).
+func (c *ClientWithResponses) GetVisitChoiceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetVisitChoiceResponse, error) {
+	rsp, err := c.GetVisitChoice(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetVisitChoiceResponse(rsp)
+}
+
+// RecordVisitWithBodyWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *ClientWithResponses) RecordVisitWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error) {
+	rsp, err := c.RecordVisitWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecordVisitResponse(rsp)
+}
+
+// RecordVisitWithResponse События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+// Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/public/visit (the `RecordVisit` operationId).
+func (c *ClientWithResponses) RecordVisitWithResponse(ctx context.Context, body RecordVisitJSONRequestBody, reqEditors ...RequestEditorFn) (*RecordVisitResponse, error) {
+	rsp, err := c.RecordVisit(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRecordVisitResponse(rsp)
+}
+
+// PutVisitChoiceWithBodyWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *ClientWithResponses) PutVisitChoiceWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error) {
+	rsp, err := c.PutVisitChoiceWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutVisitChoiceResponse(rsp)
+}
+
+// PutVisitChoiceWithResponse Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/public/visit (the `PutVisitChoice` operationId).
+func (c *ClientWithResponses) PutVisitChoiceWithResponse(ctx context.Context, body PutVisitChoiceJSONRequestBody, reqEditors ...RequestEditorFn) (*PutVisitChoiceResponse, error) {
+	rsp, err := c.PutVisitChoice(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutVisitChoiceResponse(rsp)
 }
 
 // GetWithResponse Внешний вид сайта, который выбрал администратор: праздник, сезон и разрешены ли сезонные эффекты. Применяет сайт; личный выбор пользователя
@@ -42273,6 +46212,123 @@ func (c *ClientWithResponses) SiteStoryWithResponse(ctx context.Context, slug st
 		return nil, err
 	}
 	return ParseSiteStoryResponse(rsp)
+}
+
+// SupportRecipientWithBodyWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+func (c *ClientWithResponses) SupportRecipientWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error) {
+	rsp, err := c.SupportRecipientWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSupportRecipientResponse(rsp)
+}
+
+// SupportRecipientWithResponse Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/support/answers (the `SupportRecipient` operationId).
+func (c *ClientWithResponses) SupportRecipientWithResponse(ctx context.Context, body SupportRecipientJSONRequestBody, reqEditors ...RequestEditorFn) (*SupportRecipientResponse, error) {
+	rsp, err := c.SupportRecipient(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSupportRecipientResponse(rsp)
+}
+
+// SupportMessageWithResponse Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/support/messages (the `SupportMessage` operationId).
+func (c *ClientWithResponses) SupportMessageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*SupportMessageResponse, error) {
+	rsp, err := c.SupportMessage(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSupportMessageResponse(rsp)
+}
+
+// AddSupportPostWithBodyWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *ClientWithResponses) AddSupportPostWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error) {
+	rsp, err := c.AddSupportPostWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSupportPostResponse(rsp)
+}
+
+// AddSupportPostWithResponse Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/support/posts (the `AddSupportPost` operationId).
+func (c *ClientWithResponses) AddSupportPostWithResponse(ctx context.Context, body AddSupportPostJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSupportPostResponse, error) {
+	rsp, err := c.AddSupportPost(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSupportPostResponse(rsp)
+}
+
+// PutSupportTopicWithBodyWithResponse Запомнить топик, созданный для человека.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *ClientWithResponses) PutSupportTopicWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error) {
+	rsp, err := c.PutSupportTopicWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportTopicResponse(rsp)
+}
+
+// PutSupportTopicWithResponse Запомнить топик, созданный для человека.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topic (the `PutSupportTopic` operationId).
+func (c *ClientWithResponses) PutSupportTopicWithResponse(ctx context.Context, body PutSupportTopicJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportTopicResponse, error) {
+	rsp, err := c.PutSupportTopic(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportTopicResponse(rsp)
+}
+
+// PutSupportStatusWithBodyWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *ClientWithResponses) PutSupportStatusWithBodyWithResponse(ctx context.Context, topicId int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error) {
+	rsp, err := c.PutSupportStatusWithBody(ctx, topicId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportStatusResponse(rsp)
+}
+
+// PutSupportStatusWithResponse Закрыть разговор, отметить человека как спам или вернуть его.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/support/topics/{topic_id}/status (the `PutSupportStatus` operationId).
+func (c *ClientWithResponses) PutSupportStatusWithResponse(ctx context.Context, topicId int64, body PutSupportStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSupportStatusResponse, error) {
+	rsp, err := c.PutSupportStatus(ctx, topicId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutSupportStatusResponse(rsp)
 }
 
 // ParseHealthResponse parses an HTTP response from a HealthWithResponse call
@@ -45997,6 +50053,126 @@ func ParseUserUnblockResponse(rsp *http.Response) (*UserUnblockResponse, error) 
 	return response, nil
 }
 
+// ParseAdminVisitsResponse parses an HTTP response from a AdminVisitsWithResponse call
+func ParseAdminVisitsResponse(rsp *http.Response) (*AdminVisitsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVisitsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminVisitReportResponse parses an HTTP response from a AdminVisitReportWithResponse call
+func ParseAdminVisitReportResponse(rsp *http.Response) (*AdminVisitReportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVisitReportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitReport
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminVisitResponse parses an HTTP response from a AdminVisitWithResponse call
+func ParseAdminVisitResponse(rsp *http.Response) (*AdminVisitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVisitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitDetails
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseAdminPasskeyLoginOptionsResponse parses an HTTP response from a AdminPasskeyLoginOptionsWithResponse call
 func ParseAdminPasskeyLoginOptionsResponse(rsp *http.Response) (*AdminPasskeyLoginOptionsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -46349,6 +50525,49 @@ func ParseLoginResponse(rsp *http.Response) (*LoginResponse, error) {
 	}
 
 	response := &LoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMiniappResponse parses an HTTP response from a MiniappWithResponse call
+func ParseMiniappResponse(rsp *http.Response) (*MiniappResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MiniappResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -47598,6 +51817,39 @@ func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse,
 	return response, nil
 }
 
+// ParseMarkKnownReadResponse parses an HTTP response from a MarkKnownReadWithResponse call
+func ParseMarkKnownReadResponse(rsp *http.Response) (*MarkKnownReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkKnownReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Entry
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteWatchLinkResponse parses an HTTP response from a DeleteWatchLinkWithResponse call
 func ParseDeleteWatchLinkResponse(rsp *http.Response) (*DeleteWatchLinkResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -48284,6 +52536,46 @@ func ParsePutDiaryListViewResponse(rsp *http.Response) (*PutDiaryListViewRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerMangaInviteResponse parses an HTTP response from a AnswerMangaInviteWithResponse call
+func ParseAnswerMangaInviteResponse(rsp *http.Response) (*AnswerMangaInviteResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerMangaInviteResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InviteAnswered
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 
@@ -51038,6 +55330,90 @@ func ParseGetPublicTitleSimilarResponse(rsp *http.Response) (*GetPublicTitleSimi
 	return response, nil
 }
 
+// ParseGetVisitChoiceResponse parses an HTTP response from a GetVisitChoiceWithResponse call
+func ParseGetVisitChoiceResponse(rsp *http.Response) (*GetVisitChoiceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetVisitChoiceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VisitChoice
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRecordVisitResponse parses an HTTP response from a RecordVisitWithResponse call
+func ParseRecordVisitResponse(rsp *http.Response) (*RecordVisitResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RecordVisitResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutVisitChoiceResponse parses an HTTP response from a PutVisitChoiceWithResponse call
+func ParsePutVisitChoiceResponse(rsp *http.Response) (*PutVisitChoiceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutVisitChoiceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetResponse parses an HTTP response from a GetWithResponse call
 func ParseGetResponse(rsp *http.Response) (*GetResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -51324,6 +55700,201 @@ func ParseSiteStoryResponse(rsp *http.Response) (*SiteStoryResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSupportRecipientResponse parses an HTTP response from a SupportRecipientWithResponse call
+func ParseSupportRecipientResponse(rsp *http.Response) (*SupportRecipientResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SupportRecipientResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SupportRecipient
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSupportMessageResponse parses an HTTP response from a SupportMessageWithResponse call
+func ParseSupportMessageResponse(rsp *http.Response) (*SupportMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SupportMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SupportThread
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddSupportPostResponse parses an HTTP response from a AddSupportPostWithResponse call
+func ParseAddSupportPostResponse(rsp *http.Response) (*AddSupportPostResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddSupportPostResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutSupportTopicResponse parses an HTTP response from a PutSupportTopicWithResponse call
+func ParsePutSupportTopicResponse(rsp *http.Response) (*PutSupportTopicResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutSupportTopicResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutSupportStatusResponse parses an HTTP response from a PutSupportStatusWithResponse call
+func ParsePutSupportStatusResponse(rsp *http.Response) (*PutSupportStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutSupportStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem

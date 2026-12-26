@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { alias } from '@anime-hub/config/vite';
 import react from '@vitejs/plugin-react';
 import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -19,6 +20,7 @@ const mascotsGuard = {
 
 export default defineConfig({
   plugins: [react(), mascotsGuard],
+  resolve: { alias },
   // Номер сборки сайта: входит в адрес подгружаемого модуля админки, поэтому после выкладки браузер и промежуточные кеши не отдают прежний `embed.js`
   define: { __SITE_BUILD__: JSON.stringify(process.env.VITEST ? 'test' : Date.now().toString(36)) },
   server: {

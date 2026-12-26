@@ -20,12 +20,68 @@ pub const KINDS: [&str; 9] = [
     "cm",
 ];
 
+/// Виды манги: манхва, маньхуа и ранобэ — тоже она (`media_type = 'manga'`), различает их только вид.
+pub const MANGA_KINDS: [&str; 7] = [
+    "manga",
+    "manhwa",
+    "manhua",
+    "light_novel",
+    "novel",
+    "one_shot",
+    "doujin",
+];
+
+/// Что за произведение: колонка `media_type` каталога.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, utoipa::ToSchema,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum MediaType {
+    #[default]
+    Anime,
+    /// Манга, манхва, маньхуа и ранобэ.
+    Manga,
+}
+
+impl MediaType {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Anime => "anime",
+            Self::Manga => "manga",
+        }
+    }
+
+    /// Значение колонки `media_type`; всё, кроме манги, — аниме.
+    pub fn from_column(s: &str) -> Self {
+        if s == "manga" {
+            Self::Manga
+        } else {
+            Self::Anime
+        }
+    }
+
+    pub fn is_anime(&self) -> bool {
+        *self == Self::Anime
+    }
+}
+
+/// Для строк базы (`sqlx`: `try_from = "String"`).
+impl From<String> for MediaType {
+    fn from(s: String) -> Self {
+        Self::from_column(&s)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReleaseStatus {
     Anons,
     Ongoing,
     Released,
+    /// Выход приостановлен (бывает только у манги).
+    Paused,
+    /// Выход прекращён, продолжения не будет (только у манги).
+    Discontinued,
 }
 
 impl ReleaseStatus {
@@ -34,6 +90,8 @@ impl ReleaseStatus {
             Self::Anons => "anons",
             Self::Ongoing => "ongoing",
             Self::Released => "released",
+            Self::Paused => "paused",
+            Self::Discontinued => "discontinued",
         }
     }
 }
@@ -89,12 +147,20 @@ pub struct CrossId {
 pub struct SourceTitle {
     pub provider: String,
     pub external_id: String,
+    /// Аниме в сохранённую запись не пишется: у прежних записей поля нет, и их отпечаток не должен измениться.
+    #[serde(skip_serializing_if = "MediaType::is_anime")]
+    pub media: MediaType,
     pub names: Vec<NameEntry>,
     /// Канонический вид из [`KINDS`]; неизвестное — `None`.
     pub kind: Option<String>,
     pub release_status: Option<ReleaseStatus>,
     pub episodes_total: Option<i32>,
     pub episodes_aired: Option<i32>,
+    /// Глав и томов всего (только манга; у выходящей источник обычно не знает).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chapters_total: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub volumes_total: Option<i32>,
     pub duration_min: Option<i32>,
     pub aired_on: Option<NaiveDate>,
     /// Год выхода, если полной даты нет (Annict: год сезона, AniLiberty: `year`). Не заменяет `aired_on` и в каталог не пишется: нужен для показа в результатах.
@@ -115,6 +181,18 @@ pub struct SourceTitle {
     pub cross_ids: Vec<CrossId>,
     /// Слаг франшизы у источника (для будущей группировки).
     pub franchise: Option<String>,
+    /// Манга: номера следующих частей у источника (пусто — продолжения нет). `None` — источник о связях не сообщал: аниме и записи до 25.12.2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequels: Option<Vec<String>>,
+    /// Аниме: номера манги и ранобэ, по которым оно снято. `None` — источник о связях не сообщал.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adapted_from: Option<Vec<String>>,
+    /// Аниме: откуда сюжет (`manga`, `light_novel`, `original`, ...), как у источника.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<String>,
+    /// Манга: номер серии на MangaUpdates, откуда берём вышедшие главы. Пусто — источник на неё не сослался (или сослался по-старому), `None` — не спрашивали.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chapters_id: Option<String>,
     /// Страница тайтла у источника.
     pub url: Option<String>,
 }
@@ -161,6 +239,8 @@ pub enum ScheduleKind {
     DubRu,
     /// Русские субтитры (задел).
     SubRu,
+    /// Глава манги официально вышла на английском.
+    ChapterEn,
 }
 
 impl ScheduleKind {
@@ -169,6 +249,7 @@ impl ScheduleKind {
             Self::AirJp => "air_jp",
             Self::DubRu => "dub_ru",
             Self::SubRu => "sub_ru",
+            Self::ChapterEn => "chapter_en",
         }
     }
 }
@@ -230,7 +311,10 @@ pub struct ListEntry {
     /// Идентификатор тайтла у провайдера (строка).
     pub external_id: String,
     pub status: ListStatus,
+    /// Просмотрено серий; у манги — прочитано глав.
     pub progress: i32,
+    /// Прочитано томов (у аниме 0).
+    pub volumes: i32,
     /// Оценка 1–10; `None` — без оценки.
     pub rating: Option<i16>,
     pub note: Option<String>,
@@ -440,7 +524,7 @@ mod tests {
     }
 }
 
-/// Запись новостного раздела источника, привязанная к аниме.
+/// Запись новостного раздела источника, привязанная к тайтлу.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewsItem {
     pub id: i64,
@@ -448,8 +532,8 @@ pub struct NewsItem {
     /// Текст без разметки источника.
     pub body: String,
     pub tags: Vec<String>,
-    /// Id аниме в пространстве источника.
-    pub anime_id: String,
+    /// Id тайтла в пространстве источника; вид тот, о котором спрашивали.
+    pub external_id: String,
     pub comments: i32,
     pub url: String,
     pub at: DateTime<Utc>,

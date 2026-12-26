@@ -40,6 +40,10 @@ pub struct ProvidersConfig {
     pub identify: Switch,
     /// Значение `IDENTIFY_ENABLED` из `.env`.
     pub identify_default: bool,
+    /// Манга в каталоге и дневнике (по умолчанию выключена, пока экраны не готовы; `docs/manga/README.md`). Ключ функции `manga`.
+    pub manga: Switch,
+    /// Значение `MANGA_ENABLED` из `.env`.
+    pub manga_default: bool,
 }
 
 impl ProvidersConfig {
@@ -117,6 +121,7 @@ impl ProvidersConfig {
         let dub_default = env.flag("DUB_SUBSCRIPTIONS_ENABLED", false)?;
         let recommendations_default = env.flag("RECOMMENDATIONS_ENABLED", false)?;
         let identify_default = env.flag("IDENTIFY_ENABLED", false)?;
+        let manga_default = env.flag("MANGA_ENABLED", false)?;
         Ok(Self {
             providers,
             priorities: Priorities::new(default_order, groups),
@@ -135,6 +140,8 @@ impl ProvidersConfig {
             recommendations_default,
             identify: Switch::new(identify_default),
             identify_default,
+            manga: Switch::new(manga_default),
+            manga_default,
         })
     }
 }
@@ -165,7 +172,7 @@ mod tests {
     fn by_default_only_shikimori_is_enabled() {
         let c = cfg(&[]).unwrap();
         assert_eq!(c.enabled_codes(), vec!["shikimori"]);
-        assert_eq!(c.providers.len(), 7);
+        assert_eq!(c.providers.len(), 8);
         assert!(c.settings("shikimori").unwrap().bulk_crawl);
         assert!(
             !c.settings("anilist").unwrap().bulk_crawl,
@@ -183,6 +190,30 @@ mod tests {
         let y = c.settings("yummyanime").unwrap();
         assert_eq!(y.status, PolicyStatus::OwnerAccepted);
         assert!(!y.enabled.get() && !y.can_create_titles && !y.bulk_crawl);
+    }
+
+    #[test]
+    fn mangaupdates_needs_a_contact_and_puts_it_into_the_user_agent() {
+        let on = ("CATALOG_PROVIDERS", "shikimori,mangaupdates");
+        assert!(cfg(&[on]).is_err(), "без контакта источник не включается");
+        let off = cfg(&[]).unwrap();
+        let mu = off.settings("mangaupdates").unwrap();
+        assert_eq!(mu.unavailable, Some(ProviderUnavailable::Credentials));
+        for contact in ["https://hub.example/privacy", "team@hub.example"] {
+            let c = cfg(&[on, ("MANGAUPDATES_CONTACT", contact)]).unwrap();
+            let mu = c.settings("mangaupdates").unwrap();
+            assert!(mu.enabled.get() && mu.unavailable.is_none());
+            assert!(mu.user_agent.starts_with("AnimeHub/"));
+            assert!(mu.user_agent.ends_with(&format!("(+{contact})")));
+        }
+        for bad in [
+            "me",
+            "http://x.example",
+            "a@b.c\r\nX: 1",
+            "https://x.example/a b",
+        ] {
+            assert!(cfg(&[("MANGAUPDATES_CONTACT", bad)]).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

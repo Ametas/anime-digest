@@ -11,6 +11,8 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 mod folds;
+#[cfg(test)]
+mod manga;
 
 use super::{
     co_watch::{CoWatch, key_of},
@@ -20,6 +22,7 @@ use super::{
     taste::{self, TitleSignal},
 };
 use anime_core::{error::ApiError, vocab};
+use anime_providers::MediaType;
 
 /// Минимум франшиз истории, с которых оценка осмысленна.
 const MIN_FOLDS: usize = 8;
@@ -543,7 +546,9 @@ pub async fn run(
     let profile = taste::load_in(db, user_id, vocab).await?;
     let mut space = similar::load_space_in(db, vocab, only_tagged_in).await?;
     let mut pool = pool::catalog_heads(db, vocab, only_tagged_in).await?;
-    Popularity::load(db).await?.apply(&mut pool);
+    Popularity::load(db, MediaType::Anime)
+        .await?
+        .apply(&mut pool);
     let ids: Vec<i64> = profile.titles.iter().map(|t| t.title_id).collect();
     let co = CoWatch::load(db, &ids).await?;
     let mut out =

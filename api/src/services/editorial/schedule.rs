@@ -13,7 +13,9 @@ const DAY_LOAD: i16 = 3;
 #[derive(Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SchedulePlan {
-    pub digest: DigestPlan,
+    /// Утренний выпуск; пусто — в этом канале его нет.
+    #[serde(default)]
+    pub digest: Option<DigestPlan>,
     /// Пауза всего канала до этого дня включительно: новые выпуски не собираются.
     pub paused_until: Option<NaiveDate>,
     /// Реакции других маскотов под постами.
@@ -81,6 +83,7 @@ pub struct ChannelSchedule {
 pub async fn schedule(
     db: &PgPool,
     llm: &Llm,
+    kind: EditorialChannel,
     channel: Option<i64>,
 ) -> Result<ChannelSchedule, ApiError> {
     let (enabled, auto, publish_minute, paused_until, reactions, today): (
@@ -98,7 +101,7 @@ pub async fn schedule(
     let mut rubrics: Vec<RubricPlan> = sqlx::query_as(
         "select code as rubric,mode,weekdays,publish_minute,author,model,topics_target,topics_auto from hub.editorial_rubrics where code=any($1)",
     )
-    .bind(planned().map(|r| r.code()).collect::<Vec<_>>())
+    .bind(planned(kind).map(|r| r.code()).collect::<Vec<_>>())
     .fetch_all(db)
     .await?;
     rubrics.sort_by_key(|r| (r.publish_minute, r.rubric.code()));
@@ -125,7 +128,7 @@ pub async fn schedule(
     .fetch_all(db)
     .await?;
     let mut outlook = Vec::new();
-    for rubric in planned() {
+    for rubric in planned(kind) {
         let (days, minute) = rubric.standard();
         let (approved, proposed) = stock
             .iter()
@@ -149,14 +152,14 @@ pub async fn schedule(
     }
     Ok(ChannelSchedule {
         plan: SchedulePlan {
-            digest: DigestPlan {
+            digest: (kind == EditorialChannel::Anime).then_some(DigestPlan {
                 mode: match (enabled, auto) {
                     (false, _) => EditorialMode::Manual,
                     (true, false) => EditorialMode::Moderated,
                     (true, true) => EditorialMode::Auto,
                 },
                 publish_minute,
-            },
+            }),
             paused_until,
             reactions,
             rubrics,
@@ -172,11 +175,11 @@ pub async fn schedule(
 }
 
 /// Рубрики недели: «Свой пост» выходит, когда его написали.
-fn planned() -> impl Iterator<Item = EditorialRubric> {
+fn planned(channel: EditorialChannel) -> impl Iterator<Item = EditorialRubric> {
     EditorialRubric::ALL
         .iter()
         .copied()
-        .filter(|r| *r != EditorialRubric::Note)
+        .filter(move |r| r.channel() == channel && *r != channel.note())
 }
 
 pub(super) fn valid_time(minute: i16) -> bool {
@@ -197,12 +200,16 @@ pub async fn save_schedule(
     mut plan: SchedulePlan,
 ) -> Result<(), ApiError> {
     let bad = || ApiError::invalid("invalid channel schedule");
-    if !DIGEST_TIME.contains(&plan.digest.publish_minute) {
+    if plan
+        .digest
+        .as_ref()
+        .is_some_and(|d| !DIGEST_TIME.contains(&d.publish_minute))
+    {
         return Err(bad());
     }
     let mut seen = Vec::new();
     for r in &mut plan.rubrics {
-        if r.rubric == EditorialRubric::Note
+        if r.rubric == r.rubric.channel().note()
             || seen.contains(&r.rubric)
             || !valid_time(r.publish_minute)
             || !(1..=10).contains(&r.topics_target)
@@ -216,11 +223,12 @@ pub async fn save_schedule(
     known_models(db, llm, plan.rubrics.iter().map(|r| r.model.as_deref())).await?;
     let mut tx = db.begin().await?;
     sqlx::query(
-        "update hub.digest_settings set enabled=$1,auto=$2,publish_minute=$3,paused_until=$4,reactions=$5",
+        "update hub.digest_settings set enabled=coalesce($1,enabled),auto=coalesce($2,auto),publish_minute=coalesce($3,publish_minute),
+         paused_until=$4,reactions=$5",
     )
-    .bind(plan.digest.mode != EditorialMode::Manual)
-    .bind(plan.digest.mode == EditorialMode::Auto)
-    .bind(plan.digest.publish_minute)
+    .bind(plan.digest.as_ref().map(|d| d.mode != EditorialMode::Manual))
+    .bind(plan.digest.as_ref().map(|d| d.mode == EditorialMode::Auto))
+    .bind(plan.digest.as_ref().map(|d| d.publish_minute))
     .bind(plan.paused_until)
     .bind(plan.reactions)
     .execute(&mut *tx)

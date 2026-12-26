@@ -3,7 +3,7 @@ import { Badge, Button, EmptyState, Field, Select } from '@anime-hub/ui';
 import { type ReactNode, useState } from 'react';
 import { Cluster } from '../../../shared/Cluster';
 import { states } from '../states';
-import type { Rubric } from '../useEditorial';
+import { type Rubric, twin } from '../useEditorial';
 import { addTo, type ChannelSchedule, fromClock, isoDay, moveTo, neighbours, onDay, patchRubric, removeFrom, replace, type RubricPlan, type SchedulePlan, toClock, WEEK } from './plan';
 import styles from './Schedule.module.css';
 
@@ -11,6 +11,7 @@ const NONE = '__none__';
 /** Сколько тем держать в запасе; границы те же, что в API. */
 const TARGETS = Array.from({ length: 10 }, (_, i) => i + 1);
 type Mode = RubricPlan['mode'];
+type DigestPlan = NonNullable<SchedulePlan['digest']>;
 type Edit = { plan: SchedulePlan; onChange: (next: SchedulePlan) => void };
 
 function ModeSelect({ value, onChange }: { value: Mode; onChange: (next: Mode) => void }) {
@@ -48,14 +49,14 @@ function Slot({ title, badges, children }: { title: string; badges?: ReactNode; 
   );
 }
 
-function DigestSlot({ plan, onChange }: Edit) {
+function DigestSlot({ digest, plan, onChange }: Edit & { digest: DigestPlan }) {
   const { t } = useTranslation('admin');
-  const patch = (next: Partial<SchedulePlan['digest']>) => onChange({ ...plan, digest: { ...plan.digest, ...next } });
+  const patch = (next: Partial<DigestPlan>) => onChange({ ...plan, digest: { ...digest, ...next } });
   return (
     <Slot title={t('editorial.posts.digest')} badges={<Badge tone="lav">{t('editorial.plan.everyDay')}</Badge>}>
       <div className={styles.fields}>
-        <TimeField value={plan.digest.publish_minute} min={360} max={720} onChange={(publish_minute) => patch({ publish_minute })} />
-        <ModeSelect value={plan.digest.mode} onChange={(mode) => patch({ mode })} />
+        <TimeField value={digest.publish_minute} min={360} max={720} onChange={(publish_minute) => patch({ publish_minute })} />
+        <ModeSelect value={digest.mode} onChange={(mode) => patch({ mode })} />
       </div>
     </Slot>
   );
@@ -101,7 +102,7 @@ function RubricSlot({ rubric: r, day, schedule, plan, onChange, onOpen }: Edit &
         <div className={styles.fields}>
           <Select label={t('editorial.plan.topics.target')} value={String(r.topics_target)} onValueChange={(v) => patch({ topics_target: Number(v) })}
             options={TARGETS.map((n) => ({ value: String(n), label: t('editorial.plan.topics.targetOf', { count: n }) }))} />
-          {r.rubric !== 'details' && <Select label={t('editorial.plan.topics.who')} value={r.topics_auto ? 'auto' : 'owner'} onValueChange={(v) => patch({ topics_auto: v === 'auto' })}
+          {twin(r.rubric) !== 'details' && <Select label={t('editorial.plan.topics.who')} value={r.topics_auto ? 'auto' : 'owner'} onValueChange={(v) => patch({ topics_auto: v === 'auto' })}
             options={(['owner', 'auto'] as const).map((who) => ({ value: who, label: t(`editorial.plan.topics.${who}`) }))} />}
         </div>
       )}
@@ -125,7 +126,7 @@ export function DayPlan({ day, schedule, plan, onChange, onOpen }: Edit & { day:
   const free = plan.rubrics.filter((r) => !r.weekdays.includes(day)).map((r) => ({ value: r.rubric, label: t(`editorial.rubrics.${r.rubric}`) }));
   return (
     <div className={styles.day}>
-      <DigestSlot plan={plan} onChange={onChange} />
+      {plan.digest && <DigestSlot digest={plan.digest} plan={plan} onChange={onChange} />}
       {rubrics.map((r) => <RubricSlot key={r.rubric} rubric={r} day={day} schedule={schedule} plan={plan} onChange={onChange} onOpen={onOpen} />)}
       {rubrics.length === 0 && <EmptyState title={t('editorial.plan.empty')} />}
       <div className={styles.actions}><Pick label={t('editorial.plan.add')} options={free} onPick={(next) => onChange(addTo(plan, next as Rubric, day))} /></div>

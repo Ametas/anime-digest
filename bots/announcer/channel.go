@@ -17,7 +17,13 @@ import (
 const channelSyncEvery = 2 * time.Minute
 
 func (d digestTransport) attachChannel(app *botrun.App) {
-	if d.channel >= 0 {
+	var own []digestTransport
+	for _, c := range d.each() {
+		if c.channel < 0 {
+			own = append(own, c)
+		}
+	}
+	if len(own) == 0 {
 		return
 	}
 	attached := app.Attached
@@ -25,6 +31,12 @@ func (d digestTransport) attachChannel(app *botrun.App) {
 		attached(tg)
 		tg.RegisterHandlerMatchFunc(func(u *models.Update) bool { return u.ChannelPost != nil || u.EditedChannelPost != nil }, d.channelPost)
 	}
+	for _, c := range own {
+		c.watchChannel(app)
+	}
+}
+
+func (d digestTransport) watchChannel(app *botrun.App) {
 	app.Background = append(app.Background, func(ctx context.Context, tg *bot.Bot) {
 		d.reportChannel(ctx, tg)
 		tick := time.NewTicker(channelSyncEvery)
@@ -59,9 +71,17 @@ func (d digestTransport) channelPost(ctx context.Context, tg *bot.Bot, u *models
 	if m == nil {
 		m = u.EditedChannelPost
 	}
-	if m == nil || m.Chat.ID != d.channel {
+	if m == nil {
 		return
 	}
+	for _, c := range d.each() {
+		if c.channel == m.Chat.ID {
+			c.ownChannelPost(ctx, tg, m)
+		}
+	}
+}
+
+func (d digestTransport) ownChannelPost(ctx context.Context, tg *bot.Bot, m *models.Message) {
 	// «Канал закрепил сообщение»: сам закреп остаётся, а строка в ленте только шумит.
 	if m.PinnedMessage != nil {
 		if _, err := tg.DeleteMessage(ctx, &bot.DeleteMessageParams{ChatID: d.channel, MessageID: m.ID}); err != nil {

@@ -747,7 +747,8 @@ async fn adult_content_never_leaks_for_any_combination_of_sources(pool: PgPool) 
                     .bind(normalize(&name))
                     .bind(1i64)
                     .bind(20i64)
-                    .bind(0i64)
+                    .bind(0_i64)
+                    .bind("anime")
                     .fetch_all(&mut *tx)
                     .await
                     .unwrap();
@@ -820,7 +821,8 @@ async fn search_finds_one_title_by_names_from_every_source_and_language(pool: Pg
             .bind(normalize(q))
             .bind(1i64)
             .bind(20i64)
-            .bind(0i64)
+            .bind(0_i64)
+            .bind("anime")
             .fetch_all(&mut *tx)
             .await
             .unwrap();
@@ -1108,4 +1110,97 @@ async fn the_anilibria_18_plus_rating_does_not_hide_a_title_and_old_marks_heal_o
             .await
             .unwrap();
     assert!(hidden);
+}
+
+/// Тайтл, скрытый только из-за отметки `isCensored`, после миграции 0091 перепроверяется и возвращается; настоящий 18+ остаётся скрытым.
+#[sqlx::test]
+async fn a_title_hidden_by_a_censored_mark_alone_comes_back(pool: PgPool) {
+    use crate::common::{
+        TestApp,
+        shiki::{Fixture, MockShiki},
+    };
+    use anime_api::jobs::catalog::{CatalogConfig, sync_pending_details};
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool.clone(), &mock).await;
+    let note = Fixture::new(1535, "Death Note", "Тетрадь смерти", "released")
+        .rating("none")
+        .marked();
+    let real = Fixture::new(1536, "Adult", "Взрослое", "released").rating("rx");
+    mock.add(note.clone()).add(real.clone());
+    let (note, real) = (app.seed(&note).await, app.seed(&real).await);
+    // как было до исправления: источник проголосовал «18+» одной отметкой
+    sqlx::query("update catalog.source_records set payload = jsonb_set(payload, '{adult}', 'true') where title_id = $1")
+        .bind(note)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(note)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("../../migrations/0091_adult_by_genres.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    sync_pending_details(&pool, &app.providers, &CatalogConfig::default())
+        .await
+        .unwrap();
+    let visible: Vec<i64> = sqlx::query_scalar(
+        "select id from catalog.titles where not is_adult and synced_at is not null",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(visible, [note], "взрослый {real} остался скрытым");
+}
+
+/// Аниме с жанром «Эротика» после миграции 0092 открывается до рейтинга R+ и показывает свой жанр; рейтинг Rx, яой и анонс без рейтинга скрыты.
+#[sqlx::test]
+async fn erotica_opens_up_to_r_plus_and_the_rest_stays_hidden(pool: PgPool) {
+    use crate::common::{
+        TOK_DIARY, TestApp,
+        shiki::{Fixture, MockShiki},
+    };
+    use anime_api::jobs::catalog::{CatalogConfig, sync_pending_details};
+    let mock = MockShiki::start().await;
+    let app = TestApp::with_shiki(pool.clone(), &mock).await;
+    let show = |id: i64, rating: &str| {
+        Fixture::new(id, &format!("E{id}"), &format!("Э{id}"), "released")
+            .rating(rating)
+            .genre(539, "Erotica", "Эротика")
+    };
+    let mut ids = vec![];
+    for f in [
+        show(1, "r_plus"),
+        show(2, "rx"),
+        show(3, "none"),
+        show(4, "r_plus").genre(33, "Yaoi", "Яой"),
+    ] {
+        mock.add(f.clone());
+        ids.push(app.seed(&f).await);
+    }
+    // как было до решения: эротика скрыта вместе с хентаем
+    for sql in [
+        "update catalog.source_records set payload = jsonb_set(payload, '{adult}', 'true')",
+        "update catalog.titles set is_adult = true",
+        "update catalog.genres set is_adult = true where code = 'erotica'",
+        include_str!("../../migrations/0092_erotica_up_to_r_plus.sql"),
+    ] {
+        sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+    }
+    sync_pending_details(&pool, &app.providers, &CatalogConfig::default())
+        .await
+        .unwrap();
+    let visible: Vec<i64> = sqlx::query_scalar(
+        "select id from catalog.titles where not is_adult and synced_at is not null",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(visible, ids[..1]);
+    let path = format!("/v1/catalog/titles/{}", ids[0]);
+    let card = app.get(&path, TOK_DIARY, 9702).await.body;
+    let genres = card["title"]["genres"].as_array().unwrap();
+    assert!(genres.iter().any(|g| g == "Эротика"), "{card}");
 }

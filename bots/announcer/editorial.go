@@ -13,6 +13,7 @@ import (
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botrun"
 	"github.com/ametas/anime-digest/libs/go/config"
+	"github.com/ametas/anime-digest/libs/go/forum"
 	"github.com/ametas/anime-digest/libs/go/redisconsumer"
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -38,7 +39,15 @@ func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot
 			case "editorial.topic":
 				return d.proposeTopic(ctx, client(), ev.Fields["data"])
 			case "editorial.remove":
-				return d.syncChannel(ctx, client())
+				for _, c := range d.each() {
+					if c.channel == 0 {
+						continue
+					}
+					if err := c.syncChannel(ctx, client()); err != nil {
+						return err
+					}
+				}
+				return nil
 			case "editorial.poll":
 				return d.closePoll(ctx, client(), ev.Fields["data"])
 			}
@@ -53,6 +62,15 @@ func (d digestTransport) attachEditorial(app *botrun.App, client func() *bot.Bot
 }
 
 func (d digestTransport) drainEditorial(ctx context.Context, tg *bot.Bot) error {
+	for _, c := range d.each() {
+		if err := c.drainRubrics(ctx, tg); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (d digestTransport) drainRubrics(ctx context.Context, tg *bot.Bot) error {
 	for ctx.Err() == nil {
 		r, err := d.api.EditorialExchange(ctx, apiclient.EditorialRequest{Action: "poll", Channel: d.channel})
 		if err != nil {
@@ -141,7 +159,7 @@ func (d digestTransport) editorialTopic(ctx context.Context, tg *bot.Bot, rubric
 
 // Удалённую вручную тему создаём заново при следующей попытке.
 func (d digestTransport) forgetTopic(ctx context.Context, key string, err error) {
-	if key != "" && strings.Contains(strings.ToLower(err.Error()), "message thread not found") {
+	if key != "" && forum.Gone(err) {
 		d.cache.Del(ctx, key)
 	}
 }
@@ -243,6 +261,17 @@ func (d digestTransport) isModerator(ctx context.Context, tg *bot.Bot, user *mod
 	return err == nil && member != nil && (member.Type == models.ChatMemberTypeOwner || member.Type == models.ChatMemberTypeAdministrator)
 }
 
+// Передаёт решение в API. Чей это выпуск, по кнопке не видно, но номер у него один на оба канала: чужой канал API не примет.
+func (d digestTransport) decide(ctx context.Context, r apiclient.EditorialRequest) bool {
+	for _, c := range d.each() {
+		r.Channel = c.channel
+		if result, err := d.api.EditorialExchange(ctx, r); err == nil && result.Accepted {
+			return true
+		}
+	}
+	return false
+}
+
 // Сопоставляем кнопку с сообщением своего бота. API дополнительно проверяет
 // привязку message_id к версии, поэтому старую клавиатуру нельзя переиспользовать.
 func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *models.Message, user *models.User, data, note string) string {
@@ -255,11 +284,9 @@ func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *
 		return "Нужны права администратора чата"
 	}
 	r.Actor = user.ID
-	r.Channel = d.channel
 	r.MessageId = int32(m.ID)
 	r.Note = note
-	result, err := d.api.EditorialExchange(ctx, r)
-	if err != nil || !result.Accepted {
+	if !d.decide(ctx, r) {
 		return stale
 	}
 	edit := &bot.EditMessageReplyMarkupParams{ChatID: d.chat, MessageID: m.ID}

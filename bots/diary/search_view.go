@@ -26,7 +26,10 @@ type searchScreen struct {
 	Mode    string // modeTitles или modeFranchises (действует, только если источник отдаёт франшизы)
 	Page    int
 	Result  *apiclient.SourceSearchPage // nil: результатов ещё нет (идёт запрос или экран ожидания)
-	Waiting bool                        // экран ожидания: в таблице «Ищу…», кнопки источников и режима остаются на месте
+	// Media — раздел поиска; Sections — показать переключатель «Аниме / Манга».
+	Media    apiclient.MediaType
+	Sections bool
+	Waiting  bool // экран ожидания: в таблице «Ищу…», кнопки источников и режима остаются на месте
 }
 
 func sourceName(sources []apiclient.SourceInfo, code string) string {
@@ -40,6 +43,9 @@ func sourceName(sources []apiclient.SourceInfo, code string) string {
 
 // supportsFranchises — отдаёт ли источник франшизы (по заявленным возможностям из списка источников).
 func supportsFranchises(sources []apiclient.SourceInfo, code string) bool {
+	if code == "" { // первым API ищет в каталоге: он и отвечает, есть ли франшизы
+		code = catalogSource
+	}
 	for _, s := range sources {
 		if s.Code == code {
 			return s.Capabilities.Franchises
@@ -137,7 +143,11 @@ func hitButton(lang string, h apiclient.SourceHit, back string) Button {
 	if h.TitleId != nil {
 		b = btn(hitLine(lang, h), actTitle, strconv.FormatInt(*h.TitleId, 10), back)
 	} else {
-		b = btn(hitLine(lang, h), actSourceItem, h.Source, h.ExternalId, back)
+		item := actSourceItem
+		if h.Manga != nil {
+			item = actMangaItem
+		}
+		b = btn(hitLine(lang, h), item, h.Source, h.ExternalId, back)
 	}
 	if h.InDiary != nil {
 		b.Style = styleSuccess
@@ -160,6 +170,9 @@ func groupButton(lang string, g apiclient.FranchiseGroup, searchPage int) Button
 			name = i18n.T(lang, "diary.franchise_group", "name", spa.TruncateMiddle(g.Name, nameMaxWide-utf8.RuneCountInString(tag)))
 		}
 		b = btn(name, actFranchiseCard, g.Source, g.ExternalId, strconv.Itoa(searchPage))
+		if g.FranchiseId != nil { // франшиза каталога: состав открывается по ней, а не у источника
+			b = btn(name, actFranchiseView, strconv.FormatInt(*g.FranchiseId, 10), backSearch(searchPage))
+		}
 	case g.TitleId != nil:
 		b = btn(spa.TruncateMiddle(g.Name, nameMaxWide), actTitle, strconv.FormatInt(*g.TitleId, 10), backSearch(searchPage))
 	default:
@@ -330,6 +343,9 @@ func searchScreenView(sc searchScreen) View {
 		message = i18n.T(sc.Lang, "diary.search_empty", "q", head)
 	case res.Status == apiclient.SearchStatusUnavailable:
 		message = i18n.T(sc.Lang, "diary.source_unavailable", "source", name)
+		if sc.Active == "" {
+			message = i18n.T(sc.Lang, "diary.search_unavailable")
+		}
 	case res.Status == apiclient.SearchStatusRateLimited:
 		secs := int64(10)
 		if res.RetryAfterSecs != nil {
@@ -365,6 +381,12 @@ func searchScreenView(sc searchScreen) View {
 		attribution = attributionText(res.Attribution)
 	}
 	srcs, modes := sourceButtons(sc), modeButtons(sc)
+	var sections []Button
+	if sc.Sections {
+		sections = mediaRow(sc.Lang, sectionOr(sc.Media), func(m apiclient.MediaType) string {
+			return cbData(actSearchMedia, sc.SID, inSection(m, "a"))
+		})
+	}
 
 	text := head
 	if message != "" {
@@ -382,11 +404,11 @@ func searchScreenView(sc searchScreen) View {
 	if attribution != "" {
 		rich.WriteString(spa.RichParagraph(attribution))
 	}
-	rich.WriteString(bubbleButtons(srcs, modes))
+	rich.WriteString(bubbleButtons(sections, srcs, modes))
 	v.Rich = rich.String()
 
 	// Без Rich Messages: те же кнопки обычной клавиатурой — источники и режим, затем результаты и страницы.
-	for _, r := range [][]Button{srcs, modes} {
+	for _, r := range [][]Button{sections, srcs, modes} {
 		if len(r) > 0 {
 			v.Inline = append(v.Inline, r)
 		}

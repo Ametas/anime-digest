@@ -9,17 +9,27 @@ use super::{
     tag_filters,
 };
 use anime_core::{error::ApiError, vocab::VOCAB_VERSION};
+use anime_providers::MediaType;
 
+/// У манги вместо франшизы — слаг истории (`series_key`, у аниме пуст): из начатой истории остаются только соседние части
+/// (продолжение и приквел, решает `rules`), а спин-оффы и ранобэ того же сюжета уходят.
 /// Условия кандидата, общие у выборки и у счёта неразмеченных (тайтл — `t`; параметры `$1`–`$5`): видимость, ещё не смотрел, не скрыт кнопкой «Не интересно» (ни он, ни его франшиза), год, вид, жанры.
 macro_rules! base_filters {
-    () => {
+    ($media:literal) => {
         concat!(
-            visible!("t"),
+            visible_media!("t", $media),
             "
            and not exists (select 1 from diary.entries e where e.user_id = $1 and e.title_id = t.id and e.status <> 'planned')
            and not exists (select 1 from diary.recommendation_dismissals d where d.user_id = $1 and (d.title_id = t.id or exists (
                 select 1 from catalog.franchise_titles a join catalog.franchise_titles b on b.franchise_id = a.franchise_id
-                where a.title_id = d.title_id and b.title_id = t.id)))
+                where a.title_id = d.title_id and b.title_id = t.id)
+                or exists (select 1 from catalog.titles x where x.id = d.title_id and x.series_key = t.series_key)))
+           and (t.series_key is null or not exists (select 1 from diary.entries e join catalog.titles x on x.id = e.title_id
+                where e.user_id = $1 and x.series_key = t.series_key and x.id <> t.id and e.status <> 'planned')
+                or exists (select 1 from catalog.v_manga_sequels l join diary.entries e on e.title_id = l.title_id
+                           where l.next_id = t.id and e.user_id = $1 and e.status <> 'planned')
+                or exists (select 1 from catalog.v_manga_sequels l join diary.entries e on e.title_id = l.next_id
+                           where l.title_id = t.id and e.user_id = $1 and e.status <> 'planned'))
            and ($2::int is null or extract(year from t.aired_on) >= $2)
            and ($3::int is null or extract(year from t.aired_on) <= $3)
            and (cardinality($4::text[]) = 0 or t.kind = any($4))
@@ -38,7 +48,7 @@ macro_rules! candidate_select {
                 coalesce(array_agg(g.name_ru order by g.id) filter (where g.id is not null), '{}') as genre_names,
                 coalesce((select array_agg(c.tag order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = ", $vocab, "), '{}') as tag_keys,
                 coalesce((select array_agg(c.level order by c.tag) from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = ", $vocab, "), '{}') as tag_levels,
-                (select ft.franchise_id from catalog.franchise_titles ft where ft.title_id = t.id limit 1) as franchise
+                ", story_of!("t"), " as franchise
          from catalog.titles t
          left join catalog.title_genres tg on tg.title_id = t.id
          left join catalog.genres g on g.id = tg.genre_id and not g.is_adult
@@ -55,11 +65,11 @@ pub async fn candidates(
     let (level_tags, level_min, level_max) = f.tags.level_arrays();
     Ok(sqlx::query_as(concat!(
         candidate_select!("$12"),
-        base_filters!(),
+        base_filters!("$13"),
         tag_filters::tag_sql!(),
         "
          group by t.id
-         order by t.score desc nulls last, t.members desc, t.id
+         order by case when t.media_type = 'manga' then t.members end desc nulls last, t.score desc nulls last, t.members desc, t.id
          limit $6"
     ))
     .bind(user_id)
@@ -74,6 +84,7 @@ pub async fn candidates(
     .bind(&level_min)
     .bind(&level_max)
     .bind(VOCAB_VERSION)
+    .bind(f.media.as_str())
     .fetch_all(db)
     .await?)
 }
@@ -82,7 +93,7 @@ pub async fn candidates(
 pub async fn untagged_hidden(db: &PgPool, user_id: i64, f: &Filters) -> Result<i64, ApiError> {
     Ok(sqlx::query_scalar(concat!(
         "select count(*) from catalog.titles t where ",
-        base_filters!(),
+        base_filters!("$7"),
         " and not exists (select 1 from catalog.current_title_tags c where c.title_id = t.id and c.vocab_version = $6)"
     ))
     .bind(user_id)
@@ -91,18 +102,24 @@ pub async fn untagged_hidden(db: &PgPool, user_id: i64, f: &Filters) -> Result<i
     .bind(&f.kinds)
     .bind(&f.genres)
     .bind(VOCAB_VERSION)
+    .bind(f.media.as_str())
     .fetch_one(db)
     .await?)
 }
 
-/// Тайтлы, скрытые пользователем кнопкой «Не интересно»: их признаки нужны, чтобы похожее опускалось в выдаче.
-pub async fn dismissed(db: &PgPool, user_id: i64) -> Result<Vec<Candidate>, ApiError> {
+/// Тайтлы раздела, скрытые пользователем кнопкой «Не интересно»: их признаки нужны, чтобы похожее опускалось в выдаче.
+pub async fn dismissed(
+    db: &PgPool,
+    user_id: i64,
+    media: MediaType,
+) -> Result<Vec<Candidate>, ApiError> {
     Ok(sqlx::query_as(concat!(
         candidate_select!("$2"),
-        "t.id in (select title_id from diary.recommendation_dismissals where user_id = $1) group by t.id"
+        "t.media_type = $3 and t.id in (select title_id from diary.recommendation_dismissals where user_id = $1) group by t.id"
     ))
     .bind(user_id)
     .bind(VOCAB_VERSION)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?)
 }
@@ -130,18 +147,19 @@ pub async fn catalog_heads(
     .await?)
 }
 
-/// Распределение числа участников по видимому каталогу: из него берётся перцентиль популярности тайтла (`Candidate::popularity`).
+/// Распределение числа участников по видимому каталогу раздела: из него берётся перцентиль популярности тайтла (`Candidate::popularity`).
 pub struct Popularity {
     sorted: Vec<i32>,
 }
 
 impl Popularity {
-    pub async fn load(db: &PgPool) -> Result<Self, ApiError> {
+    pub async fn load(db: &PgPool, media: MediaType) -> Result<Self, ApiError> {
         let sorted: Vec<i32> = sqlx::query_scalar(concat!(
             "select t.members from catalog.titles t where ",
-            visible!("t"),
+            visible_media!("t", "$1"),
             " order by t.members"
         ))
+        .bind(media.as_str())
         .fetch_all(db)
         .await?;
         Ok(Popularity { sorted })

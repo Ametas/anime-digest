@@ -4,11 +4,13 @@
 //! Какие тайтлы можно показывать, решает только [`visibility`] (SQL-предикат `visible!`): 18+, скрытые и непроверенные
 //! тайтлы не попадают ни в поиск, ни в карточку, ни в дневник.
 
+pub mod adaptation;
 pub mod admin;
 pub mod admin_coverage;
 pub mod admission;
 pub mod brief;
 pub mod card;
+pub mod chapters;
 pub mod discover;
 pub mod excerpt;
 pub mod franchise;
@@ -38,7 +40,7 @@ use utoipa::ToSchema;
 
 use super::{
     diary::Status,
-    providers::{Call, text::normalize},
+    providers::{Call, MediaType, text::normalize},
 };
 use crate::{error::ApiError, state::AppState};
 
@@ -67,6 +69,9 @@ pub struct SearchItem {
     pub release_status: String,
     pub episodes_total: Option<i32>,
     pub episodes_aired: i32,
+    /// Глав и томов (только манга).
+    pub chapters_total: Option<i32>,
+    pub volumes_total: Option<i32>,
     pub score: Option<f64>,
     /// Ссылка на постер; бот обязан уметь показать карточку без картинки.
     pub poster_url: Option<String>,
@@ -90,12 +95,12 @@ pub struct SearchPage {
     pub from_shikimori: bool,
 }
 
-/// SQL поиска: `$1` — нормализованный запрос, `$2` — пользователь (для `in_diary`), `$3` — limit, `$4` — offset.
+/// SQL поиска: `$1` — нормализованный запрос, `$2` — пользователь (для `in_diary`), `$3` — limit, `$4` — offset, `$5` — вид (`anime` или `manga`).
 /// Публичная константа нужна тесту плана запроса (`EXPLAIN`): индекс триграмм обязан использоваться.
 pub const SEARCH_SQL: &str = concat!(
         "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, t.kind,
                 extract(year from t.aired_on)::int as year, t.release_status, t.episodes_total, t.episodes_aired,
-                t.score::float8 as score, t.poster_url, e.status as in_diary
+                t.chapters_total, t.volumes_total, t.score::float8 as score, t.poster_url, e.status as in_diary
          from (
              select n.title_id, max(greatest(similarity(n.name_norm, $1), 0.8 * word_similarity($1, n.name_norm))) as sim
              from catalog.title_names n
@@ -103,7 +108,7 @@ pub const SEARCH_SQL: &str = concat!(
              group by n.title_id
          ) m
          join catalog.titles t on t.id = m.title_id and ",
-        visible!("t"),
+        visible_media!("t", "$5"),
         "
          left join diary.entries e on e.user_id = $2 and e.title_id = t.id
          order by (m.sim + 0.1 * least(1.0, ln(1 + t.members) / ln(1 + 1000000.0))) desc, t.id
@@ -145,6 +150,7 @@ pub async fn apply_search_settings(
 async fn local_search(
     db: &PgPool,
     user_id: i64,
+    media: MediaType,
     norm: &str,
     limit: i64,
     offset: i64,
@@ -156,6 +162,7 @@ async fn local_search(
         .bind(user_id)
         .bind(limit)
         .bind(offset)
+        .bind(media.as_str())
         .fetch_all(&mut *tx)
         .await?;
     tx.commit().await?;
@@ -256,6 +263,7 @@ async fn remote_fill(state: &AppState, raw_query: &str, norm: &str) -> bool {
 /// Поиск по каталогу для админки (подбор тайтлов в правила наград): только локальный каталог, без пользователя и без запроса к источникам.
 pub async fn admin_search(
     db: &PgPool,
+    media: MediaType,
     query: &str,
     limit: i64,
 ) -> Result<Vec<SearchItem>, ApiError> {
@@ -265,7 +273,7 @@ pub async fn admin_search(
             "query must be {MIN_QUERY_CHARS}..{MAX_QUERY_CHARS} characters"
         )));
     }
-    let mut items = local_search(db, 0, &norm, limit, 0).await?;
+    let mut items = local_search(db, 0, media, &norm, limit, 0).await?;
     let ids: Vec<i64> = items.iter().map(|i| i.id).collect();
     let franchises = personal::franchise_ids(db, &ids).await?;
     for item in &mut items {
@@ -277,6 +285,7 @@ pub async fn admin_search(
 pub async fn search(
     state: &AppState,
     user_id: i64,
+    media: MediaType,
     query: &str,
     limit: Option<i64>,
     offset: Option<i64>,
@@ -295,17 +304,18 @@ pub async fn search(
             "limit must be 1..{MAX_PAGE_SIZE} and offset 0..{MAX_OFFSET}"
         )));
     }
-    let mut items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
+    let mut items = local_search(&state.db, user_id, media, &norm, limit + 1, offset).await?;
     let mut from_remote = false;
     // Первая страница не заполнена до конца (нет «следующей»): локальный каталог мог не знать часть тайтлов, спрашиваем источники.
     if state.providers.config().remote_fill
+        && media.is_anime()
         && offset == 0
         && items.len() as i64 <= limit
         && chars >= 3
         && remote_fill(state, query, &norm).await
     {
         from_remote = true;
-        items = local_search(&state.db, user_id, &norm, limit + 1, offset).await?;
+        items = local_search(&state.db, user_id, media, &norm, limit + 1, offset).await?;
     }
     let has_more = items.len() as i64 > limit;
     items.truncate(limit as usize);

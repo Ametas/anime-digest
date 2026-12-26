@@ -120,6 +120,18 @@ describe('шторка карточки тайтла', () => {
     expect(within(dialog).getByRole('button', { name: 'Добавить в дневник: Данданн: фильм' })).toBeInTheDocument();
   });
 
+  it('перешли к другому тайтлу внутри шторки: стрелка возвращает к прежнему', async () => {
+    fakeApi();
+    await renderAt('/?title=1');
+    const dialog = await screen.findByRole('dialog', { name: 'Данданн' });
+    expect(within(dialog).queryByRole('button', { name: 'Назад' })).toBeNull();
+    await userEvent.click(await within(dialog).findByRole('button', { name: 'Следующий тайтл франшизы: Данданн: фильм' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Назад' }));
+    expect(await screen.findByRole('dialog', { name: 'Данданн' })).toBeInTheDocument();
+    expect(await screen.findByText('6 / 12')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+  });
+
   it('статус, серия и оценка уходят в API абсолютными значениями', async () => {
     const calls = fakeApi();
     await renderAt('/?title=1');

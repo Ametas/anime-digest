@@ -14,6 +14,9 @@ const hit = (id: string, name: string, extra: object = {}) => ({
   can_add: true, dub_subscription_available: false, side_story: false, ...extra,
 });
 
+/** Тайтл каталога в общем поиске: источник у него `catalog`, а `title_id` известен сразу. */
+const known = (id: number, name: string, extra: object = {}) => hit(String(id), name, { source: 'catalog', title_id: id, ...extra });
+
 interface Call { method: string; path: string; query: URLSearchParams; body: unknown }
 
 function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; addStatus?: number; addCode?: string; statuses?: string[]; groups?: object[]; limitSecs?: number; catalog?: object[] } = {}) {
@@ -29,14 +32,18 @@ function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; a
     switch (`${req.method} ${call.path}`) {
       case 'GET /v1/catalog/sources': return json({ default_source: sources.length ? (sources[0] as { code: string }).code : null, sources });
       case 'GET /v1/catalog/source-search': {
+        const catalog = opts.catalog ?? [known(7, 'Из каталога')];
+        const source = call.query.get('source');
+        // источник не назван: API сам смотрит в каталог, а если там пусто, идёт в источник по умолчанию
+        if (source === 'catalog' || (source === null && catalog.length > 0)) {
+          return json({ source: 'catalog', status: catalog.length ? 'ok' : 'empty', retryable: false, page: 1, has_more: false, cached: false, items: catalog, franchises: opts.groups ?? [] });
+        }
         const items = opts.hits ?? [hit('1', 'Бездомный бог'), hit('2', 'Монстр', { in_diary: 'watching' }), hit('3', 'Закрытый', { can_add: false, can_add_reason: 'store_on_add_disabled' })];
         const status = opts.statuses ? (opts.statuses[Math.min(searches, opts.statuses.length - 1)] ?? 'ok') : (opts.status ?? 'ok');
         searches += 1;
         const empty = status === 'unavailable' || status === 'rate_limited';
-        return json({ source: call.query.get('source'), status, retryable: empty, retry_after_secs: status === 'rate_limited' ? (opts.limitSecs ?? 1) : null, page: 1, has_more: false, cached: false, items: empty ? [] : items, franchises: opts.groups ?? [], attribution: { text: 'Shikimori' } });
+        return json({ source: source ?? 'shikimori', status, retryable: empty, retry_after_secs: status === 'rate_limited' ? (opts.limitSecs ?? 1) : null, page: 1, has_more: false, cached: false, items: empty ? [] : items, franchises: opts.groups ?? [], attribution: { text: 'Shikimori' } });
       }
-      case 'GET /v1/catalog/search':
-        return json({ items: opts.catalog ?? [{ id: 7, name: 'Из каталога', name_orig: 'Catalog', release_status: 'released', episodes_aired: 12, episodes_total: 12 }], has_more: false, from_remote: false, from_shikimori: false });
       case 'POST /v1/me/diary/entries/from-source':
         if (opts.addStatus) return json({ type: 'x', title: 'x', status: opts.addStatus, code: opts.addCode ?? 'internal', detail: 'x' }, opts.addStatus);
         return json({ created: true, entry: {} }, 201);
@@ -48,6 +55,9 @@ function fakeApi(opts: { sources?: object[]; status?: string; hits?: object[]; a
   };
   return { calls, fetchImpl };
 }
+
+/** Запросы дальше каталога: они тратят лимит чужого сайта. */
+const beyond = (api: ReturnType<typeof fakeApi>) => api.calls.filter((c) => c.path === '/v1/catalog/source-search' && c.query.get('source') !== 'catalog');
 
 async function renderScreen(api: ReturnType<typeof fakeApi>) {
   vi.stubGlobal('fetch', api.fetchImpl);
@@ -107,7 +117,7 @@ describe('экран поиска', () => {
     await typeLive('бог');
     expect(await titleOf('Бездомный бог')).toBeInTheDocument();
     expect(screen.getByText('Найдено: 3')).toBeInTheDocument();
-    expect(api.calls.find((c) => c.path === '/v1/catalog/source-search')?.query.get('source')).toBe('shikimori');
+    expect(beyond(api)[0]?.query.get('source')).toBe('shikimori');
     expect(screen.getByText('Данные: Shikimori')).toBeInTheDocument();
   });
 
@@ -175,7 +185,7 @@ describe('экран поиска', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
     await typeSlowly('гильдия');
     await titleOf('Бездомный бог');
-    const searches = api.calls.filter((c) => c.path === '/v1/catalog/source-search');
+    const searches = beyond(api);
     expect(searches).toHaveLength(1);
     expect(searches[0]!.query.get('q')).toBe('гильдия');
   });
@@ -205,7 +215,7 @@ describe('экран поиска', () => {
     expect(await screen.findByText(/Слишком много запросов/)).toBeInTheDocument();
     expect(screen.getByText(/Повтор через 1 с/)).toBeInTheDocument();
     // через секунду отсчёта запрос уходит сам, без нажатия
-    await vi.waitFor(() => expect(api.calls.filter((c) => c.path === '/v1/catalog/source-search')).toHaveLength(2), { timeout: 4000 });
+    await vi.waitFor(() => expect(beyond(api)).toHaveLength(2), { timeout: 4000 });
     await titleOf('Бездомный бог');
   });
 
@@ -237,35 +247,41 @@ describe('экран поиска', () => {
     await renderScreen(api);
     await type('кат');
     await titleOf('Из каталога');
-    expect(api.calls.some((c) => c.path === '/v1/catalog/search')).toBe(true);
-    expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
+    expect(api.calls.some((c) => c.query.get('source') === 'catalog')).toBe(true);
+    expect(beyond(api)).toEqual([]);
     await userEvent.click(screen.getByRole('button', { name: 'Не нашли? Искать у источника Shikimori' }));
-    await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/catalog/source-search' && c.query.get('source') === 'shikimori')).toBe(true));
+    await vi.waitFor(() => expect(api.calls.some((c) => c.query.get('source') === 'shikimori')).toBe(true));
     await titleOf('Бездомный бог');
   });
 
-  it('в каталоге пусто — тот же запрос сам идёт к источнику по умолчанию', async () => {
+  it('в каталоге пусто — тот же запрос уходит без источника: куда идти, решает API', async () => {
     const api = fakeApi({ catalog: [] });
     await renderScreen(api);
     await type('бог');
     expect(await screen.findByText('В каталоге такого нет, ищем у источника Shikimori.')).toBeInTheDocument();
     await titleOf('Бездомный бог');
-    const live = api.calls.filter((c) => c.path === '/v1/catalog/source-search');
+    const live = beyond(api);
     expect(live).toHaveLength(1);
     expect(live[0]!.query.get('q')).toBe('бог');
+    expect(live[0]!.query.has('source')).toBe(false);
   });
 
   it('набор по буквам в каталог не создаёт запросов к источнику', async () => {
-    const api = fakeApi({ catalog: [{ id: 7, name: 'Бог', name_orig: 'God', release_status: 'released', episodes_aired: 1, episodes_total: 1 }] });
+    const api = fakeApi({ catalog: [known(7, 'Бог')] });
     await renderScreen(api);
     await typeSlowly('бог');
     await titleOf('Бог');
-    expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
+    expect(beyond(api)).toEqual([]);
   });
 
   it('«По франшизам» работает и в каталоге: тайтлы одной франшизы одной строкой, состав и «Добавить всю» по франшизе каталога', async () => {
-    const mk = (id: number, name: string, kind: string, franchise: number | null) => ({ id, name, name_orig: name, kind, release_status: 'released', episodes_aired: 12, episodes_total: 12, franchise_id: franchise });
-    const api = fakeApi({ catalog: [mk(1, 'Монстр: фильм', 'movie', 7), mk(2, 'Монстр', 'tv', 7), mk(3, 'Одиночка', 'tv', null), mk(4, 'Монстр: второй сезон', 'tv', 7)] });
+    const api = fakeApi({
+      catalog: [known(1, 'Монстр: фильм'), known(2, 'Монстр'), known(3, 'Одиночка'), known(4, 'Монстр: второй сезон')],
+      groups: [
+        { source: 'catalog', external_id: '2', title_id: 2, group_key: 'catalog:7', franchise_id: 7, name: 'Монстр', titles: 3, in_diary: 0, lookup: false },
+        { source: 'catalog', external_id: '3', title_id: 3, group_key: null, franchise_id: null, name: 'Одиночка', titles: 1, in_diary: 0, lookup: false },
+      ],
+    });
     await renderScreen(api);
     await userEvent.click(await screen.findByRole('button', { name: 'По франшизам' }));
     await type('монстр');
@@ -276,6 +292,6 @@ describe('экран поиска', () => {
     await vi.waitFor(() => expect(api.calls.some((c) => c.path === '/v1/me/diary/franchises/7/add-all')).toBe(true));
     await userEvent.click(screen.getByRole('button', { name: 'Состав франшизы: Монстр' }));
     expect(screen.getByLabelText('адрес')).toHaveTextContent('?franchise=7');
-    expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false); // это каталог: источник не трогаем
+    expect(beyond(api)).toEqual([]); // это каталог: источник не трогаем
   });
 });

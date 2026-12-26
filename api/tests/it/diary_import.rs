@@ -96,14 +96,18 @@ fn counts(j: &Value) -> [i64; 8] {
 // ---------- API ----------
 
 #[sqlx::test]
-async fn import_is_a_pro_feature_one_job_at_a_time_and_validates_input(pool: PgPool) {
+async fn import_depends_on_the_plan_one_job_at_a_time_and_validates_input(pool: PgPool) {
     let mock = MockShiki::start().await;
     let app = TestApp::with_shiki(pool, &mock).await;
     mock.add_user("morr", 1, vec![RateFixture::new(1, "planned", 0, 0)], false);
     mock.add(released(1, 12));
 
-    // Free: флаг тарифа выключен
+    // тариф без импорта (сейчас он открыт всем, но это настройка)
     app.user_id(U).await;
+    sqlx::query("update billing.plan_features set enabled = false where plan_code = 'free' and feature_key = 'diary.import'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
     let r = start(&app, U, "morr").await;
     assert_eq!(
         (r.status, r.code()),
@@ -340,8 +344,8 @@ async fn import_maps_statuses_skips_adult_never_overwrites_and_counts_honestly(p
     requested.sort();
     assert_eq!(
         requested,
-        [1, 2, 3, 4, 5, 6, 8, 9, 404],
-        "тайтл 10 уже в каталоге, 18+ (7) отсеян по censored-проходу"
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 404],
+        "тайтл 10 уже в каталоге; 18+ (7) узнаём по жанрам из деталей"
     );
     assert_eq!(
         mock.count("/api/graphql"),
@@ -638,8 +642,8 @@ async fn a_worker_crash_mid_import_resumes_without_duplicates_or_lost_progress(p
             .await,
         12
     );
-    // список пользователя скачан один раз (два прохода: весь и censored), а не заново после падения
-    assert_eq!(mock.count("/api/users/77/anime_rates"), 2);
+    // список пользователя скачан один раз, а не заново после падения
+    assert_eq!(mock.count("/api/users/77/anime_rates"), 1);
     // счётчик лимита равен числу записей
     let uid = app.user_id(U).await;
     let used: i64 = sqlx::query_scalar("select used from billing.usage_counters where user_id = $1 and feature_key = 'diary.max_entries'").bind(uid).fetch_one(&pool).await.unwrap();

@@ -44,13 +44,13 @@ impl Kit {
     }
 }
 
-pub(super) async fn run(
+pub(super) async fn run<C: Copy>(
     db: PgPool,
     llm: Llm,
     kit: Kit,
-    channel: Option<i64>,
+    channel: C,
     queue: &str,
-    refresh: impl AsyncFn(&PgPool, Option<i64>, DateTime<Utc>) -> anyhow::Result<DateTime<Utc>>,
+    refresh: impl AsyncFn(&PgPool, C, DateTime<Utc>) -> anyhow::Result<DateTime<Utc>>,
     prepare_one: impl AsyncFn(&PgPool, &Llm, &Kit) -> anyhow::Result<bool>,
 ) {
     let signal = Notify::new();
@@ -81,12 +81,12 @@ pub(super) async fn run(
     tokio::join!(producer, consumer);
 }
 
-async fn listen(
+async fn listen<C: Copy>(
     db: &PgPool,
     signal: &Notify,
-    channel: Option<i64>,
+    channel: C,
     queue: &str,
-    refresh: &impl AsyncFn(&PgPool, Option<i64>, DateTime<Utc>) -> anyhow::Result<DateTime<Utc>>,
+    refresh: &impl AsyncFn(&PgPool, C, DateTime<Utc>) -> anyhow::Result<DateTime<Utc>>,
 ) -> anyhow::Result<()> {
     let mut listener = PgListener::connect_with(db).await?;
     listener.listen(queue).await?;

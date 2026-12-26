@@ -29,7 +29,11 @@
   transition: opacity var(--dur-fast);
 }
 
-.card:hover .ctl, .card:focus-within .ctl { opacity: 1; }
+.card:focus-within .ctl { opacity: 1; }
+
+@media (hover: hover) {
+  .card:hover .ctl { opacity: 1; }
+}
 
 .ctl > :last-child { flex: 1; }
 
@@ -39,7 +43,11 @@
 /* «Смотреть» в нижнем углу обложки: по наведению или фокусу; выше кнопки-накладки карточки */
 .watch { position: absolute; z-index: 2; inset: auto 8px 8px auto; opacity: 0; transition: opacity var(--dur-fast); }
 
-.card:hover .watch, .card:focus-within .watch { opacity: 1; }
+.card:focus-within .watch { opacity: 1; }
+
+@media (hover: hover) {
+  .card:hover .watch { opacity: 1; }
+}
 
 @media (hover: none) {
   .watch { opacity: 1; }

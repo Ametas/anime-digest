@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::{Status, entries::Sort};
-use crate::error::ApiError;
+use crate::{error::ApiError, services::providers::MediaType};
 
 /// Сколько жанров показывать в фасетах (самые частые).
 const FACET_GENRES: i64 = 12;
@@ -128,16 +128,18 @@ pub struct DiaryFacets {
 pub async fn facets(
     db: &PgPool,
     user_id: i64,
+    media: MediaType,
     status: Option<Status>,
     selected: Option<i64>,
 ) -> Result<DiaryFacets, ApiError> {
     let total: i64 = sqlx::query_scalar(concat!(
         "select count(*) from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and ($2::text is null or e.status = $2) and ",
-        visible!("t")
+        visible_media!("t", "$3")
     ))
     .bind(user_id)
     .bind(status)
+    .bind(media.as_str())
     .fetch_one(db)
     .await?;
     let mut genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
@@ -147,12 +149,13 @@ pub async fn facets(
          join catalog.title_genres tg on tg.title_id = t.id
          join catalog.genres g on g.id = tg.genre_id and not g.is_adult
          where e.user_id = $1 and ($2::text is null or e.status = $2) and ",
-        visible!("t"),
+        visible_media!("t", "$4"),
         " group by g.id, g.name_ru order by n desc, g.name_ru limit $3"
     ))
     .bind(user_id)
     .bind(status)
     .bind(FACET_GENRES)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     if let Some(sel) = selected

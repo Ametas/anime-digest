@@ -6,7 +6,7 @@ import styles from './TitleSheet.module.css';
 
 type Card = components['schemas']['TitleCard'];
 
-/** Плитки фактов: оценка каталога, вид, год, серии. Нет ни одного факта — ничего. */
+/** Плитки фактов: оценка каталога, вид, год, серии (у манги — главы и тома). Нет ни одного факта — ничего. */
 export function FactTiles({ card }: { card: Card }) {
   const { t, i18n } = useTranslation('site');
   const { title } = card;
@@ -16,6 +16,8 @@ export function FactTiles({ card }: { card: Card }) {
     title.kind ? { key: 'kind', value: t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }), label: t('diary.facts.kind') } : null,
     title.year != null ? { key: 'year', value: String(title.year), label: t('diary.facts.year') } : null,
     title.episodes_total != null ? { key: 'eps', value: String(title.episodes_total), label: t('diary.facts.episodes') } : null,
+    title.manga?.chapters_total != null ? { key: 'chapters', value: num.format(title.manga.chapters_total), label: t('diary.facts.chapters') } : null,
+    title.manga?.volumes_total != null ? { key: 'volumes', value: num.format(title.manga.volumes_total), label: t('diary.facts.volumes') } : null,
   ].filter((x) => x !== null);
   if (tiles.length === 0) return null;
   return (

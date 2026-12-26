@@ -193,7 +193,16 @@ func TestHubLinkIsBuiltFromTheRegistryAndCached(t *testing.T) {
 	if got := mw.HubLink(ctx, StartParams{}); got != url {
 		t.Errorf("link without context = %q", got)
 	}
-	mw.HubURL(ctx)
+	if got := mw.AppLink(ctx, "home"); got != "" {
+		t.Errorf("миниапп не включён, а ссылка есть: %q", got)
+	}
+	app := url + "?startapp"
+	if got := newMW(&fakeAPI{bots: []apiclient.BotInfo{{Code: "hub", Url: &url, AppUrl: &app}}}).AppLink(ctx, "anime-5"); got != app+"=anime-5_bot-diary" {
+		t.Errorf("app link = %q", got)
+	}
+	if got := newMW(&fakeAPI{bots: []apiclient.BotInfo{{Code: "hub", Url: &url, AppUrl: &app}}}).AppLink(ctx, "anime-5", "d17"); got != app+"=anime-5_bot-diary_d17" {
+		t.Errorf("app link with extra = %q", got)
+	}
 	if api.botsN != 1 {
 		t.Errorf("реестр должен запрашиваться один раз, запросов: %d", api.botsN)
 	}
@@ -207,5 +216,31 @@ func TestHubLinkIsBuiltFromTheRegistryAndCached(t *testing.T) {
 	mw.HubURL(ctx)
 	if empty.botsN != 1 {
 		t.Errorf("пустой результат не должен дёргать реестр на каждый вызов: %d", empty.botsN)
+	}
+}
+
+func TestAPersonalBotStaysSilentInGroups(t *testing.T) {
+	group := models.Chat{ID: -100, Type: models.ChatTypeSupergroup}
+	from := &models.User{ID: 8, FirstName: "Друг"}
+	text := &models.Update{Message: &models.Message{Text: "шо", From: from, Chat: group}}
+	start := &models.Update{Message: &models.Message{Text: "/start", From: from, Chat: group}}
+	press := &models.Update{CallbackQuery: &models.CallbackQuery{From: *from, Message: models.MaybeInaccessibleMessage{
+		Type: models.MaybeInaccessibleMessageTypeMessage, Message: &models.Message{Chat: group}}}}
+	stale := &models.Update{CallbackQuery: &models.CallbackQuery{From: *from, Message: models.MaybeInaccessibleMessage{
+		Type: models.MaybeInaccessibleMessageTypeInaccessibleMessage, InaccessibleMessage: &models.InaccessibleMessage{Chat: group}}}}
+	for name, u := range map[string]*models.Update{"текст": text, "команда": start, "кнопка": press, "старая кнопка": stale} {
+		api := &fakeAPI{}
+		if _, called := run(newMW(api), u); called || len(api.calls) != 0 {
+			t.Errorf("%s: бот ответил в группе (called=%v, calls=%d)", name, called, len(api.calls))
+		}
+		// бот чата модерации в группе работает
+		moderation := New(Config{API: &fakeAPI{}, BotCode: "moderation", Groups: true})
+		if _, called := run(moderation, u); !called {
+			t.Errorf("%s: бот модерации не получил апдейт", name)
+		}
+	}
+	paid := &models.Update{Message: &models.Message{From: from, Chat: group, SuccessfulPayment: &models.SuccessfulPayment{}}}
+	if _, called := run(newMW(&fakeAPI{}), paid); !called {
+		t.Error("оплата потерялась")
 	}
 }

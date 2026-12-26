@@ -22,6 +22,7 @@ pub mod kitsu;
 pub mod kitsu_franchise;
 pub mod limiter;
 pub mod mal;
+pub mod mangaupdates;
 pub mod names;
 pub mod shikimori;
 pub mod story;
@@ -40,8 +41,8 @@ pub use gate::{BreakerConfig, BreakerState, DayCalls, Gate, GateConfig, Provider
 pub use limiter::{Busy, Class, ProviderLimiter, Rates};
 pub use types::{
     BadRecord, Capabilities, CrossId, Franchise, FranchiseMember, GenreEntry, ListEntry,
-    ListStatus, NameEntry, NameKind, NewsItem, Page, ReleaseStatus, ScheduleEvent, ScheduleKind,
-    SourceTitle, TimePrecision,
+    ListStatus, MediaType, NameEntry, NameKind, NewsItem, Page, ReleaseStatus, ScheduleEvent,
+    ScheduleKind, SourceTitle, TimePrecision,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -105,8 +106,66 @@ impl Call {
     }
 }
 
+/// Каталог манги у источника ([`Provider::manga`]).
+#[async_trait]
+pub trait MangaCatalog: Send + Sync {
+    /// Поиск по названию, страница `page` (с 1).
+    async fn search_manga(
+        &self,
+        call: Call,
+        query: &str,
+        page: u32,
+        limit: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError>;
+
+    /// Пакет по идентификаторам источника.
+    async fn get_manga(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<Page<SourceTitle>, ProviderError>;
+
+    /// Популярная манга, страница `page` (с 1): наполнение каталога для подбора. Только с разрешённым обходом (`bulk_crawl`).
+    async fn popular_manga(
+        &self,
+        call: Call,
+        page: u32,
+    ) -> Result<Page<SourceTitle>, ProviderError>;
+
+    /// Публичный список манги пользователя целиком (`ListEntry::progress` — главы).
+    async fn manga_list(&self, call: Call, user: &str) -> Result<Page<ListEntry>, ProviderError>;
+}
+
+/// Записи источника по номерам в нужном разделе. Единственное место выбора между аниме и мангой для таких запросов.
+pub async fn fetch(
+    provider: &dyn Provider,
+    media: MediaType,
+    call: Call,
+    ids: &[String],
+) -> Result<Page<SourceTitle>, ProviderError> {
+    match media {
+        MediaType::Anime => provider.get_many(call, ids).await,
+        MediaType::Manga => {
+            let manga = provider
+                .manga()
+                .ok_or(ProviderError::Unsupported("manga"))?;
+            manga.get_manga(call, ids).await
+        }
+    }
+}
+
 #[async_trait]
 pub trait Provider: Send + Sync {
+    /// Каталог манги; `None` — источник знает только аниме.
+    fn manga(&self) -> Option<&dyn MangaCatalog> {
+        None
+    }
+
+    /// Лента вышедших глав манги; `None` — источник её не ведёт.
+    fn chapters(&self) -> Option<&dyn mangaupdates::ChapterFeed> {
+        None
+    }
+
     fn code(&self) -> &'static str;
     fn capabilities(&self) -> Capabilities;
     fn gate(&self) -> &Gate;
@@ -173,14 +232,15 @@ pub trait Provider: Send + Sync {
         Err(ProviderError::Unsupported("dub_history"))
     }
 
-    /// Последние записи новостного раздела об аниме, новые первыми.
-    async fn news(&self, _call: Call) -> Result<Vec<NewsItem>, ProviderError> {
+    /// Последние записи новостного раздела о тайтлах вида `media`, новые первыми.
+    async fn news(&self, _media: MediaType, _call: Call) -> Result<Vec<NewsItem>, ProviderError> {
         Err(ProviderError::Unsupported("news"))
     }
 
     /// Адреса статей Википедии о тайтле, как их указал источник.
     async fn articles(
         &self,
+        _media: MediaType,
         _call: Call,
         _external_id: &str,
     ) -> Result<Vec<String>, ProviderError> {
@@ -193,7 +253,12 @@ pub trait Provider: Send + Sync {
     }
 
     /// «С этим смотрят»: внешние id тайтлов, похожих на `external_id`, в порядке источника (самые похожие первыми). Пустой список — похожих нет.
-    async fn similar(&self, _call: Call, _external_id: &str) -> Result<Vec<String>, ProviderError> {
+    async fn similar(
+        &self,
+        _media: MediaType,
+        _call: Call,
+        _external_id: &str,
+    ) -> Result<Vec<String>, ProviderError> {
         Err(ProviderError::Unsupported("similar"))
     }
 
@@ -263,6 +328,10 @@ impl Registry {
                 "yummyanime" => {
                     Arc::new(yummyanime::YummyAnimeProvider::new(settings.clone(), gate)?)
                 }
+                "mangaupdates" => Arc::new(mangaupdates::MangaUpdatesProvider::new(
+                    settings.clone(),
+                    gate,
+                )?),
                 other => anyhow::bail!("unknown provider {other}"),
             };
             providers.push(provider);

@@ -1,6 +1,6 @@
 //! Реакции коллег под постами и экран памяти маскотов.
 use super::{
-    channel_memory::{PLAIN, digest, morning, published},
+    channel_memory::{PLAIN, TEASE, digest, morning, published},
     editorial::{CHANNEL, poll, req, send},
     editorial_rubrics::{model, reply},
 };
@@ -8,8 +8,6 @@ use crate::common::{COVER, mock::Mock};
 use anime_api::services::{channel_digest, channel_memory, channel_posts, editorial::*};
 use anime_mascots::Mascot;
 use sqlx::PgPool;
-
-const TEASE: &str = "Кай вчера пообещал посмотреть всё залпом. Восклицательных знаков было больше, чем плана. Я составила план за него, пусть попробует.";
 
 async fn reactions(db: &PgPool, mode: &str) {
     sqlx::query("update hub.digest_settings set reactions=$1")
@@ -60,8 +58,8 @@ fn opinion(who: &str, score: i32) -> String {
 /// Текст с приметами машинного письма автор правит один раз; правка, которая не лучше или не проходит проверки, не берётся.
 #[sqlx::test]
 async fn a_draft_that_sounds_like_a_machine_is_edited_once(db: PgPool) {
-    const DRAFT: &str = "Привычка — это не слабость, это способ держать вечер в порядке. Я пробовала иначе; вышло хуже, чем с привычкой.";
-    const EDITED: &str = "Без привычки у меня разваливается весь вечер. Один раз попробовала обойтись без неё и до ночи искала, что включить.";
+    const DRAFT: &str = "Коротко: привычка — это не слабость, это способ держать вечер в порядке. Я пробовала иначе; вышло хуже, чем с привычкой.";
+    const EDITED: &str = "Коротко: без привычки у меня разваливается весь вечер. Один раз попробовала обойтись без неё и до ночи искала, что включить.";
     let (task, mock) = edition(&db, &[DRAFT, EDITED], "never", false).await;
     assert!(task.markdown.contains("разваливается весь вечер"));
     assert!(!task.markdown.contains("способ держать"));
@@ -173,7 +171,9 @@ async fn the_memory_is_visible_and_a_post_can_be_forgotten(db: PgPool) {
     let next = |m: &channel_memory::MascotMemory, who| {
         m.mascots.iter().find(|x| x.mascot == who).unwrap().next
     };
-    let now = channel_memory::overview(&db).await.unwrap();
+    let now = channel_memory::overview(&db, EditorialChannel::Anime)
+        .await
+        .unwrap();
     assert_eq!(
         now.posts.iter().map(|p| p.message_id).collect::<Vec<_>>(),
         [41, 40]
@@ -187,21 +187,32 @@ async fn the_memory_is_visible_and_a_post_can_be_forgotten(db: PgPool) {
     assert!(now.mascots.iter().all(|m| (1..2500).contains(&m.size)));
     let forget = |id, forgotten| channel_memory::forget(&db, "admin", Some(CHANNEL), id, forgotten);
     forget(41, true).await.unwrap();
-    let now = channel_memory::overview(&db).await.unwrap();
+    let now = channel_memory::overview(&db, EditorialChannel::Anime)
+        .await
+        .unwrap();
     assert!(now.posts[0].forgotten);
     assert_eq!(
         (next(&now, Mascot::Rei), next(&now, Mascot::Kai)),
         (Some(40), Some(40))
     );
     forget(41, false).await.unwrap();
-    let now = channel_memory::overview(&db).await.unwrap();
+    let now = channel_memory::overview(&db, EditorialChannel::Anime)
+        .await
+        .unwrap();
     assert_eq!(next(&now, Mascot::Rei), Some(41));
     assert_eq!(forget(99, true).await.unwrap_err().code(), "not_found");
     // удалённого из канала поста нет и в памяти
     channel_posts::remove(&db, "admin", Some(CHANNEL), 41)
         .await
         .unwrap();
-    assert_eq!(channel_memory::overview(&db).await.unwrap().posts.len(), 1);
+    assert_eq!(
+        channel_memory::overview(&db, EditorialChannel::Anime)
+            .await
+            .unwrap()
+            .posts
+            .len(),
+        1
+    );
 }
 
 /// У дайджеста реакция переживает правку расписания.

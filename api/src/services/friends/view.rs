@@ -8,6 +8,7 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::access::{self, Level};
+use crate::services::providers::MediaType;
 use crate::{
     error::ApiError,
     services::{
@@ -20,6 +21,13 @@ use crate::{
     },
 };
 
+/// Тома есть только у манги: у аниме поля нет, а не ноль.
+macro_rules! manga_volumes {
+    () => {
+        "case when t.media_type = 'manga' then e.progress_volumes end as progress_volumes"
+    };
+}
+
 const DEFAULT_PAGE: i64 = 10;
 const MAX_PAGE: i64 = 30;
 
@@ -27,7 +35,11 @@ const MAX_PAGE: i64 = 30;
 pub struct FriendEntry {
     pub title: TitleBrief,
     pub status: Status,
+    /// Серия, у манги — глава.
     pub progress: i32,
+    /// Прочитано томов; только у манги.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress_volumes: Option<i32>,
     /// Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rating: Option<i16>,
@@ -71,7 +83,11 @@ pub struct TitleFriend {
     /// Что друг разрешил вам смотреть (здесь всегда `list` или выше: закрытые друзья не показываются).
     pub access: Level,
     pub status: Status,
+    /// Серия, у манги — глава.
     pub progress: i32,
+    /// Прочитано томов; только у манги.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress_volumes: Option<i32>,
     /// Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rating: Option<i16>,
@@ -89,6 +105,7 @@ struct TitleFriendRow {
     level: String,
     status: String,
     progress: i32,
+    progress_volumes: Option<i32>,
     rating: Option<i16>,
 }
 
@@ -104,7 +121,9 @@ pub async fn title_friends(
         person_name!("os.alias", "u.display_name"),
         " as name, ",
         effective_level!("g.level", "os.default_level"),
-        " as level, e.status, e.progress, e.rating
+        " as level, e.status, e.progress, ",
+        manga_volumes!(),
+        ", e.rating
          from friends.links l
          cross join lateral (select case when l.user_a = $1 then l.user_b else l.user_a end as other_id) o
          join hub.users u on u.id = o.other_id and u.status = 'active'
@@ -113,7 +132,7 @@ pub async fn title_friends(
          join diary.entries e on e.user_id = o.other_id and e.title_id = $2
          join catalog.titles t on t.id = e.title_id
          where (l.user_a = $1 or l.user_b = $1) and ",
-        visible!("t"),
+        visible_any!("t"),
         " and not exists (select 1 from friends.blocks b
                            where (b.blocker_id = $1 and b.blocked_id = o.other_id)
                               or (b.blocked_id = $1 and b.blocker_id = o.other_id))
@@ -135,6 +154,7 @@ pub async fn title_friends(
                     status: serde_json::from_value(serde_json::Value::String(r.status))
                         .unwrap_or(Status::Planned),
                     progress: r.progress,
+                    progress_volumes: r.progress_volumes,
                     rating: if access >= Level::Ratings {
                         r.rating
                     } else {
@@ -165,6 +185,7 @@ struct EntryRow {
     title: TitleBriefRow,
     status: String,
     progress: i32,
+    progress_volumes: Option<i32>,
     rating: Option<i16>,
     updated_at: DateTime<Utc>,
 }
@@ -174,6 +195,7 @@ pub async fn diary(
     db: &PgPool,
     viewer: i64,
     link_id: i64,
+    media: MediaType,
     status: Option<Status>,
     cursor: Option<&str>,
     limit: Option<i64>,
@@ -192,10 +214,12 @@ pub async fn diary(
     let rows: Vec<EntryRow> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
-        ", e.status, e.progress, e.rating, e.updated_at
+        ", e.status, e.progress, ",
+        manga_volumes!(),
+        ", e.rating, e.updated_at
          from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and ",
-        visible!("t"),
+        visible_media!("t", "$6"),
         " and ($2::text is null or e.status = $2)
            and ($3::timestamptz is null or (e.updated_at, e.title_id) < ($3, $4))
          order by e.updated_at desc, e.title_id desc limit $5"
@@ -205,6 +229,7 @@ pub async fn diary(
     .bind(cur.map(|c| c.0))
     .bind(cur.map(|c| c.1))
     .bind(limit + 1)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let more = rows.len() as i64 > limit;
@@ -219,7 +244,7 @@ pub async fn diary(
     Ok(FriendDiary {
         access: r.level,
         next_cursor,
-        counts: entries::status_counts(db, r.other).await?,
+        counts: entries::status_counts(db, r.other, media).await?,
         items: page
             .into_iter()
             .map(|e| FriendEntry {
@@ -227,6 +252,7 @@ pub async fn diary(
                 status: serde_json::from_value(serde_json::Value::String(e.status))
                     .unwrap_or(Status::Planned),
                 progress: e.progress,
+                progress_volumes: e.progress_volumes,
                 rating: if show_ratings { e.rating } else { None },
                 updated_at: e.updated_at,
             })
@@ -264,6 +290,7 @@ pub async fn history(
     db: &PgPool,
     viewer: i64,
     link_id: i64,
+    media: MediaType,
     cursor: Option<&str>,
     limit: Option<i64>,
 ) -> Result<FriendHistory, ApiError> {
@@ -277,7 +304,7 @@ pub async fn history(
             next_cursor: None,
         });
     }
-    let (items, next_cursor) = events_page(db, r.other, cur, limit).await?;
+    let (items, next_cursor) = events_page(db, r.other, media, cur, limit).await?;
     Ok(FriendHistory {
         access: r.level,
         items,
@@ -289,6 +316,7 @@ pub async fn history(
 pub async fn events_page(
     db: &PgPool,
     owner: i64,
+    media: MediaType,
     cur: Option<(DateTime<Utc>, i64)>,
     limit: i64,
 ) -> Result<(Vec<FriendEvent>, Option<String>), ApiError> {
@@ -298,7 +326,7 @@ pub async fn events_page(
         "
          from diary.events ev join catalog.titles t on t.id = ev.title_id
          where ev.user_id = $1 and ev.kind in ('added', 'status', 'progress', 'rating') and ",
-        visible!("t"),
+        visible_media!("t", "$5"),
         " and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))
            and ($2::timestamptz is null or (ev.created_at, ev.id) < ($2, $3))
          order by ev.created_at desc, ev.id desc limit $4"
@@ -307,6 +335,7 @@ pub async fn events_page(
     .bind(cur.map(|c| c.0))
     .bind(cur.map(|c| c.1))
     .bind(limit + 1)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let more = rows.len() as i64 > limit;

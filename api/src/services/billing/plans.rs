@@ -33,7 +33,8 @@ pub struct PlanInfo {
     pub features: Vec<PlanFeature>,
 }
 
-pub async fn list_plans(db: &PgPool) -> Result<Vec<PlanInfo>, ApiError> {
+/// `hidden` — ключи, которых в тарифе пока не показываем (`diary::hidden_features`).
+pub async fn list_plans(db: &PgPool, hidden: &[&str]) -> Result<Vec<PlanInfo>, ApiError> {
     let plans: Vec<(String, String, i32, i32, Option<i32>)> = sqlx::query_as(
         "select code, name, rank, price_stars, period_days from billing.plans where is_active order by rank",
     )
@@ -53,7 +54,7 @@ pub async fn list_plans(db: &PgPool) -> Result<Vec<PlanInfo>, ApiError> {
         .map(|(code, name, rank, price_stars, period_days)| PlanInfo {
             features: features
                 .iter()
-                .filter(|f| f.0 == code)
+                .filter(|f| f.0 == code && !hidden.contains(&f.1.as_str()))
                 .map(|f| PlanFeature {
                     key: f.1.clone(),
                     kind: f.2.clone(),

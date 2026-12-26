@@ -84,6 +84,46 @@ async fn count(app: &TestApp, sql: &'static str) -> i64 {
     app.count(sql).await
 }
 
+// ---------- где искать ----------
+
+#[sqlx::test]
+async fn an_empty_catalog_sends_the_query_to_the_default_source_only_when_none_is_named(
+    pool: PgPool,
+) {
+    let m = mock().await;
+    let app = app(pool, &m, &[]).await;
+    let named = ok(&app, "catalog", "bebop").await;
+    assert_eq!(
+        (&named["source"], &named["status"]),
+        (&json!("catalog"), &json!("empty"))
+    );
+    assert!(m.seen().is_empty(), "каталог просили явно");
+    let path = "/v1/catalog/source-search?q=bebop";
+    let r = app.get(path, TOK_DIARY, USER).await;
+    assert_eq!(
+        (&r.body["source"], &r.body["status"]),
+        (&json!("shikimori"), &json!("ok")),
+        "{:?}",
+        r.body
+    );
+    // человек выбрал в настройках другой источник: дальше каталога ищем в нём
+    let app = app_dev(app.pool.clone(), &m).await;
+    let r = app
+        .put("/v1/me/diary/settings", TOK_DIARY, USER, json!({"list_public": false, "notify_new_episodes": false, "preferred_source": "anilibria"}))
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    let r = app.get("/v1/catalog/sources", TOK_DIARY, USER).await;
+    assert_eq!(r.body["default_source"], "anilibria");
+    assert_eq!(
+        app.get(path, TOK_DIARY, USER).await.body["source"],
+        "anilibria"
+    );
+    let short = app
+        .get("/v1/catalog/source-search?q=b", TOK_DIARY, USER)
+        .await;
+    assert_eq!(short.status, StatusCode::BAD_REQUEST);
+}
+
 // ---------- допуск ----------
 
 #[sqlx::test]
@@ -380,12 +420,13 @@ async fn repeats_and_switching_back_are_served_from_the_cache(pool: PgPool) {
     let back = ok(&app, "shikimori", "  solo   LEVELING ").await;
     assert_eq!(back["cached"], true);
     assert_eq!(ok(&app, "anilist", "solo leveling").await["cached"], true);
-    assert_eq!(source_requests(&m, "/api/graphql"), 1);
+    // второй запрос к Shikimori — проверка жанров найденного в AniList, одна на страницу
+    assert_eq!(source_requests(&m, "/api/graphql"), 2);
     assert_eq!(source_requests(&m, "/"), 1);
     // другая страница — новый запрос
     let p2 = search(&app, "shikimori", "solo leveling", "&page=2").await;
     assert_eq!(p2.status, StatusCode::OK);
-    assert_eq!(source_requests(&m, "/api/graphql"), 2);
+    assert_eq!(source_requests(&m, "/api/graphql"), 3);
 }
 
 #[sqlx::test]
@@ -476,10 +517,10 @@ async fn failures_are_reported_per_source_and_do_not_break_the_others(pool: PgPo
     let lib = ok(&app, "anilibria", "solo").await;
     assert_eq!(lib["status"], "rate_limited");
     assert_eq!(lib["retry_after_secs"], 7);
-    // AniList при этом работает
-    assert_eq!(ok(&app, "anilist", "solo").await["status"], "ok");
     // сбой не кешируется: повтор снова идёт в источник (первый поиск сделал три короткие попытки)
     assert_eq!(source_requests(&m, "/api/graphql"), 3);
+    // AniList при этом работает, хотя жанры найденного проверить не у кого
+    assert_eq!(ok(&app, "anilist", "solo").await["status"], "ok");
     ok(&app, "shikimori", "solo").await;
     assert!(
         source_requests(&m, "/api/graphql") > 3,
@@ -519,11 +560,13 @@ async fn a_source_with_no_matches_is_empty_not_an_error(pool: PgPool) {
 
 #[sqlx::test]
 async fn adult_titles_are_hidden_for_every_kind_of_signal(pool: PgPool) {
-    // Shikimori: rx, цензура и жанр Hentai
+    // Shikimori: rx, отметка о цензуре у тайтла без жанров и жанр Hentai. Отметка при обычных жанрах («Тетрадь смерти») не признак
     let mut doc: Value = serde_json::from_str(SHIKI).unwrap();
     let animes = doc["data"]["animes"].as_array_mut().unwrap();
     animes[0]["rating"] = json!("rx");
     animes[1]["isCensored"] = json!(true);
+    animes[1]["genres"] = json!([]);
+    animes[2]["isCensored"] = json!(true);
     let mut third = animes[2].clone();
     third["id"] = json!("700");
     third["malId"] = json!("700");

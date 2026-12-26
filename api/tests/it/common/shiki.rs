@@ -18,7 +18,7 @@ use axum::{
 };
 use serde_json::{Value, json};
 
-const ADULT_GENRES: [i64; 9] = [12, 59, 61, 539, 540, 33, 65, 34, 75];
+const ADULT_GENRES: [&str; 4] = ["Hentai", "Erotica", "Yaoi", "Yuri"];
 
 #[derive(Clone, Debug)]
 pub struct Fixture {
@@ -37,6 +37,11 @@ pub struct Fixture {
     pub next_episode_at: Option<String>,
     pub aired_on: String,
     pub score: String,
+    /// Отметка `isCensored` у тайтла без взрослых жанров, как у «Тетради смерти».
+    pub marked: bool,
+    /// Манга и ранобэ, по которым снято аниме, и откуда сюжет.
+    pub sources: Vec<i64>,
+    pub origin: String,
 }
 
 impl Fixture {
@@ -57,6 +62,9 @@ impl Fixture {
             next_episode_at: None,
             aired_on: "2020-04-01".into(),
             score: "7.50".into(),
+            marked: false,
+            sources: vec![],
+            origin: "manga".into(),
         }
     }
     pub fn episodes(mut self, total: i64, aired: i64) -> Self {
@@ -84,12 +92,24 @@ impl Fixture {
         self.next_episode_at = Some(at.into());
         self
     }
+    /// Снято по манге с этими номерами; `year` — когда вышло.
+    pub fn based_on(mut self, manga: &[i64], year: i32) -> Self {
+        self.sources = manga.to_vec();
+        self.aired_on = format!("{year}-04-01");
+        self
+    }
+    pub fn marked(mut self) -> Self {
+        self.marked = true;
+        self
+    }
+    /// `isCensored`: фильтр источника `censored=true` прячет всё, у чего она есть.
     pub fn adult(&self) -> bool {
-        self.rating == "rx"
+        self.marked
+            || self.rating == "rx"
             || self
                 .genres
                 .iter()
-                .any(|(id, _, _)| ADULT_GENRES.contains(id))
+                .any(|(_, name, _)| ADULT_GENRES.contains(&name.as_str()))
     }
 
     pub fn list_json(&self) -> Value {
@@ -114,7 +134,8 @@ impl Fixture {
             "poster": {"originalUrl": format!("/uploads/poster/animes/{}/original.jpeg", self.id), "mainUrl": null},
             "genres": self.genres.iter().map(|(id, n, r)| json!({"id": id.to_string(), "name": n, "russian": r, "kind": "genre"})).collect::<Vec<_>>(),
             "description": "[b]Описание[/b] тайтла",
-            "statusesStats": [{"status": "planned", "count": self.members}]
+            "statusesStats": [{"status": "planned", "count": self.members}], "origin": self.origin,
+            "related": self.sources.iter().map(|id| json!({"relationKind": "adaptation", "manga": {"id": id.to_string()}})).collect::<Vec<_>>()
         })
     }
 
@@ -191,17 +212,21 @@ pub struct Req {
 #[derive(Default)]
 pub struct MockState {
     pub animes: HashMap<i64, Fixture>,
+    /// Манга: номера у неё свои, поэтому список отдельный; значение — готовый ответ GraphQL.
+    pub mangas: HashMap<i64, Value>,
+    /// Список манги любого пользователя: готовые строки `manga_rates`. Взрослое (`isCensored` у манги) при `censored=true` не отдаётся.
+    pub manga_rates: Vec<Value>,
     pub users: HashMap<String, MockUser>,
     pub requests: Vec<Req>,
     /// Ближайшие N ответов подменяются ошибкой: (осталось, статус, Retry-After).
     pub fail: Option<(usize, u16, Option<u64>)>,
     pub delay: Option<Duration>,
-    /// Имитация утечки: список отдаёт 18+ даже при `censored=true` (нашу защиту по деталям это не должно обойти).
-    pub ignore_censored: bool,
     /// Сколько ответов 5xx на детали конкретного тайтла (по id) ещё осталось.
     pub detail_fail: HashMap<i64, usize>,
     /// Списки «с этим смотрят» (`/api/animes/{id}/similar`) по id тайтла; нет записи — пустой список.
     pub similar: HashMap<i64, Vec<i64>>,
+    /// То же для манги (`/api/mangas/{id}/similar`).
+    pub manga_similar: HashMap<i64, Vec<i64>>,
 }
 
 #[derive(Clone)]
@@ -345,6 +370,37 @@ async fn graphql(
         return r;
     }
     let st = state.lock().unwrap();
+    if let Some(ids) = query.split("mangas(ids: \"").nth(1) {
+        let ids = ids.split('"').next().unwrap_or_default().split(',');
+        let out: Vec<&Value> = ids
+            .filter_map(|i| st.mangas.get(&i.parse().ok()?))
+            .collect();
+        return Json(json!({"data": {"mangas": out}})).into_response();
+    }
+    if query.contains("mangas(order: popularity") {
+        // порядок — по номеру: популярность манги тесты задают числом людей в списках
+        let page: usize = args.get("page").and_then(|v| v.parse().ok()).unwrap_or(1);
+        let mut all: Vec<&Value> = st.mangas.values().collect();
+        all.sort_by_key(|m| m["id"].as_str().and_then(|i| i.parse::<i64>().ok()));
+        let out: Vec<&Value> = all.into_iter().skip((page - 1) * 50).take(50).collect();
+        return Json(json!({"data": {"mangas": out}})).into_response();
+    }
+    if query.contains("mangas(search: ") {
+        // по имени ищем так же, как источник: подстрокой в русском или оригинальном названии
+        let q = query.split('"').nth(1).unwrap_or_default().to_lowercase();
+        let out: Vec<&Value> = st
+            .mangas
+            .values()
+            .filter(|m| m["isCensored"] != true || query.contains("censored: false"))
+            .filter(|m| {
+                ["name", "russian"].iter().any(|k| {
+                    let name = m[*k].as_str().unwrap_or_default();
+                    name.to_lowercase().contains(&q)
+                })
+            })
+            .collect();
+        return Json(json!({"data": {"mangas": out}})).into_response();
+    }
     let ids: Option<Vec<i64>> = args
         .get("ids")
         .map(|v| v.split(',').filter_map(|i| i.trim().parse().ok()).collect());
@@ -367,7 +423,7 @@ async fn graphql(
                     || a.synonyms.iter().any(|x| x.to_lowercase().contains(s))
             })
         })
-        .filter(|a| !(censored && !st.ignore_censored && a.adult()))
+        .filter(|a| !(censored && a.adult()))
         .collect();
     if args.get("order").map(String::as_str) == Some("popularity") {
         items.sort_by_key(|a| (std::cmp::Reverse(a.members), a.id));
@@ -409,6 +465,24 @@ async fn user(
         Some(u) => Json(json!({"id": u.id, "nickname": nick})).into_response(),
         None => not_found(),
     }
+}
+
+async fn manga_rates(
+    State(state): State<Shared>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Response {
+    let st = state.lock().unwrap();
+    let censored = q.get("censored").is_some_and(|v| v == "true");
+    let out: Vec<Value> = st
+        .manga_rates
+        .iter()
+        .filter(|r| {
+            let manga = r["manga"]["id"].as_i64().and_then(|id| st.mangas.get(&id));
+            !(censored && manga.is_some_and(|m| m["isCensored"] == true))
+        })
+        .cloned()
+        .collect();
+    Json(out).into_response()
 }
 
 async fn rates(
@@ -465,32 +539,34 @@ async fn rates(
             }))
         })
         .skip((page - 1) * limit)
-        .take(limit)
+        .take(limit + 1) // как живой Shikimori: на строку больше, чем просили
         .collect();
     Json(out).into_response()
 }
 
 async fn similar(
     State(st): State<Shared>,
-    axum::extract::Path(id): axum::extract::Path<i64>,
+    axum::extract::Path((list, id)): axum::extract::Path<(String, i64)>,
     h: HeaderMap,
 ) -> Response {
     record(
         &st,
-        &format!("/api/animes/{id}/similar"),
+        &format!("/api/{list}/{id}/similar"),
         &HashMap::new(),
         &h,
     );
     if let Some(resp) = maybe_fail(&st).await {
         return resp;
     }
-    let ids = st
-        .lock()
-        .unwrap()
-        .similar
-        .get(&id)
-        .cloned()
-        .unwrap_or_default();
+    let ids = {
+        let st = st.lock().unwrap();
+        let lists = if list == "mangas" {
+            &st.manga_similar
+        } else {
+            &st.similar
+        };
+        lists.get(&id).cloned().unwrap_or_default()
+    };
     let out: Vec<Value> = ids
         .iter()
         .map(|i| json!({"id": i, "name": format!("S{i}")}))
@@ -505,7 +581,8 @@ impl MockShiki {
             .route("/api/graphql", axum::routing::post(graphql))
             .route("/api/users/{nick}", get(user))
             .route("/api/users/{id}/anime_rates", get(rates))
-            .route("/api/animes/{id}/similar", get(similar))
+            .route("/api/users/{id}/manga_rates", get(manga_rates))
+            .route("/api/{list}/{id}/similar", get(similar))
             .with_state(state.clone());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());

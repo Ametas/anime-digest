@@ -107,10 +107,10 @@ func TestRatingFilterShowsAClearChipInTheListAndClearsIt(t *testing.T) {
 		t.Fatalf("запрос с оценкой: %+v", got)
 	}
 	v := listView("ru", "", "r", 1, b.api.list, &b.api.summary, listExtra{Rating: 9})
-	if !strings.Contains(v.Rich, "Оценка 9 ✕") || !strings.Contains(v.Rich, `data="lq:0"`) {
+	if !strings.Contains(v.Rich, "Оценка 9 ✕") || !strings.Contains(v.Rich, `data="lq:0:a"`) {
 		t.Errorf("кнопка сброса фильтра: %s", v.Rich)
 	}
-	b.press("lq:0", 50, false)
+	b.press("lq:0:a", 50, false)
 	last := b.api.listViewSets[len(b.api.listViewSets)-1]
 	if last.Rating != nil {
 		t.Errorf("фильтр снят: %+v", last)

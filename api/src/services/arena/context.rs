@@ -72,27 +72,32 @@ fn taste_text(profile: &TasteProfile) -> String {
 /// Блоки системной части: образ, общие правила, профиль владельца и напоминание о роли. Точка кэша стоит на последнем блоке.
 pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<String>, ApiError> {
     let profile = taste::load(db, owner_id).await?;
-    let seen: Vec<Seen> = sqlx::query_as(
+    let seen: Vec<Seen> = sqlx::query_as(concat!(
         "select coalesce(t.name_ru, t.name_orig) as name, extract(year from t.aired_on)::int as year, e.status, e.rating
          from diary.entries e join catalog.titles t on t.id = e.title_id
-         where e.user_id = $1 and e.status <> 'planned'
-         order by e.rating desc nulls last, (e.status = 'completed') desc, e.status, e.title_id
-         limit $2",
-    )
+         where e.user_id = $1 and e.status <> 'planned' and ",
+        visible!("t"),
+        " order by e.rating desc nulls last, (e.status = 'completed') desc, e.status, e.title_id
+         limit $2"
+    ))
     .bind(owner_id)
     .bind(SEEN_LIMIT)
     .fetch_all(db)
     .await?;
-    let total: i64 = sqlx::query_scalar(
-        "select count(*) from diary.entries where user_id = $1 and status <> 'planned'",
-    )
+    let total: i64 = sqlx::query_scalar(concat!(
+        "select count(*) from diary.entries e join catalog.titles t on t.id = e.title_id
+         where e.user_id = $1 and e.status <> 'planned' and ",
+        visible!("t")
+    ))
     .bind(owner_id)
     .fetch_one(db)
     .await?;
-    let planned: Vec<String> = sqlx::query_scalar(
+    let planned: Vec<String> = sqlx::query_scalar(concat!(
         "select coalesce(t.name_ru, t.name_orig) from diary.entries e join catalog.titles t on t.id = e.title_id
-         where e.user_id = $1 and e.status = 'planned' order by e.title_id limit $2",
-    )
+         where e.user_id = $1 and e.status = 'planned' and ",
+        visible!("t"),
+        " order by e.title_id limit $2"
+    ))
     .bind(owner_id)
     .bind(PLANNED_LIMIT)
     .fetch_all(db)

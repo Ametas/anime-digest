@@ -14,7 +14,9 @@
   transition: transform var(--dur-slow) var(--spring), background-color var(--dur);
 }
 
-.mark:hover { background: var(--lav); transform: rotate(-12deg) scale(1.08); }
+@media (hover: hover) {
+  .mark:hover { background: var(--lav); transform: rotate(-12deg) scale(1.08); }
+}
 
 .mark[aria-current='page'] { transform: scale(1.08); }
 

@@ -1,5 +1,6 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type Media, mediaQuery } from '../media';
 import { type AiAsk, type AiStatus, type Filters, MAX_OFFSET, PAGE, toQuery } from './model';
 
 const KEY = ['recommendations'] as const;
@@ -8,13 +9,13 @@ const KEY = ['recommendations'] as const;
  * Значения фильтров. Пока функция выключена, API отвечает `404`: запрос не повторяется, а `isError` служит признаком «рекомендаций нет»
  * (пункта в меню нет, страница говорит об этом).
  */
-export function useRecFacets() {
+export function useRecFacets(media: Media = 'anime') {
   return useQuery({
-    queryKey: [...KEY, 'facets'],
+    queryKey: [...KEY, 'facets', media],
     retry: false,
     staleTime: 10 * 60_000,
-    queryFn: async () => {
-      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/facets');
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/facets', { params: { query: { media: mediaQuery(media) } }, signal });
       if (!data) throw error ?? new Error('facets');
       return data;
     },
@@ -47,8 +48,8 @@ export function useTasteExport() {
 }
 
 /** Подбор по страницам; при смене фильтров прежний список остаётся на экране, пока грузится новый. */
-export function useRecommendations(filters: Filters, side: boolean, enabled: boolean) {
-  const query = toQuery(filters, side);
+export function useRecommendations(media: Media, filters: Filters, side: boolean, enabled: boolean) {
+  const query = { ...toQuery(filters, side), media: mediaQuery(media) };
   return useInfiniteQuery({
     queryKey: [...KEY, 'list', query],
     enabled,
@@ -56,8 +57,8 @@ export function useRecommendations(filters: Filters, side: boolean, enabled: boo
     staleTime: 60_000,
     placeholderData: keepPreviousData,
     initialPageParam: 0,
-    queryFn: async ({ pageParam }) => {
-      const { data, error } = await createSiteClient().GET('/v1/me/recommendations', { params: { query: { ...query, limit: PAGE, offset: pageParam } } });
+    queryFn: async ({ pageParam, signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations', { params: { query: { ...query, limit: PAGE, offset: pageParam } }, signal });
       if (!data) throw error ?? new Error('recommendations');
       return data;
     },
@@ -85,13 +86,13 @@ export function useTopPicks() {
   });
 }
 
-/** Скрытое из подбора («Не интересно»); недоступность не мешает странице. */
-export function useDismissed() {
+/** Скрытое из подбора раздела («Не интересно»); недоступность не мешает странице. */
+export function useDismissed(media: Media) {
   return useQuery({
-    queryKey: [...KEY, 'dismissed'],
+    queryKey: [...KEY, 'dismissed', media],
     retry: false,
-    queryFn: async () => {
-      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/dismissed');
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/me/recommendations/dismissed', { params: { query: { media: mediaQuery(media) } }, signal });
       if (!data) throw error ?? new Error('dismissed');
       return data;
     },

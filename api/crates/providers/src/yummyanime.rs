@@ -334,6 +334,7 @@ fn parse_entry(row: &Value) -> Result<ListEntry, String> {
         .filter(|r| (1..=10).contains(r))
         .map(|r| r as i16);
     Ok(ListEntry {
+        volumes: 0,
         external_id,
         status,
         progress: 0,

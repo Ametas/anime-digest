@@ -27,7 +27,7 @@ pub struct ShelfItem {
     pub rarity: AchievementRarity,
     /// SVG в base64 без префикса (у награды с загруженной иконкой только рамка).
     pub artwork: &'static str,
-    /// Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024).
+    /// Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024).
     pub artwork_url: Option<String>,
     /// Реплики маскота: только на своей полке.
     pub replies: Option<super::custom::Replies>,

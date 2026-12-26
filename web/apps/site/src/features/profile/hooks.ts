@@ -1,5 +1,6 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type Media, mediaQuery } from '../media/model';
 
 export type ProfileSettings = components['schemas']['ProfileSettings'];
 export type ProfileBlock = 'stats' | 'watching' | 'favorites' | 'genres' | 'activity' | 'mutual' | 'achievements';
@@ -7,20 +8,21 @@ export type Profile = components['schemas']['PersonProfile'];
 
 const KEY = ['profile'] as const;
 
-/** Мой профиль: целиком, с признаком тарифа. Права и состав решает API. */
-export function useMyProfile() {
+/** Мой профиль в разделе: целиком, с признаком тарифа. Права и состав решает API. */
+export function useMyProfile(media: Media) {
   return useQuery({
-    queryKey: [...KEY, 'me'],
-    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/profile', { signal })).data!,
+    queryKey: [...KEY, 'me', media],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/profile', { params: { query: { media: mediaQuery(media) } }, signal })).data!,
+    placeholderData: keepPreviousData,
   });
 }
 
 /** Профиль друга по связи: ровно то, что он разрешил. Не кешируется надолго: отзыв доступа действует сразу. */
-export function useFriendProfile(linkId: number) {
+export function useFriendProfile(linkId: number, media: Media) {
   return useQuery({
-    queryKey: [...KEY, 'friend', linkId],
+    queryKey: [...KEY, 'friend', linkId, media],
     queryFn: async ({ signal }) =>
-      (await createSiteClient().GET('/v1/me/friends/{link_id}/profile', { params: { path: { link_id: linkId } }, signal })).data!,
+      (await createSiteClient().GET('/v1/me/friends/{link_id}/profile', { params: { path: { link_id: linkId }, query: { media: mediaQuery(media) } }, signal })).data!,
     staleTime: 0,
     retry: false,
   });

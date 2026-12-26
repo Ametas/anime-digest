@@ -90,6 +90,28 @@ describe('вход и выход', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  it('страница манги тоже открыта гостю: главы, похожая манга, только публичные ручки', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
+    const manga = (id: number, name: string, slug: string) => ({ id, name, slug, name_orig: name, kind: 'manga', year: 1989, release_status: 'released', episodes_aired: 0, episodes_total: null, manga: { chapters_total: 382, volumes_total: 41 }, genres: [], links: [], upcoming: [], sources: [] });
+    const paths: string[] = [];
+    await renderAt('/manga/7-berserk', (input) => {
+      const path = new URL((input as Request).url).pathname.replace('/api', '');
+      paths.push(path);
+      if (path === '/v1/public/titles/7') return json(200, { title: { ...manga(7, 'Берсерк', 'berserk'), latest_chapter: { number: 386, at: '2026-07-09T12:00:00Z', url: null }, links: [{ provider: 'mangaupdates', url: 'https://www.mangaupdates.com/series/njeqwry' }] }, entry: null, dub_subscribed: false, dub_subscription_available: false, tags: [], levels: [] });
+      if (path === '/v1/public/titles/7/similar') return json(200, { items: [manga(8, 'Клеймор', 'claymore')] });
+      return json(401, { status: 401, title: 'Unauthorized' });
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Берсерк' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Нравится тем же читателям' })).toBeInTheDocument();
+    expect(screen.getByText('386, вышла 9 июля на английском')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'MangaUpdates' })).toHaveAttribute('href', 'https://www.mangaupdates.com/series/njeqwry');
+    expect(screen.getByRole('link', { name: 'Клеймор' })).toHaveAttribute('href', '/manga/8-claymore');
+    expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+    expect(paths.filter((x) => x !== '/v1/me' && !x.startsWith('/v1/public/'))).toEqual([]);
+  });
+
   it('главная гостю — лендинг: популярное и тарифы из публичных ручек, личные ручки не трогаются, на вход не уводит', async () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
@@ -165,8 +187,8 @@ describe('настройки шторкой', () => {
     await userEvent.click(screen.getByRole('link', { name: 'Ещё' }));
     const dialog = await screen.findByRole('dialog', { name: 'Ещё' });
     expect(router.state.location.search).toBe('?menu=1');
-    // главные разделы остаются в панели, в меню — остальные
-    expect(within(dialog).queryByRole('link', { name: 'Дневник' })).toBeNull();
+    // главные разделы стоят внизу на прежних местах, над ними — остальные
+    for (const name of ['Главная', 'Дневник', 'Расписание', 'Поиск']) expect(within(dialog).getByRole('link', { name })).toBeInTheDocument();
     for (const name of ['Статистика', 'Друзья', 'Профиль', 'Тариф', 'Настройки']) expect(within(dialog).getByRole('link', { name })).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole('link', { name: 'Настройки' }));
     expect(await screen.findByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();

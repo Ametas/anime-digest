@@ -3,9 +3,18 @@
 //! Раньше эти поля, их порядок и преобразование повторялись в каждой выборке и расходились бы при первой правке; теперь выборка берёт
 //! `title_brief_cols!("t")`, строка содержит `#[sqlx(flatten)] title: TitleBriefRow`, а преобразование — `TitleBrief::from(row)`.
 
+use crate::services::providers::MediaType;
 use serde::Serialize;
 use sqlx::FromRow;
 use utoipa::ToSchema;
+
+/// Что есть только у манги.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct MangaBrief {
+    /// Глав всего; пусто — неизвестно (обычно у выходящей).
+    pub chapters_total: Option<i32>,
+    pub volumes_total: Option<i32>,
+}
 
 /// Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -17,7 +26,7 @@ pub struct TitleBrief {
     pub slug: String,
     pub kind: Option<String>,
     pub year: Option<i32>,
-    /// `anons`, `ongoing`, `released`.
+    /// `anons`, `ongoing`, `released`; у манги ещё `paused` и `discontinued`.
     pub release_status: String,
     pub episodes_total: Option<i32>,
     pub episodes_aired: i32,
@@ -27,6 +36,9 @@ pub struct TitleBrief {
     pub sources: Vec<crate::services::catalog::personal::TitleSource>,
     /// Франшиза каталога, в которой не меньше двух видимых тайтлов (иначе `null`): по ней открывается экран франшизы (заполняется при выдаче).
     pub franchise_id: Option<i64>,
+    /// Главы и тома; поля нет — это аниме.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manga: Option<MangaBrief>,
 }
 
 impl TitleBrief {
@@ -46,6 +58,7 @@ impl TitleBrief {
             poster_url: None,
             sources: Vec::new(),
             franchise_id: None,
+            manga: None,
         }
     }
 }
@@ -61,6 +74,9 @@ pub struct TitleBriefRow {
     pub t_release_status: String,
     pub t_episodes_total: Option<i32>,
     pub t_episodes_aired: i32,
+    pub t_media_type: String,
+    pub t_chapters_total: Option<i32>,
+    pub t_volumes_total: Option<i32>,
     pub t_score: Option<f64>,
     pub t_poster_url: Option<String>,
 }
@@ -81,6 +97,12 @@ impl From<TitleBriefRow> for TitleBrief {
             poster_url: r.t_poster_url,
             sources: Vec::new(),
             franchise_id: None,
+            manga: (MediaType::from_column(&r.t_media_type) == MediaType::Manga).then_some(
+                MangaBrief {
+                    chapters_total: r.t_chapters_total,
+                    volumes_total: r.t_volumes_total,
+                },
+            ),
         }
     }
 }

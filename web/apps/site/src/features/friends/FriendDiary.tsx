@@ -4,20 +4,24 @@ import { Badge, Button, EmptyState, Segmented, SkeletonList } from '@anime-hub/u
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { TitleCover, useOpenTitle } from '../diary';
+import { useMedia, wordsFor } from '../media';
 import { type Status, useFriend, useFriendDiary } from './hooks';
 import styles from './Friends.module.css';
+import { FriendProgress } from './FriendProgress';
 
 const STATUSES = ['all', 'watching', 'planned', 'completed', 'on_hold', 'dropped'] as const;
 
 /**
  * Дневник друга по уровню, который он вам выдал: записи по недавним изменениям, фильтр по статусу, оценки — только если открыты.
- * Нажатие на запись открывает карточку тайтла (у вас в дневнике он может быть или нет). Закрытый дневник и пропавший друг объясняются словами.
+ * Раздел («Аниме / Манга») выбирает переключатель страницы: он общий с профилем друга. Нажатие на запись открывает карточку тайтла (у вас в дневнике он может быть или нет). Закрытый дневник и пропавший друг объясняются словами.
  */
 export function FriendDiary({ linkId }: { linkId: number }) {
   const { t } = useTranslation('site');
   const friend = useFriend(linkId);
   const [status, setStatus] = useState<(typeof STATUSES)[number]>('all');
-  const diary = useFriendDiary(linkId, status === 'all' ? null : (status as Status));
+  const { media } = useMedia();
+  const context = wordsFor(media);
+  const diary = useFriendDiary(linkId, media, status === 'all' ? null : (status as Status));
   const { openTitle } = useOpenTitle();
   if (friend.isError) {
     const gone = friend.error instanceof ApiError && friend.error.status === 404;
@@ -26,7 +30,7 @@ export function FriendDiary({ linkId }: { linkId: number }) {
   const access = diary.data?.pages[0]?.access;
   const counts = diary.data?.pages[0]?.counts;
   const items = diary.data?.pages.flatMap((p) => p.items) ?? [];
-  const label = (s: (typeof STATUSES)[number]) => (s === 'all' ? t('friends.diary.all') : t(`diary.status.${s}`));
+  const label = (s: (typeof STATUSES)[number]) => (s === 'all' ? t('friends.diary.all') : t(`diary.status.${s}`, { context }));
   return (
     <div className={styles.page}>
       <p className={styles.sub}>
@@ -48,8 +52,8 @@ export function FriendDiary({ linkId }: { linkId: number }) {
                 <div className={styles.who}>
                   <Button variant="row" className={styles.name} onClick={() => openTitle(e.title.id)}>{e.title.name}</Button>
                   <span className={styles.sub}>
-                    <Badge>{t(`diary.status.${e.status}`)}</Badge>
-                    <span>{t('friends.ofTitle.episode', { count: e.progress })}</span>
+                    <Badge>{label(e.status)}</Badge>
+                    <FriendProgress of={e} />
                     {e.rating != null && <b className={styles.rating} aria-label={t('friends.ofTitle.ratingLabel', { rating: e.rating })}>{e.rating}</b>}
                   </span>
                 </div>

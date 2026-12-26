@@ -2,7 +2,7 @@
 //! память о прошлых репликах автора, экранирование и подпись. Факты и разметку формирует код: модель пишет только реплику.
 use super::{
     channel_memory::{Echo, no_strangers},
-    channel_style,
+    channel_role, channel_style,
 };
 use crate::services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Role, Turn};
 use anime_mascots::{
@@ -98,7 +98,11 @@ impl Ask<'_> {
     pub(super) fn request(&self) -> ChatRequest {
         let mut system = vec![
             self.author.character().prompt(),
-            format!("{} {SELF} {CLEAR} {RULES} {LIVE}", self.task),
+            format!(
+                "{} {} {SELF} {CLEAR} {RULES} {LIVE}",
+                self.task,
+                channel_role::presents(self.author)
+            ),
         ];
         if !self.wishes.trim().is_empty() {
             system.insert(1, self.wishes.to_owned());
@@ -117,7 +121,11 @@ impl Ask<'_> {
         let seed = self.facts.chars().count()
             + self.memory.today.num_days_from_ce().unsigned_abs() as usize
             + self.author as usize;
-        text.push_str(&format!("\n{}\nНапиши реплику.", speech::opening(seed)));
+        text.push_str(&format!(
+            "\n{}{}\nНапиши реплику.",
+            speech::opening(seed),
+            channel_role::line_cue(self.author)
+        ));
         ChatRequest {
             system,
             turns: vec![Turn {
@@ -203,10 +211,10 @@ async fn answer(
 
 /// Правила пересказа заметок владельца. Факты берутся только из заметок: проверить другие нам нечем.
 pub(super) const RETELL: &str = "Перескажи заметки редактора как пост в телеграм-канал об аниме: в твоём характере, твоими словами, по-русски. \
-Два-четыре коротких абзаца, разделённых пустой строкой, всего до девятисот знаков. Используй только факты из заметок: ничего не добавляй от себя \
+Всего до девятисот знаков. Части поста по порядку. Главная мысль: самое интересное, одной фразой. Один или два подзаголовка, под каждым абзац до трёхсот знаков. \
+Последняя фраза: что ты об этом думаешь. Заметок на строчку хватит без подзаголовков. Используй только факты из заметок: ничего не добавляй от себя \
 о создании, датах, людях, наградах и сюжете, не меняй числа и имена. Не обобщай один случай до правила. Если факт в заметках назван предположением, \
-сохрани это. Свои чувства и шутки можно, выдуманные события нельзя. Не здоровайся, не подписывайся, не повторяй заголовок. Без спойлеров, ссылок, \
-хэштегов, эмодзи и разметки.";
+сохрани это. Свои чувства и шутки можно, выдуманные события нельзя. Не здоровайся, не подписывайся, не повторяй заголовок. Без спойлеров, ссылок, хэштегов, эмодзи и другой разметки. ";
 
 /// Связный текст в образе маскота. Числа в ответе разрешены только те, что есть в `facts`.
 pub(super) struct Essay<'a> {
@@ -242,6 +250,7 @@ impl Essay<'_> {
                 self.note
             ));
         }
+        text.push_str(&channel_role::cue(self.author));
         let accept = |t: &str| {
             faithful(t, self.facts)
                 .filter(|t| self.memory.allows(t, self.author, self.facts) && fits(t))
@@ -434,7 +443,10 @@ mod tests {
         let req = ask.request();
         assert_eq!(req.system[0], Mascot::Rei.character().prompt());
         assert_eq!(req.system[1], "Теплее");
-        assert!(req.system[2].starts_with(&format!("Реплика к подборке. {SELF} {CLEAR} Одно-два")));
+        assert!(
+            req.system[2].starts_with("Реплика к подборке. ")
+                && req.system[2].contains(&format!("{SELF} {CLEAR} Одно-два"))
+        );
         assert!(
             req.turns[0]
                 .text

@@ -68,5 +68,11 @@ pub async fn register_self(
     )
 )]
 pub async fn list_plans(State(state): State<AppState>) -> Result<Json<Vec<PlanInfo>>, ApiError> {
-    Ok(Json(billing::list_plans(&state.db).await?))
+    Ok(Json(
+        billing::list_plans(
+            &state.db,
+            crate::services::diary::hidden_features(state.providers.config()),
+        )
+        .await?,
+    ))
 }

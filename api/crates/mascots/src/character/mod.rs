@@ -10,7 +10,17 @@ mod kai;
 mod rei;
 mod yuki;
 
-use crate::Mascot;
+use crate::{
+    Mascot,
+    speech::{Tells, tells},
+};
+
+/// Выдуманная завязка, которую каждый маскот пересказывает по-своему: на ней слышна разница.
+pub const BLURB_SOURCE: &str =
+    "Школьница Мика находит в шкафу дракона, который боится темноты и просит не выключать свет";
+
+/// С какой длины от громкого маскота ждём восклицаний и сколько их нужно.
+const LOUD: (usize, usize) = (300, 2);
 
 pub struct Character {
     /// Кто это: вкусы, привычки и манера. Без набора образов из ремесла: иначе они попадают в каждый текст.
@@ -25,7 +35,19 @@ pub struct Character {
     pub advises: &'static str,
     /// Готовый отказ в чате, когда вопрос не по теме, а проверка не написала его сама.
     pub refusal: &'static str,
-    /// Роль одной фразой: напоминание в самом конце длинного запроса чата.
+    /// Как подаёт подборку или расписание дня одной репликой.
+    pub presents: &'static str,
+    /// Как рассказывает о фактах: новости, истории создания, разборы.
+    pub tells: &'static str,
+    /// Пост с фактами, целиком, в разметке рубрик. Тема у всех одна; факты настоящие.
+    pub story: &'static str,
+    /// Описание завязки [`BLURB_SOURCE`] своими словами.
+    pub blurb: &'static str,
+    /// Пост с мнением, целиком, в разметке рубрик. Тема у всех одна, чтобы разница была только в характере. Без такого образца модель пишет ровное эссе.
+    pub column: &'static str,
+    /// Говорит громко: длинный текст без восклицаний для него не годится.
+    pub loud: bool,
+    /// Роль одной фразой: напоминание в самом конце длинного запроса, и в чате, и в постах.
     pub cue: &'static str,
     /// На что откликается: по этому редактор выбирает, кому есть что сказать о посте.
     pub interests: &'static str,
@@ -36,6 +58,24 @@ pub struct Character {
     /// Реплика дайджеста, когда модели нет.
     pub fallback: &'static str,
     pub lines: Lines,
+    pub reading: Reading,
+}
+
+/// Приглашение почитать мангу после последней серии. Числа подставляет тот, кто показывает реплику: `{to}` — глава, где остановилось аниме,
+/// `{next}` — с какой читать, `{left}` — сколько вышло после неё («67 глав»), `{volume}` — том. Манга это, манхва или ранобэ, реплика не называет.
+pub struct Reading {
+    /// Две на выбор; во второй можно говорить о том, что впереди много глав.
+    pub ask: [&'static str; 2],
+    /// Известен только том.
+    pub volume: &'static str,
+    /// Главы манхвы считают внутри сезонов, номеров не называем: приглашение и ответ на согласие.
+    pub seasons: [&'static str; 2],
+    /// Аниме расходится с первоисточником: зовём читать с начала.
+    pub differs: &'static str,
+    /// Согласились продолжить.
+    pub accepted: &'static str,
+    /// Согласились читать с начала (или не с главы, а с тома).
+    pub started: &'static str,
 }
 
 /// Реплики рубрик на случай, когда модели нет: по две, чередуются.
@@ -44,6 +84,9 @@ pub struct Lines {
     pub weekend: [&'static str; 2],
     pub hidden: [&'static str; 2],
     pub focus: [&'static str; 2],
+    /// Канал манги: вышедшие главы и продолжение после сезона.
+    pub chapters: [&'static str; 2],
+    pub read_on: [&'static str; 2],
 }
 
 impl Character {
@@ -65,6 +108,19 @@ impl Mascot {
             Mascot::Yuki => &yuki::YUKI,
             Mascot::Kai => &kai::KAI,
         }
+    }
+
+    /// Приметы машинного текста и то, что выбивается из характера автора.
+    pub fn tells(self, text: &str) -> Tells {
+        let mut found = tells(text);
+        let quiet = text.matches('!').count() < LOUD.1 && text.chars().count() >= LOUD.0;
+        if self.character().loud && quiet {
+            found.weight += 3;
+            found.notes.push(
+                "слишком спокойно для тебя: ты говоришь громко, с восклицаниями и жестами, перебиваешь себя и споришь с читателем".into(),
+            );
+        }
+        found
     }
 
     /// Отношение к коллеге; к самому себе — пусто.
@@ -100,7 +156,6 @@ impl Mascot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::speech::{Tells, tells};
     use Mascot::*;
 
     #[test]
@@ -149,19 +204,66 @@ mod tests {
         for m in Mascot::ALL {
             let c = m.character();
             let l = &c.lines;
-            let ready = [&l.binge, &l.weekend, &l.hidden, &l.focus];
+            let r = &c.reading;
+            let ready = [
+                &l.binge, &l.weekend, &l.hidden, &l.focus, &r.ask, &r.seasons,
+            ];
             for line in c
                 .samples
                 .iter()
                 .chain(&c.replies)
-                .chain([&c.advice, &c.refusal])
+                .chain([&c.advice, &c.refusal, &c.column, &c.story, &c.blurb])
                 .chain(&c.greetings)
-                .chain([&c.fallback])
+                .chain([&c.fallback, &r.volume, &r.differs, &r.accepted, &r.started])
                 .chain(ready.into_iter().flatten())
             {
                 assert_eq!(tells(line), Tells::default(), "{line}");
             }
         }
+    }
+
+    #[test]
+    fn sample_columns_differ_by_temper_and_are_split_into_parts() {
+        for m in Mascot::ALL {
+            let c = m.character().column;
+            assert!((350..=700).contains(&c.chars().count()), "{m:?}");
+            assert!(
+                c.starts_with("Коротко: ") && c.contains("\n\nИтог: "),
+                "{m:?}"
+            );
+            assert_eq!(c.matches("\n\n== ").count(), 1, "{m:?}");
+            assert!((2..=3).contains(&c.matches("\n- ").count()), "{m:?}");
+            assert_eq!(m.tells(c), Tells::default(), "{m:?}");
+        }
+        assert!(Kai.character().column.matches('!').count() >= 5);
+        assert!(!Rei.character().column.contains('!'));
+    }
+
+    #[test]
+    fn sample_stories_keep_the_form_of_the_rubrics() {
+        for m in Mascot::ALL {
+            let c = m.character();
+            assert!((450..=900).contains(&c.story.chars().count()), "{m:?}");
+            assert_eq!(m.tells(c.story), Tells::default(), "{m:?}");
+            assert_eq!(c.story.matches("\n\n== ").count(), 2, "{m:?}");
+            assert!(
+                c.story.contains("\nКоротко: ") && c.story.contains("\n\nИтог: "),
+                "{m:?}"
+            );
+            assert!((90..=220).contains(&c.blurb.chars().count()), "{m:?}");
+        }
+    }
+
+    #[test]
+    fn a_calm_long_text_is_out_of_character_only_for_a_loud_mascot() {
+        let calm =
+            "Теперь даю второй шанс, если вижу героя, за которого хочется держаться. ".repeat(5);
+        assert!(Kai.tells(&calm).notes[0].contains("слишком спокойно"));
+        assert_eq!(Rei.tells(&calm), Tells::default());
+        assert_eq!(
+            Kai.tells("Я уже выделил время на просмотр."),
+            Tells::default()
+        );
     }
 
     /// Реплики маскотов на сайте лежат в переводах, но говорит их тот же маскот: проверяем их теми же правилами.

@@ -112,6 +112,10 @@ pub struct Config {
     pub rate: RateConfig,
     pub web: WebConfig,
     pub digest_channel_id: Option<i64>,
+    /// Канал манги (`MANGA_CHANNEL_ID`): свои рубрики, общая модерация. Пусто — канала нет, доступны только тесты.
+    pub manga_channel_id: Option<i64>,
+    /// Группа поддержки (`HUB_SUPPORT_CHAT_ID`): там бот хаба заводит каждому человеку топик. Пусто — поддержки через бота нет.
+    pub support_chat_id: Option<i64>,
     /// Клиенты языковых моделей (арена админки; позже чат рекомендаций и теги каталога).
     pub llm: LlmConfig,
     /// Поиск тайтла по кадру: адрес и ключ поискового сервиса, квота пользователя.
@@ -158,8 +162,8 @@ impl Config {
                 let name = name.to_lowercase();
                 let scopes = match get(&format!("{SERVICE_SCOPES_PREFIX}{}", name.to_uppercase())) {
                     Some(list) if !list.is_empty() => Scope::parse_list(&list)?,
-                    // По умолчанию платёжные права только у бота-хаба.
-                    _ if name == HUB_BOT_CODE => vec![Scope::Bot, Scope::Payments],
+                    // По умолчанию права на платежи и обращения в поддержку только у бота-хаба.
+                    _ if name == HUB_BOT_CODE => vec![Scope::Bot, Scope::Payments, Scope::Support],
                     // Вердикты по сайтам выносит только бот модерации.
                     _ if name == MODERATION_BOT_CODE => vec![Scope::Bot, Scope::Moderation],
                     _ => vec![Scope::Bot],
@@ -229,6 +233,15 @@ impl Config {
             digest_channel_id: get("DIGEST_CHANNEL_ID")
                 .and_then(|v| v.parse().ok())
                 .filter(|v| *v < 0),
+            manga_channel_id: get("MANGA_CHANNEL_ID")
+                .and_then(|v| v.parse().ok())
+                .filter(|v| *v < 0),
+            support_chat_id: get("HUB_SUPPORT_CHAT_ID")
+                .filter(|v| !v.is_empty())
+                .map(|v| v.parse::<i64>())
+                .transpose()
+                .context("HUB_SUPPORT_CHAT_ID must be a Telegram chat id")?
+                .filter(|v| *v < 0),
             web: WebConfig {
                 hub_bot_token: get("BOT_HUB_TOKEN").filter(|v| !v.is_empty()),
                 moderation_bot_token: get("BOT_MODERATION_TOKEN").filter(|v| !v.is_empty()),
@@ -292,6 +305,7 @@ mod tests {
         let moderation = cfg.principals.authenticate("mmm").unwrap();
         assert!(moderation.has(Scope::Moderation) && !moderation.has(Scope::Payments));
         assert!(!announcer.has(Scope::Moderation) && !hub.has(Scope::Moderation));
+        assert!(hub.has(Scope::Support) && !announcer.has(Scope::Support));
         assert!(cfg.principals.authenticate("must-be-ignored").is_none());
     }
 

@@ -2,6 +2,7 @@ import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, ExternalLink, Field } from '@anime-hub/ui';
 import { type CSSProperties, type FormEvent, useState } from 'react';
+import { type Media, wordsFor } from '../media';
 import { VibixPlayer } from './VibixPlayer';
 import { useWatchLinkOf, usePutWatchLink, useRemoveWatchLink, useWatchLink } from './hooks';
 import styles from './TitleSheet.module.css';
@@ -14,10 +15,10 @@ function errorKey(error: unknown): string {
 }
 
 /**
- * Ссылка «где смотрю» у записи (как в боте): «Смотреть» открывает сайт в новой вкладке, «Изменить» и «Удалить» правят её.
+ * Ссылка «где смотрю» (у манги «где читаю») у записи (как в боте): «Смотреть» открывает сайт в новой вкладке, «Изменить» и «Удалить» правят её.
  * Сохраняется сразу; сайт, которого ещё не видели, проверяют модераторы, но ссылка уже работает. Адрес проверяет API.
  */
-export function WatchLinkSection({ titleId, name, style }: { titleId: number; name: string; style?: CSSProperties }) {
+export function WatchLinkSection({ titleId, name, media, style }: { titleId: number; name: string; media: Media; style?: CSSProperties }) {
   const { t } = useTranslation('site');
   const player = useWatchLinkOf(titleId).data?.player;
   const link = useWatchLink(titleId);
@@ -35,7 +36,7 @@ export function WatchLinkSection({ titleId, name, style }: { titleId: number; na
   };
   return (
     <section style={style}>
-      <h4>{t('diary.link.title')}</h4>
+      <h4>{t('diary.link.title', { context: wordsFor(media) })}</h4>
       <div className={styles.linkActs}>
         {player && <VibixPlayer key={titleId} player={player} name={name} />}
         {!current && !editing && link.isSuccess && <Button size="sm" onClick={() => open('')}>{t('diary.link.add')}</Button>}
@@ -51,7 +52,7 @@ export function WatchLinkSection({ titleId, name, style }: { titleId: number; na
         </form>
       ) : current ? (
         <div className={styles.linkView}>
-          <Button asChild variant="fill" size="sm"><ExternalLink href={current.url}>{t('diary.link.watch', { host: current.host })}</ExternalLink></Button>
+          <Button asChild variant="fill" size="sm"><ExternalLink href={current.url}>{t('diary.link.watch', { host: current.host, context: wordsFor(media) })}</ExternalLink></Button>
           <Button size="sm" onClick={() => open(current.url)}>{t('diary.link.change')}</Button>
           <Button size="sm" variant="linkDanger" loading={remove.isPending} onClick={() => remove.mutate()}>{t('diary.link.remove')}</Button>
           <p className={styles.pc}>{t(current.status === 'approved' ? 'diary.link.approved' : 'diary.link.pending')}</p>

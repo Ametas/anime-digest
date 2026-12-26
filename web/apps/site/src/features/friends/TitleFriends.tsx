@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge } from '@anime-hub/ui';
 import type { CSSProperties } from 'react';
+import { FriendProgress } from './FriendProgress';
 import { useTitleFriends } from './hooks';
 import styles from './TitleFriends.module.css';
 
@@ -21,8 +22,8 @@ export function TitleFriends({ titleId, style }: { titleId: number; style?: CSSP
           <li key={f.link_id}>
             <span className={styles.name}>{f.name}</span>
             <span className={styles.facts}>
-              <Badge>{t(`diary.status.${f.status}`)}</Badge>
-              <span className={styles.ep}>{t('friends.ofTitle.episode', { count: f.progress })}</span>
+              <Badge>{t(`diary.status.${f.status}`, { context: f.progress_volumes == null ? undefined : 'manga' })}</Badge>
+              <FriendProgress of={f} className={styles.ep} />
               {f.rating != null && <b className={styles.rating} aria-label={t('friends.ofTitle.ratingLabel', { rating: f.rating })}>{f.rating}</b>}
             </span>
           </li>

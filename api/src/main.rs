@@ -68,7 +68,7 @@ async fn main() -> Result<()> {
     tokio::spawn(anime_api::services::editorial::run(
         db.clone(),
         llm.clone(),
-        anime_api::services::editorial::channel(&config),
+        anime_api::services::editorial::channels(&config),
         site,
         anime_api::services::editorial::Research::new(wiki, providers.clone()),
     ));
@@ -85,6 +85,7 @@ async fn main() -> Result<()> {
         providers,
         llm,
         public_cache: Default::default(),
+        recommend_cache: Default::default(),
     };
     {
         let (db, providers) = (state.db.clone(), state.providers.clone());
@@ -99,6 +100,16 @@ async fn main() -> Result<()> {
                 {
                     tracing::warn!(error = %err, "cannot refresh provider switches");
                 }
+            }
+        });
+    }
+    {
+        let db = state.db.clone();
+        tokio::spawn(async move {
+            match anime_api::services::diary::achievements::portraits::install(&db).await {
+                Ok(0) => {}
+                Ok(n) => tracing::info!(portraits = n, "mascot portraits installed"),
+                Err(err) => tracing::warn!(error = %err, "cannot install mascot portraits"),
             }
         });
     }

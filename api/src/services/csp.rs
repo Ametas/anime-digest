@@ -161,6 +161,10 @@ fn violation(
     if is_extension(blocked) || is_extension(source) || is_extension(sample) {
         return None;
     }
+    // настольный Telegram сам добавляет в миниапп стиль полосы прокрутки: политика его блокирует, а чинить у нас нечего
+    if blocked.trim() == "inline" && sample.trim_start().starts_with("::-webkit-scrollbar") {
+        return None;
+    }
     let blocked = match blocked.trim() {
         "" => "unknown".to_string(),
         b @ ("inline"
@@ -343,6 +347,17 @@ mod tests {
                 sample: "alert(1)".into()
             }]
         );
+    }
+
+    #[test]
+    fn the_scrollbar_style_of_telegram_is_not_a_violation() {
+        let report = |sample: &str| {
+            format!(
+                r#"{{"csp-report":{{"document-uri":"https://hub.example/","effective-directive":"style-src-elem","blocked-uri":"inline","script-sample":"{sample}"}}}}"#
+            )
+        };
+        assert!(parse(report(" ::-webkit-scrollbar {  border-radius: 5").as_bytes()).is_empty());
+        assert_eq!(parse(report("body { display: none }").as_bytes()).len(), 1);
     }
 
     #[test]

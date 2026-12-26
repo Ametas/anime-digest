@@ -16,14 +16,55 @@ it('в компактном виде подпись остаётся для ск
   expect(screen.getByText('Эпическая').parentElement).toHaveAttribute('data-compact', 'true');
 });
 
-it('при анимации повторно использует тот же ресурс и заменяет центральный слой у секрета', () => {
+it('с движением рисует слои: окно с иллюстрацией и рамку своей редкости, у секрета картинку не вставляет', () => {
   const props = { tone: 'epic', label: 'Эпическая', artwork: 'YWJj', motion: 'reveal' } as const;
-  const { rerender } = render(<Medallion {...props} />);
-  const layers = screen.getAllByRole('presentation', { hidden: true });
-  expect(layers).toHaveLength(2);
-  expect(layers[1]).toHaveAttribute('src', layers[0]!.getAttribute('src'));
+  const { container, rerender } = render(<Medallion {...props} />);
+  expect(container.querySelectorAll('img')).toHaveLength(1);
+  // по паре перьев на крыло и одно нижнее, кольцо, выемка и звезда
+  expect(container.querySelectorAll('svg path')).toHaveLength(9);
   rerender(<Medallion {...props} mystery />);
-  expect(screen.getAllByRole('presentation', { hidden: true })).toHaveLength(1);
+  expect(container.querySelector('img')).toBeNull();
+  expect(container.querySelector('[data-quiet]')).not.toBeNull();
+});
+
+it('геометрия рамок та же, что в картинке API, а цвета редкостей — токены', async () => {
+  // Vite отдаёт такие адреса как строку, поэтому читаем с диска
+  const { readFileSync } = await import('node:fs');
+  const read = (path: string) => readFileSync(`${process.cwd()}/${path}`, 'utf8');
+  const source = read('../../../api/src/services/diary/achievements/frames/wings.json');
+  expect(read('src/primitives/Medallion/wings.json')).toBe(source);
+  const tokens = read('src/tokens/tokens.css');
+  for (const [tone, tier] of Object.entries((JSON.parse(source) as { tiers: Record<string, { color: string }> }).tiers)) {
+    expect(tokens).toContain(`--award-${tone}: ${tier.color};`);
+  }
+});
+
+it('превью играет, пока указатель на карточке, и молчит после открытия, пока фокус не вернётся', () => {
+  const { container } = render(<ul><li><Medallion tone="rare" label="Редкая" artwork="YWJj" motion="preview" /><button type="button">Открыть</button></li></ul>);
+  const card = container.querySelector('li')!;
+  const playing = () => container.querySelector('[data-play]') !== null;
+  const fire = (type: string, pointerType = 'mouse') => card.dispatchEvent(Object.assign(new Event(type), { pointerType }));
+  fire('pointerenter', 'touch');
+  expect(playing()).toBe(false);
+  fire('pointerenter');
+  expect(playing()).toBe(true);
+  fire('pointerleave');
+  expect(playing()).toBe(false);
+  fire('pointerenter');
+  screen.getByRole('button').click();
+  expect(playing()).toBe(false);
+  screen.getByRole('button').focus();
+  // затемнение ушло из-под указателя: это не новое наведение
+  fire('pointerenter');
+  expect(playing()).toBe(false);
+});
+
+it('в открытой карточке сценарий начинается сразу и отменяется при закрытии', () => {
+  const props = { tone: 'mythic', label: 'Мифическая', artwork: 'YWJj', motion: 'reveal' } as const;
+  const { container, rerender } = render(<Medallion {...props} />);
+  expect(container.querySelector('[data-play]')).not.toBeNull();
+  rerender(<Medallion {...props} returning />);
+  expect(container.querySelector('[data-play]')).toBeNull();
 });
 
 it('перелёт совмещает центры знаков, при закрытии возвращает знак и восстанавливает источник', () => {
@@ -54,9 +95,9 @@ it('перелёт совмещает центры знаков, при закр
 
 it('картинка по ссылке (загруженная иконка) вытесняет встроенную, без ссылки рисуется встроенная', () => {
   const props = { tone: 'epic', label: 'Эпическая', artwork: 'YWJj', motion: 'preview' } as const;
-  const { container, rerender } = render(<Medallion {...props} artworkUrl="/api/v1/achievements/art/x/epic?size=256" />);
+  const { container, rerender } = render(<Medallion {...props} artworkUrl="/api/v1/achievements/art/x/epic?v=2&size=256" />);
   const srcs = () => [...container.querySelectorAll('img')].map((i) => i.getAttribute('src'));
-  expect(srcs()).toEqual(['/api/v1/achievements/art/x/epic?size=256', '/api/v1/achievements/art/x/epic?size=256']);
+  expect(srcs()).toEqual(['/api/v1/achievements/art/x/epic?v=2&size=256']);
   rerender(<Medallion {...props} />);
-  expect(srcs()).toEqual(['data:image/svg+xml;base64,YWJj', 'data:image/svg+xml;base64,YWJj']);
+  expect(srcs()).toEqual(['data:image/svg+xml;base64,YWJj']);
 });

@@ -3,10 +3,8 @@ use super::*;
 #[derive(FromRow)]
 pub(super) struct CatalogRow {
     pub(super) external_id: String,
-    pub(super) id: i64,
-    pub(super) episodes_total: Option<i32>,
-    pub(super) episodes_aired: i32,
-    pub(super) release_status: String,
+    #[sqlx(flatten)]
+    pub(super) facts: TitleFacts,
     pub(super) is_adult: bool,
     pub(super) is_hidden: bool,
     pub(super) verified: bool,
@@ -16,16 +14,18 @@ pub(super) struct CatalogRow {
 pub(super) async fn catalog_rows(
     db: &PgPool,
     source: &str,
+    media: MediaType,
     ids: &[String],
 ) -> Result<HashMap<String, CatalogRow>> {
     let rows: Vec<CatalogRow> = sqlx::query_as(
-        "select e.external_id, t.id, t.episodes_total, t.episodes_aired, t.release_status, t.is_adult, t.is_hidden,
-                t.synced_at is not null as verified
+        "select e.external_id, t.id, t.media_type, t.episodes_total, t.episodes_aired, t.chapters_total, t.volumes_total,
+                t.release_status, t.is_adult, t.is_hidden, t.synced_at is not null as verified
          from catalog.title_external_ids e join catalog.titles t on t.id = e.title_id
-         where e.provider = $1 and e.media_type = 'anime' and e.external_id = any($2)",
+         where e.provider = $1 and e.media_type = $3 and e.external_id = any($2)",
     )
     .bind(source)
     .bind(ids)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     Ok(rows
@@ -41,13 +41,8 @@ pub(super) fn classify(row: &CatalogRow) -> Resolution {
         Resolution::NotFound
     } else {
         Resolution::Title {
-            title_id: row.id,
-            facts: TitleFacts {
-                id: row.id,
-                episodes_total: row.episodes_total,
-                episodes_aired: row.episodes_aired,
-                release_status: row.release_status.clone(),
-            },
+            title_id: row.facts.id,
+            facts: row.facts.clone(),
         }
     }
 }
@@ -65,7 +60,7 @@ pub(super) async fn resolve(
     items: &[Item],
 ) -> Result<Result<HashMap<String, Resolution>, Outcome>> {
     let ids: Vec<String> = items.iter().map(|i| i.external_id.clone()).collect();
-    let mut known = catalog_rows(db, provider.code(), &ids).await?;
+    let mut known = catalog_rows(db, provider.code(), job.media, &ids).await?;
     let unknown: Vec<String> = ids
         .iter()
         .filter(|id| !known.get(*id).is_some_and(|r| r.verified))
@@ -73,7 +68,7 @@ pub(super) async fn resolve(
         .collect();
     if !unknown.is_empty() {
         touch_lease(db, job.id, cfg).await?;
-        let page = match provider.get_many(Call::worker(), &unknown).await {
+        let page = match providers::fetch(provider, job.media, Call::worker(), &unknown).await {
             Ok(page) => page,
             Err(err) => return Ok(Err(Outcome::Transient(err.to_string()))),
         };
@@ -84,9 +79,9 @@ pub(super) async fn resolve(
             }
         }
         for bad in &page.bad {
-            let _ = ingest::ingest_bad(db, provider.code(), bad).await;
+            let _ = ingest::ingest_bad_of(db, job.media, provider.code(), bad).await;
         }
-        known = catalog_rows(db, provider.code(), &ids).await?;
+        known = catalog_rows(db, provider.code(), job.media, &ids).await?;
     }
     Ok(Ok(items
         .iter()
@@ -112,7 +107,13 @@ pub(super) fn entry_state(
     if let Some(max) = facts.ceiling() {
         progress = progress.min(max);
     }
+    let mut volumes = item.progress_volumes.max(0);
+    if let Some(max) = facts.last_volume() {
+        volumes = volumes.min(max);
+    }
     let patch = Patch {
+        volumes: (facts.media() == MediaType::Manga && status != Status::Planned)
+            .then_some(volumes),
         status: Some(status),
         progress: Some(if status == Status::Planned {
             0

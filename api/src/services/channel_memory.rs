@@ -7,7 +7,7 @@ use crate::{
         channel_posts::still_posted,
         channel_reaction::{self, Reaction},
         channel_voice,
-        editorial::EditorialRubric,
+        editorial::{EditorialChannel, EditorialRubric},
         events,
     },
 };
@@ -59,16 +59,26 @@ macro_rules! said {
     };
 }
 
+/// Коды рубрик, посты которых стоят в этом канале, вместе с дайджестом: коллеге отвечают там же, где он писал.
+fn heard_in(channel: EditorialChannel) -> Vec<&'static str> {
+    let mut codes = channel.rubrics();
+    if channel == EditorialChannel::Anime {
+        codes.push("digest");
+    }
+    codes
+}
+
 /// Подходящий пост коллеги за последние дни: сначала тот, где обращались к автору, потом самый свежий.
 pub(super) async fn echo(
     db: &PgPool,
     me: Mascot,
     day: NaiveDate,
+    channel: EditorialChannel,
 ) -> Result<Option<Echo>, sqlx::Error> {
     type Row = (String, i32, String, NaiveDate, String, bool);
     let row: Option<Row> = sqlx::query_as(concat!(
         said!(),
-        ", fresh as (select * from said where not forgotten and day between $2::date-$3::int and $2)
+        ", fresh as (select * from said where not forgotten and rubric=any($6) and day between $2::date-$3::int and $2)
          select author,message_id,rubric,day,text,coalesce(echo->>'author'=$4,false) as about_me from fresh f
          where author<>$1 and not exists(select from fresh e where (e.echo->>'message_id')::int=f.message_id)
          and (select echo is null from fresh order by at desc nulls last limit 1)
@@ -80,6 +90,7 @@ pub(super) async fn echo(
     .bind(DAYS)
     .bind(me.key())
     .bind(PER_WEEK)
+    .bind(heard_in(channel))
     .fetch_optional(db)
     .await?;
     Ok(
@@ -137,7 +148,7 @@ pub struct MascotRecall {
     pub size: i32,
 }
 
-pub async fn overview(db: &PgPool) -> Result<MascotMemory, ApiError> {
+pub async fn overview(db: &PgPool, channel: EditorialChannel) -> Result<MascotMemory, ApiError> {
     let today: NaiveDate = sqlx::query_scalar("select (now() at time zone 'Europe/Moscow')::date")
         .fetch_one(db)
         .await?;
@@ -156,10 +167,11 @@ pub async fn overview(db: &PgPool) -> Result<MascotMemory, ApiError> {
     }
     let said: Vec<Said> = sqlx::query_as(concat!(
         said!(),
-        " select day,author,rubric,text,message_id,forgotten,echo,reaction from said where day between $1::date-$2::int and $1 order by at desc nulls last"
+        " select day,author,rubric,text,message_id,forgotten,echo,reaction from said where rubric=any($3) and day between $1::date-$2::int and $1 order by at desc nulls last"
     ))
     .bind(today)
     .bind(DAYS)
+    .bind(heard_in(channel))
     .fetch_all(db)
     .await?;
     let answered: Vec<_> = said
@@ -168,7 +180,7 @@ pub async fn overview(db: &PgPool) -> Result<MascotMemory, ApiError> {
         .collect();
     let mut mascots = Vec::new();
     for mascot in Mascot::ALL {
-        let next = echo(db, mascot, today).await?;
+        let next = echo(db, mascot, today, channel).await?;
         let remarks = channel_voice::recent(db, mascot).await?;
         let reactions = channel_reaction::recent(db, mascot).await?;
         let invite = next

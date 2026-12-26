@@ -33,7 +33,7 @@ use crate::{
         crate::routes::stories::admin_put_story,
         crate::routes::achievements::my_achievements,
         system::health, system::ready, system::ping, system::test_event,
-        crate::routes::auth::login_config, crate::routes::auth::login, crate::routes::auth::logout, crate::routes::auth::logout_all,
+        crate::routes::auth::login_config, crate::routes::auth::login, crate::routes::auth::miniapp, crate::routes::auth::logout, crate::routes::auth::logout_all,
         crate::routes::me::get_me, crate::routes::me::patch_me, crate::routes::me::put_settings,
         crate::routes::me::bot_state, crate::routes::me::get_entitlements, crate::routes::me::get_feature,
         crate::routes::me::post_usage, crate::routes::me::get_referrals,
@@ -41,7 +41,8 @@ use crate::{
         crate::routes::payments::create_invoice, crate::routes::payments::pre_checkout, crate::routes::payments::successful,
         crate::routes::payments::refund, crate::routes::payments::by_charge, crate::routes::payments::subscription,
         crate::routes::payments::auto_renew,
-        crate::routes::diary::summary, crate::routes::diary::list, crate::routes::diary::list_groups, crate::routes::diary::get_franchise, crate::routes::diary::list_franchises, crate::routes::diary::activity, crate::routes::diary::get_list_view, crate::routes::diary::put_list_view, crate::routes::diary::get_facets, crate::routes::diary::entry_neighbors, crate::routes::diary::add_franchise, crate::routes::diary::add_franchise_from_source, crate::routes::diary::put_title_source, crate::routes::diary::put_franchise_source, crate::routes::diary::create, crate::routes::diary::get,
+        crate::routes::support::message, crate::routes::support::put_topic, crate::routes::support::add_post, crate::routes::support::recipient, crate::routes::support::put_status,
+        crate::routes::diary::summary, crate::routes::diary::list, crate::routes::diary::list_groups, crate::routes::diary::get_franchise, crate::routes::diary::list_franchises, crate::routes::diary::activity, crate::routes::diary::get_list_view, crate::routes::diary::put_list_view, crate::routes::diary::get_facets, crate::routes::diary::entry_neighbors, crate::routes::diary::known_read, crate::routes::diary::answer_manga_invite, crate::routes::diary::add_franchise, crate::routes::diary::add_franchise_from_source, crate::routes::diary::put_title_source, crate::routes::diary::put_franchise_source, crate::routes::diary::create, crate::routes::diary::get,
         crate::routes::diary::create_from_source, crate::routes::diary::list_dub_subscriptions,
         crate::routes::diary::list_watch_links, crate::routes::diary::get_watch_link, crate::routes::diary::put_watch_link, crate::routes::diary::delete_watch_link, crate::routes::moderation::put_site_verdict,
         crate::routes::friends::list, crate::routes::friends::get, crate::routes::friends::remove, crate::routes::friends::put_prefs, crate::routes::friends::block,
@@ -88,7 +89,7 @@ use crate::{
         crate::routes::diary::subscribe_dub, crate::routes::diary::unsubscribe_dub, crate::routes::diary::patch, crate::routes::diary::delete, crate::routes::diary::stats,
         crate::routes::diary::get_settings, crate::routes::diary::put_settings,
         crate::routes::diary::start_import, crate::routes::diary::start_import_file, crate::routes::diary::active_import, crate::routes::diary::get_import,
-        crate::routes::titles::search, crate::routes::titles::title, crate::routes::titles::similar, crate::routes::public::title, crate::routes::public::similar, crate::routes::public::franchise, crate::routes::public::page, crate::routes::public::sitemap, crate::routes::public::popular, crate::routes::public::search, crate::routes::public::plans, crate::routes::csp::report, crate::routes::csp::admin_list,
+        crate::routes::titles::search, crate::routes::titles::title, crate::routes::titles::similar, crate::routes::public::title, crate::routes::public::similar, crate::routes::public::franchise, crate::routes::public::page, crate::routes::public::sitemap, crate::routes::public::popular, crate::routes::public::search, crate::routes::public::plans, crate::routes::csp::report, crate::routes::visits::record, crate::routes::visits::choice, crate::routes::visits::choose, crate::routes::visits::admin_report, crate::routes::visits::admin_list, crate::routes::visits::admin_details, crate::routes::csp::admin_list,
         crate::routes::titles::sources, crate::routes::titles::source_search, crate::routes::titles::source_franchise, crate::routes::titles::source_title,
         crate::routes::auth_admin::status, crate::routes::auth_admin::session, crate::routes::passkey::login_options, crate::routes::passkey::login_verify, crate::routes::passkey::list, crate::routes::passkey::register_options, crate::routes::passkey::register, crate::routes::passkey::remove, crate::routes::auth_admin::verify, crate::routes::auth_admin::logout, crate::routes::site::get, crate::routes::discover::popular, crate::routes::discover::random, crate::routes::site::admin_get, crate::routes::site::admin_put, crate::routes::admin::me, crate::routes::admin::view_user, crate::routes::admin::grant, crate::routes::admin::revoke, crate::routes::admin_panel::users_list, crate::routes::admin_panel::user_block, crate::routes::admin_panel::user_unblock, crate::routes::admin_panel::payments_list, crate::routes::admin_panel::overview, crate::routes::admin_panel::system,
         crate::routes::channel_digest::get, crate::routes::channel_digest::save, crate::routes::channel_digest::test, crate::routes::channel_digest::publish, crate::routes::channel_digest::update, crate::routes::channel_digest::exchange,
@@ -107,7 +108,7 @@ use crate::{
         diary::achievements::management::AchievementAction,diary::achievements::management::AchievementChange,
         diary::achievements::AchievementMetric, diary::achievements::Achievement, diary::achievements::Achievements,
         crate::services::catalog::vibix::VibixSettings,
-        Problem, crate::services::csp::CspReport, crate::services::csp::CspReportList, crate::routes::admin::ProviderSwitchBody, crate::routes::admin::FeaturesList, crate::services::providers::switches::FeatureStatus, crate::routes::auth_admin::AdminStatus, crate::routes::passkey::PasskeyOptions, crate::routes::passkey::PasskeyLoginBody, crate::routes::passkey::PasskeyRegisterBody, crate::services::admin_passkeys::PasskeyView, crate::routes::auth::TelegramLoginConfig, crate::routes::auth::TelegramLoginBody, crate::routes::auth::TelegramFieldValue, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
+        Problem, crate::services::csp::CspReport, crate::services::csp::CspReportList, crate::services::visits::VisitBody, crate::services::visits::VisitEvent, crate::services::visits::VisitChoice, crate::services::visits::VisitChoiceBody, crate::services::visits::report::VisitReport, crate::services::visits::report::VisitTotals, crate::services::visits::report::VisitDay, crate::services::visits::report::VisitHour, crate::services::visits::report::VisitShare, crate::services::visits::report::VisitPage, crate::services::visits::report::VisitTitle, crate::services::visits::report::VisitFunnel, crate::services::visits::report::VisitCohort, crate::services::visits::journal::VisitList, crate::services::visits::journal::VisitRow, crate::services::visits::journal::VisitDetails, crate::services::visits::journal::VisitHit, crate::routes::admin::ProviderSwitchBody, crate::routes::admin::FeaturesList, crate::services::providers::switches::FeatureStatus, crate::routes::auth_admin::AdminStatus, crate::routes::passkey::PasskeyOptions, crate::routes::passkey::PasskeyLoginBody, crate::routes::passkey::PasskeyRegisterBody, crate::services::admin_passkeys::PasskeyView, crate::routes::auth::TelegramLoginConfig, crate::routes::auth::TelegramLoginBody, crate::routes::auth::MiniAppLoginBody, crate::routes::auth::TelegramFieldValue, system::Health, system::Ready, system::Pong, system::TestEventRequest, system::TestEventAccepted,
         users::Profile, users::Settings, users::PatchProfile, users::PutSettings, users::BotEvent, users::BotStateRequest, users::BotState,
         bots::BotInfo, bots::RegisterSelf,
         entitlements::Entitlements, entitlements::PlanState, entitlements::FeatureState, entitlements::UsageRequest, entitlements::UsageResult,
@@ -163,6 +164,7 @@ use crate::{
         (name = "notify", description = "Уведомления о выходе серий: подписка, время уведомления, реакция"),
         (name = "catalog", description = "Каталог тайтлов: поиск и карточка (без 18+ и скрытых)"),
         (name = "moderation", description = "Проверка сайтов из ссылок «где смотрел» (scope moderation, только бот модерации)"),
+        (name = "support", description = "Поддержка (scope support, только бот-хаб): топики людей в группе команды, без текста переписки"),
         (name = "admin", description = "Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия"),
     )
 )]
@@ -177,7 +179,7 @@ impl Modify for SecurityAddon {
             "service_token",
             SecurityScheme::ApiKey(ApiKey::Header(ApiKeyValue::with_description(
                 SERVICE_TOKEN_HEADER,
-                "Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation.",
+                "Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation, support.",
             ))),
         );
         components.add_security_scheme(

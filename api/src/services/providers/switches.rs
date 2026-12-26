@@ -15,7 +15,7 @@ use crate::error::ApiError;
 pub const REFRESH_SECS: u64 = 15;
 
 /// Функции, которые переключаются из админки (`hub.feature_flags`). Новый ключ: сюда, в [`feature_switch`] и в `docs/`.
-pub const FEATURES: [&str; 3] = ["dub_subscriptions", "recommendations", "identify"];
+pub const FEATURES: [&str; 4] = ["dub_subscriptions", "recommendations", "identify", "manga"];
 
 /// Переключатель и значение из `.env` для функции.
 fn feature_switch<'a>(cfg: &'a ProvidersConfig, key: &str) -> Option<(&'a Switch, bool)> {
@@ -23,6 +23,7 @@ fn feature_switch<'a>(cfg: &'a ProvidersConfig, key: &str) -> Option<(&'a Switch
         "dub_subscriptions" => Some((&cfg.dub_subscriptions, cfg.dub_default)),
         "recommendations" => Some((&cfg.recommendations, cfg.recommendations_default)),
         "identify" => Some((&cfg.identify, cfg.identify_default)),
+        "manga" => Some((&cfg.manga, cfg.manga_default)),
         _ => None,
     }
 }

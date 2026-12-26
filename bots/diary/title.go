@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"strconv"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/botmw"
@@ -51,6 +52,13 @@ func (b *Bot) showCardPages(ctx context.Context, s *botmw.Session, cur msgRef, i
 func (b *Bot) fillCardExtras(ctx context.Context, c *cardData) {
 	b.fillNeighbors(ctx, c)
 	b.fillWatchLink(ctx, c)
+	if c.Media == manga {
+		list, err := b.api.SearchSources(ctx)
+		c.Chapters = err == nil && list != nil && list.Chapters
+	}
+	if c.ID > 0 {
+		c.AppURL = b.mw.AppLink(ctx, "anime-"+strconv.FormatInt(c.ID, 10))
+	}
 }
 
 // fillNeighbors спрашивает у API соседей записи по франшизе для кнопок «Пред / След». Только для записи дневника, у тайтла которой есть франшиза;
@@ -154,6 +162,7 @@ func (b *Bot) applyFranchiseSource(ctx context.Context, s *botmw.Session, cur ms
 func (b *Bot) entryView(ctx context.Context, s *botmw.Session, e *apiclient.Entry, back string) View {
 	c := cardFromEntry(e)
 	b.fillCardExtras(ctx, &c)
+	b.fillBook(ctx, &c)
 	// В ответе дневника флагов озвучки нет: берём то, что API сообщил при показе карточки этого тайтла.
 	if avail, sub, ok, _ := b.store.Dub(context.Background(), s.TelegramID, e.Title.Id); ok {
 		c.DubAvailable, c.DubSubscribed = avail, sub
@@ -196,11 +205,11 @@ func (b *Bot) addEntry(ctx context.Context, s *botmw.Session, cur msgRef, id int
 }
 
 // showSourceCard — карточка результата поиска, которого нет в каталоге (данные из источника, в БД ничего не пишется).
-func (b *Bot) showSourceCard(ctx context.Context, s *botmw.Session, cur msgRef, source, externalID, back string) string {
+func (b *Bot) showSourceCard(ctx context.Context, s *botmw.Session, cur msgRef, media apiclient.MediaType, source, externalID, back string) string {
 	if source == "" || externalID == "" {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
-	card, err := b.api.SourceTitle(ctx, source, externalID)
+	card, err := b.api.SourceTitle(ctx, media, source, externalID)
 	if err != nil || card == nil {
 		if err == nil {
 			err = errors.New("empty source card")
@@ -218,13 +227,17 @@ func (b *Bot) showSourceCard(ctx context.Context, s *botmw.Session, cur msgRef, 
 }
 
 // addFromSource добавляет результат поиска в дневник и показывает обычную карточку уже добавленного тайтла.
-func (b *Bot) addFromSource(ctx context.Context, s *botmw.Session, cur msgRef, source, externalID, st, back string) string {
+func (b *Bot) addFromSource(ctx context.Context, s *botmw.Session, cur msgRef, media apiclient.MediaType, source, externalID, st, back string) string {
 	status := statusCodes[st]
 	if source == "" || externalID == "" || (st != "p" && st != "w") {
 		return i18n.T(s.Lang, "diary.stale_button")
 	}
 	status2 := apiclient.Status(status)
-	res, err := b.api.DiaryAddFromSource(ctx, apiclient.AddFromSource{Source: source, ExternalId: externalID, Status: &status2})
+	req := apiclient.AddFromSource{Source: source, ExternalId: externalID, Status: &status2}
+	if media == manga {
+		req.Media = &media
+	}
+	res, err := b.api.DiaryAddFromSource(ctx, req)
 	if err != nil {
 		return b.sourceAddFailed(ctx, s, cur, err, back)
 	}
@@ -278,11 +291,19 @@ func (b *Bot) routeTitle(ctx context.Context, s *botmw.Session, cur msgRef, cb c
 	case actDubList:
 		b.showDubList(ctx, s, cur)
 	case actSourceItem:
-		return b.showSourceCard(ctx, s, cur, cb.Arg(0), cb.Arg(1), cb.Arg(2)), true
+		return b.showSourceCard(ctx, s, cur, anime, cb.Arg(0), cb.Arg(1), cb.Arg(2)), true
+	case actMangaItem:
+		return b.showSourceCard(ctx, s, cur, manga, cb.Arg(0), cb.Arg(1), cb.Arg(2)), true
 	case actSourceAdd:
-		return b.addFromSource(ctx, s, cur, cb.Arg(0), cb.Arg(1), cb.Arg(2), cb.Arg(3)), true
+		return b.addFromSource(ctx, s, cur, anime, cb.Arg(0), cb.Arg(1), cb.Arg(2), cb.Arg(3)), true
+	case actMangaAdd:
+		return b.addFromSource(ctx, s, cur, manga, cb.Arg(0), cb.Arg(1), cb.Arg(2), cb.Arg(3)), true
 	case actTitle:
 		return b.showCard(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cardOpts{}), true
+	case actInvite:
+		return b.answerInvite(ctx, s, cur, cb.TitleID(0), cb.Arg(1), cb.Arg(2)), true
+	case actKnownRead:
+		return b.markKnownRead(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
 	case actCardPages:
 		block, ok := cb.Int(2)
 		if !ok || block < 0 {
@@ -300,7 +321,15 @@ func (b *Bot) routeTitle(ctx context.Context, s *botmw.Session, cur msgRef, cb c
 	case actStatusMenu:
 		b.pickStatus(ctx, s, cur, cb.TitleID(0), cb.Arg(1))
 	case actEpisodeAsk:
-		return b.askEpisode(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
+		return b.askNumber(ctx, s, cur, episodes, cb.TitleID(0), cb.Arg(1)), true
+	case actVolumeAsk:
+		return b.askNumber(ctx, s, cur, volumes, cb.TitleID(0), cb.Arg(1)), true
+	case actVolume:
+		n, ok := cb.Int(1)
+		if !ok || n < 0 {
+			return staleToast(s), true
+		}
+		return b.patchAndShow(ctx, s, cur, cb.TitleID(0), volumes.patch(int32(n)), cb.Arg(2), ""), true
 	case actResetAsk:
 		return b.askReset(ctx, s, cur, cb.TitleID(0), cb.Arg(1)), true
 	case actResetYes:

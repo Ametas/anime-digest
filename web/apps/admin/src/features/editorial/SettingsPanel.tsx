@@ -5,14 +5,14 @@ import { useEffect, useState } from 'react';
 import { SureButton } from '../../shared/SureButton';
 import styles from './Editorial.module.css';
 import { toClock, WEEK } from './schedule/plan';
-import { type Rubric, type EditorialSettings, type EditorialStatus, EDITORIAL_PROMPT_LIMIT, useEditorialBusy, useGenerateEditorial, useSaveEditorial } from './useEditorial';
+import { type Rubric, type EditorialSettings, type EditorialStatus, EDITORIAL_PROMPT_LIMIT, useEditorialBusy, useGenerateEditorial, useSaveEditorial, twin } from './useEditorial';
 
 const NONE = '__none__';
 /** Рубрики, которые целиком пишет модель. */
-const written: Rubric[] = ['thoughts', 'recap', 'news', 'details', 'microscope'];
+const written = ['thoughts', 'recap', 'news', 'details', 'microscope'];
 
 /** Рубрики, для которых модель читает источники: статьи или новости. */
-const reading: Rubric[] = ['news', 'details', 'microscope'];
+const reading = ['news', 'details', 'microscope'];
 
 /** Когда рубрика выходит. Меняется это в расписании канала: там видна вся неделя. */
 function Timing({ data, onSchedule }: { data: EditorialStatus; onSchedule: () => void }) {
@@ -40,9 +40,9 @@ export function SettingsPanel({ data, onDirty, onSchedule }: { data: EditorialSt
   const dirty = (Object.keys(changes) as (keyof EditorialSettings)[]).some((k) => JSON.stringify(changes[k]) !== JSON.stringify(data.settings[k]));
   useEffect(() => { onDirty?.(dirty); }, [dirty, onDirty]);
   // свой пост не собирается сам: расписание к нему не относится
-  const scheduled = data.rubric !== 'note';
+  const scheduled = twin(data.rubric) !== 'note';
   // рассуждения целиком пишет модель, шаблона у них нет
-  const modelHint = written.includes(data.rubric) ? 'editorial.topics.modelHint'
+  const modelHint = written.includes(twin(data.rubric)) ? 'editorial.topics.modelHint'
     : scheduled ? 'editorial.settings.modelHint' : 'editorial.note.modelHint';
   return (
     <Panel title={t(`editorial.rubrics.${data.rubric}`)} aside={t('editorial.settings.aside')} flow>
@@ -54,7 +54,7 @@ export function SettingsPanel({ data, onDirty, onSchedule }: { data: EditorialSt
         <Select label={t('editorial.settings.model.label')} value={draft.model ?? NONE}
           onValueChange={(v) => patch({ model: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.model.template') }, ...data.models.map((m) => ({ value: m, label: m }))]} />
-        {reading.includes(data.rubric) && <Select label={t('editorial.settings.reader.label')} value={draft.reader ?? NONE}
+        {reading.includes(twin(data.rubric)) && <Select label={t('editorial.settings.reader.label')} value={draft.reader ?? NONE}
           onValueChange={(v) => patch({ reader: v === NONE ? null : v })}
           options={[{ value: NONE, label: t('editorial.settings.reader.same') }, ...data.models.map((m) => ({ value: m, label: m }))]} />}
         <Select label={t('editorial.settings.author.label')} value={draft.author ?? NONE}
@@ -63,7 +63,7 @@ export function SettingsPanel({ data, onDirty, onSchedule }: { data: EditorialSt
         <div className={styles.wide}><Field multiline label={t('editorial.settings.prompt')} maxLength={EDITORIAL_PROMPT_LIMIT} rows={4}
           value={draft.prompt} onChange={(e) => patch({ prompt: e.target.value })} placeholder={t('editorial.settings.promptHint')} /></div>
       </FormGrid>
-      <p className={styles.hint}>{t(modelHint)}{reading.includes(data.rubric) && ` ${t('editorial.settings.reader.hint')}`}</p>
+      <p className={styles.hint}>{t(modelHint)}{reading.includes(twin(data.rubric)) && ` ${t('editorial.settings.reader.hint')}`}</p>
     </Panel>
   );
 }
@@ -103,7 +103,7 @@ export function GeneratePanel({ rubric, model, unsaved = false }: { rubric: Rubr
         {test && <Field label={t('editorial.generate.day')} type="date" disabled={run.isPending} value={day} onChange={(e) => { run.reset(); setDay(e.target.value); }} placeholder={t('editorial.generate.dayHint')} />}
       </FormGrid>
       <p className={styles.hint} role="status">{t(`editorial.generate.${to}Hint`)}{test && rubric === 'binge' && ` ${t('editorial.generate.exampleHint')}`}</p>
-      <p className={model ? styles.hint : styles.warn}>{model ? t('editorial.generate.model', { model }) : t(written.includes(rubric) ? 'editorial.generate.needModel' : 'editorial.generate.noModel')}</p>
+      <p className={model ? styles.hint : styles.warn}>{model ? t('editorial.generate.model', { model }) : t(written.includes(twin(rubric)) ? 'editorial.generate.needModel' : 'editorial.generate.noModel')}</p>
       {unsaved && <p className={styles.warn} role="status">{t('editorial.generate.unsaved')}</p>}
       {conflict && <p className={styles.warn} role="alert">{t(`editorial.generate.${conflict}`)}</p>}
     </Panel>

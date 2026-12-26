@@ -6,6 +6,7 @@ import { TitlePreview } from '../diary/TitlePreview';
 import { FranchiseSheetSkeleton, TitleSheetSkeleton } from '../diary/SheetSkeleton';
 import { TitleSheetContent } from '../diary/TitleSheet';
 import { useOpenTitle } from '../diary/useOpenTitle';
+import { type Media, mediaQuery, wordsFor } from '../media/model';
 import { HitRow } from './HitRow';
 import { RateLimitNote } from './RateLimitNote';
 import { useAddSourceFranchise, useAddToDiary, useSourceCard, useSourceFranchise, useSources } from './hooks';
@@ -23,9 +24,9 @@ function useErrorText() {
  * Шторка тайтла из результатов поиска. Если тайтл уже есть в каталоге, открывается обычная шторка записи (или карточка каталога);
  * если нет — карточка источника: описание, жанры, «В дневник» и «Состав франшизы».
  */
-export function SourceCardContent({ source, externalId }: { source: string; externalId: string }) {
+export function SourceCardContent({ source, externalId, media = 'anime' }: { source: string; externalId: string; media?: Media }) {
   const { t } = useTranslation('site');
-  const card = useSourceCard(source, externalId);
+  const card = useSourceCard(source, externalId, media);
   const add = useAddToDiary();
   const sources = useSources();
   const { openSourceFranchise } = useOpenTitle();
@@ -34,16 +35,17 @@ export function SourceCardContent({ source, externalId }: { source: string; exte
   if (card.isError) return <p role="alert">{errorText(card.error)}</p>;
   const data = card.data;
   if (data.title_id != null) return <TitleSheetContent id={data.title_id} />;
+  const total = data.manga ? data.manga.chapters_total : data.episodes_total;
   const kind = data.kind ? t(`diary.kind.${data.kind}`, { defaultValue: data.kind.toUpperCase() }) : null;
-  const meta = [kind, data.year, data.episodes_total != null ? t('search.episodes', { count: data.episodes_total }) : null].filter(Boolean).join(' · ');
+  const meta = [kind, data.year, total != null ? t('search.episodes', { count: total, context: wordsFor(media) }) : null].filter(Boolean).join(' · ');
   const original = data.names.find((n) => n.kind === 'orig')?.name;
   // состав есть, если источник знает франшизы или тайтл уже назвал свою (`group_key`)
-  const hasFranchises = Boolean(data.group_key) || (sources.data?.sources.find((s) => s.code === source)?.capabilities?.franchises ?? false);
+  const hasFranchises = media === 'anime' && (Boolean(data.group_key) || (sources.data?.sources.find((s) => s.code === source)?.capabilities?.franchises ?? false));
   return (
     <TitlePreview seed={seedOf(`${source}:${externalId}`)} name={data.display_name} original={original} poster={data.image_url} meta={meta} genres={data.genres} description={data.description}>
       <p className={styles.source}>{t('search.sheet.source', { name: data.source_name })}</p>
       <div className={styles.actions}>
-        <Button variant="fill" disabled={!data.can_add} loading={add.isPending} onClick={() => add.mutate({ kind: 'source', source, externalId })}>{t('search.add')}</Button>
+        <Button variant="fill" disabled={!data.can_add} loading={add.isPending} onClick={() => add.mutate({ kind: 'source', source, externalId, media: mediaQuery(media) })}>{t('search.add')}</Button>
         {hasFranchises && <Button onClick={() => openSourceFranchise(source, externalId)}>{t('search.sheet.franchise')}</Button>}
       </div>
       {!data.can_add && <p className={styles.source}>{t(`search.cannotAdd.${data.can_add_reason ?? 'other'}`, { defaultValue: t('search.cannotAdd.other') })}</p>}

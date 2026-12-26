@@ -11,7 +11,15 @@ pub(super) struct Cached {
     pub(super) has_more: bool,
 }
 
-pub(super) fn cache_key(prefix: &str, source: &str, norm: &str, page: i64, limit: i64) -> String {
+pub(super) fn cache_key(
+    prefix: &str,
+    media: MediaType,
+    source: &str,
+    norm: &str,
+    page: i64,
+    limit: i64,
+) -> String {
+    let source = in_section(media, source);
     let digest = Sha256::digest(norm.as_bytes());
     let hash: String = digest.iter().take(12).map(|b| format!("{b:02x}")).collect();
     format!("{prefix}srcsearch:{source}:{limit}:{page}:{hash}")
@@ -60,23 +68,58 @@ pub(in super::super) async fn take_quota(
     }
 }
 
-pub(super) fn record_key(prefix: &str, source: &str, external_id: &str) -> String {
-    format!("{prefix}srcrec:{source}:{external_id}")
+/// Источник в ключе кеша. Номера и запросы аниме и манги пересекаются, поэтому манга лежит отдельно.
+fn in_section(media: MediaType, source: &str) -> String {
+    match media {
+        MediaType::Anime => source.to_string(),
+        MediaType::Manga => format!("manga:{source}"),
+    }
+}
+
+pub(super) fn record_key(
+    prefix: &str,
+    media: MediaType,
+    source: &str,
+    external_id: &str,
+) -> String {
+    format!("{prefix}srcrec:{}:{external_id}", in_section(media, source))
+}
+
+/// Сколько живёт в кеше неполный ответ (жанры не проверены, связей франшизы нет): временный сбой не должен держаться весь срок кеша.
+const INCOMPLETE_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Срок кеша ответа источника: полный или, если ответ неполный, не больше минуты.
+pub(in super::super) fn lifetime(
+    settings: &ProviderSettings,
+    complete: bool,
+) -> std::time::Duration {
+    if complete {
+        settings.cache_ttl
+    } else {
+        settings.cache_ttl.min(INCOMPLETE_TTL)
+    }
 }
 
 pub(in super::super) async fn cache_record(
     state: &AppState,
     settings: &ProviderSettings,
     t: &SourceTitle,
+    complete: bool,
 ) {
-    if settings.cache_ttl.is_zero() {
+    let ttl = lifetime(settings, complete);
+    if ttl.is_zero() {
         return;
     }
     if let Ok(raw) = serde_json::to_string(t) {
         let mut conn = state.redis.clone();
-        let key = record_key(&state.config.rate.prefix, settings.code, &t.external_id);
+        let key = record_key(
+            &state.config.rate.prefix,
+            t.media,
+            settings.code,
+            &t.external_id,
+        );
         let _: Result<(), _> = conn
-            .set_ex::<_, _, ()>(&key, raw, settings.cache_ttl.as_secs().max(1))
+            .set_ex::<_, _, ()>(&key, raw, ttl.as_secs().max(1))
             .await;
     }
 }

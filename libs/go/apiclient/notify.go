@@ -29,10 +29,7 @@ func (h *Hub) NotifyUnsubscribe(ctx context.Context, titleID int64) error {
 	if err != nil {
 		return err
 	}
-	if s := r.StatusCode(); s < 200 || s > 299 {
-		return parseProblem(s, r.Body)
-	}
-	return nil
+	return noContent(r.Body, r.StatusCode())
 }
 
 // NotifySettings — время уведомления пользователя с учётом тарифа.

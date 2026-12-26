@@ -21,3 +21,18 @@ func TestGetDefault(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestChatID(t *testing.T) {
+	for raw, want := range map[string]int64{"": 0, " -1001234567890 ": -1001234567890} {
+		t.Setenv("CHAT", raw)
+		if got, err := ChatID("CHAT"); err != nil || got != want {
+			t.Errorf("ChatID(%q) = %d, %v", raw, got, err)
+		}
+	}
+	for _, raw := range []string{"abc", "0", "-100x"} {
+		t.Setenv("CHAT", raw)
+		if _, err := ChatID("CHAT"); err == nil {
+			t.Errorf("ChatID(%q) должен вернуть ошибку", raw)
+		}
+	}
+}

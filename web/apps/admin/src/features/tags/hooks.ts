@@ -37,18 +37,19 @@ export function useStartRun() {
   });
 }
 
-/** Предпросмотр боевой разметки пакетом: сколько тайтлов уйдёт и примерная цена. Запрашиваем по кнопке, а не на каждый символ в поле. */
-/** Словарь и пилотная выборка пакетной разметки; без них — действующий словарь и весь каталог. */
-export type BatchScope = { vocab: 'v2' | 'v3'; sampleHeads: number | null };
+/** Раздел, словарь и пилотная выборка пакетной разметки; без них — аниме, действующий словарь и весь каталог. */
+export type BatchScope = { media: 'anime' | 'manga'; vocab: 'v2' | 'v3'; sampleHeads: number | null };
 
-/** Поля запроса про словарь и выборку: у действующего словаря на всём каталоге их нет. */
+/** Поля запроса про раздел, словарь и выборку: у значений по умолчанию их нет. */
 function scopeFields(scope: BatchScope) {
   return {
+    ...(scope.media === 'manga' ? { media: scope.media } : {}),
     ...(scope.vocab === 'v3' ? { vocab_version: scope.vocab } : {}),
     ...(scope.sampleHeads ? { sample_heads: scope.sampleHeads } : {}),
   };
 }
 
+/** Предпросмотр боевой разметки пакетом: сколько тайтлов уйдёт и примерная цена. Запрашиваем по кнопке, а не на каждый символ в поле. */
 export function useBatchPreview(model: string, limit: number | null, scope: BatchScope, enabled: boolean) {
   return useQuery({
     queryKey: [...KEY, 'batch-preview', model, limit, scope],

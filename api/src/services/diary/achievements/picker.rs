@@ -1,7 +1,10 @@
 //! Подбор тайтлов и франшиз для правил в админке: поиск по каталогу с внешним id Shikimori (его хранят правила `titles`).
 use crate::{
     error::ApiError,
-    services::catalog::{self, SearchItem},
+    services::{
+        catalog::{self, SearchItem},
+        providers::MediaType,
+    },
 };
 use serde::Serialize;
 use sqlx::PgPool;
@@ -21,13 +24,14 @@ pub struct PickerItem {
     pub franchise_id: Option<i64>,
 }
 
-pub async fn search(db: &PgPool, q: &str) -> Result<Vec<PickerItem>, ApiError> {
-    let items: Vec<SearchItem> = catalog::admin_search(db, q, 12).await?;
+pub async fn search(db: &PgPool, media: MediaType, q: &str) -> Result<Vec<PickerItem>, ApiError> {
+    let items: Vec<SearchItem> = catalog::admin_search(db, media, q, 12).await?;
     let ids: Vec<i64> = items.iter().map(|i| i.id).collect();
     let ext: Vec<(i64, String)> = sqlx::query_as(
-        "select title_id, external_id from catalog.title_external_ids where title_id = any($1) and provider = 'shikimori' and media_type = 'anime'",
+        "select title_id, external_id from catalog.title_external_ids where title_id = any($1) and provider = 'shikimori' and media_type = $2",
     )
     .bind(&ids)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     Ok(items

@@ -1,6 +1,7 @@
 //! Подборки по каталогу: «Что посмотреть на выходных» (тема недели) и «За пределами популярного» (высокая оценка, мало зрителей).
 //! Отбирает код по жанрам, оценке и длительности; модель пишет только реплику. Порядок случайный, но постоянный в пределах дня.
 use super::{
+    card::Site,
     listing::Listing,
     preparation::{Edition, Job},
     rubric::{Check, Snapshot},
@@ -23,6 +24,9 @@ struct Theme {
     none: &'static [&'static str],
 }
 
+/// Откровенное в подборках канала не советуем ни в одной теме.
+const LEWD: [&str; 2] = ["ecchi", "erotica"];
+
 /// Темы сменяются по неделям. Жанры есть у любого тайтла источника, в отличие от разметки тегами.
 const THEMES: &[Theme] = &[
     Theme {
@@ -36,7 +40,6 @@ const THEMES: &[Theme] = &[
             "suspense",
             "thriller",
             "drama",
-            "ecchi",
             "gore",
         ],
     },
@@ -45,49 +48,49 @@ const THEMES: &[Theme] = &[
         title: "загадки на два вечера",
         mood: "детективы и психологические истории, где приходится думать",
         any: &["mystery", "detective", "psychological"],
-        none: &["ecchi", "harem", "slice_of_life"],
+        none: &["harem", "slice_of_life"],
     },
     Theme {
         code: "road",
         title: "дальняя дорога",
         mood: "приключения и путешествия по чужим мирам",
         any: &["adventure"],
-        none: &["horror", "ecchi", "harem", "gore"],
+        none: &["horror", "harem", "gore"],
     },
     Theme {
         code: "love",
         title: "истории о любви",
         mood: "романтика, где чувства важнее недоразумений",
         any: &["romance"],
-        none: &["horror", "ecchi", "harem", "gore"],
+        none: &["horror", "harem", "gore"],
     },
     Theme {
         code: "future",
         title: "взгляд в будущее",
         mood: "научная фантастика, техника и космос",
         any: &["sci_fi", "space", "mecha"],
-        none: &["ecchi", "harem"],
+        none: &["harem"],
     },
     Theme {
         code: "tears",
         title: "повод достать платок",
         mood: "драмы, после которых хочется помолчать",
         any: &["drama"],
-        none: &["comedy", "ecchi", "harem", "horror"],
+        none: &["comedy", "harem", "horror"],
     },
     Theme {
         code: "nerves",
         title: "для крепких нервов",
-        mood: "ужасы и триллеры, которые лучше не смотреть в одиночку",
+        mood: "ужасы и триллеры, с которыми лучше не оставаться в одиночку",
         any: &["horror", "suspense", "thriller"],
-        none: &["ecchi", "harem", "comedy"],
+        none: &["harem", "comedy"],
     },
     Theme {
         code: "sport",
         title: "спортивный азарт",
         mood: "спорт, соревнования и командный дух",
         any: &["sports", "team_sports", "combat_sports", "racing"],
-        none: &["ecchi", "harem"],
+        none: &["harem"],
     },
 ];
 
@@ -102,8 +105,8 @@ struct Filter<'a> {
     none: &'a [&'a str],
     score: f64,
     popularity: (f64, f64),
-    /// Наибольшее время просмотра, минут.
-    minutes: i32,
+    /// Наибольший объём: минут просмотра, а у манги глав.
+    length: i32,
     limit: i64,
 }
 
@@ -124,6 +127,7 @@ pub(in crate::services) use sequel;
 // Для боевого выпуска не повторяем то, что уже выходило в любой рубрике.
 async fn select(
     conn: &mut PgConnection,
+    channel: EditorialChannel,
     f: Filter<'_>,
     seed: &str,
     test: bool,
@@ -131,13 +135,14 @@ async fn select(
     sqlx::query_as(concat!(
         "with ranked as (
       select t.id,percent_rank() over (order by t.members) as popularity from catalog.titles t
-      where t.media_type='anime' and t.release_status='released' and t.members>0 and ",
-        visible!("t"),
+      where t.media_type=$10 and t.release_status='released' and t.members>0 and ",
+        visible_any!("t"),
         "), fit as materialized (
       select t.id from ranked r join catalog.titles t on t.id=r.id
       where r.popularity between $4 and $5 and t.score>=$3
-      and t.kind in ('tv','movie','ona','ova') and t.poster_url is not null and char_length(t.description)>=60
-      and t.duration_min*greatest(t.episodes_total,1) between 60 and $6
+      and t.poster_url is not null and char_length(t.description)>=60
+      and (t.kind in ('tv','movie','ona','ova') and t.duration_min*greatest(t.episodes_total,1) between 60 and $6
+        or t.kind in ('manga','manhwa','manhua') and t.chapters_total between 8 and $6)
       and ($8 or not exists(select from hub.editorial_items i where i.title_id=t.id)))
       select ",
         editorial_title_cols!(),
@@ -152,20 +157,26 @@ async fn select(
       order by md5($7||t.id) limit $9"
     ))
     .bind(f.any)
-    .bind(f.none)
+    .bind([f.none, &LEWD].concat())
     .bind(f.score)
     .bind(f.popularity.0)
     .bind(f.popularity.1)
-    .bind(f.minutes)
+    .bind(f.length)
     .bind(seed)
     .bind(test)
     .bind(f.limit)
+    .bind(channel)
     .fetch_all(conn)
     .await
 }
 
+/// Манга на выходные короче: читают её медленнее, чем кажется по числу глав.
+const WEEKEND_CHAPTERS: i32 = 80;
+const HIDDEN_CHAPTERS: i32 = 200;
+
 pub(super) async fn weekend(
     conn: &mut PgConnection,
+    channel: EditorialChannel,
     day: NaiveDate,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
@@ -178,10 +189,13 @@ pub(super) async fn weekend(
             none: theme.none,
             score: 7.4,
             popularity: (0.4, 1.0),
-            minutes: 13 * 25,
+            length: match channel {
+                EditorialChannel::Anime => 13 * 25,
+                EditorialChannel::Manga => WEEKEND_CHAPTERS,
+            },
             limit: 4,
         };
-        let found = select(conn, filter, &day.to_string(), test).await?;
+        let found = select(conn, channel, filter, &day.to_string(), test).await?;
         if found.len() >= MIN {
             return Ok(titles::snapshot(Some(theme.code), found));
         }
@@ -191,20 +205,24 @@ pub(super) async fn weekend(
 
 pub(super) async fn hidden(
     conn: &mut PgConnection,
+    channel: EditorialChannel,
     day: NaiveDate,
     target: Target,
 ) -> Result<Option<Snapshot>, sqlx::Error> {
     let filter = Filter {
         any: &[],
-        none: &["ecchi", "harem"],
+        none: &["harem"],
         score: 7.2,
         // самый низ не берём: у оценки слишком мало голосов
         popularity: (0.15, 0.6),
-        minutes: 26 * 25,
+        length: match channel {
+            EditorialChannel::Anime => 26 * 25,
+            EditorialChannel::Manga => HIDDEN_CHAPTERS,
+        },
         limit: MIN as i64,
     };
     let test = !target.live();
-    let found = select(conn, filter, &day.to_string(), test).await?;
+    let found = select(conn, channel, filter, &day.to_string(), test).await?;
     Ok(if found.len() < MIN {
         None
     } else {
@@ -212,10 +230,10 @@ pub(super) async fn hidden(
     })
 }
 
-const WEEKEND: &str = "Ты пишешь одну реплику в телеграм-канал об аниме к пятничной подборке на выходные: несколько законченных историй на одну тему. \
-Реплика стоит сразу после заголовка, перед списком. Обыграй тему подборки и то, зачем она тебе самой по душе.";
-const HIDDEN: &str = "Ты пишешь одну реплику в телеграм-канал об аниме к подборке малоизвестных, но высоко оценённых тайтлов: их легко пропустить. \
-Реплика стоит сразу после заголовка, перед списком. Объясни своим отношением, почему стоит выйти за пределы популярного.";
+pub(super) const WEEKEND: &str = "Ты пишешь одну реплику в телеграм-канал об аниме к пятничной подборке на выходные: несколько законченных историй на одну тему. \
+Реплика стоит сразу после заголовка, перед списком. Обыграй тему подборки: что у тебя с ней связано.";
+pub(super) const HIDDEN: &str = "Ты пишешь одну реплику в телеграм-канал об аниме к подборке малоизвестных, но высоко оценённых тайтлов: их легко пропустить. \
+Реплика стоит сразу после заголовка, перед списком. Вступись за то, о чём мало говорят, так, как вступишься только ты.";
 
 fn facts(facts: &Facts) -> String {
     let years = facts.titles.iter().filter_map(|t| t.year);
@@ -239,18 +257,23 @@ pub(super) async fn prepare(
     db: &PgPool,
     llm: &Llm,
     bin: &str,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
     let snapshot = Facts::read(&job.facts)?;
     let n = snapshot.titles.len() as i64;
     anyhow::ensure!(n > 0, "empty picks snapshot");
+    let channel = job.rubric.channel();
+    let doing = match channel {
+        EditorialChannel::Anime => "Что посмотреть",
+        EditorialChannel::Manga => "Что почитать",
+    };
     let count = format!("{n} {}", plural(n, "тайтл", "тайтла", "тайтлов"));
     let (lines, caption, headline, task) = match theme(&snapshot) {
         Some(t) => (
-            ["Что посмотреть", "на выходных"],
+            [doing, "на выходных"],
             titles::capitalize(t.title),
-            format!("Что посмотреть на выходных: {}", t.title),
+            format!("{doing} на выходных: {}", t.title),
             WEEKEND,
         ),
         None => (
@@ -264,7 +287,7 @@ pub(super) async fn prepare(
         headline: &headline,
         cover: lines,
         label: &caption,
-        task,
+        task: &channel.task(task),
         summary: facts(&snapshot),
         with_year: true,
         note: "",
@@ -279,7 +302,7 @@ pub(super) async fn recheck(conn: &mut PgConnection, id: i64) -> Result<Check, s
     let facts = Facts::load(conn, id).await?;
     let ok: Vec<i64> = sqlx::query_scalar(concat!(
         "select t.id from catalog.titles t where t.id=any($1) and t.release_status='released' and ",
-        visible!("t")
+        visible_any!("t")
     ))
     .bind(facts.ids())
     .fetch_all(conn)

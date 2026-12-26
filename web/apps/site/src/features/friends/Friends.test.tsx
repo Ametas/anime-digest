@@ -7,20 +7,26 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { MediaSwitch } from '../media';
+import { startInTelegram } from '../telegram';
+import { FriendDiary } from './FriendDiary';
 import { FriendsScreen } from './FriendsScreen';
+import { ShareTitle } from './ShareTitle';
 import { TitleFriends } from './TitleFriends';
 
-interface Call { method: string; path: string; body: unknown }
+interface Call { method: string; path: string; body: unknown; query: URLSearchParams }
 
 /** Подменяет API друзей: ответы по пути и методу, журнал вызовов. */
 function stub(routes: Record<string, unknown>) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
-    const path = new URL(req.url).pathname.replace('/api', '');
+    const url = new URL(req.url);
+    const path = url.pathname.replace('/api', '');
     const body = req.method === 'GET' || req.method === 'DELETE' ? null : await req.json().catch(() => null);
-    calls.push({ method: req.method, path, body });
-    const hit = routes[`${req.method} ${path}`];
+    calls.push({ method: req.method, path, body, query: url.searchParams });
+    const media = url.searchParams.get('media');
+    const hit = routes[`${req.method} ${path}${media ? `?media=${media}` : ''}`];
     if (hit === undefined) return new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
     return new Response(JSON.stringify(hit), { status: 200, headers: { 'content-type': 'application/json' } });
   });
@@ -63,12 +69,81 @@ describe('блок «У друзей» в шторке тайтла', () => {
     expect(within(screen.getByText('Боря').closest('li')!).queryByLabelText(/Оценка друга/)).toBeNull();
   });
 
+  it('у манги — главы, тома и «Читаю»', async () => {
+    stub({ 'GET /v1/me/friends/by-title/7': { items: [{ link_id: 1, name: 'Аня', access: 'list', status: 'watching', progress: 386, progress_volumes: 42 }] } });
+    await mount(<TitleFriends titleId={7} />);
+    expect(await screen.findByText('Читаю')).toBeInTheDocument();
+    expect(screen.getByText('386 глав · 42 тома')).toBeInTheDocument();
+  });
+
   it('без друзей с этим тайтлом ничего не рисует', async () => {
     const calls = stub({ 'GET /v1/me/friends/by-title/7': { items: [] } });
     await mount(<TitleFriends titleId={7} />);
     await vi.waitFor(() => expect(calls).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(screen.queryByRole('heading')).toBeNull();
+  });
+});
+
+describe('дневник друга', () => {
+  it('переключается на мангу: свои записи, счётчики и слова', async () => {
+    const page = (name: string, extra: object, watching: number) => ({
+      access: 'list', next_cursor: null, counts: { planned: 0, watching, completed: 0, on_hold: 0, dropped: 0 },
+      items: [{ title: { id: 7, name, kind: 'tv', sources: [] }, status: 'watching', updated_at: '2026-01-01T00:00:00Z', ...extra }],
+    });
+    const calls = stub({
+      'GET /v1/me/friends/5': friend,
+      'GET /v1/catalog/sources': { manga: true, default_source: 'shikimori', sources: [] },
+      'GET /v1/me/friends/5/diary': page('Аниме два', { progress: 2 }, 1),
+      'GET /v1/me/friends/5/diary?media=manga': page('Берсерк', { progress: 386, progress_volumes: 0 }, 3),
+    });
+    await mount(<><MediaSwitch /><FriendDiary linkId={5} /></>);
+    expect(await screen.findByRole('button', { name: 'Аниме два' })).toBeInTheDocument();
+    expect(screen.getByText('2 серии')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
+    expect(await screen.findByRole('button', { name: 'Берсерк' })).toBeInTheDocument();
+    expect(screen.getByText('386 глав')).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'Читаю · 3' })).toBeInTheDocument();
+    expect(calls.at(-1)?.query.get('media')).toBe('manga');
+  });
+});
+
+describe('посоветовать другу', () => {
+  it('друзья загружаются по нажатию, отправленное видно на кнопке', async () => {
+    const calls = stub({ ...base, 'POST /v1/me/friends/5/shares': { share_id: 1, created: true } });
+    await mount(<ShareTitle titleId={7} />);
+    expect(calls).toHaveLength(0);
+    await userEvent.click(screen.getByRole('button', { name: 'Посоветовать другу' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Посоветовать: Аня' }));
+    expect(await screen.findByRole('button', { name: 'Отправлено: Аня' })).toBeDisabled();
+    expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ title_id: 7 });
+  });
+
+  it('без друзей ведёт к приглашению, отказ API объясняется словами', async () => {
+    stub({ ...base, 'GET /v1/me/friends': { items: [], used: 0, limit: 10 } });
+    const { unmount } = await mount(<ShareTitle titleId={7} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Посоветовать другу' }));
+    expect(await screen.findByRole('link', { name: 'Пригласить друга' })).toHaveAttribute('href', '/friends');
+    unmount();
+    stub(base); // отправка отвечает 404
+    await mount(<ShareTitle titleId={7} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Посоветовать другу' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Посоветовать: Аня' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Не получилось');
+  });
+
+  it('присланное берут в дневник или убирают', async () => {
+    const share = (id: number, name: string) => ({ id, from_name: 'Аня', created_at: '2026-01-01T00:00:00Z', title: { id, name, kind: 'manga', sources: [], manga: {} } });
+    const calls = stub({ ...base, 'GET /v1/me/friends/shares': [share(3, 'Берсерк'), share(4, 'Бродяга')], 'POST /v1/me/friends/shares/3/accept': { title_id: 3, added: true }, 'POST /v1/me/friends/shares/4/decline': {} });
+    await mount(<FriendsScreen />);
+    expect(await screen.findByRole('heading', { name: 'Друзья советуют' })).toBeInTheDocument();
+    expect(screen.getAllByText('советует Аня')).toHaveLength(2);
+    const loaded = () => calls.filter((c) => c.method === 'GET' && c.path === '/v1/me/friends/shares').length;
+    await userEvent.click(screen.getByRole('button', { name: 'Добавить в дневник: Берсерк' }));
+    await vi.waitFor(() => expect(loaded()).toBe(2));
+    await userEvent.click(screen.getByRole('button', { name: 'Убрать рекомендацию: Бродяга' }));
+    await vi.waitFor(() => expect(loaded()).toBe(3));
+    expect(calls.filter((c) => c.method === 'POST').map((c) => c.path)).toEqual(['/v1/me/friends/shares/3/accept', '/v1/me/friends/shares/4/decline']);
   });
 });
 
@@ -97,6 +172,21 @@ describe('экран друзей', () => {
     await user.click(screen.getByRole('button', { name: 'Добавить в друзья' }));
     expect(await screen.findByText('Готово: вы друзья.')).toBeInTheDocument();
     expect(calls.find((c) => c.path.endsWith('/accept'))?.body).toEqual({ code: 'abc123' });
+  });
+
+  it('приглашение из ссылки в миниапп: сразу видно, кто зовёт, но друга добавляет только нажатие', async () => {
+    const calls = stub({
+      ...base,
+      'POST /v1/auth/telegram/miniapp': {},
+      'POST /v1/me/friends/invites/preview': { inviter_name: 'Вера' },
+    });
+    vi.stubGlobal('TelegramWebviewProxy', { postEvent: () => {} });
+    window.history.replaceState(null, '', `/#tgWebAppData=${encodeURIComponent('start_param=friends_invite_inv-abcdefgh234567ab')}`);
+    await startInTelegram();
+    await mount(<FriendsScreen />);
+    expect(await screen.findByText('Вас приглашает Вера.')).toBeInTheDocument();
+    expect(calls.find((c) => c.path.endsWith('/preview'))?.body).toEqual({ code: 'abcdefgh234567ab' });
+    expect(calls.some((c) => c.path.endsWith('/accept'))).toBe(false);
   });
 
   it('удаление из друзей требует подтверждения', async () => {

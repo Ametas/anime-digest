@@ -36,7 +36,7 @@ function start(rule: Rule | null): Draft {
     rarity: rule?.rarity ?? 'rare',
     icon: rule?.icon ?? 'star',
     iconId: rule?.icon_id ?? null,
-    iconPreview: rule?.artwork_url ? `${rule.artwork_url}?size=256` : null,
+    iconPreview: rule?.artwork_url ? `${rule.artwork_url}&size=256` : null,
     title: rule?.title ?? '',
     condition: rule?.condition ?? '',
     hint: rule?.hint ?? '',

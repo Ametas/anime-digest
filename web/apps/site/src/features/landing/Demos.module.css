@@ -17,7 +17,9 @@
 
 .cont { display: grid; grid-template-columns: clamp(96px, 12vw, 132px) minmax(0, 1fr); gap: 18px; transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
 
-.cont:hover { translate: 0 -3px; border-color: var(--sakura); }
+@media (hover: hover) {
+  .cont:hover { translate: 0 -3px; border-color: var(--sakura); }
+}
 
 .contCover { border-radius: var(--r-md); }
 
@@ -45,7 +47,9 @@
 
 .toast { display: flex; align-items: center; gap: 12px; font-size: 0.875em; transition: translate var(--dur) var(--out); }
 
-.toast:hover { translate: -4px 0; }
+@media (hover: hover) {
+  .toast:hover { translate: -4px 0; }
+}
 
 .toast div { display: grid; gap: 2px; }
 
@@ -63,7 +67,9 @@
 
 .mini li { display: grid; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); transition: translate var(--dur) var(--out), border-color var(--dur) var(--out); }
 
-.mini li:hover { translate: 0 -3px; border-color: var(--accent); }
+@media (hover: hover) {
+  .mini li:hover { translate: 0 -3px; border-color: var(--accent); }
+}
 
 .mini small { color: var(--muted); font-size: 0.72em; }
 
@@ -76,7 +82,9 @@
 
 .row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--s1); animation: rowIn var(--dur-slow) var(--out) backwards; animation-delay: calc(var(--i, 0) * 70ms); transition: translate var(--dur) var(--out), border-color var(--dur) var(--out), background-color var(--dur) var(--out); }
 
-.row:hover { translate: 4px 0; border-color: var(--bd3); background: var(--s2); }
+@media (hover: hover) {
+  .row:hover { translate: 4px 0; border-color: var(--bd3); background: var(--s2); }
+}
 
 @keyframes rowIn {
   from { opacity: 0; translate: 0 8px; }
@@ -123,7 +131,9 @@
 /* телефон с ботом */
 .phone { position: relative; z-index: 2; display: grid; gap: 14px; align-content: start; min-height: clamp(26rem, 34vw, 38rem); margin-block: clamp(-7rem, -5vw, -2rem); padding: clamp(14px, 1.2vw, 22px); font-size: clamp(0.875rem, 0.75rem + 0.3vw, 1.0625rem); border: 1px solid var(--bd); border-radius: calc(var(--r-lg) * 2); background: var(--s1); box-shadow: var(--shadow-pop); rotate: -2deg; transition: rotate var(--dur-slow) var(--out), translate var(--dur-slow) var(--out); }
 
-.phone:hover { rotate: 0deg; translate: 0 -4px; }
+@media (hover: hover) {
+  .phone:hover { rotate: 0deg; translate: 0 -4px; }
+}
 
 .chatHead { display: flex; align-items: center; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 

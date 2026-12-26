@@ -1,19 +1,36 @@
-/* строки меню «Ещё»: вся строка — ссылка, иконка и подпись; текущий раздел подсвечен */
-.list { display: grid; gap: 4px; }
+/* плитки остальных разделов: иконка в круге и подпись; вся плитка — ссылка */
+.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 2px; }
 
-.row {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 52px;
-  padding: 0 14px;
-  border-radius: var(--r-md);
+.tile {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  padding: 8px 2px;
+  border-radius: var(--r-lg);
   color: var(--fg);
+  font-size: 0.6875rem;
   font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
   text-decoration: none;
-  transition: background-color var(--dur-fast);
+  overflow-wrap: anywhere;
+  transition: transform var(--dur-fast) var(--spring);
 }
 
-.row:hover { background: var(--s2); }
+.tile svg { box-sizing: content-box; padding: 12px; border-radius: var(--r-round); background: var(--s2); transition: background-color var(--dur-fast); }
 
-.row[aria-current='page'] { background: var(--fill); color: var(--on-fill); }
+@media (hover: hover) {
+  .tile:hover svg { background: var(--btn); }
+}
+.tile:active { transform: scale(0.94); }
+.tile[aria-current='page'] svg { background: var(--fill); color: var(--on-fill); }
+
+/* главные разделы — на тех же местах, что и в нижней панели */
+.main { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-round); color: var(--muted); }
+
+.main[aria-current='page'] { background: var(--fill); color: var(--on-fill); }
+
+@media (prefers-reduced-motion: reduce) {
+  .tile { transition: none; }
+}

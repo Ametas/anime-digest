@@ -25,7 +25,6 @@ type API interface {
 	Entitlements(ctx context.Context) (*apiclient.Entitlements, error)
 	Referrals(ctx context.Context) (*apiclient.ReferralInfo, error)
 	Plans(ctx context.Context) ([]apiclient.PlanInfo, error)
-	RegisterSelf(ctx context.Context, username string) (*apiclient.BotInfo, error)
 
 	CreateInvoice(ctx context.Context, planCode string) (*apiclient.Invoice, error)
 	PreCheckout(ctx context.Context, req apiclient.PreCheckoutRequest) (*apiclient.PreCheckoutDecision, error)
@@ -34,6 +33,12 @@ type API interface {
 	PaymentByCharge(ctx context.Context, chargeID string) (*apiclient.PaymentLookup, error)
 	PaymentSubscription(ctx context.Context) (*apiclient.PaymentSubscription, error)
 	SetAutoRenew(ctx context.Context, autoRenew bool, reason string) (*apiclient.SubscriptionInfo, error)
+
+	SupportMessage(ctx context.Context) (*apiclient.SupportThread, error)
+	SupportPutTopic(ctx context.Context, topicID int64) error
+	SupportAddPost(ctx context.Context, messageID, userMessageID int64) error
+	SupportRecipient(ctx context.Context, topicID, replyTo int64) (*apiclient.SupportRecipient, error)
+	SupportPutStatus(ctx context.Context, topicID int64, status apiclient.SupportStatus) error
 }
 
 // Telegram — методы Bot API, которые использует хаб (их реализует *bot.Bot).
@@ -48,6 +53,14 @@ type Telegram interface {
 	AnswerPreCheckoutQuery(ctx context.Context, p *bot.AnswerPreCheckoutQueryParams) (bool, error)
 	RefundStarPayment(ctx context.Context, p *bot.RefundStarPaymentParams) (bool, error)
 	EditUserStarSubscription(ctx context.Context, p *bot.EditUserStarSubscriptionParams) (bool, error)
+	CopyMessage(ctx context.Context, p *bot.CopyMessageParams) (*models.MessageID, error)
+	SetMessageReaction(ctx context.Context, p *bot.SetMessageReactionParams) (bool, error)
+	CreateForumTopic(ctx context.Context, p *bot.CreateForumTopicParams) (*models.ForumTopic, error)
+	CloseForumTopic(ctx context.Context, p *bot.CloseForumTopicParams) (bool, error)
+	ReopenForumTopic(ctx context.Context, p *bot.ReopenForumTopicParams) (bool, error)
+	PinChatMessage(ctx context.Context, p *bot.PinChatMessageParams) (bool, error)
+	EditMessageReplyMarkup(ctx context.Context, p *bot.EditMessageReplyMarkupParams) (*models.Message, error)
+	GetChat(ctx context.Context, p *bot.GetChatParams) (*models.ChatFullInfo, error)
 }
 
 // Hub — обработчики бота-хаба.
@@ -65,6 +78,7 @@ type Hub struct {
 	log    *slog.Logger
 
 	username atomic.Value // Telegram username этого бота (результат getMe)
+	support  supportDesk  // поддержка (support.go, support_team.go)
 }
 
 func (h *Hub) setUsername(u string) { h.username.Store(u) }
@@ -92,6 +106,8 @@ func (h *Hub) options(extra ...bot.Option) []bot.Option {
 // dispatch разбирает тип апдейта. Платежи обрабатывает только хаб: остальные боты их не принимают.
 func (h *Hub) dispatch(ctx context.Context, u *models.Update) {
 	switch {
+	case h.cfg.SupportChatID != 0 && botmw.ChatOf(u) == h.cfg.SupportChatID:
+		h.onSupportChat(ctx, u)
 	case u.PreCheckoutQuery != nil:
 		h.onPreCheckout(ctx, u.PreCheckoutQuery)
 	case u.Subscription != nil:
@@ -108,6 +124,18 @@ func (h *Hub) dispatch(ctx context.Context, u *models.Update) {
 }
 
 // ---------- показ экранов ----------
+
+// menu — главное меню; при включённом миниаппе первой стоит кнопка, которая его открывает.
+func (h *Hub) menu(ctx context.Context, lang, from string) View {
+	v := menuView(lang, from)
+	if url := h.mw.AppLink(ctx, "home"); url != "" {
+		v.Rows = append([][]Button{row(urlBtn(i18n.T(lang, "hub.btn_app"), url))}, v.Rows...)
+	}
+	if h.supportOn() {
+		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "hub.btn_support"), actSupport)))
+	}
+	return v
+}
 
 // screen — «одностраничный» показ: у чата один живой экран, который правится на месте (libs/go/spa).
 func (h *Hub) screen() *spa.Screen {
@@ -155,24 +183,29 @@ func (h *Hub) onMessage(ctx context.Context, m *models.Message) {
 	text := strings.TrimSpace(m.Text)
 	cmd, args, _ := strings.Cut(text, " ")
 	cmd, _, _ = strings.Cut(cmd, "@")
+	if !strings.HasPrefix(cmd, "/") && h.onSupportMessage(ctx, s, m) {
+		return
+	}
 	h.screen().Forget(ctx, s.ChatID, m.ID) // сообщение пользователя не остаётся в чате: экран правится на месте
 	switch cmd {
 	case "/start":
 		h.cmdStart(ctx, s)
 	case "/menu":
 		_ = h.state.Clear(ctx, s.TelegramID)
-		h.send(ctx, s.ChatID, menuView(s.Lang, ""))
+		h.send(ctx, s.ChatID, h.menu(ctx, s.Lang, ""))
 	case "/help":
-		h.send(ctx, s.ChatID, helpView(s.Lang))
+		h.send(ctx, s.ChatID, helpView(s.Lang, h.supportOn()))
+	case "/support":
+		h.askSupport(ctx, s, 0, stateSupport)
 	case "/paysupport":
-		h.send(ctx, s.ChatID, simpleView(h.paySupportText(s.Lang), toMenu(s.Lang)))
+		h.askSupport(ctx, s, 0, stateSupportPay)
 	case "/terms":
 		h.send(ctx, s.ChatID, simpleView(h.termsText(s.Lang), toMenu(s.Lang)))
 	case "/refund":
 		h.cmdRefund(ctx, s, strings.TrimSpace(args))
 	default:
 		if strings.HasPrefix(cmd, "/") {
-			h.send(ctx, s.ChatID, menuView(s.Lang, ""))
+			h.send(ctx, s.ChatID, h.menu(ctx, s.Lang, ""))
 			return
 		}
 		if st, _ := h.state.Get(ctx, s.TelegramID); st == stateAwaitTZ {
@@ -201,12 +234,16 @@ func (h *Hub) termsText(lang string) string {
 // Реферальный код middleware уже передал API на первом вызове.
 func (h *Hub) cmdStart(ctx context.Context, s *botmw.Session) {
 	_ = h.state.Clear(ctx, s.TelegramID)
+	if s.Start.Raw == startSupport {
+		h.askSupport(ctx, s, 0, stateSupport)
+		return
+	}
 	if s.Start.Plan != "" {
 		// Один экран: приветствие «вы пришли из бота …» стоит над витриной.
 		h.showProWith(ctx, s, 0, i18n.T(s.Lang, "hub.from_bot", "bot", orDash(s.Start.From))+"\n\n")
 		return
 	}
-	h.send(ctx, s.ChatID, menuView(s.Lang, s.Start.From))
+	h.send(ctx, s.ChatID, h.menu(ctx, s.Lang, s.Start.From))
 }
 
 func orDash(v string) string {
@@ -236,7 +273,7 @@ func (h *Hub) onCallback(ctx context.Context, q *models.CallbackQuery) {
 	switch cb.Action {
 	case actMenu:
 		_ = h.state.Clear(ctx, s.TelegramID)
-		h.show(ctx, s, msgID, menuView(s.Lang, ""))
+		h.show(ctx, s, msgID, h.menu(ctx, s.Lang, ""))
 	case actBots:
 		h.showBots(ctx, s, msgID)
 	case actPlan:
@@ -252,7 +289,9 @@ func (h *Hub) onCallback(ctx context.Context, q *models.CallbackQuery) {
 	case actFriends:
 		h.showFriends(ctx, s, msgID)
 	case actHelp:
-		h.show(ctx, s, msgID, helpView(s.Lang))
+		h.show(ctx, s, msgID, helpView(s.Lang, h.supportOn()))
+	case actSupport:
+		h.supportAction(ctx, s, q, msgID, cb.Arg(0))
 	case actSettings, actTZ, actLang, actDigest, actQuiet, actNotif:
 		toast = h.settingsAction(ctx, s, msgID, cb)
 	}
@@ -347,7 +386,7 @@ func (h *Hub) settingsAction(ctx context.Context, s *botmw.Session, msgID int, c
 		case "":
 			h.show(ctx, s, msgID, timezoneView(lang))
 		case "other":
-			if err := h.state.Set(ctx, s.TelegramID, stateAwaitTZ); err != nil {
+			if err := h.state.Set(ctx, s.TelegramID, stateAwaitTZ, stateTTL); err != nil {
 				h.fail(ctx, s, msgID, "hub.err_generic", err)
 				return ""
 			}

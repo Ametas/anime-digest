@@ -150,7 +150,7 @@ pub struct ProviderSwitchBody {
     operation_id = "admin_provider_switch",
     tag = "admin",
     security(("service_token" = [])),
-    params(("code" = String, Path, description = "Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime")),
+    params(("code" = String, Path, description = "Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime, mangaupdates")),
     request_body = ProviderSwitchBody,
     responses(
         (status = 200, body = ProvidersHealth),

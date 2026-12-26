@@ -1,6 +1,20 @@
 *, *::before, *::after { box-sizing: border-box; }
 
-html { background: var(--bg); scrollbar-gutter: stable; }
+html { background: var(--bg); scrollbar-gutter: stable; /* вместо синей вспышки браузера — своя волна (`hooks/tapEffects`) */ -webkit-tap-highlight-color: transparent; }
+
+/* волна от места касания: слой поверх страницы, но под меню; у кнопок меню и шторок — поверх них */
+[data-tap-ink] { --ink: 20%; position: fixed; z-index: 10; overflow: hidden; pointer-events: none; }
+
+[data-tap-ink][data-over] { z-index: 60; }
+
+/* большая карточка целиком: слабее, иначе вспыхивает пол-экрана */
+[data-tap-ink][data-card] { --ink: 11%; }
+
+[data-tap-ink]::before { content: ''; position: absolute; top: var(--y); left: var(--x); width: var(--d); height: var(--d); translate: -50% -50%; border-radius: var(--r-round); background: color-mix(in srgb, var(--fg) var(--ink), transparent); animation: ink 0.45s var(--out) both; }
+
+[data-tap-ink][data-out] { opacity: 0; transition: opacity 0.28s ease-out; }
+
+@keyframes ink { from { scale: 0.12; opacity: 0.6; } }
 
 /* минималистичные полосы прокрутки везде (страница, шторки, списки, выпадающие меню): тонкая линия цвета рамки без дорожки; места, где полоса не нужна вовсе, скрывают её сами (`Carousel`, меню админки) */
 * { scrollbar-width: thin; scrollbar-color: var(--bd3) transparent; }
@@ -13,6 +27,12 @@ body {
   font-size: 0.9375rem;
   line-height: 1.5;
 }
+
+/* дорожка для въезжающего сбоку (`useSlideIn`, `useSwipe`): сдвинутое не растягивает экран, а поля оставляют место теням и обводкам */
+[data-slide-track] { overflow-x: clip; margin-inline: -16px; padding-inline: 16px; }
+
+/* страница под открытым диалогом стоит (атрибут ставит Radix); место под полосу прокрутки держит `scrollbar-gutter`, поэтому ничего не прыгает */
+body[data-scroll-locked] { overflow: hidden; overscroll-behavior: contain; }
 
 h1, h2, h3, h4 { font-family: var(--display); margin: 0; text-wrap: balance; }
 
@@ -59,6 +79,9 @@ html[data-fest='1'] [data-snow]::after {
 @media (hover: hover) {
   :hover > [data-zoom], :focus-within > [data-zoom] { transform: scale(1.05); }
 }
+
+/* бесконечный декор (`data-ambient`) стоит, пока окно без фокуса и сразу после возврата: см. `hooks/awake` */
+html[data-asleep] [data-ambient] { animation-play-state: paused; }
 
 /* вход на экран: блоки с `data-rise` выезжают по очереди (см. `useRise`); `data-enter` у html держится 1.6 с после смены экрана */
 @keyframes rise { from { opacity: 0; transform: translateY(22px); } }

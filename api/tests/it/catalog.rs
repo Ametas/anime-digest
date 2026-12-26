@@ -265,6 +265,7 @@ async fn search_uses_the_trigram_index_on_a_realistic_catalog(pool: PgPool) {
             .bind(1_i64)
             .bind(9_i64)
             .bind(0_i64)
+            .bind("anime")
             .fetch_all(&mut *tx)
             .await
             .unwrap();
@@ -653,27 +654,24 @@ async fn a_failed_remote_search_is_retried_soon_and_a_good_one_is_remembered_for
 }
 
 #[sqlx::test]
-async fn remote_fallback_never_shows_adult_titles_even_if_shikimori_leaks_them(pool: PgPool) {
+async fn remote_fallback_hides_adult_titles_by_genre_not_by_the_sources_mark(pool: PgPool) {
     let mock = MockShiki::start().await;
     mock.add(Fixture::new(600, "Zeta Show", "Зета шоу", "released"));
     mock.add(Fixture::new(601, "Zeta Show Rx", "Зета шоу рх", "released").rating("rx"));
     mock.add(
         Fixture::new(602, "Zeta Show Genre", "Зета шоу жанр", "released").genre(34, "Yuri", "Юри"),
     );
-    mock.state.lock().unwrap().ignore_censored = true;
     let app = TestApp::with_shiki(pool.clone(), &mock).await;
 
+    // отметка источника стоит, но жанры обычные, как у «Тетради смерти»: показываем
+    mock.add(Fixture::new(603, "Zeta Show Note", "Зета шоу тетрадь", "released").marked());
+
     let r = search(&app, "зета шоу").await;
-    assert_eq!(names(&r), ["Зета шоу"], "{r}");
-    let flags: Vec<(i64, bool)> = sqlx::query_as("select shikimori_id, is_adult from catalog.titles where shikimori_id in (601, 602) order by 1")
-        .fetch_all(&pool)
-        .await
-        .unwrap();
-    assert_eq!(
-        flags,
-        [(601, true), (602, true)],
-        "тайтлы сохранены, но помечены 18+"
-    );
+    let mut shown = names(&r);
+    shown.sort();
+    assert_eq!(shown, ["Зета шоу", "Зета шоу тетрадь"], "{r}");
+    let saved = "select count(*) from catalog.titles where shikimori_id in (601, 602)";
+    assert_eq!(app.count(saved).await, 0, "взрослое из поиска не сохраняем");
 }
 
 #[sqlx::test]
@@ -840,6 +838,8 @@ async fn ongoing_sync_is_idempotent_and_updates_the_next_episode(pool: PgPool) {
             .rating("rx")
             .members(10),
     );
+    // отметка `isCensored` без взрослых жанров тайтл из каталога не убирает
+    mock.update(3, |f| f.marked = true);
     let app = TestApp::with_shiki(pool.clone(), &mock).await;
 
     let n = sync_jobs::sync_ongoing(&app.pool, &app.providers, &cfg())
@@ -851,7 +851,7 @@ async fn ongoing_sync_is_idempotent_and_updates_the_next_episode(pool: PgPool) {
         1,
         "онгоинги и анонсы одним списком: один запрос на 50 тайтлов, без запросов деталей"
     );
-    // released не трогаем, 18+ сервер не присылает (censored=true), остальное сохранено сразу с деталями
+    // released не трогаем, 18+ отсеян по жанрам и рейтингу, остальное сохранено сразу с деталями
     type Row = (i64, Option<i32>, i32, bool, bool, Option<String>);
     let rows: Vec<Row> = sqlx::query_as("select shikimori_id, episodes_total, episodes_aired, is_adult, synced_at is not null, release_status from catalog.titles order by shikimori_id")
         .fetch_all(&pool)
@@ -952,15 +952,15 @@ async fn a_lagging_aired_counter_never_leaves_two_upcoming_events_for_one_air_sl
 #[sqlx::test]
 async fn sync_marks_adult_titles_by_rating_and_genre_and_keeps_them_invisible(pool: PgPool) {
     let mock = MockShiki::start().await;
-    // мок отдаёт 18+ только если спросить без censored; воркер спрашивает с censored=true, поэтому кладём через список ожидающих
+    // из списков взрослое отсеивается сразу, поэтому кладём через список ожидающих
     mock.add(Fixture::new(10, "Ok Show", "Нормальное шоу", "ongoing").members(5));
     mock.add(
         Fixture::new(11, "Sneaky", "Хитрое", "ongoing")
+            .rating("rx")
             .genre(539, "Erotica", "Эротика")
             .members(4),
     );
     let app = TestApp::with_shiki(pool.clone(), &mock).await;
-    // «хитрое» не помечено цензурой в списке (мок считает по жанрам, как и мы), поэтому проверяем детали напрямую:
     sqlx::query("insert into catalog.titles (shikimori_id, name_orig, name_ru, release_status) values (11, 'Sneaky', 'Хитрое', 'ongoing')")
         .execute(&pool)
         .await

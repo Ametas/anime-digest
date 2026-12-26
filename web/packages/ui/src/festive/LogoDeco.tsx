@@ -47,7 +47,7 @@ export function LogoDeco({ pro, fest }: Props) {
           </span>
           <span className={`${styles.deco} ${styles.tin}`} aria-hidden="true">
             <canvas ref={canvas} />
-            {SPARKS.map((s) => <i key={s.x} className={styles.spark} style={{ '--x': `${s.x}px`, '--y': `${s.y}px`, '--d': `${s.d}s` } as React.CSSProperties} />)}
+            {SPARKS.map((s) => <i key={s.x} data-ambient className={styles.spark} style={{ '--x': `${s.x}px`, '--y': `${s.y}px`, '--d': `${s.d}s` } as React.CSSProperties} />)}
           </span>
         </>
       )}

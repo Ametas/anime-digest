@@ -47,7 +47,8 @@ pub(in super::super) async fn japanese_query(
         state,
         user_id,
         Request {
-            source: resolver,
+            media: MediaType::Anime,
+            source: Some(resolver),
             query,
             page: Some(1),
             limit: Some(RESOLVE_TOP as i64),

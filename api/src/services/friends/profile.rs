@@ -18,6 +18,7 @@ use crate::{
         catalog::brief::{TitleBrief, TitleBriefRow},
         diary::achievements::shelf::{Shelf, shelf},
         entitlements,
+        providers::MediaType,
     },
 };
 
@@ -32,7 +33,7 @@ pub struct ProfileStats {
     pub titles: i64,
     pub completed: i64,
     pub watching: i64,
-    /// Отмеченных серий всего.
+    /// Отмеченных серий всего; у манги — глав.
     pub episodes: i64,
     /// Оценённых тайтлов и средняя оценка (только с уровня `ratings`).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -132,34 +133,42 @@ async fn head(db: &PgPool, user: i64) -> Result<Head, ApiError> {
     .ok_or_else(super::friend_not_found)
 }
 
-async fn totals(db: &PgPool, user: i64) -> Result<Totals, ApiError> {
+async fn totals(db: &PgPool, user: i64, media: MediaType) -> Result<Totals, ApiError> {
     Ok(sqlx::query_as(concat!(
         "select count(*) as titles,
                 count(*) filter (where e.status = 'completed') as completed,
                 count(*) filter (where e.status = 'watching') as watching,
-                coalesce(sum(e.progress), 0)::bigint as episodes,
+                coalesce(sum(",
+        read_progress!("e"),
+        "), 0)::bigint as episodes,
                 count(e.rating) as rated,
                 avg(e.rating)::float8 as average
          from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and ",
-        visible!("t")
+        visible_media!("t", "$2")
     ))
     .bind(user)
+    .bind(media.as_str())
     .fetch_one(db)
     .await?)
 }
 
-async fn watching(db: &PgPool, user: i64) -> Result<Vec<ProfileWatching>, ApiError> {
+async fn watching(
+    db: &PgPool,
+    user: i64,
+    media: MediaType,
+) -> Result<Vec<ProfileWatching>, ApiError> {
     let rows: Vec<WatchingRow> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
         ", e.progress from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and e.status = 'watching' and ",
-        visible!("t"),
+        visible_media!("t", "$3"),
         " order by e.updated_at desc, e.title_id desc limit $2"
     ))
     .bind(user)
     .bind(WATCHING)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     Ok(rows
@@ -171,17 +180,22 @@ async fn watching(db: &PgPool, user: i64) -> Result<Vec<ProfileWatching>, ApiErr
         .collect())
 }
 
-async fn favorites(db: &PgPool, user: i64) -> Result<Vec<ProfileFavorite>, ApiError> {
+async fn favorites(
+    db: &PgPool,
+    user: i64,
+    media: MediaType,
+) -> Result<Vec<ProfileFavorite>, ApiError> {
     let rows: Vec<FavoriteRow> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
         ", e.rating as rating from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and e.rating is not null and ",
-        visible!("t"),
+        visible_media!("t", "$3"),
         " order by e.rating desc, e.updated_at desc, e.title_id desc limit $2"
     ))
     .bind(user)
     .bind(FAVORITES)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     Ok(rows
@@ -194,18 +208,19 @@ async fn favorites(db: &PgPool, user: i64) -> Result<Vec<ProfileFavorite>, ApiEr
 }
 
 /// Любимые жанры по тайтлам в процессе и просмотренным; доля считается от самого частого, не от суммы.
-async fn genres(db: &PgPool, user: i64) -> Result<Vec<ProfileGenre>, ApiError> {
+async fn genres(db: &PgPool, user: i64, media: MediaType) -> Result<Vec<ProfileGenre>, ApiError> {
     let rows: Vec<(String, i64)> = sqlx::query_as(concat!(
         "select g.name_ru, count(*) as n
          from diary.entries e join catalog.titles t on t.id = e.title_id
          join catalog.title_genres tg on tg.title_id = t.id
          join catalog.genres g on g.id = tg.genre_id and not g.is_adult
          where e.user_id = $1 and e.status in ('completed', 'watching') and ",
-        visible!("t"),
+        visible_media!("t", "$3"),
         " group by g.id, g.name_ru order by n desc, g.name_ru limit $2"
     ))
     .bind(user)
     .bind(GENRES)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let top = rows.first().map_or(1, |r| r.1).max(1);
@@ -241,11 +256,12 @@ async fn fill_blocks(
     viewer: Option<i64>,
     level: Level,
     prefs: ProfileSettings,
+    media: MediaType,
     p: &mut PersonProfile,
 ) -> Result<(), ApiError> {
     if level >= Level::List {
         if prefs.show_stats {
-            let t = totals(db, owner).await?;
+            let t = totals(db, owner, media).await?;
             let ratings = level >= Level::Ratings;
             p.stats = Some(ProfileStats {
                 titles: t.titles,
@@ -261,20 +277,20 @@ async fn fill_blocks(
             });
         }
         if prefs.show_watching {
-            p.watching = watching(db, owner).await?;
+            p.watching = watching(db, owner, media).await?;
         }
         if prefs.show_genres {
-            p.genres = genres(db, owner).await?;
+            p.genres = genres(db, owner, media).await?;
         }
         if prefs.show_achievements {
             p.achievements = Some(shelf(db, owner, viewer).await?);
         }
     }
     if level >= Level::Ratings && prefs.show_favorites {
-        p.favorites = favorites(db, owner).await?;
+        p.favorites = favorites(db, owner, media).await?;
     }
     if level >= Level::History && prefs.show_activity {
-        p.activity = view::events_page(db, owner, None, ACTIVITY).await?.0;
+        p.activity = view::events_page(db, owner, media, None, ACTIVITY).await?.0;
     }
     Ok(())
 }
@@ -285,6 +301,7 @@ async fn build(
     owner: i64,
     level: Level,
     viewer: Option<i64>,
+    media: MediaType,
 ) -> Result<PersonProfile, ApiError> {
     let h = head(db, owner).await?;
     // выключатели владельца действуют на чужой взгляд; сам он видит всё
@@ -314,17 +331,22 @@ async fn build(
     } else {
         p.pro = Some(entitlements::plan_state(db, owner).await?.code != "free");
     }
-    fill_blocks(db, owner, viewer, level, prefs, &mut p).await?;
+    fill_blocks(db, owner, viewer, level, prefs, media, &mut p).await?;
     Ok(p)
 }
 
-/// Свой профиль.
-pub async fn mine(db: &PgPool, user: i64) -> Result<PersonProfile, ApiError> {
-    build(db, user, Level::History, None).await
+/// Свой профиль; раздел (`media`) выбирает, о чём блоки дневника, достижения общие.
+pub async fn mine(db: &PgPool, user: i64, media: MediaType) -> Result<PersonProfile, ApiError> {
+    build(db, user, Level::History, None, media).await
 }
 
 /// Профиль друга по связи: права определяет только `access::resolve`.
-pub async fn of_friend(db: &PgPool, viewer: i64, link_id: i64) -> Result<PersonProfile, ApiError> {
+pub async fn of_friend(
+    db: &PgPool,
+    viewer: i64,
+    link_id: i64,
+    media: MediaType,
+) -> Result<PersonProfile, ApiError> {
     let r = access::resolve(db, viewer, link_id).await?;
-    build(db, r.other, r.level, Some(viewer)).await
+    build(db, r.other, r.level, Some(viewer), media).await
 }

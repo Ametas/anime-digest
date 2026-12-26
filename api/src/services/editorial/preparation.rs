@@ -1,5 +1,6 @@
 use super::*;
 use crate::services::{
+    bots,
     channel_memory::{self, Echo},
     channel_pose::{self, Issue},
     channel_reaction,
@@ -18,7 +19,7 @@ const STEP: chrono::Duration = chrono::Duration::minutes(5);
 pub async fn run(
     db: PgPool,
     llm: Llm,
-    channel: Option<i64>,
+    channels: Channels,
     site: Option<String>,
     research: Research,
 ) {
@@ -30,7 +31,7 @@ pub async fn run(
             db.clone(),
             llm.clone(),
             Kit::new(site),
-            channel,
+            channels,
             QUEUE,
             refresh,
             prepare
@@ -39,7 +40,7 @@ pub async fn run(
             db,
             llm,
             stock,
-            channel,
+            channels,
             QUEUE,
             async |_, _, now| Ok(now + STEP),
             restock
@@ -60,7 +61,7 @@ async fn restock(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
 
 pub async fn refresh(
     db: &PgPool,
-    channel: Option<i64>,
+    channels: Channels,
     now: DateTime<Utc>,
 ) -> anyhow::Result<DateTime<Utc>> {
     let local = now + chrono::Duration::hours(3);
@@ -68,7 +69,7 @@ pub async fn refresh(
     let mut tx = db.begin().await?;
     recovery::overdue(&mut tx, now).await?;
     recovery::expire(&mut tx, day).await?;
-    if let Some(ch) = channel {
+    if channels.anime.or(channels.manga).is_some() {
         let minute = i16::try_from(local.hour() * 60 + local.minute())?;
         let times: std::collections::HashMap<EditorialRubric, i16> =
             sqlx::query_as::<_, (EditorialRubric, i16)>(
@@ -80,7 +81,7 @@ pub async fn refresh(
             .into_iter()
             .collect();
         for &rubric in EditorialRubric::ALL {
-            let Some(&end) = times.get(&rubric) else {
+            let (Some(&end), Some(ch)) = (times.get(&rubric), channels.of(rubric.channel())) else {
                 continue;
             };
             if minute >= end {
@@ -136,15 +137,17 @@ const EXTRA_PER_WEEK: i64 = 2;
 
 async fn week_is_full(
     conn: &mut PgConnection,
+    channel: EditorialChannel,
     day: NaiveDate,
     planned: usize,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
-        "select count(*)>=$2 from hub.editorial_posts where rubric in ('news','note') and channel is not null
+        "select count(*)>=$2 from hub.editorial_posts where rubric=any($3) and channel is not null
         and closed_at is null and not forced and date_trunc('week',day)=date_trunc('week',$1::date)",
     )
     .bind(day)
     .bind(EXTRA_PER_WEEK.max(planned as i64))
+    .bind([channel.news().code(), channel.note().code()])
     .fetch_one(conn)
     .await
 }
@@ -156,7 +159,9 @@ async fn collect_auto(
     channel: i64,
     s: &EditorialSettings,
 ) -> Result<(), sqlx::Error> {
-    if rubric == EditorialRubric::News && week_is_full(conn, day, s.weekdays.len()).await? {
+    if rubric.is(EditorialRubric::News)
+        && week_is_full(conn, rubric.channel(), day, s.weekdays.len()).await?
+    {
         return Ok(());
     }
     let made = enqueue(conn, rubric, day, Target::Live(channel), s).await?;
@@ -167,8 +172,8 @@ async fn collect_auto(
             .execute(conn)
             .await?;
     } else if matches!(
-        rubric,
-        EditorialRubric::Thoughts | EditorialRubric::Microscope
+        rubric.twin(),
+        Some(EditorialRubric::Thoughts | EditorialRubric::Microscope)
     ) {
         // напоминаем раз в день
         let first = sqlx::query(
@@ -352,10 +357,11 @@ pub async fn prepare_one(
     let Some(mut job) = selected else {
         return Ok(false);
     };
+    let app = bots::hub_app(db).await?;
     if job.rubric.talkative()
         && let Ok(author) = job.mascot()
     {
-        job.echo = channel_memory::echo(db, author, job.day).await?;
+        job.echo = channel_memory::echo(db, author, job.day, job.rubric.channel()).await?;
     }
     if let Ok(author) = job.mascot() {
         job.pose = channel_pose::pick(db, author, Issue::Edition(job.id, job.rubric)).await?;
@@ -370,7 +376,7 @@ pub async fn prepare_one(
     let started = std::time::Instant::now();
     let edition = job
         .rubric
-        .prepare(db, llm, bin, site, &job)
+        .prepare(db, llm, bin, (site, app.as_deref()), &job)
         .await
         .unwrap_or_else(|err| {
             tracing::error!(id=job.id,error=%err,"editorial preparation failed");

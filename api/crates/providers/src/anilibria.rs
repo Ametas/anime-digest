@@ -516,6 +516,7 @@ pub fn parse_release(el: &Value, origin: &str) -> Result<SourceTitle, String> {
         cross_ids,
         franchise: None,
         url: None,
+        ..SourceTitle::default()
     })
 }
 

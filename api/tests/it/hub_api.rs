@@ -87,7 +87,7 @@ async fn scopes_are_enforced(pool: PgPool) {
         .call(Method::GET, "/v1/ping", Some(TOK_HUB), None, None)
         .await;
     assert_eq!(r.body["service"], "hub");
-    assert_eq!(r.body["scopes"], json!(["bot", "payments"]));
+    assert_eq!(r.body["scopes"], json!(["bot", "payments", "support"]));
 }
 
 #[sqlx::test]
@@ -491,6 +491,18 @@ async fn bot_registry_lists_bots_and_bots_register_their_own_username(pool: PgPo
         "https://t.me/anime_hub_bot",
         "ссылка на хаб видна всем ботам"
     );
+    // миниапп включили в BotFather: после перезапуска хаб сообщает об этом, и появляется ссылка
+    assert!(find(&r.body, "hub").unwrap()["app_url"].is_null());
+    let r = app
+        .call(
+            Method::PUT,
+            "/v1/bots/self",
+            Some(TOK_HUB),
+            None,
+            Some(json!({ "username": "anime_hub_bot", "mini_app": true })),
+        )
+        .await;
+    assert_eq!(r.body["app_url"], "https://t.me/anime_hub_bot?startapp");
     // скрытый бот из списка пропадает, но регистрируется как прежде
     sqlx::query("update hub.bots set visible = false where code = 'hub'")
         .execute(&app.pool)
@@ -617,7 +629,7 @@ async fn free_user_sees_free_plan_and_limits(pool: PgPool) {
         .find(|f| f["key"] == "diary.import")
         .unwrap()
         .clone();
-    assert_eq!(import["enabled"], false);
+    assert_eq!(import["enabled"], true, "импорт открыт всем");
 
     assert_eq!(
         app.get("/v1/me/features/diary.max_entries", TOK_SUBS, 4001)

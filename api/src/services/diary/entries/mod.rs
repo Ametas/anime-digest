@@ -5,9 +5,9 @@
 //! поэтому параллельные изменения не теряются.
 
 use super::{
-    MAX_ENTRIES_FEATURE, Status,
+    Status,
     cursor::Cursor,
-    double_option,
+    double_option, entries_feature,
     rules::{self, Changes, EntryState, Patch},
 };
 use crate::{
@@ -20,6 +20,7 @@ use crate::{
         entitlements, events,
         events::topic,
         mascot_picks,
+        providers::MediaType,
     },
 };
 use anime_mascots::Mascot;
@@ -34,7 +35,7 @@ macro_rules! entry_select {
         concat!(
             "select ",
             title_brief_cols!("t"),
-            ", e.status, e.progress, e.rating, e.note, e.started_at, e.finished_at, e.updated_at",
+            ", e.status, e.progress, e.progress_volumes, e.known_chapters, e.rating, e.note, e.started_at, e.finished_at, e.updated_at",
             $extra,
             "
              from diary.entries e join catalog.titles t on t.id = e.title_id"

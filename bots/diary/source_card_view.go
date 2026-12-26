@@ -37,6 +37,11 @@ func sourceCardView(lang string, c *apiclient.SourceCard, back string) View {
 	if c.EpisodesAired != nil {
 		data.EpisodesAired = *c.EpisodesAired
 	}
+	data.withManga(c.Manga, nil)
+	add := actSourceAdd
+	if data.Media == manga {
+		add = actMangaAdd
+	}
 	var head []string
 	if !c.CanAdd && c.CanAddReason != nil {
 		head = append(head, i18n.T(lang, "diary.source_cannot_add_reason_"+*c.CanAddReason))
@@ -48,8 +53,8 @@ func sourceCardView(lang string, c *apiclient.SourceCard, back string) View {
 	v.TitleID = sourceCardKey(c.Source, c.ExternalId)
 	if c.CanAdd {
 		v.Rows = append(v.Rows, row(
-			btn(i18n.T(lang, "diary.btn_add_planned"), actSourceAdd, c.Source, c.ExternalId, "p", back),
-			btn(i18n.T(lang, "diary.btn_add_watching"), actSourceAdd, c.Source, c.ExternalId, "w", back),
+			btn(i18n.T(lang, "diary.btn_add_planned"), add, c.Source, c.ExternalId, "p", back),
+			btn(words(lang, data.Media, "diary.btn_add_watching"), add, c.Source, c.ExternalId, "w", back),
 		))
 	}
 	if c.Url != nil && *c.Url != "" {

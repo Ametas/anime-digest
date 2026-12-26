@@ -251,6 +251,16 @@ paths:
         required: true
         schema:
           type: string
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -890,7 +900,7 @@ paths:
       parameters:
       - name: code
         in: path
-        description: 'Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime'
+        description: 'Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime, mangaupdates'
         required: true
         schema:
           type: string
@@ -1386,6 +1396,12 @@ paths:
       tags:
       - admin
       operationId: admin_mascot_memory
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       responses:
         '200':
           content:
@@ -1403,6 +1419,12 @@ paths:
       tags:
       - admin
       operationId: admin_mascot_forget
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       requestBody:
         content:
           application/json:
@@ -1536,6 +1558,12 @@ paths:
       tags:
       - admin
       operationId: admin_channel_schedule
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       responses:
         '200':
           content:
@@ -1553,6 +1581,12 @@ paths:
       tags:
       - admin
       operationId: admin_save_channel_schedule
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       requestBody:
         content:
           application/json:
@@ -2353,6 +2387,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: Раздел каталога; без значения — аниме.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
       responses:
         '200':
           content:
@@ -2410,6 +2450,12 @@ paths:
         required: false
         schema:
           type: string
+      - name: media
+        in: query
+        description: Раздел каталога; без значения — аниме.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
       responses:
         '200':
           content:
@@ -2443,6 +2489,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: Раздел каталога; без значения — аниме.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
       - name: limit
         in: query
         description: Сколько карточек в порции (1–100, по умолчанию 40).
@@ -3005,6 +3057,152 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/visits:
+    get:
+      tags:
+      - admin
+      summary: Журнал визитов, новые первыми.
+      operationId: admin_visits
+      parameters:
+      - name: days
+        in: query
+        description: 'Сколько последних дней, считая сегодняшний: 1..=90.'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: who
+        in: query
+        required: false
+        schema:
+          type: string
+          description: Кого показывать; без отбора — всех.
+          enum:
+          - guest
+          - user
+      - name: staff
+        in: query
+        description: Показать и администраторов.
+        required: false
+        schema:
+          type: boolean
+      - name: source
+        in: query
+        description: Только из этого источника.
+        required: false
+        schema:
+          type: string
+      - name: telegram_id
+        in: query
+        description: Визиты одного пользователя по Telegram id; администратор показывается и без `staff`.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      - name: before
+        in: query
+        description: Номер последнего визита прошлой страницы.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitList'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/visits/report:
+    get:
+      tags:
+      - admin
+      summary: 'Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.'
+      operationId: admin_visit_report
+      parameters:
+      - name: days
+        in: query
+        description: 'Сколько последних дней, считая сегодняшний: 1..=90.'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: who
+        in: query
+        required: false
+        schema:
+          type: string
+          description: Кого показывать; без отбора — всех.
+          enum:
+          - guest
+          - user
+      - name: staff
+        in: query
+        description: Показать и администраторов.
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitReport'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/visits/{id}:
+    get:
+      tags:
+      - admin
+      summary: Что было внутри визита и другие визиты того же посетителя.
+      operationId: admin_visit
+      parameters:
+      - name: id
+        in: path
+        description: Номер визита
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitDetails'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/auth/access/passkey/options:
     post:
       tags:
@@ -3255,6 +3453,42 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
       security: []
+  /v1/auth/telegram/miniapp:
+    post:
+      tags:
+      - auth
+      summary: |-
+        Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+        устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+        Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+      operationId: miniapp
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MiniAppLoginBody'
+        required: true
+      responses:
+        '204':
+          description: 'Вошли: cookie `__Host-session`, если сессии этого человека ещё не было'
+        '401':
+          description: Вход отклонён; `code = login_rejected`, причина в `extra.reason`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
   /v1/bots:
     get:
       tags:
@@ -3329,6 +3563,7 @@ paths:
       tags:
       - catalog
       summary: |-
+        Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
         Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
         Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
         недоступность Shikimori на ответ не влияет.
@@ -3450,15 +3685,17 @@ paths:
       tags:
       - catalog
       summary: |-
-        Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+        Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
         Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
         `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
       operationId: search_source
       parameters:
       - name: source
         in: query
-        description: Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400.
-        required: true
+        description: |-
+          Код источника из `GET /v1/catalog/sources` или `catalog` — свой каталог. Не указан — решает API: каталог, а если в нём пусто, источник
+          из настроек пользователя (не выбран — общий); следующие страницы просят с `source` из ответа. `all` зарезервирован и пока отвечает 400.
+        required: false
         schema:
           type: string
       - name: q
@@ -3489,6 +3726,16 @@ paths:
         required: false
         schema:
           type: boolean
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -3534,6 +3781,16 @@ paths:
         required: true
         schema:
           type: string
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -3959,6 +4216,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -4124,6 +4391,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -4342,6 +4619,34 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/entries/{title_id}/known-read:
+    post:
+      tags:
+      - diary
+      summary: 'Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.'
+      operationId: mark_known_read
+      parameters:
+      - name: title_id
+        in: path
+        description: id манги
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Entry'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/entries/{title_id}/link:
     get:
       tags:
@@ -4485,6 +4790,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -4780,6 +5095,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -4860,7 +5185,7 @@ paths:
       - diary
       summary: |-
         Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-        из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+        из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
         (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
         (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
       operationId: start_diary_import_file
@@ -5000,6 +5325,47 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/manga-invites/{title_id}:
+    post:
+      tags:
+      - diary
+      summary: Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+      operationId: answer_manga_invite
+      parameters:
+      - name: title_id
+        in: path
+        description: id досмотренного аниме
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerInvite'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteAnswered'
+        '404':
+          description: У аниме нет известного продолжения в манге
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          description: 'limit_exceeded: лимит записей манги'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/settings:
     get:
       tags:
@@ -5055,6 +5421,16 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/Period'
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5075,6 +5451,17 @@ paths:
       - diary
       summary: Счётчики записей по статусам, всего и остаток лимита тарифа (для меню бота).
       operationId: diary_summary
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5668,6 +6055,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5707,6 +6104,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: 'Раздел: `anime` (по умолчанию) или `manga`.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -5771,6 +6178,16 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -6122,6 +6539,17 @@ paths:
       - profile
       summary: 'Свой профиль: итоги дневника, «смотрю сейчас», любимое, жанры, лента событий. Показывается целиком.'
       operationId: get_my_profile
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -6175,6 +6603,16 @@ paths:
         В ответе размер пула: сколько подходящего есть в этих рамках.
       operationId: get_recommendations
       parameters:
+      - name: media
+        in: query
+        description: 'Раздел: аниме (по умолчанию) или манга. У манги нет тегов и настроений: такие фильтры ничего не найдут.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       - name: year_from
         in: query
         description: Год выхода от (включительно).
@@ -6366,6 +6804,16 @@ paths:
         являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
       operationId: get_continuations
       parameters:
+      - name: media
+        in: query
+        description: 'Раздел: аниме (по умолчанию) или манга.'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       - name: limit
         in: query
         description: Сколько продолжений вернуть, 1–50 (по умолчанию 20).
@@ -6399,6 +6847,17 @@ paths:
       - recommendations
       summary: Скрытые из подбора тайтлы («Не интересно»), последние первыми. Здесь же их можно вернуть.
       operationId: list_recommendation_dismissed
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -6471,6 +6930,17 @@ paths:
       - recommendations
       summary: 'Значения для фильтров страницы рекомендаций: виды, диапазон лет, жанры, теги каталога и охват разметки.'
       operationId: get_recommendation_facets
+      parameters:
+      - name: media
+        in: query
+        description: '`anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ).'
+        required: false
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       responses:
         '200':
           content:
@@ -7120,15 +7590,25 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-  /v1/public/pages/anime/{id}:
+  /v1/public/pages/{media}/{id}:
     get:
       tags:
       - public
       summary: |-
-        HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+        HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
         (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
       operationId: get_public_title_page
       parameters:
+      - name: media
+        in: path
+        description: Раздел адреса; тайтл другого раздела — как отсутствующий
+        required: true
+        schema:
+          type: string
+          description: 'Что за произведение: колонка `media_type` каталога.'
+          enum:
+          - anime
+          - manga
       - name: id
         in: path
         description: id тайтла в каталоге
@@ -7286,6 +7766,60 @@ paths:
               schema:
                 $ref: '#/components/schemas/SimilarTitles'
         '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/visit:
+    get:
+      tags:
+      - public
+      summary: Считаются ли посещения этого браузера и сколько дней хранятся.
+      operationId: get_visit_choice
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VisitChoice'
+    put:
+      tags:
+      - public
+      summary: 'Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт.'
+      operationId: put_visit_choice
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitChoiceBody'
+        required: true
+      responses:
+        '204':
+          description: Сохранено
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+    post:
+      tags:
+      - public
+      summary: |-
+        События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+        Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+      operationId: record_visit
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VisitBody'
+        required: true
+      responses:
+        '204':
+          description: Принято (или отброшено)
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
           content:
             application/problem+json:
               schema:
@@ -7529,6 +8063,162 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/support/answers:
+    post:
+      tags:
+      - support
+      summary: 'Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили.'
+      operationId: support_recipient
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportAnswer'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportRecipient'
+        '403':
+          description: Нужен scope support
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/support/messages:
+    post:
+      tags:
+      - support
+      summary: 'Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число.'
+      operationId: support_message
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupportThread'
+        '403':
+          description: Нужен scope support
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/support/posts:
+    post:
+      tags:
+      - support
+      summary: 'Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой.'
+      operationId: add_support_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupportPost'
+        required: true
+      responses:
+        '204':
+          description: Сохранено
+        '403':
+          description: Нужен scope support
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/support/topic:
+    put:
+      tags:
+      - support
+      summary: Запомнить топик, созданный для человека.
+      operationId: put_support_topic
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutSupportTopic'
+        required: true
+      responses:
+        '204':
+          description: Сохранено
+        '403':
+          description: Нужен scope support
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/support/topics/{topic_id}/status:
+    put:
+      tags:
+      - support
+      summary: Закрыть разговор, отметить человека как спам или вернуть его.
+      operationId: put_support_status
+      parameters:
+      - name: topic_id
+        in: path
+        description: Топик человека
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutSupportStatus'
+        required: true
+      responses:
+        '204':
+          description: Сохранено
+        '403':
+          description: Нужен scope support
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
 components:
   schemas:
     AcceptResult:
@@ -7563,7 +8253,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.'
+          description: 'Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.'
         code:
           type: string
           description: Для закрытого секрета — нейтральный ключ `secret_<n>`.
@@ -7802,6 +8492,9 @@ components:
         external_id:
           type: string
           description: Идентификатор тайтла у источника (из результата поиска).
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: Что добавляем; по умолчанию аниме. У источника номера аниме и манги пересекаются, поэтому вид надо назвать.
         note:
           type:
           - string
@@ -7811,6 +8504,13 @@ components:
           - integer
           - 'null'
           format: int32
+          description: Просмотрено серий; у манги — прочитано глав.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов (только манга).
         rating:
           type:
           - integer
@@ -8042,6 +8742,77 @@ components:
           description: 'Подпись из ответа (`seal`): у ответа маскота обязательна, без неё пара «вопрос — ответ» в разговор не попадает.'
         text:
           type: string
+      additionalProperties: false
+    AnimeCoverage:
+      type: object
+      description: 'Какие главы рассказало аниме. Данные MangaUpdates: показываем со ссылкой `url`.'
+      required:
+      - differs
+      properties:
+        differs:
+          type: boolean
+          description: 'Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё.'
+        from:
+          type:
+          - number
+          - 'null'
+          format: double
+        in_season:
+          oneOf:
+          - $ref: '#/components/schemas/InSeason'
+            description: 'Есть, если главы манхвы считают внутри сезонов: показывать нужно эти номера, а общие годятся для полосы и прогресса.'
+          - type: 'null'
+        next:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
+        to:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Глава, на которой аниме остановилось; `null` — известен только том.
+        total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Сколько глав всего: у завершённой — итог, у выходящей — последняя известная.'
+        url:
+          type:
+          - string
+          - 'null'
+        volume:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    AnimeSource:
+      type: object
+      description: Манга (манхва, ранобэ), по которой снято аниме.
+      required:
+      - title
+      - in_diary
+      properties:
+        coverage:
+          oneOf:
+          - $ref: '#/components/schemas/AnimeCoverage'
+            description: Какие главы рассказало именно это аниме; `null` — не знаем.
+          - type: 'null'
+        in_diary:
+          type: boolean
+          description: Уже есть в дневнике пользователя.
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    AnswerInvite:
+      type: object
+      required:
+      - answer
+      properties:
+        answer:
+          $ref: '#/components/schemas/InviteAnswer'
       additionalProperties: false
     Appearance:
       type: object
@@ -8508,6 +9279,11 @@ components:
       - code
       - name
       properties:
+        app_url:
+          type:
+          - string
+          - 'null'
+          description: Ссылка, открывающая миниапп бота (`https://t.me/<username>?startapp`); пусто, если миниапп не включён.
         code:
           type: string
         description:
@@ -8986,6 +9762,12 @@ components:
           - integer
           - 'null'
           format: int32
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов (только манга).
         rating:
           type:
           - integer
@@ -9553,6 +10335,11 @@ components:
       properties:
         accepted:
           type: boolean
+    EditorialChannel:
+      type: string
+      enum:
+      - anime
+      - manga
     EditorialFact:
       type: object
       required:
@@ -9599,6 +10386,9 @@ components:
           type:
           - string
           - 'null'
+        channel:
+          $ref: '#/components/schemas/EditorialChannel'
+          description: В какой канал.
         headline:
           type: string
         section:
@@ -9798,6 +10588,16 @@ components:
       - details
       - focus
       - hidden
+      - manga_after
+      - manga_chapters
+      - manga_details
+      - manga_hidden
+      - manga_microscope
+      - manga_news
+      - manga_note
+      - manga_recap
+      - manga_thoughts
+      - manga_weekend
       - microscope
       - news
       - note
@@ -10185,6 +10985,12 @@ components:
           - string
           - 'null'
           format: date-time
+        known_chapters:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.'
         note:
           type:
           - string
@@ -10192,6 +10998,13 @@ components:
         progress:
           type: integer
           format: int32
+          description: Просмотрено серий; у манги — прочитано глав.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; поля нет — это аниме.
         rating:
           type:
           - integer
@@ -10227,6 +11040,12 @@ components:
           - string
           - 'null'
           format: date-time
+        known_chapters:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.'
         note:
           type:
           - string
@@ -10235,7 +11054,13 @@ components:
         progress:
           type: integer
           format: int32
-          description: На какой серии пользователь остановился.
+          description: На какой серии (у манги — главе) пользователь остановился.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; поля нет — это аниме.
         rating:
           type:
           - integer
@@ -10785,6 +11610,12 @@ components:
       properties:
         external_id:
           type: string
+        franchise_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: 'Франшиза каталога, если искали в каталоге: состав открывается по ней.'
         group_key:
           type:
           - string
@@ -11117,6 +11948,13 @@ components:
         progress:
           type: integer
           format: int32
+          description: Серия, у манги — глава.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; только у манги.
         rating:
           type:
           - integer
@@ -11437,6 +12275,7 @@ components:
       required:
       - id
       - source
+      - media
       - username
       - status
       - total
@@ -11458,7 +12297,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.'
+          description: 'Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`, `internal_error` (сбой у нас); у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.'
         finished_at:
           type:
           - string
@@ -11467,6 +12306,9 @@ components:
         id:
           type: string
           format: uuid
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: 'Чей список: `anime` или `manga`. У файла раздел определяется по нему самому.'
         not_found:
           type: integer
           format: int32
@@ -11498,6 +12340,23 @@ components:
           description: Тайтлов в списке пользователя (известно, когда список загружен).
         username:
           type: string
+    InSeason:
+      type: object
+      description: 'То же место, но со счётом глав внутри сезонов: так их нумеруют у части манхвы и сам источник, и читалки.'
+      required:
+      - to
+      properties:
+        from:
+          oneOf:
+          - $ref: '#/components/schemas/SeasonPlace'
+          - type: 'null'
+        next:
+          oneOf:
+          - $ref: '#/components/schemas/SeasonPlace'
+            description: Откуда читать дальше.
+          - type: 'null'
+        to:
+          $ref: '#/components/schemas/SeasonPlace'
     IncomingShare:
       type: object
       required:
@@ -11517,6 +12376,28 @@ components:
           format: int64
         title:
           $ref: '#/components/schemas/TitleBrief'
+    InviteAnswer:
+      type: string
+      enum:
+      - continue
+      - start
+      - later
+    InviteAnswered:
+      type: object
+      properties:
+        entry:
+          oneOf:
+          - $ref: '#/components/schemas/Entry'
+          - type: 'null'
+        line:
+          type:
+          - string
+          - 'null'
+          description: Ответ маскота и запись о манге; пусто после «не сейчас».
+        mascot:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+          - type: 'null'
     InviteCreated:
       type: object
       required:
@@ -11631,6 +12512,26 @@ components:
           type:
           - string
           - 'null'
+    LatestChapter:
+      type: object
+      description: Последняя официально вышедшая глава на английском.
+      required:
+      - number
+      - at
+      properties:
+        at:
+          type: string
+          format: date-time
+          description: Когда источник её записал.
+        number:
+          type: number
+          format: double
+          description: Номер; дробный у дополнительных глав (57.5).
+        url:
+          type:
+          - string
+          - 'null'
+          description: 'Страница серии на MangaUpdates: источник данных обязательно показываем со ссылкой.'
     Level:
       type: string
       description: 'Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.'
@@ -11774,6 +12675,46 @@ components:
             $ref: '#/components/schemas/LlmPurposeSpend'
         total:
           $ref: '#/components/schemas/LlmSpend'
+    MangaBrief:
+      type: object
+      description: Что есть только у манги.
+      properties:
+        chapters_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Глав всего; пусто — неизвестно (обычно у выходящей).
+        volumes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    MangaInvite:
+      type: object
+      required:
+      - mascot
+      - line
+      - manga_id
+      - from_start
+      properties:
+        from_start:
+          type: boolean
+          description: 'Аниме разошлось с первоисточником: главным стоит предложить чтение с начала.'
+        line:
+          type: string
+        manga_id:
+          type: integer
+          format: int64
+          description: 'К какой манге зовёт: первая в `adapted_from`.'
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+        next:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: С какой главы предлагает читать; `null` — известен только том, остаётся добавить мангу и читать с начала.
     ManualCards:
       type: object
       required:
@@ -11802,6 +12743,9 @@ components:
           - string
           - 'null'
           description: 'Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`.'
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: Раздел, к которому относится ответ; без значения — аниме.
         text:
           type: string
           description: 'Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив).'
@@ -11943,6 +12887,22 @@ components:
           type: string
         ru:
           type: string
+    MediaType:
+      type: string
+      description: 'Что за произведение: колонка `media_type` каталога.'
+      enum:
+      - anime
+      - manga
+    MiniAppLoginBody:
+      type: object
+      description: Данные запуска миниаппа, как их передал Telegram.
+      required:
+      - init_data
+      properties:
+        init_data:
+          type: string
+          description: 'Строка `initData` целиком: подпись покрывает все её поля.'
+      additionalProperties: false
     MissingNote:
       type: object
       required:
@@ -12265,7 +13225,13 @@ components:
           - integer
           - 'null'
           format: int32
-          description: На какой серии пользователь остановился (целевое значение, а не «+1»).
+          description: На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов (только манга); из главы не выводится.
         rating:
           type:
           - integer
@@ -12927,7 +13893,7 @@ components:
         episodes:
           type: integer
           format: int64
-          description: Отмеченных серий всего.
+          description: Отмеченных серий всего; у манги — глав.
         rated:
           type:
           - integer
@@ -13427,6 +14393,23 @@ components:
           - 'null'
           description: Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять.
       additionalProperties: false
+    PutSupportStatus:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          $ref: '#/components/schemas/SupportStatus'
+      additionalProperties: false
+    PutSupportTopic:
+      type: object
+      required:
+      - topic_id
+      properties:
+        topic_id:
+          type: integer
+          format: int64
+      additionalProperties: false
     PutTagReview:
       type: object
       required:
@@ -13722,6 +14705,11 @@ components:
           items:
             $ref: '#/components/schemas/MatchedTag'
           description: Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми.
+        original_of:
+          type:
+          - string
+          - 'null'
+          description: 'Манга: аниме вашего дневника с той же историей (обычно экранизация).'
         similar_to:
           type: array
           items:
@@ -13861,6 +14849,9 @@ components:
       required:
       - username
       properties:
+        mini_app:
+          type: boolean
+          description: Включён ли главный миниапп (`has_main_web_app` из getMe).
         username:
           type: string
           description: Telegram username бота без @ (результат getMe).
@@ -14059,7 +15050,7 @@ components:
           type:
           - string
           - 'null'
-          description: Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута.
+          description: Картинка с загруженной иконкой (допишите `&size=`); путь админского маршрута.
         code:
           type: string
         condition:
@@ -14196,12 +15187,14 @@ components:
     SchedulePlan:
       type: object
       required:
-      - digest
       - reactions
       - rubrics
       properties:
         digest:
-          $ref: '#/components/schemas/DigestPlan'
+          oneOf:
+          - $ref: '#/components/schemas/DigestPlan'
+            description: Утренний выпуск; пусто — в этом канале его нет.
+          - type: 'null'
         paused_until:
           type:
           - string
@@ -14225,6 +15218,12 @@ components:
       - release_status
       - episodes_aired
       properties:
+        chapters_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Глав и томов (только манга).
         episodes_aired:
           type: integer
           format: int32
@@ -14271,6 +15270,11 @@ components:
           - number
           - 'null'
           format: double
+        volumes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
         year:
           type:
           - integer
@@ -14309,6 +15313,20 @@ components:
       - empty
       - unavailable
       - rate_limited
+    SeasonPlace:
+      type: object
+      description: Глава внутри сезона манхвы; пролог — нулевая.
+      required:
+      - season
+      - chapter
+      properties:
+        chapter:
+          type: number
+          format: double
+        season:
+          type: integer
+          format: int32
+          minimum: 0
     SecretDetails:
       type: object
       required:
@@ -14430,7 +15448,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024).'
+          description: 'Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024).'
         code:
           type: string
         condition:
@@ -14597,6 +15615,11 @@ components:
           type:
           - string
           - 'null'
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         names:
           type: array
           items:
@@ -14605,7 +15628,7 @@ components:
           type:
           - string
           - 'null'
-          description: '`anons`, `ongoing`, `released` (если источник сообщил).'
+          description: '`anons`, `ongoing`, `released`, у манги ещё `paused` и `discontinued` (если источник сообщил).'
         score:
           type:
           - number
@@ -14690,6 +15713,11 @@ components:
           type:
           - string
           - 'null'
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         names:
           type: array
           items:
@@ -14722,6 +15750,7 @@ components:
       - images
       - store_on_add
       - page_size
+      - manga
       properties:
         attribution:
           oneOf:
@@ -14736,6 +15765,9 @@ components:
         images:
           type: boolean
           description: Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает).
+        manga:
+          type: boolean
+          description: Есть ли у источника каталог манги (и включена ли манга).
         name:
           type: string
           description: Официальное название источника (данные, а не оформление).
@@ -14753,12 +15785,20 @@ components:
       type: object
       required:
       - sources
+      - manga
+      - chapters
       properties:
+        chapters:
+          type: boolean
+          description: 'Источник вышедших глав включён: у манги есть уведомления о новых главах.'
         default_source:
           type:
           - string
           - 'null'
-          description: Источник по умолчанию (`null`, если список пуст).
+          description: 'Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.'
+        manga:
+          type: boolean
+          description: 'Манга включена: экраны показывают раздел «Манга».'
         sources:
           type: array
           items:
@@ -14809,6 +15849,7 @@ components:
           description: Стоит ли повторить запрос позже.
         source:
           type: string
+          description: 'Где искали: код источника или `catalog`. С ним запрашивают следующие страницы.'
         status:
           $ref: '#/components/schemas/SearchStatus'
     StartBatch:
@@ -14827,6 +15868,9 @@ components:
           - 'null'
           format: int64
           description: Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: Раздел каталога; без значения — аниме.
         model:
           type: string
           description: Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами.
@@ -14848,6 +15892,9 @@ components:
       - source
       - username
       properties:
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: 'Какой список переносить: `anime` (по умолчанию) или `manga` (умеет Shikimori).'
         source:
           type: string
           description: 'Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`, `yummyanime`).'
@@ -14908,11 +15955,11 @@ components:
         episodes:
           type: integer
           format: int64
-          description: Просмотрено серий.
+          description: Просмотрено серий; у манги — прочитано глав.
         minutes:
           type: integer
           format: int64
-          description: 'Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.'
+          description: 'Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога. У манги всегда ноль: сколько читают главу, источники не знают.'
         minutes_is_estimate:
           type: boolean
           description: 'Всегда `true`: время считается приблизительно.'
@@ -14933,6 +15980,12 @@ components:
           type: integer
           format: int64
           description: Тайтлов в выборке периода.
+        volumes:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Прочитано томов; только у манги, у аниме поля нет.
     Status:
       type: string
       description: Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
@@ -15222,6 +16275,103 @@ components:
           type: integer
           format: int64
           description: Сколько записей занято по счётчику лимита.
+    SupportAnswer:
+      type: object
+      description: 'Сообщение команды: в каком топике оно написано и на что отвечает.'
+      properties:
+        reply_to:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        topic_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+      additionalProperties: false
+    SupportPerson:
+      type: object
+      description: Что показать команде в карточке нового топика.
+      required:
+      - since
+      - plan_name
+      - anime
+      - manga
+      properties:
+        anime:
+          type: integer
+          format: int64
+          description: 'Сколько записей в дневнике: аниме и манга.'
+        manga:
+          type: integer
+          format: int64
+        plan_name:
+          type: string
+        since:
+          type: string
+          format: date-time
+    SupportPost:
+      type: object
+      required:
+      - message_id
+      - user_message_id
+      properties:
+        message_id:
+          type: integer
+          format: int64
+          description: Копия в топике.
+        user_message_id:
+          type: integer
+          format: int64
+          description: Сообщение человека в личке с ботом.
+      additionalProperties: false
+    SupportRecipient:
+      type: object
+      description: Кому передать ответ команды.
+      required:
+      - telegram_id
+      - language
+      properties:
+        language:
+          type: string
+        telegram_id:
+          type: integer
+          format: int64
+        user_message_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Сообщение человека, на которое отвечают; пусто — ответ не на конкретное сообщение.
+    SupportState:
+      type: string
+      enum:
+      - started
+      - continued
+      - spam
+    SupportStatus:
+      type: string
+      enum:
+      - open
+      - closed
+      - spam
+    SupportThread:
+      type: object
+      required:
+      - state
+      - person
+      properties:
+        person:
+          $ref: '#/components/schemas/SupportPerson'
+        state:
+          $ref: '#/components/schemas/SupportState'
+        topic_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Топик человека; пусто — его ещё нет, бот создаёт его и сообщает номер.
     SystemInfo:
       type: object
       required:
@@ -15906,6 +17056,11 @@ components:
           type:
           - string
           - 'null'
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         name:
           type: string
         name_orig:
@@ -15916,7 +17071,7 @@ components:
           - 'null'
         release_status:
           type: string
-          description: '`anons`, `ongoing`, `released`.'
+          description: '`anons`, `ongoing`, `released`; у манги ещё `paused` и `discontinued`.'
         score:
           type:
           - number
@@ -15955,6 +17110,11 @@ components:
           - $ref: '#/components/schemas/EntryData'
             description: Запись дневника пользователя по этому тайтлу; `null`, если тайтла в дневнике нет.
           - type: 'null'
+        invite:
+          oneOf:
+          - $ref: '#/components/schemas/MangaInvite'
+            description: 'Маскот зовёт читать дальше: последняя серия недавно досмотрена, а манга рассказывает больше. Поля нет — звать не к чему или уже отказались.'
+          - type: 'null'
         levels:
           type: array
           items:
@@ -15980,6 +17140,11 @@ components:
       - links
       - sources
       properties:
+        adapted_from:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnimeSource'
+          description: 'Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен.'
         age_rating:
           type:
           - string
@@ -16032,11 +17197,21 @@ components:
           type:
           - string
           - 'null'
+        latest_chapter:
+          oneOf:
+          - $ref: '#/components/schemas/LatestChapter'
+            description: 'Манга: последняя официальная глава на английском (MangaUpdates). Поля нет — таких релизов не знаем.'
+          - type: 'null'
         links:
           type: array
           items:
             $ref: '#/components/schemas/TitleLink'
           description: Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`).
+        manga:
+          oneOf:
+          - $ref: '#/components/schemas/MangaBrief'
+            description: Главы и тома; поля нет — это аниме.
+          - type: 'null'
         name:
           type: string
         name_orig:
@@ -16103,6 +17278,13 @@ components:
         progress:
           type: integer
           format: int32
+          description: Серия, у манги — глава.
+        progress_volumes:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прочитано томов; только у манги.
         rating:
           type:
           - integer
@@ -16163,7 +17345,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Почему нельзя: `finished` (тайтл завершён) или `not_found`.'
+          description: 'Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`.'
         with_dub:
           type: boolean
     TitleSource:
@@ -16443,6 +17625,494 @@ components:
           maximum: 100
           minimum: 1
       additionalProperties: false
+    VisitBody:
+      type: object
+      required:
+      - events
+      properties:
+        app:
+          type: boolean
+          description: 'Сайт открыт миниаппом Telegram: в отчётах вместо браузера стоит Telegram.'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitEvent'
+        from:
+          type:
+          - string
+          - 'null'
+          description: Метка из ссылки (`?from=`).
+        referrer:
+          type:
+          - string
+          - 'null'
+          description: Откуда пришли (`document.referrer`); сохраняется только имя сайта.
+      additionalProperties: false
+    VisitChoice:
+      type: object
+      description: Считаем ли посещения этого браузера.
+      required:
+      - counted
+      - keep_days
+      properties:
+        counted:
+          type: boolean
+        keep_days:
+          type: integer
+          format: int32
+          description: Сколько дней хранятся подробности.
+        support_url:
+          type:
+          - string
+          - 'null'
+          description: 'Куда написать о данных и по любым вопросам: бот хаба, сразу на вводе вопроса. Пусто — поддержка не настроена.'
+    VisitChoiceBody:
+      type: object
+      required:
+      - counted
+      properties:
+        counted:
+          type: boolean
+      additionalProperties: false
+    VisitCohort:
+      type: object
+      description: Кто впервые пришёл на этой неделе и сколько из них было на сайте в следующие.
+      required:
+      - week
+      - people
+      - returned
+      properties:
+        people:
+          type: integer
+          format: int64
+        returned:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: По неделям после первой; недели, которые ещё не наступили, в список не входят.
+        week:
+          type: string
+          format: date
+          description: Понедельник недели.
+    VisitDay:
+      type: object
+      required:
+      - day
+      - guests
+      - users
+      - visits
+      - views
+      properties:
+        day:
+          type: string
+          format: date
+        guests:
+          type: integer
+          format: int64
+        users:
+          type: integer
+          format: int64
+        views:
+          type: integer
+          format: int64
+        visits:
+          type: integer
+          format: int64
+    VisitDetails:
+      type: object
+      required:
+      - visit
+      - hits
+      - others
+      - total
+      properties:
+        hits:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitHit'
+        others:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitRow'
+          description: Другие визиты того же посетителя, новые первыми.
+        total:
+          type: integer
+          format: int64
+          description: Сколько всего визитов посетителя хранится.
+        visit:
+          $ref: '#/components/schemas/VisitRow'
+    VisitEvent:
+      oneOf:
+      - type: object
+        description: Открыли страницу.
+        required:
+        - path
+        - kind
+        properties:
+          kind:
+            type: string
+            enum:
+            - view
+          path:
+            type: string
+      - type: object
+        description: Сколько секунд страницу смотрели с прошлого отчёта.
+        required:
+        - path
+        - seconds
+        - kind
+        properties:
+          kind:
+            type: string
+            enum:
+            - time
+          path:
+            type: string
+          seconds:
+            type: integer
+            format: int32
+      description: Что случилось на странице.
+    VisitFunnel:
+      type: object
+      description: Путь от гостя до постоянного пользователя. Гостей и вошедших мы не связываем, поэтому первые два шага это просто числа одного периода.
+      required:
+      - guests
+      - entered
+      - added
+      - returned
+      properties:
+        added:
+          type: integer
+          format: int64
+          description: Из вошедших добавили аниме.
+        entered:
+          type: integer
+          format: int64
+          description: Вошли через Telegram за период.
+        guests:
+          type: integer
+          format: int64
+        returned:
+          type: integer
+          format: int64
+          description: Из вошедших вернулись в другой день.
+    VisitHit:
+      type: object
+      required:
+      - at
+      - kind
+      - name
+      - seconds
+      properties:
+        at:
+          type: string
+          format: date-time
+        kind:
+          type: string
+          description: '`view` — открыли страницу, `action` — что-то сделали.'
+        name:
+          type: string
+        seconds:
+          type: integer
+          format: int32
+        title:
+          type:
+          - string
+          - 'null'
+          description: Тайтл страницы, если он ещё есть в каталоге.
+    VisitHour:
+      type: object
+      description: Визиты по часам недели.
+      required:
+      - weekday
+      - hour
+      - visits
+      properties:
+        hour:
+          type: integer
+          format: int32
+        visits:
+          type: integer
+          format: int64
+        weekday:
+          type: integer
+          format: int32
+          description: 1 — понедельник, 7 — воскресенье.
+    VisitList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitRow'
+        next:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Значение `before` для следующей страницы; пусто — это конец списка.
+    VisitPage:
+      type: object
+      required:
+      - page
+      - views
+      - people
+      - seconds
+      - entries
+      - exits
+      properties:
+        entries:
+          type: integer
+          format: int64
+          description: Сколько визитов начались и закончились на этой странице.
+        exits:
+          type: integer
+          format: int64
+        page:
+          type: string
+        people:
+          type: integer
+          format: int64
+        seconds:
+          type: integer
+          format: int64
+          description: Среднее активное время на просмотр, секунды.
+        views:
+          type: integer
+          format: int64
+    VisitReport:
+      type: object
+      required:
+      - totals
+      - previous
+      - online
+      - days
+      - hours
+      - sources
+      - referrers
+      - tags
+      - countries
+      - devices
+      - browsers
+      - systems
+      - pages
+      - titles
+      - actions
+      - funnel
+      - cohorts
+      properties:
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        browsers:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        cohorts:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitCohort'
+          description: 'Не зависит от выбранного периода: всегда последние недели.'
+        countries:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitDay'
+        devices:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        funnel:
+          $ref: '#/components/schemas/VisitFunnel'
+        hours:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitHour'
+        online:
+          type: integer
+          format: int64
+        pages:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitPage'
+        previous:
+          $ref: '#/components/schemas/VisitTotals'
+          description: Такой же отрезок перед этим.
+        referrers:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        sources:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        systems:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitShare'
+        titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/VisitTitle'
+        totals:
+          $ref: '#/components/schemas/VisitTotals'
+    VisitRow:
+      type: object
+      required:
+      - id
+      - started_at
+      - last_at
+      - repeated
+      - source
+      - referrer
+      - tag
+      - device
+      - browser
+      - os
+      - entry_page
+      - exit_page
+      - views
+      - actions
+      - seconds
+      properties:
+        actions:
+          type: integer
+          format: int32
+        browser:
+          type: string
+        country:
+          type:
+          - string
+          - 'null'
+        device:
+          type: string
+        entry_page:
+          type: string
+        exit_page:
+          type: string
+        guest:
+          type:
+          - string
+          - 'null'
+          description: 'Начало случайного номера гостя: отличить одного гостя от другого.'
+        id:
+          type: integer
+          format: int64
+        last_at:
+          type: string
+          format: date-time
+        name:
+          type:
+          - string
+          - 'null'
+        os:
+          type: string
+        referrer:
+          type: string
+        repeated:
+          type: boolean
+        seconds:
+          type: integer
+          format: int32
+        source:
+          type: string
+        started_at:
+          type: string
+          format: date-time
+        tag:
+          type: string
+        telegram_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+          description: Пусто у гостя.
+        views:
+          type: integer
+          format: int32
+    VisitShare:
+      type: object
+      description: 'Строка разреза: источник, страна, устройство и так далее.'
+      required:
+      - key
+      - count
+      - people
+      properties:
+        count:
+          type: integer
+          format: int64
+        key:
+          type: string
+        people:
+          type: integer
+          format: int64
+    VisitTitle:
+      type: object
+      required:
+      - id
+      - name
+      - views
+      - people
+      properties:
+        id:
+          type: integer
+          format: int64
+        name:
+          type: string
+        people:
+          type: integer
+          format: int64
+        views:
+          type: integer
+          format: int64
+    VisitTotals:
+      type: object
+      description: Главные числа периода.
+      required:
+      - people
+      - visits
+      - views
+      - actions
+      - seconds
+      - bounces
+      - newcomers
+      properties:
+        actions:
+          type: integer
+          format: int64
+          description: 'Действия: поиск, добавление, вопрос маскоту и так далее.'
+        bounces:
+          type: integer
+          format: int64
+          description: Визиты из одной страницы без действий.
+        newcomers:
+          type: integer
+          format: int64
+          description: Кто пришёл впервые за срок хранения.
+        people:
+          type: integer
+          format: int64
+        seconds:
+          type: integer
+          format: int64
+          description: Секунд активного времени на все визиты.
+        views:
+          type: integer
+          format: int64
+        visits:
+          type: integer
+          format: int64
     VocabEntry:
       type: object
       required:
@@ -16500,7 +18170,7 @@ components:
       type: apiKey
       in: header
       name: x-service-token
-      description: 'Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation.'
+      description: 'Токен сервиса (у каждого бота свой). Права токена: bot, payments, admin, moderation, support.'
 tags:
 - name: system
   description: Служебные эндпоинты
@@ -16536,5 +18206,7 @@ tags:
   description: 'Каталог тайтлов: поиск и карточка (без 18+ и скрытых)'
 - name: moderation
   description: Проверка сайтов из ссылок «где смотрел» (scope moderation, только бот модерации)
+- name: support
+  description: 'Поддержка (scope support, только бот-хаб): топики людей в группе команды, без текста переписки'
 - name: admin
   description: 'Админка (scope admin): подписки, источники каталога, карантин, ручные соответствия'

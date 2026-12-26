@@ -12,6 +12,7 @@ use crate::{
     prompt, runs,
 };
 use anime_core::error::ApiError;
+use anime_providers::MediaType;
 
 /// Сколько карточек отдаём за раз.
 pub const MAX_CARDS: i64 = 100;
@@ -40,6 +41,9 @@ pub struct ManualCards {
 pub struct ManualImport {
     /// Версия словаря (`v2` или `v3`); `null` — действующая.
     pub vocab_version: Option<String>,
+    /// Раздел, к которому относится ответ; без значения — аниме.
+    #[serde(default)]
+    pub media: MediaType,
     /// Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`.
     pub label: Option<String>,
     /// Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив).
@@ -60,9 +64,12 @@ pub struct ManualImportResult {
 }
 
 /// Инструкция для чата: правила и словарь версии, затем описание формата порции.
-pub fn instructions(vocab_version: Option<&str>) -> Result<ManualInstructions, ApiError> {
-    let scope = Scope::parse(vocab_version, None)?;
-    let system = prompt::system_blocks_compact_in(scope.vocab).join("\n");
+pub fn instructions(
+    vocab_version: Option<&str>,
+    media: MediaType,
+) -> Result<ManualInstructions, ApiError> {
+    let scope = Scope::parse(vocab_version, None, media)?;
+    let system = prompt::system_blocks_compact_in(scope.vocab, media).join("\n");
     Ok(ManualInstructions {
         text: format!("{system}\n\n{}", prompt::PORTION_FORMAT),
     })
@@ -161,15 +168,16 @@ pub async fn import(
     owner: i64,
     req: &ManualImport,
 ) -> Result<ManualImportResult, ApiError> {
-    let scope = Scope::parse(req.vocab_version.as_deref(), None)?;
+    let scope = Scope::parse(req.vocab_version.as_deref(), None, req.media)?;
     let model = label_of(req.label.as_deref())?;
     let (items, bad_lines) = objects(&req.text);
     let ids: Vec<i64> = items.iter().filter_map(id_of).collect();
     let visible: Vec<i64> = sqlx::query_scalar(concat!(
         "select t.id from catalog.titles t where t.id = any($1) and ",
-        visible!("t")
+        visible_media!("t", "$2")
     ))
     .bind(&ids)
+    .bind(scope.media.as_str())
     .fetch_all(db)
     .await?;
     let mut seen = std::collections::HashSet::new();

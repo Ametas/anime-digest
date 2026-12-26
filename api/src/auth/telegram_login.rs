@@ -2,7 +2,7 @@
 //!
 //! Алгоритм Telegram: ключ — SHA-256 от токена бота; из полей (кроме `hash`) собирается строка
 //! `ключ=значение`, поля отсортированы по ключу и склеены `\n`; `hash` — hex от HMAC-SHA256 этой строки.
-//! Это не `initData` Mini App (там другой ключ): Mini App мы не делаем.
+//! У миниаппа (`initData`) другой ключ и другой вид данных, он в [`super::init_data`]; строка проверки и срок подписи общие.
 //!
 //! Модуль чистый: время передаётся снаружи, сети и Redis нет. Защита от повторного предъявления
 //! (одноразовость `hash`) живёт рядом с сессиями, в [`super::session`].
@@ -64,6 +64,42 @@ fn hex_decode(s: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
+/// Сверяет `hash` с подписью остальных полей ключом `secret` и возвращает его в нижнем регистре.
+pub(super) fn check_hash(
+    secret: &[u8],
+    fields: &BTreeMap<String, String>,
+) -> Result<String, LoginError> {
+    let hash = fields
+        .get("hash")
+        .ok_or(LoginError::Malformed)?
+        .to_ascii_lowercase();
+    let expected = hex_decode(&hash).ok_or(LoginError::Malformed)?;
+    let check_string = fields
+        .iter()
+        .filter(|(k, _)| k.as_str() != "hash")
+        .map(|(k, v)| format!("{k}={v}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let mut mac = HmacSha256::new_from_slice(secret).expect("HMAC accepts any key length");
+    mac.update(check_string.as_bytes());
+    // verify_slice сравнивает за постоянное время.
+    mac.verify_slice(&expected)
+        .map_err(|_| LoginError::BadSignature)?;
+    Ok(hash)
+}
+
+/// `auth_date` не старше [`MAX_AGE_SECS`] и не из будущего.
+pub(super) fn check_age(fields: &BTreeMap<String, String>, now: i64) -> Result<i64, LoginError> {
+    let auth_date = fields
+        .get("auth_date")
+        .and_then(|v| v.parse::<i64>().ok())
+        .ok_or(LoginError::Malformed)?;
+    if !(-MAX_SKEW_SECS..=MAX_AGE_SECS).contains(&(now - auth_date)) {
+        return Err(LoginError::Expired);
+    }
+    Ok(auth_date)
+}
+
 /// Проверяет подпись и свежесть. `fields` — все поля виджета вместе с `hash`, без наших собственных параметров.
 pub fn verify(
     bot_token: &str,
@@ -73,41 +109,19 @@ pub fn verify(
     if fields.len() > MAX_FIELDS || fields.values().any(|v| v.len() > MAX_VALUE_LEN) {
         return Err(LoginError::Malformed);
     }
-    let hash = fields.get("hash").ok_or(LoginError::Malformed)?;
-    let expected = hex_decode(&hash.to_ascii_lowercase()).ok_or(LoginError::Malformed)?;
-
-    let check_string = fields
-        .iter()
-        .filter(|(k, _)| k.as_str() != "hash")
-        .map(|(k, v)| format!("{k}={v}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let secret = Sha256::digest(bot_token.as_bytes());
-    let mut mac = HmacSha256::new_from_slice(&secret).expect("HMAC accepts any key length");
-    mac.update(check_string.as_bytes());
-    // verify_slice сравнивает за постоянное время.
-    mac.verify_slice(&expected)
-        .map_err(|_| LoginError::BadSignature)?;
-
+    let hash = check_hash(&Sha256::digest(bot_token.as_bytes()), fields)?;
     let telegram_id = fields
         .get("id")
         .and_then(|v| v.parse::<i64>().ok())
         .filter(|id| *id > 0)
         .ok_or(LoginError::Malformed)?;
-    let auth_date = fields
-        .get("auth_date")
-        .and_then(|v| v.parse::<i64>().ok())
-        .ok_or(LoginError::Malformed)?;
-    let age = now - auth_date;
-    if !(-MAX_SKEW_SECS..=MAX_AGE_SECS).contains(&age) {
-        return Err(LoginError::Expired);
-    }
+    let auth_date = check_age(fields, now)?;
     Ok(TelegramLogin {
         telegram_id,
         first_name: fields.get("first_name").cloned(),
         username: fields.get("username").cloned(),
         auth_date,
-        hash: hash.to_ascii_lowercase(),
+        hash,
     })
 }
 

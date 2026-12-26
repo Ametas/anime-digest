@@ -195,6 +195,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/telegram/miniapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Вход из миниаппа: Telegram сам подписывает, кто его открыл. Вызывается при каждом запуске, даже если сессия есть: аккаунтов Telegram на
+         *     устройстве бывает несколько, а cookie у них общие. Сессия того же человека остаётся как была (ответ без cookie), чужая заменяется.
+         *     Отказ — `401 login_rejected` с причиной в `extra.reason`: `signature`, `expired`, `replay`, `malformed`, `disabled`.
+         */
+        post: operations["miniapp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/bots": {
         parameters: {
             query?: never;
@@ -240,7 +261,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
+         * Поиск только по каталогу; экранам сайта и ботов нужен `source-search`: он ищет в каталоге и источниках в одном формате.
+         *     Поиск тайтлов по названию (основное, оригинальное, синонимы). 18+ и скрытые тайтлы не возвращаются никогда.
          *     Если локальных результатов мало, один раз (на запрос за 10 минут) подтягивается Shikimori с жёстким потолком по времени;
          *     недоступность Shikimori на ответ не влияет.
          */
@@ -281,7 +303,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Живой поиск в выбранном источнике. Запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
+         * Поиск для сайта и ботов: по каталогу и живой, в источнике. Живой запрос уходит в источник сразу и **не пополняет каталог**; кеш — только Redis с коротким сроком.
          *     Ответ `200` приходит и при сбое источника: итог в `status` (`ok`, `empty`, `unavailable`, `rate_limited`) с признаком повтора.
          *     `404` — источник не допущен, выключен или неизвестен; `400` — плохой запрос или `source=all`. 18+ не возвращается никогда.
          */
@@ -637,6 +659,23 @@ export interface paths {
         patch: operations["patch_diary_entry"];
         trace?: never;
     };
+    "/v1/me/diary/entries/{title_id}/known-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен. */
+        post: operations["mark_known_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/diary/entries/{title_id}/link": {
         parameters: {
             query?: never;
@@ -864,7 +903,7 @@ export interface paths {
         put?: never;
         /**
          * Запустить импорт из файла, который пользователь выгрузил сам (MyAnimeList XML, обычный или gzip; подходят и экспорты Shikimori, Kitsu и конвертеры
-         *     из других сервисов). Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
+         *     из других сервисов), список аниме или манги — раздел назван в самом файле. Тело запроса — сам файл, не больше 20 МБ. Файл разбирается сразу: нечитаемый даёт задачу `failed` с кодом ошибки
          *     (`file_not_mal_xml`, `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued`, дальше работает воркер. Флаг тарифа `diary.import`
          *     (иначе `403 feature_disabled`); не больше одной активной задачи (`409`).
          */
@@ -924,6 +963,23 @@ export interface paths {
         /** Запомнить вид списка дневника (все три значения целиком: `null` в `status` — все статусы, в `genre_id` — все жанры). */
         put: operations["put_diary_list_view"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/manga-invites/{title_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение. */
+        post: operations["answer_manga_invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1994,7 +2050,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/v1/public/pages/anime/{id}": {
+    "/v1/public/pages/{media}/{id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2002,7 +2058,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * HTML страницы тайтла для оболочки сайта (Caddy `/anime/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+         * HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
          *     (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
          */
         get: operations["get_public_title_page"];
@@ -2113,6 +2169,28 @@ export interface paths {
         get: operations["get_public_title_similar"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/visit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Считаются ли посещения этого браузера и сколько дней хранятся. */
+        get: operations["get_visit_choice"];
+        /** Отказ от учёта: накопленное удаляется, отказ помнит cookie `__Host-visits`. `counted: true` снова включает учёт. */
+        put: operations["put_visit_choice"];
+        /**
+         * События посещения: открытые страницы и время на них. Ответ всегда пустой; роботы, отказавшиеся и лишнее сверх лимита молча отбрасываются.
+         *     Гостю ставится cookie `__Host-guest` со случайным номером, после входа она стирается.
+         */
+        post: operations["record_visit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2258,6 +2336,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/support/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Кому передать сообщение команды: по топику, а без него — по сообщению, на которое ответили. */
+        post: operations["support_recipient"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Человек пишет в поддержку: состояние разговора, его топик и сведения для карточки. Вызывается на каждое сообщение, здесь же лимит на их число. */
+        post: operations["support_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Запомнить копию сообщения человека в топике: ответ на неё вернётся человеку цитатой. */
+        post: operations["add_support_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support/topic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Запомнить топик, созданный для человека. */
+        put: operations["put_support_topic"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/support/topics/{topic_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Закрыть разговор, отметить человека как спам или вернуть его. */
+        put: operations["put_support_status"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2271,7 +2434,7 @@ export interface components {
         Achievement: {
             /** @description SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`. */
             artwork: string;
-            /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
+            /** @description Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
             artwork_url?: string | null;
             /** @description Для закрытого секрета — нейтральный ключ `secret_<n>`. */
             code: string;
@@ -2389,9 +2552,19 @@ export interface components {
         AddFromSource: {
             /** @description Идентификатор тайтла у источника (из результата поиска). */
             external_id: string;
+            /** @description Что добавляем; по умолчанию аниме. У источника номера аниме и манги пересекаются, поэтому вид надо назвать. */
+            media?: components["schemas"]["MediaType"];
             note?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Просмотрено серий; у манги — прочитано глав.
+             */
             progress?: number | null;
+            /**
+             * Format: int32
+             * @description Прочитано томов (только манга).
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             /** @description Код источника из `GET /v1/catalog/sources`. */
@@ -2466,6 +2639,42 @@ export interface components {
             seal?: string | null;
             text: string;
         };
+        /** @description Какие главы рассказало аниме. Данные MangaUpdates: показываем со ссылкой `url`. */
+        AnimeCoverage: {
+            /** @description Аниме местами расходится с мангой: сокращает, переставляет или придумывает своё. */
+            differs: boolean;
+            /** Format: double */
+            from?: number | null;
+            in_season?: components["schemas"]["InSeason"] | null;
+            /**
+             * Format: double
+             * @description С какой главы читать дальше; `null` — аниме дошло до конца или глава неизвестна.
+             */
+            next?: number | null;
+            /**
+             * Format: double
+             * @description Глава, на которой аниме остановилось; `null` — известен только том.
+             */
+            to?: number | null;
+            /**
+             * Format: int32
+             * @description Сколько глав всего: у завершённой — итог, у выходящей — последняя известная.
+             */
+            total?: number | null;
+            url?: string | null;
+            /** Format: int32 */
+            volume?: number | null;
+        };
+        /** @description Манга (манхва, ранобэ), по которой снято аниме. */
+        AnimeSource: {
+            coverage?: components["schemas"]["AnimeCoverage"] | null;
+            /** @description Уже есть в дневнике пользователя. */
+            in_diary: boolean;
+            title: components["schemas"]["TitleBrief"];
+        };
+        AnswerInvite: {
+            answer: components["schemas"]["InviteAnswer"];
+        };
         Appearance: {
             /** @description Сезонные эффекты (снег, сакура, светлячки, листопад) разрешены. Выключенные администратором не включить и пользователю. */
             fx: boolean;
@@ -2500,6 +2709,8 @@ export interface components {
         /** @enum {string} */
         BotEvent: "start" | "seen" | "blocked" | "unblocked" | "left";
         BotInfo: {
+            /** @description Ссылка, открывающая миниапп бота (`https://t.me/<username>?startapp`); пусто, если миниапп не включён. */
+            app_url?: string | null;
             code: string;
             description?: string | null;
             name: string;
@@ -2650,6 +2861,11 @@ export interface components {
             note?: string | null;
             /** Format: int32 */
             progress?: number | null;
+            /**
+             * Format: int32
+             * @description Прочитано томов (только манга).
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             status?: components["schemas"]["Status"] | null;
@@ -2860,7 +3076,7 @@ export interface components {
             revision: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "manga_after" | "manga_chapters" | "manga_details" | "manga_hidden" | "manga_microscope" | "manga_news" | "manga_note" | "manga_recap" | "manga_thoughts" | "manga_weekend" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
         /** @enum {string} */
         EditorialState: "queued" | "preparing" | "failed" | "ready" | "testing" | "tested" | "reviewing" | "waiting" | "approved" | "publish_ready" | "publishing" | "published" | "uncertain" | "rejected" | "superseded" | "expired";
         EditorialTask: {
@@ -2919,9 +3135,22 @@ export interface components {
             completed_now: boolean;
             /** Format: date-time */
             finished_at?: string | null;
+            /**
+             * Format: int32
+             * @description Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+             */
+            known_chapters?: number | null;
             note?: string | null;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Просмотрено серий; у манги — прочитано глав.
+             */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; поля нет — это аниме.
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             /** Format: date-time */
@@ -2936,13 +3165,23 @@ export interface components {
             advised_by?: components["schemas"]["Mascot"] | null;
             /** Format: date-time */
             finished_at?: string | null;
+            /**
+             * Format: int32
+             * @description Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+             */
+            known_chapters?: number | null;
             /** @description До 1000 символов. */
             note?: string | null;
             /**
              * Format: int32
-             * @description На какой серии пользователь остановился.
+             * @description На какой серии (у манги — главе) пользователь остановился.
              */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; поля нет — это аниме.
+             */
+            progress_volumes?: number | null;
             /**
              * Format: int32
              * @description 1..10; `null`, если не оценено. У `planned` оценки не бывает.
@@ -3103,6 +3342,11 @@ export interface components {
          */
         FranchiseGroup: {
             external_id: string;
+            /**
+             * Format: int64
+             * @description Франшиза каталога, если искали в каталоге: состав открывается по ней.
+             */
+            franchise_id?: number | null;
             group_key?: string | null;
             /**
              * Format: int64
@@ -3252,8 +3496,16 @@ export interface components {
             next_cursor?: string | null;
         };
         FriendEntry: {
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Серия, у манги — глава.
+             */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; только у манги.
+             */
+            progress_volumes?: number | null;
             /**
              * Format: int32
              * @description Оценка друга: только если он выдал уровень `ratings` или выше; иначе поля нет в ответе.
@@ -3407,12 +3659,14 @@ export interface components {
             added: number;
             /** Format: date-time */
             created_at: string;
-            /** @description Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`. */
+            /** @description Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`, `internal_error` (сбой у нас); у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`. */
             error?: string | null;
             /** Format: date-time */
             finished_at?: string | null;
             /** Format: uuid */
             id: string;
+            /** @description Чей список: `anime` или `manga`. У файла раздел определяется по нему самому. */
+            media: components["schemas"]["MediaType"];
             /**
              * Format: int32
              * @description Нет в каталоге и на Shikimori.
@@ -3448,6 +3702,12 @@ export interface components {
             total: number;
             username: string;
         };
+        /** @description То же место, но со счётом глав внутри сезонов: так их нумеруют у части манхвы и сам источник, и читалки. */
+        InSeason: {
+            from?: components["schemas"]["SeasonPlace"] | null;
+            next?: components["schemas"]["SeasonPlace"] | null;
+            to: components["schemas"]["SeasonPlace"];
+        };
         IncomingShare: {
             /** Format: date-time */
             created_at: string;
@@ -3456,6 +3716,14 @@ export interface components {
             /** Format: int64 */
             id: number;
             title: components["schemas"]["TitleBrief"];
+        };
+        /** @enum {string} */
+        InviteAnswer: "continue" | "start" | "later";
+        InviteAnswered: {
+            entry?: components["schemas"]["Entry"] | null;
+            /** @description Ответ маскота и запись о манге; пусто после «не сейчас». */
+            line?: string | null;
+            mascot?: components["schemas"]["Mascot"] | null;
         };
         InviteCreated: {
             /** @description Код приглашения: показывается только сейчас. В ссылке `…?start=inv_<код>`. */
@@ -3515,6 +3783,21 @@ export interface components {
             count: number;
             kind?: string | null;
         };
+        /** @description Последняя официально вышедшая глава на английском. */
+        LatestChapter: {
+            /**
+             * Format: date-time
+             * @description Когда источник её записал.
+             */
+            at: string;
+            /**
+             * Format: double
+             * @description Номер; дробный у дополнительных глав (57.5).
+             */
+            number: number;
+            /** @description Страница серии на MangaUpdates: источник данных обязательно показываем со ссылкой. */
+            url?: string | null;
+        };
         /**
          * @description Что владелец показывает другу. Уровни вложены: каждый следующий включает предыдущие. Заметки не показываются никогда.
          * @enum {string}
@@ -3537,6 +3820,32 @@ export interface components {
             /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все. */
             tracked?: boolean;
         };
+        /** @description Что есть только у манги. */
+        MangaBrief: {
+            /**
+             * Format: int32
+             * @description Глав всего; пусто — неизвестно (обычно у выходящей).
+             */
+            chapters_total?: number | null;
+            /** Format: int32 */
+            volumes_total?: number | null;
+        };
+        MangaInvite: {
+            /** @description Аниме разошлось с первоисточником: главным стоит предложить чтение с начала. */
+            from_start: boolean;
+            line: string;
+            /**
+             * Format: int64
+             * @description К какой манге зовёт: первая в `adapted_from`.
+             */
+            manga_id: number;
+            mascot: components["schemas"]["Mascot"];
+            /**
+             * Format: double
+             * @description С какой главы предлагает читать; `null` — известен только том, остаётся добавить мангу и читать с начала.
+             */
+            next?: number | null;
+        };
         /**
          * @description Маскот.
          * @enum {string}
@@ -3547,6 +3856,16 @@ export interface components {
             bucket?: string | null;
             key: string;
             ru: string;
+        };
+        /**
+         * @description Что за произведение: колонка `media_type` каталога.
+         * @enum {string}
+         */
+        MediaType: "anime" | "manga";
+        /** @description Данные запуска миниаппа, как их передал Telegram. */
+        MiniAppLoginBody: {
+            /** @description Строка `initData` целиком: подпись покрывает все её поля. */
+            init_data: string;
         };
         /** @description Точка динамики: сколько серий отмечено и сколько тайтлов завершено за календарный месяц (UTC) по журналу дневника. */
         MonthPoint: {
@@ -3621,9 +3940,14 @@ export interface components {
             note?: string | null;
             /**
              * Format: int32
-             * @description На какой серии пользователь остановился (целевое значение, а не «+1»).
+             * @description На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
              */
             progress?: number | null;
+            /**
+             * Format: int32
+             * @description Прочитано томов (только манга); из главы не выводится.
+             */
+            progress_volumes?: number | null;
             /** Format: int32 */
             rating?: number | null;
             status?: components["schemas"]["Status"] | null;
@@ -3841,7 +4165,7 @@ export interface components {
             completed: number;
             /**
              * Format: int64
-             * @description Отмеченных серий всего.
+             * @description Отмеченных серий всего; у манги — глав.
              */
             episodes: number;
             /**
@@ -3915,6 +4239,13 @@ export interface components {
             /** @description Добавлять в уведомление абзац об озвучке (если время известно); отсутствует — не менять. */
             with_dub?: boolean | null;
         };
+        PutSupportStatus: {
+            status: components["schemas"]["SupportStatus"];
+        };
+        PutSupportTopic: {
+            /** Format: int64 */
+            topic_id: number;
+        };
         PutTitleSource: {
             /** @description Код допущенного источника; `null` или пусто — сбросить выбор для этого тайтла (снова действует общий). */
             source?: string | null;
@@ -3957,6 +4288,8 @@ export interface components {
             matched_genres: string[];
             /** @description Из его тегов любимые у пользователя (по его оценкам), самые весомые первыми. */
             matched_tags: components["schemas"]["MatchedTag"][];
+            /** @description Манга: аниме вашего дневника с той же историей (обычно экранизация). */
+            original_of?: string | null;
             /** @description Любимые тайтлы вашего дневника, на которые он больше всего похож (по жанрам и редким тегам); пусто, если похожих нет. */
             similar_to: string[];
             /** @description Краткий сюжет из каталога. */
@@ -4027,6 +4360,8 @@ export interface components {
             subscription_id?: number | null;
         };
         RegisterSelf: {
+            /** @description Включён ли главный миниапп (`has_main_web_app` из getMe). */
+            mini_app?: boolean;
             /** @description Telegram username бота без @ (результат getMe). */
             username: string;
         };
@@ -4091,6 +4426,11 @@ export interface components {
          */
         ScheduleKind: "air_jp" | "dub_ru";
         SearchItem: {
+            /**
+             * Format: int32
+             * @description Глав и томов (только манга).
+             */
+            chapters_total?: number | null;
             /** Format: int32 */
             episodes_aired: number;
             /** Format: int32 */
@@ -4115,6 +4455,8 @@ export interface components {
             /** Format: double */
             score?: number | null;
             /** Format: int32 */
+            volumes_total?: number | null;
+            /** Format: int32 */
             year?: number | null;
         };
         SearchPage: {
@@ -4132,6 +4474,13 @@ export interface components {
         };
         /** @enum {string} */
         SearchStatus: "ok" | "empty" | "unavailable" | "rate_limited";
+        /** @description Глава внутри сезона манхвы; пролог — нулевая. */
+        SeasonPlace: {
+            /** Format: double */
+            chapter: number;
+            /** Format: int32 */
+            season: number;
+        };
         SecretDetails: {
             condition: string;
             replies?: components["schemas"]["Replies"] | null;
@@ -4183,7 +4532,7 @@ export interface components {
         ShelfItem: {
             /** @description SVG в base64 без префикса (у награды с загруженной иконкой только рамка). */
             artwork: string;
-            /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). */
+            /** @description Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). */
             artwork_url?: string | null;
             code: string;
             /** @description Условие награды из правила: у секретной видно владельцу, а у другого человека только если награда есть и у него самого. */
@@ -4242,8 +4591,9 @@ export interface components {
             image_url?: string | null;
             in_diary?: components["schemas"]["Status"] | null;
             kind?: string | null;
+            manga?: components["schemas"]["MangaBrief"] | null;
             names: components["schemas"]["HitName"][];
-            /** @description `anons`, `ongoing`, `released` (если источник сообщил). */
+            /** @description `anons`, `ongoing`, `released`, у манги ещё `paused` и `discontinued` (если источник сообщил). */
             release_status?: string | null;
             /** Format: double */
             score?: number | null;
@@ -4281,6 +4631,7 @@ export interface components {
             image_url?: string | null;
             in_diary?: components["schemas"]["Status"] | null;
             kind?: string | null;
+            manga?: components["schemas"]["MangaBrief"] | null;
             names: components["schemas"]["HitName"][];
             /**
              * @description Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
@@ -4303,6 +4654,8 @@ export interface components {
             code: string;
             /** @description Отдаётся ли адрес изображения (`false` — слой отображения изображения не получает). */
             images: boolean;
+            /** @description Есть ли у источника каталог манги (и включена ли манга). */
+            manga: boolean;
             /** @description Официальное название источника (данные, а не оформление). */
             name: string;
             /**
@@ -4316,8 +4669,12 @@ export interface components {
             store_on_add: boolean;
         };
         SourceList: {
-            /** @description Источник по умолчанию (`null`, если список пуст). */
+            /** @description Источник вышедших глав включён: у манги есть уведомления о новых главах. */
+            chapters: boolean;
+            /** @description Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто. */
             default_source?: string | null;
+            /** @description Манга включена: экраны показывают раздел «Манга». */
+            manga: boolean;
             /** @description Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу). */
             sources: components["schemas"]["SourceInfo"][];
         };
@@ -4338,10 +4695,13 @@ export interface components {
             retry_after_secs?: number | null;
             /** @description Стоит ли повторить запрос позже. */
             retryable: boolean;
+            /** @description Где искали: код источника или `catalog`. С ним запрашивают следующие страницы. */
             source: string;
             status: components["schemas"]["SearchStatus"];
         };
         StartImport: {
+            /** @description Какой список переносить: `anime` (по умолчанию) или `manga` (умеет Shikimori). */
+            media?: components["schemas"]["MediaType"];
             /** @description Источник списка: код включённого провайдера, который умеет читать публичные списки (`shikimori`, `anilist`, `mal`, `kitsu`, `yummyanime`). */
             source: string;
             /** @description Ник пользователя на внешнем сервисе (публичный список). */
@@ -4358,12 +4718,12 @@ export interface components {
             by_status: components["schemas"]["StatusCounts"];
             /**
              * Format: int64
-             * @description Просмотрено серий.
+             * @description Просмотрено серий; у манги — прочитано глав.
              */
             episodes: number;
             /**
              * Format: int64
-             * @description Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога.
+             * @description Примерное время просмотра, минут. Всегда оценка: длительность серии берётся из каталога. У манги всегда ноль: сколько читают главу, источники не знают.
              */
             minutes: number;
             /** @description Всегда `true`: время считается приблизительно. */
@@ -4378,6 +4738,11 @@ export interface components {
              * @description Тайтлов в выборке периода.
              */
             total: number;
+            /**
+             * Format: int64
+             * @description Прочитано томов; только у манги, у аниме поля нет.
+             */
+            volumes?: number | null;
         };
         /**
          * @description Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
@@ -4525,6 +4890,62 @@ export interface components {
              */
             used: number;
         };
+        /** @description Сообщение команды: в каком топике оно написано и на что отвечает. */
+        SupportAnswer: {
+            /** Format: int64 */
+            reply_to?: number | null;
+            /** Format: int64 */
+            topic_id?: number | null;
+        };
+        /** @description Что показать команде в карточке нового топика. */
+        SupportPerson: {
+            /**
+             * Format: int64
+             * @description Сколько записей в дневнике: аниме и манга.
+             */
+            anime: number;
+            /** Format: int64 */
+            manga: number;
+            plan_name: string;
+            /** Format: date-time */
+            since: string;
+        };
+        SupportPost: {
+            /**
+             * Format: int64
+             * @description Копия в топике.
+             */
+            message_id: number;
+            /**
+             * Format: int64
+             * @description Сообщение человека в личке с ботом.
+             */
+            user_message_id: number;
+        };
+        /** @description Кому передать ответ команды. */
+        SupportRecipient: {
+            language: string;
+            /** Format: int64 */
+            telegram_id: number;
+            /**
+             * Format: int64
+             * @description Сообщение человека, на которое отвечают; пусто — ответ не на конкретное сообщение.
+             */
+            user_message_id?: number | null;
+        };
+        /** @enum {string} */
+        SupportState: "started" | "continued" | "spam";
+        /** @enum {string} */
+        SupportStatus: "open" | "closed" | "spam";
+        SupportThread: {
+            person: components["schemas"]["SupportPerson"];
+            state: components["schemas"]["SupportState"];
+            /**
+             * Format: int64
+             * @description Топик человека; пусто — его ещё нет, бот создаёт его и сообщает номер.
+             */
+            topic_id?: number | null;
+        };
         /**
          * @description Пометка карточки.
          * @enum {string}
@@ -4668,10 +5089,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             kind?: string | null;
+            manga?: components["schemas"]["MangaBrief"] | null;
             name: string;
             name_orig: string;
             poster_url?: string | null;
-            /** @description `anons`, `ongoing`, `released`. */
+            /** @description `anons`, `ongoing`, `released`; у манги ещё `paused` и `discontinued`. */
             release_status: string;
             /** Format: double */
             score?: number | null;
@@ -4688,12 +5110,15 @@ export interface components {
             /** @description Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл. */
             dub_subscription_available: boolean;
             entry?: components["schemas"]["EntryData"] | null;
+            invite?: components["schemas"]["MangaInvite"] | null;
             levels: components["schemas"]["TagBadge"][];
             /** @description Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок). */
             tags: components["schemas"]["TagBadge"][];
             title: components["schemas"]["TitleDetails"];
         };
         TitleDetails: {
+            /** @description Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен. */
+            adapted_from?: components["schemas"]["AnimeSource"][];
             /** @description Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает). */
             age_rating?: string | null;
             /** Format: date */
@@ -4722,8 +5147,10 @@ export interface components {
             /** Format: int64 */
             id: number;
             kind?: string | null;
+            latest_chapter?: components["schemas"]["LatestChapter"] | null;
             /** @description Ссылки на страницы тайтла у источников в порядке предпочтения (`CATALOG_LINK_PRIORITY`, исключения `CATALOG_LINK_EXCLUDE`). */
             links: components["schemas"]["TitleLink"][];
+            manga?: components["schemas"]["MangaBrief"] | null;
             name: string;
             name_orig: string;
             /**
@@ -4754,8 +5181,16 @@ export interface components {
             link_id: number;
             /** @description Как человек называется у друзей: его alias, иначе имя из хаба. */
             name: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Серия, у манги — глава.
+             */
             progress: number;
+            /**
+             * Format: int32
+             * @description Прочитано томов; только у манги.
+             */
+            progress_volumes?: number | null;
             /**
              * Format: int32
              * @description Оценка друга: только с уровня `ratings`; иначе поля нет в ответе.
@@ -4783,7 +5218,7 @@ export interface components {
             subscribed: boolean;
             /** Format: int64 */
             title_id: number;
-            /** @description Почему нельзя: `finished` (тайтл завершён) или `not_found`. */
+            /** @description Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`. */
             unavailable_reason?: string | null;
             with_dub: boolean;
         };
@@ -4859,6 +5294,41 @@ export interface components {
         };
         /** @enum {string} */
         Verdict: "approve" | "reject";
+        VisitBody: {
+            /** @description Сайт открыт миниаппом Telegram: в отчётах вместо браузера стоит Telegram. */
+            app?: boolean;
+            events: components["schemas"]["VisitEvent"][];
+            /** @description Метка из ссылки (`?from=`). */
+            from?: string | null;
+            /** @description Откуда пришли (`document.referrer`); сохраняется только имя сайта. */
+            referrer?: string | null;
+        };
+        /** @description Считаем ли посещения этого браузера. */
+        VisitChoice: {
+            counted: boolean;
+            /**
+             * Format: int32
+             * @description Сколько дней хранятся подробности.
+             */
+            keep_days: number;
+            /** @description Куда написать о данных и по любым вопросам: бот хаба, сразу на вводе вопроса. Пусто — поддержка не настроена. */
+            support_url?: string | null;
+        };
+        VisitChoiceBody: {
+            counted: boolean;
+        };
+        /** @description Что случилось на странице. */
+        VisitEvent: {
+            /** @enum {string} */
+            kind: "view";
+            path: string;
+        } | {
+            /** @enum {string} */
+            kind: "time";
+            path: string;
+            /** Format: int32 */
+            seconds: number;
+        };
         /** @description Ссылка записи дневника и вердикт по её сайту. */
         WatchLink: {
             host: string;
@@ -5292,6 +5762,54 @@ export interface operations {
             };
         };
     };
+    miniapp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MiniAppLoginBody"];
+            };
+        };
+        responses: {
+            /** @description Вошли: cookie `__Host-session`, если сессии этого человека ещё не было */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Вход отклонён; `code = login_rejected`, причина в `extra.reason` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_bots: {
         parameters: {
             query?: never;
@@ -5493,8 +6011,11 @@ export interface operations {
     search_source: {
         parameters: {
             query: {
-                /** @description Код источника из `GET /v1/catalog/sources`. `all` зарезервирован и пока отвечает 400. */
-                source: string;
+                /**
+                 * @description Код источника из `GET /v1/catalog/sources` или `catalog` — свой каталог. Не указан — решает API: каталог, а если в нём пусто, источник
+                 *     из настроек пользователя (не выбран — общий); следующие страницы просят с `source` из ответа. `all` зарезервирован и пока отвечает 400.
+                 */
+                source?: string;
                 /** @description Строка поиска, 2..100 символов; русский, английский, ромадзи, японский. */
                 q: string;
                 /** @description Страница с 1 (по умолчанию 1, не больше 10). */
@@ -5506,6 +6027,8 @@ export interface operations {
                  *     (для этого узнаётся состав, до 4 запросов на страницу; результат кешируется). По умолчанию выключено.
                  */
                 group?: boolean;
+                /** @description Раздел: `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). Пока манга выключена, отвечает 404. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -5549,7 +6072,10 @@ export interface operations {
     };
     get_source_title: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path: {
                 /** @description код источника из `GET /v1/catalog/sources` */
@@ -6090,6 +6616,8 @@ export interface operations {
             query?: {
                 /** @description Сколько недель показать (1..53), по умолчанию 18. Окно кончается сегодняшним днём пользователя и начинается с понедельника. */
                 weeks?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -6257,6 +6785,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Размер страницы, 1..50 (по умолчанию 8). */
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -6528,6 +7058,36 @@ export interface operations {
             };
         };
     };
+    mark_known_read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id манги */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Entry"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_watch_link: {
         parameters: {
             query?: never;
@@ -6666,6 +7226,8 @@ export interface operations {
                 status?: components["schemas"]["Status"];
                 /** @description Выбранный жанр: он всегда есть в ответе, даже если у него 0 записей. */
                 genre_id?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -6966,6 +7528,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Размер страницы, 1..50 (по умолчанию 8). */
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -7234,6 +7798,50 @@ export interface operations {
             };
         };
     };
+    answer_manga_invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description id досмотренного аниме */
+                title_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerInvite"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteAnswered"];
+                };
+            };
+            /** @description У аниме нет известного продолжения в манге */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description limit_exceeded: лимит записей манги */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_diary_settings: {
         parameters: {
             query?: never;
@@ -7289,6 +7897,8 @@ export interface operations {
             query?: {
                 /** @description `all` (по умолчанию) или `year`. */
                 period?: components["schemas"]["Period"];
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -7316,7 +7926,10 @@ export interface operations {
     };
     diary_summary: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7985,6 +8598,8 @@ export interface operations {
                 cursor?: string;
                 /** @description Размер страницы, 1..30 (по умолчанию 10). */
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path: {
@@ -8018,6 +8633,8 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                /** @description Раздел: `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path: {
@@ -8082,7 +8699,10 @@ export interface operations {
     };
     get_friend_profile: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path: {
                 /** @description идентификатор связи */
@@ -8501,7 +9121,10 @@ export interface operations {
     };
     get_my_profile: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8563,6 +9186,8 @@ export interface operations {
     get_recommendations: {
         parameters: {
             query?: {
+                /** @description Раздел: аниме (по умолчанию) или манга. У манги нет тегов и настроений: такие фильтры ничего не найдут. */
+                media?: "anime" | "manga";
                 /** @description Год выхода от (включительно). */
                 year_from?: number;
                 /** @description Год выхода до (включительно). */
@@ -8733,6 +9358,8 @@ export interface operations {
     get_continuations: {
         parameters: {
             query?: {
+                /** @description Раздел: аниме (по умолчанию) или манга. */
+                media?: "anime" | "manga";
                 /** @description Сколько продолжений вернуть, 1–50 (по умолчанию 20). */
                 limit?: number;
             };
@@ -8771,7 +9398,10 @@ export interface operations {
     };
     list_recommendation_dismissed: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -8859,7 +9489,10 @@ export interface operations {
     };
     get_recommendation_facets: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `anime` (по умолчанию) или `manga` (манга, манхва, маньхуа, ранобэ). */
+                media?: "anime" | "manga";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -9673,6 +10306,8 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
+                /** @description Раздел адреса; тайтл другого раздела — как отсутствующий */
+                media: "anime" | "manga";
                 /** @description id тайтла в каталоге */
                 id: number;
             };
@@ -9887,6 +10522,87 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_visit_choice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitChoice"];
+                };
+            };
+        };
+    };
+    put_visit_choice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitChoiceBody"];
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    record_visit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitBody"];
+            };
+        };
+        responses: {
+            /** @description Принято (или отброшено) */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10153,6 +10869,210 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    support_recipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportAnswer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportRecipient"];
+                };
+            };
+            /** @description Нужен scope support */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    support_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportThread"];
+                };
+            };
+            /** @description Нужен scope support */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_support_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SupportPost"];
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нужен scope support */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_support_topic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSupportTopic"];
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нужен scope support */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_support_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Топик человека */
+                topic_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutSupportStatus"];
+            };
+        };
+        responses: {
+            /** @description Сохранено */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нужен scope support */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

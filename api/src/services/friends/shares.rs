@@ -56,7 +56,7 @@ fn share_not_found() -> ApiError {
     ApiError::NotFound("share not found".into())
 }
 
-/// Отправить тайтл другу. Только друзьям; тайтл должен быть виден по общему предикату каталога (хентай и скрытые не отправляются, причина не раскрывается).
+/// Отправить тайтл другу. Только друзьям; тайтл должен быть виден по общему предикату каталога (аниме и манга; хентай и скрытые не отправляются, причина не раскрывается).
 pub async fn send(
     db: &PgPool,
     user_id: i64,
@@ -66,7 +66,7 @@ pub async fn send(
     let other = access::require_friend(db, user_id, link_id).await?;
     let visible: bool = sqlx::query_scalar(concat!(
         "select exists (select 1 from catalog.titles t where t.id = $1 and ",
-        visible!("t"),
+        visible_any!("t"),
         ")"
     ))
     .bind(title_id)
@@ -173,7 +173,7 @@ pub async fn incoming(db: &PgPool, user_id: i64) -> Result<Vec<IncomingShare>, A
          join hub.users u on u.id = s.sender_id
          left join friends.settings fs on fs.user_id = s.sender_id
          join catalog.titles t on t.id = s.title_id and ",
-        visible!("t"),
+        visible_any!("t"),
         " where s.recipient_id = $1 and s.state = 'pending' and s.expires_at > now()
            and exists (select 1 from friends.links l where l.user_a = least(s.sender_id, s.recipient_id) and l.user_b = greatest(s.sender_id, s.recipient_id))
          order by s.created_at desc, s.id desc limit 50"
@@ -236,11 +236,13 @@ pub async fn accept(
         CreateEntry {
             title_id: p.title_id,
             status: Some(Status::Planned),
+            progress_volumes: None,
             progress: None,
             rating: None,
             note: None,
         },
         None,
+        0,
     )
     .await
     .map_err(|e| match e {

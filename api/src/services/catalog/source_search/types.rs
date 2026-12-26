@@ -23,14 +23,20 @@ pub struct SourceInfo {
     pub store_on_add: bool,
     /// Размер страницы по умолчанию.
     pub page_size: i64,
+    /// Есть ли у источника каталог манги (и включена ли манга).
+    pub manga: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SourceList {
     /// Источники, доступные пользователю для поиска, в порядке приоритета. Пусто — живого поиска нет (остаётся поиск по каталогу).
     pub sources: Vec<SourceInfo>,
-    /// Источник по умолчанию (`null`, если список пуст).
+    /// Источник по умолчанию: из настроек пользователя, иначе общий (`null`, если список пуст). В него идёт поиск, когда в каталоге пусто.
     pub default_source: Option<String>,
+    /// Манга включена: экраны показывают раздел «Манга».
+    pub manga: bool,
+    /// Источник вышедших глав включён: у манги есть уведомления о новых главах.
+    pub chapters: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -86,6 +92,9 @@ pub struct SourceHit {
     /// Побочная история: спешл, ONA/OVA, пересказ, спин-офф, клип или саундтрек вне основной цепочки продолжений. Заполняется только в составе
     /// франшизы (`source-franchise`); в результатах поиска всегда `false`.
     pub side_story: bool,
+    /// Главы и тома; поля нет — это аниме.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manga: Option<MangaBrief>,
 }
 
 /// Результаты страницы, сгруппированные по франшизам: для режима «по франшизам». Группа — тайтлы страницы с одним `group_key`;
@@ -102,6 +111,8 @@ pub struct FranchiseGroup {
     /// Источник и идентификатор тайтла, по которому открывать франшизу (`GET /v1/catalog/source-franchise`).
     pub source: String,
     pub external_id: String,
+    /// Франшиза каталога, если искали в каталоге: состав открывается по ней.
+    pub franchise_id: Option<i64>,
     /// id тайтла в каталоге, если он там уже есть.
     pub title_id: Option<i64>,
     /// Принадлежность к франшизе неизвестна, пока не запросишь состав: источник не кладёт ключ франшизы в результаты поиска (AniLiberty),
@@ -111,6 +122,7 @@ pub struct FranchiseGroup {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SourceSearchPage {
+    /// Где искали: код источника или `catalog`. С ним запрашивают следующие страницы.
     pub source: String,
     pub status: SearchStatus,
     /// Стоит ли повторить запрос позже.
@@ -128,11 +140,28 @@ pub struct SourceSearchPage {
 }
 
 pub struct Request<'a> {
-    pub source: &'a str,
+    /// `None` — решает API.
+    pub source: Option<&'a str>,
     pub query: &'a str,
     pub page: Option<i64>,
     pub limit: Option<i64>,
     /// Режим «по франшизам»: у источника, не называющего франшизу в результатах поиска, строки одной франшизы склеиваются, узнав её состав
     /// (не больше [`RESOLVE_LOOKUPS`] запросов состава на страницу, кеш Redis).
     pub group_franchises: bool,
+    /// Аниме или манга.
+    pub media: MediaType,
+}
+
+impl Request<'_> {
+    /// Страница и её размер.
+    pub(super) fn window(&self) -> Result<(i64, i64), ApiError> {
+        let page = self.page.unwrap_or(1);
+        let limit = self.limit.unwrap_or(DEFAULT_PAGE_SIZE);
+        if !(1..=MAX_PAGE).contains(&page) || !(1..=MAX_PAGE_SIZE).contains(&limit) {
+            return Err(ApiError::invalid(format!(
+                "page must be 1..{MAX_PAGE} and limit 1..{MAX_PAGE_SIZE}"
+            )));
+        }
+        Ok((page, limit))
+    }
 }

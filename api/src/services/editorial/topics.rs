@@ -15,10 +15,13 @@ const MEMORY: i64 = 200;
 const ALIKE: f32 = 0.55;
 
 /// Рубрики, у которых есть запас тем.
-const RUBRICS: [EditorialRubric; 3] = [
+const RUBRICS: [EditorialRubric; 6] = [
     EditorialRubric::Thoughts,
     EditorialRubric::Microscope,
     EditorialRubric::Details,
+    EditorialRubric::MangaThoughts,
+    EditorialRubric::MangaMicroscope,
+    EditorialRubric::MangaDetails,
 ];
 
 fn thoughts() -> EditorialRubric {
@@ -63,8 +66,7 @@ struct Idea {
     options: Vec<String>,
 }
 
-const BRIEF: &str = "Ты — редактор телеграм-канала об аниме. Предложи темы для рубрики «Мысли вслух»: ведущий с характером рассуждает на тему, \
-а читатели голосуют в опросе. Хорошая тема — спорный, но безобидный вопрос о зрительских привычках, вкусах, жанрах, приёмах и штампах: \
+const BRIEF: &str = "Ты — редактор телеграм-канала об аниме. Предложи темы для рубрики «Мысли вслух»: ведущий с характером спорит на тему вслух, а читатели голосуют в опросе. Хорошая тема — спорный, но безобидный вопрос о зрительских привычках, вкусах, жанрах, приёмах и штампах: \
 у каждого есть своё мнение, и ответить можно, не зная конкретного тайтла. Плохие темы: политика, религия, реальные люди и студии, 18+, \
 вражда между фанатами, пиратство, вопросы с правильным ответом, оценка чужой внешности. Не приводи факты, цифры, даты и названия. \
 Вопрос — до ста двадцати знаков. Угол — одно-два предложения: в чём спор и что можно сказать за каждую сторону. \
@@ -187,7 +189,7 @@ pub(super) async fn next(
         " from hub.editorial_topics where rubric=$1 and post_id is null
         and (state='approved' or ($2 and state='proposed'))
         and (title_id is null or exists(select from catalog.titles t where t.id=title_id and ",
-        visible!("t"),
+        visible_any!("t"),
         ")) order by state='approved' desc,id limit 1"
     ))
     .bind(rubric)
@@ -347,15 +349,15 @@ pub async fn replenish(db: &PgPool, llm: &Llm, research: &Research) -> anyhow::R
             continue;
         };
         let mut progress = Progress::start(db, rubric).await?;
-        let done = match (claim, rubric) {
-            (Err(missing), _) => Err(missing.into()),
-            (Ok(claim), EditorialRubric::Microscope) => {
-                research::microscope(db, &claim, research, &mut progress).await
+        let done = match claim {
+            Err(missing) => Err(missing.into()),
+            Ok(claim) if rubric.is(EditorialRubric::Microscope) => {
+                research::microscope(db, rubric, &claim, research, &mut progress).await
             }
-            (Ok(claim), EditorialRubric::Details) => {
-                research::details(db, &claim, research, &mut progress).await
+            Ok(claim) if rubric.is(EditorialRubric::Details) => {
+                research::details(db, rubric, &claim, research, &mut progress).await
             }
-            (Ok(claim), _) => propose_thoughts(db, &claim, &mut progress).await,
+            Ok(claim) => propose_thoughts(db, rubric, &claim, &mut progress).await,
         };
         if let Err(err) = &done {
             tracing::warn!(rubric=rubric.code(),error=%err,"editorial topics are not replenished");
@@ -375,11 +377,15 @@ pub async fn replenish(db: &PgPool, llm: &Llm, research: &Research) -> anyhow::R
 
 async fn propose_thoughts(
     db: &PgPool,
+    rubric: EditorialRubric,
     claim: &Claim,
     progress: &mut Progress<'_>,
 ) -> anyhow::Result<()> {
-    let known = known(db, EditorialRubric::Thoughts).await?;
-    let system = vec![BRIEF.into(), claim.prompt.clone()];
+    let known = known(db, rubric).await?;
+    let system = vec![
+        rubric.channel().pick(BRIEF, manga_tasks::THOUGHTS).into(),
+        claim.prompt.clone(),
+    ];
     let text = brief(claim.want, &known);
     let answer =
         channel_voice::ask_within(research::PATIENCE, &claim.llm, &claim.model, system, text)
@@ -392,12 +398,12 @@ async fn propose_thoughts(
         if missing <= 0 {
             break;
         }
-        if repeated(&mut tx, EditorialRubric::Thoughts, &idea.question).await? {
+        if repeated(&mut tx, rubric, &idea.question).await? {
             tracing::info!(question = %idea.question, "editorial topic is a repeat");
             continue;
         }
         let topic = NewTopic {
-            rubric: EditorialRubric::Thoughts,
+            rubric,
             question: idea.question,
             angle: idea.angle,
             options: idea.options,

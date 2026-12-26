@@ -14,10 +14,44 @@ import (
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
 
+// notifySubject — тайтл, о котором меню уведомлений.
+type notifySubject struct {
+	Name   string
+	Media  apiclient.MediaType
+	Latest *apiclient.LatestChapter
+}
+
+// chapterMenuView — то же меню у манги: выбирать нечего, кроме «сообщать или нет». Глава приходит, когда уже вышла, поэтому времени «за N минут» нет.
+func chapterMenuView(lang string, of notifySubject, st *apiclient.TitleNotify, id, back string) View {
+	t := kvTable{Head: i18n.T(lang, "diary.notify_title", "name", spa.Truncate(of.Name, 80))}
+	state := toggleIcon(st.Subscribed)
+	if !st.Available {
+		state = i18n.T(lang, "diary.notify_chapters_none")
+		if st.UnavailableReason != nil && *st.UnavailableReason == "finished" {
+			state = i18n.T(lang, "diary.notify_row_finished_manga")
+		}
+	}
+	t.Add(i18n.T(lang, "diary.notify_row_series_manga"), state)
+	if of.Latest != nil {
+		t.Add(i18n.T(lang, "diary.notify_row_latest"), dubEpisode(of.Latest.Number)+" · "+of.Latest.At.Format("02.01.2006"))
+	}
+	note := i18n.T(lang, "diary.notify_chapters_note")
+	v := View{Text: spa.FitText(t.Text()+"\n\n"+note, maxText), Rich: t.Rich() + spa.RichParagraph(note)}
+	// отключить можно и тогда, когда подписаться заново уже нельзя
+	if st.Available || st.Subscribed {
+		v.Rows = append(v.Rows, row(toggleButton(i18n.T(lang, "diary.btn_notify_series_manga"), st.Subscribed,
+			cbData(actNotifySet, id, "1", back), cbData(actNotifySet, id, "0", back))))
+	}
+	return v
+}
+
 // notifyMenuView — меню уведомлений тайтла: таблица «что включено» (у строки свой эмодзи, состояние — эмодзи выключателя) и под ней
 // выключатели тех же настроек и выбор времени.
-func notifyMenuView(lang, name string, st *apiclient.TitleNotify, id, back string) View {
-	t := kvTable{Head: i18n.T(lang, "diary.notify_title", "name", spa.Truncate(name, 80))}
+func notifyMenuView(lang string, of notifySubject, st *apiclient.TitleNotify, id, back string) View {
+	if of.Media == manga {
+		return chapterMenuView(lang, of, st, id, back)
+	}
+	t := kvTable{Head: i18n.T(lang, "diary.notify_title", "name", spa.Truncate(of.Name, 80))}
 	series := toggleIcon(st.Subscribed)
 	if !st.Available {
 		series = i18n.T(lang, "diary.notify_row_finished")
@@ -84,7 +118,7 @@ func clockText(lang string, at time.Time, tz string, now time.Time) string {
 func seriesText(lang string, d notifyData) string {
 	eps := d.Episodes
 	if len(eps) < 2 {
-		return i18n.T(lang, "diary.notify_series_one", "n", dubEpisode(d.Episode))
+		return words(lang, d.Media, "diary.notify_series_one", "n", dubEpisode(d.Episode))
 	}
 	sorted := append([]float64(nil), eps...)
 	sort.Float64s(sorted)
@@ -105,7 +139,7 @@ func seriesText(lang string, d notifyData) string {
 		}
 		n = strings.Join(parts, ", ")
 	}
-	return i18n.T(lang, "diary.notify_series_many", "n", n)
+	return words(lang, d.Media, "diary.notify_series_many", "n", n)
 }
 
 func releaseNotifyView(d notifyData, now time.Time) View {
@@ -119,7 +153,7 @@ func releaseNotifyView(d notifyData, now time.Time) View {
 	if d.Phase == "released" {
 		key = "diary.notify_released_"
 	}
-	text := i18n.T(lang, key+strconv.Itoa(variant), args...)
+	text := words(lang, d.Media, key+strconv.Itoa(variant), args...)
 	if d.IsFinal {
 		text += "\n" + i18n.T(lang, "diary.notify_final")
 	}
@@ -147,7 +181,7 @@ func reminderView(d notifyData) View {
 	}
 	delivery, title := strconv.FormatInt(d.DeliveryID, 10), strconv.FormatInt(d.TitleID, 10)
 	return View{
-		Text: i18n.T(lang, "diary.notify_reminder", "name", spa.Truncate(d.Name, 80), "episode", dubEpisode(d.Episode)),
+		Text: words(lang, d.Media, "diary.notify_reminder", "name", spa.Truncate(d.Name, 80), "episode", dubEpisode(d.Episode)),
 		Rows: [][]Button{row(btn(i18n.T(lang, "diary.btn_notify_open"), actNotifyOpen, delivery, title))},
 	}
 }

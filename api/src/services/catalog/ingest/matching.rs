@@ -26,7 +26,7 @@ pub(super) async fn resolve_title(
         "select title_id from catalog.match_overrides where kind = 'pin' and provider = $1 and media_type = $2 and external_id = $3",
     )
     .bind(provider)
-    .bind(MEDIA)
+    .bind(rec.media.as_str())
     .bind(ext)
     .fetch_optional(&mut *tx)
     .await?;
@@ -34,7 +34,7 @@ pub(super) async fn resolve_title(
         "select title_id from catalog.title_external_ids where provider = $1 and media_type = $2 and external_id = $3",
     )
     .bind(provider)
-    .bind(MEDIA)
+    .bind(rec.media.as_str())
     .bind(ext)
     .fetch_optional(&mut *tx)
     .await?;
@@ -46,8 +46,7 @@ pub(super) async fn resolve_title(
         if !others.is_empty() {
             quarantine(
                 &mut *tx,
-                provider,
-                ext,
+                rec.into(),
                 QuarantineKind::IdConflict,
                 "cross id points to another title; kept the existing mapping",
                 title_refs(&others),
@@ -145,7 +144,7 @@ async fn cross_candidates(tx: &mut PgConnection, rec: &SourceTitle) -> Result<Ve
     )
     .bind(&providers)
     .bind(&ids)
-    .bind(MEDIA)
+    .bind(rec.media.as_str())
     .bind(&rec.provider)
     .bind(&rec.external_id)
     .fetch_all(&mut *tx)
@@ -209,16 +208,7 @@ async fn parked(
     candidates: Value,
     payload: &Value,
 ) -> Result<Resolution> {
-    let outcome = quarantined(
-        &mut *tx,
-        &rec.provider,
-        &rec.external_id,
-        kind,
-        detail,
-        candidates,
-        payload,
-    )
-    .await?;
+    let outcome = quarantined(&mut *tx, rec.into(), kind, detail, candidates, payload).await?;
     Ok(Resolution::Parked(outcome))
 }
 

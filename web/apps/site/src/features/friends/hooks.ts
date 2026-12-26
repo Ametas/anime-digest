@@ -1,5 +1,8 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { refreshAfterSource } from '../diary/hooks';
+import { type Media, mediaQuery } from '../media/model';
+import type { InviteTargets } from './model';
 
 const KEY = ['friends'] as const;
 
@@ -41,14 +44,15 @@ export function useFriend(linkId: number) {
 
 const PAGE = 20;
 
-/** Дневник друга по выданному им уровню: страницы по курсору, фильтр по статусу. Не кешируется: отзыв доступа действует сразу. */
-export function useFriendDiary(linkId: number, status: Status | null) {
+/** Раздел дневника друга по выданному им уровню: страницы по курсору, фильтр по статусу. Не кешируется: отзыв доступа действует сразу. */
+export function useFriendDiary(linkId: number, media: Media, status: Status | null) {
   return useInfiniteQuery({
-    queryKey: [...KEY, 'diary', linkId, status],
+    queryKey: [...KEY, 'diary', linkId, media, status],
     initialPageParam: null as string | null,
-    queryFn: async ({ pageParam }) =>
+    queryFn: async ({ pageParam, signal }) =>
       (await createSiteClient().GET('/v1/me/friends/{link_id}/diary', {
-        params: { path: { link_id: linkId }, query: { status: status ?? undefined, cursor: pageParam ?? undefined, limit: PAGE } },
+        params: { path: { link_id: linkId }, query: { media: mediaQuery(media), status: status ?? undefined, cursor: pageParam ?? undefined, limit: PAGE } },
+        signal,
       })).data!,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     placeholderData: keepPreviousData,
@@ -158,12 +162,49 @@ export function useAcceptInvite() {
   });
 }
 
-/** Ссылка бота дневника для приглашений (`https://t.me/<бот>?start=inv_<код>`): имя бота берётся из списка ботов; нет ссылки — показываем код. */
-export function useDiaryBotUrl() {
-  return useQuery({
-    queryKey: [...KEY, 'bot-url'],
-    queryFn: async () => (await createSiteClient().GET('/v1/bots')).data!,
-    select: (bots) => bots.find((b) => b.code === 'diary')?.url ?? null,
-    staleTime: Infinity,
+/** Посоветовать тайтл другу. `created: false` — такая рекомендация уже ждёт ответа, лимит не тратится. */
+export function useSendShare(titleId: number) {
+  return useMutation({
+    mutationFn: async (linkId: number) => (await createSiteClient().POST('/v1/me/friends/{link_id}/shares', { params: { path: { link_id: linkId } }, body: { title_id: titleId } })).data!,
   });
+}
+
+/** Что советуют мне друзья и ещё ждёт ответа. */
+export function useIncomingShares() {
+  return useQuery({
+    queryKey: [...KEY, 'shares'],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/friends/shares', { signal })).data!,
+  });
+}
+
+/** Ответ на рекомендацию: взять в дневник («в планах») или убрать. Отправитель об отказе не узнаёт. */
+export function useAnswerShare() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, accept }: { id: number; accept: boolean }) => {
+      const params = { params: { path: { id } } };
+      if (accept) await createSiteClient().POST('/v1/me/friends/shares/{id}/accept', params);
+      else await createSiteClient().POST('/v1/me/friends/shares/{id}/decline', params);
+    },
+    onSuccess: (_, { accept }) => {
+      if (accept) void refreshAfterSource(queryClient);
+      return queryClient.invalidateQueries({ queryKey: [...KEY, 'shares'] });
+    },
+  });
+}
+
+const bots = {
+  queryKey: [...KEY, 'bots'],
+  queryFn: async () => (await createSiteClient().GET('/v1/bots')).data!,
+  staleTime: Infinity,
+};
+
+/** Адрес бота дневника: он присылает уведомления. */
+export function useDiaryBotUrl() {
+  return useQuery({ ...bots, select: (list) => list.find((b) => b.code === 'diary')?.url ?? null });
+}
+
+/** Куда вести по приглашению в друзья. */
+export function useInviteTargets() {
+  return useQuery({ ...bots, select: (list): InviteTargets => ({ app: list.find((b) => b.code === 'hub')?.app_url, bot: list.find((b) => b.code === 'diary')?.url }) });
 }

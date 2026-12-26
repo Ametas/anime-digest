@@ -21,9 +21,9 @@ func (b *Bot) openLoneTitle(ctx context.Context, s *botmw.Session, cur msgRef, r
 		if h.TitleId != nil {
 			return b.showCard(ctx, s, cur, *h.TitleId, back, cardOpts{}), true
 		}
-		return b.showSourceCard(ctx, s, cur, h.Source, h.ExternalId, back), true
+		return b.showSourceCard(ctx, s, cur, anime, h.Source, h.ExternalId, back), true
 	}
-	return b.showSourceCard(ctx, s, cur, source, ext, back), true
+	return b.showSourceCard(ctx, s, cur, anime, source, ext, back), true
 }
 
 // startFranchise — общее начало экранов франшизы из поиска: проверка кнопки, страница ожидания, список источников и страница состава.

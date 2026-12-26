@@ -79,7 +79,7 @@
 /* на узком экране меню приложения (Rail) лежит внизу поверх страницы: поле ввода держим над ним (отступ меню + его высота) */
 @media (max-width: 45rem) {
   .chat { min-height: calc(100dvh - 12rem - 5rem); margin-bottom: -30px; }
-  .composer { bottom: calc(max(12px, env(safe-area-inset-bottom, 0px)) + 4.25rem); }
+  .composer { bottom: calc(max(12px, var(--safe-bottom)) + 4.25rem); }
   /* между полем и меню лента не просвечивает */
   .composer::after { content: ''; position: absolute; inset: 100% 0 auto; height: 6rem; background: var(--bg); }
 }

@@ -14,7 +14,7 @@ const MIN_SIDE: u32 = 512;
 const MAX_SIDE: u32 = 4096;
 
 /// Уровни разрешения готовой иконки: `(сторона, PNG)`.
-type Levels = Vec<(u32, Vec<u8>)>;
+pub(super) type Levels = Vec<(u32, Vec<u8>)>;
 
 /// Нарезка исходной картинки: сторона исходника и PNG по уровням не больше неё.
 pub fn slice(bytes: &[u8]) -> Result<(u32, Levels), ApiError> {
@@ -74,14 +74,37 @@ pub struct IconInfo {
 pub async fn store(db: &PgPool, actor: &str, bytes: &[u8]) -> Result<IconInfo, ApiError> {
     let (width, levels) = slice(bytes)?;
     let mut tx = db.begin().await?;
-    let id: Uuid = sqlx::query_scalar(
-        "insert into diary.achievement_icons (width, created_by) values ($1, $2) returning id",
+    let id = Uuid::new_v4();
+    insert(&mut tx, id, actor, width, &levels).await?;
+    tx.commit().await?;
+    Ok(IconInfo {
+        id,
+        width: width as i32,
+        levels: levels.len(),
+    })
+}
+
+/// Записывает иконку и её уровни; `false` — такая уже есть.
+pub(super) async fn insert(
+    tx: &mut sqlx::PgConnection,
+    id: Uuid,
+    actor: &str,
+    width: u32,
+    levels: &Levels,
+) -> Result<bool, ApiError> {
+    let added = sqlx::query(
+        "insert into diary.achievement_icons (id, width, created_by) values ($1, $2, $3) on conflict (id) do nothing",
     )
+    .bind(id)
     .bind(width as i32)
     .bind(actor)
-    .fetch_one(&mut *tx)
-    .await?;
-    for (size, png) in &levels {
+    .execute(&mut *tx)
+    .await?
+    .rows_affected();
+    if added == 0 {
+        return Ok(false);
+    }
+    for (size, png) in levels {
         sqlx::query(
             "insert into diary.achievement_icon_levels (icon_id, size, png) values ($1, $2, $3)",
         )
@@ -91,12 +114,7 @@ pub async fn store(db: &PgPool, actor: &str, bytes: &[u8]) -> Result<IconInfo, A
         .execute(&mut *tx)
         .await?;
     }
-    tx.commit().await?;
-    Ok(IconInfo {
-        id,
-        width: width as i32,
-        levels: levels.len(),
-    })
+    Ok(true)
 }
 
 /// Уровень не меньше запрошенного (иначе самый большой из имеющихся). Иконка, не привязанная ни к одному включённому правилу, не отдаётся.

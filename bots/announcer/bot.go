@@ -46,7 +46,7 @@ type HubAPI interface {
 func build(rt *botrun.Runtime) (*botrun.App, error) {
 	b := &Bot{
 		api: rt.API,
-		mw:  botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log}),
+		mw:  botmw.New(botmw.Config{API: rt.API, BotCode: rt.Cfg.Name, Log: rt.Log, Groups: true}),
 		log: rt.Log,
 	}
 	app := &botrun.App{Options: b.options, Events: b.handleEvent, Unlisted: true}

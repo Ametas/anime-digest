@@ -66,6 +66,24 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0082_site_guard` | `arena.site_guard` (одна строка, `id = 1`) — модель, которая проверяет вопросы в чате маскота; нет строки — выбирается сама, `model` пуст — проверка выключена |
 | `0083_mascot_favorites` | `diary.mascot_picks` (что маскот посоветовал человеку в чате), вид правила `mascot_favorite` и 13 наград «Любимец маскота» |
 | `0084_secret_favorites` | `achievement_rules.secret` (секретность — настройка правила), вид `awards` (собрать награды), «Любимец редакции» |
+| `0085_site_visits` | посещения сайта: `hub.site_visits`, `hub.site_hits`, `hub.site_daily` (ниже) |
+| `0086_bot_mini_app` | `hub.bots.mini_app` — включён ли у бота главный миниапп |
+| `0087_manga` | манга: `titles.chapters_total` и `volumes_total`, статусы выхода `paused` и `discontinued`, `entries.progress_volumes`, событие `volumes`, лимит `diary.max_manga_entries` (500 на Free) |
+| `0088_manga_import` | импорт списка манги: раздел задачи `import_jobs.media_type`, прочитанные тома `import_items.progress_volumes` |
+| `0089_import_for_everyone` | импорт списка открыт на бесплатном тарифе |
+| `0090_not_adult_by_mistake` | перепроверка аниме, скрытых только отметкой `isCensored` без других признаков 18+ («Тетрадь смерти») |
+| `0091_adult_by_genres` | перепроверка аниме и манги, скрытых без взрослого жанра и рейтинга `rx`: 18+ теперь решают жанры |
+| `0092_erotica_up_to_r_plus` | жанр Erotica больше не 18+ у аниме с рейтингом до R+: перепроверка скрытых тайтлов |
+| `0093_manga_series` | подбор манги: `catalog.titles.series_key` — слаг истории у Shikimori, общий с франшизой аниме (`story_of!`); у аниме пусто, во франшизы манга по-прежнему не входит |
+| `0094_manga_sequels` | продолжения манги: `catalog.manga_sequels` (манга → номер следующей части у Shikimori и когда его запрашивали) и view `catalog.v_manga_sequels` (пары, где обе части есть в каталоге); каскадом от `catalog.titles` |
+| `0095_chapter_releases` | вышедшие главы: источник `mangaupdates`, вид события `chapter_en` в `catalog.schedule_events`, `catalog.chapter_lookups` (когда искали серию по названию и загружали прошлые главы); каскадом от `catalog.titles` |
+| `0096_support` | первая версия поддержки (обращения в канале), заменена в `0097` |
+| `0097_support_topics` | поддержка в топиках: `hub.support_threads` (топик человека в группе команды и состояние `open`/`closed`/`spam`) и `hub.support_posts` (копия в топике → сообщение человека). Текста переписки нет, каскад от пользователя. Подробнее — [docs/support.md](../docs/support.md) |
+| `0098_anime_manga_links` | связь аниме с мангой: `catalog.anime_sources` (номера первоисточников у Shikimori) и представление `v_anime_sources`, `catalog.titles.origin` (откуда сюжет), `catalog.anime_coverage` (заметки MangaUpdates о главах, которые рассказало аниме). Подробнее — [docs/manga/anime-link.md](../docs/manga/anime-link.md) |
+| `0099_manga_invite` | приглашение в мангу: `diary.entries.known_chapters` (сколько первых глав знакомы только по аниме, в прочитанные не входят) и `diary.manga_invites_declined` (кто ответил «Не сейчас»). Подробнее — [docs/manga/anime-link.md](../docs/manga/anime-link.md) |
+| `0100_manga_channel` | рубрики канала манги в `hub.editorial_rubrics` (`manga_*`); «Свой пост» обоих каналов не ограничен одним в день. Подробнее — [docs/manga/channel.md](../docs/manga/channel.md) |
+| `0101_manga_channel_rubrics` | остальные рубрики канала манги (`manga_details`, `manga_thoughts`, `manga_microscope`, `manga_recap`, `manga_news`) с моделями одноимённых рубрик аниме; `hub.editorial_news.media_type` — о чём новость |
+| `0102_manga_seasons` | `catalog.anime_coverage.status` — состояние манги у MangaUpdates дословно: по нему главы, посчитанные внутри сезонов манхвы, переводятся в общий счёт |
 
 ## Запуск и проверка
 
@@ -147,6 +165,8 @@ erDiagram
 
 `hub.outbox`, `hub.audit_log` и `hub.csp_reports` (сводка отчётов CSP браузеров по сигнатурам, без данных пользователей; миграция 0055) связей не имеют намеренно.
 
+**Посещения сайта** (миграция 0085, `docs/analytics.md`): `hub.site_visits` принадлежит либо пользователю (каскад при удалении), либо гостю со случайным номером, `hub.site_hits` хранит события внутри визита (каскад от визита, тайтл при удалении обнуляется), `hub.site_daily` хранит дневные счётчики без людей и связей не имеет.
+
 ## Каскады
 
 | Удаляем | Зависимая таблица | Поведение |
@@ -154,6 +174,7 @@ erDiagram
 | `hub.users` | `identities`, `user_settings`, `user_bots`, `billing.subscriptions`, `billing.user_feature_overrides`, `billing.usage_counters`, `diary.entries`, `diary.events`, `diary.settings`, `diary.import_jobs` | **CASCADE** |
 | `hub.users` | `billing.payments.user_id` | **SET NULL** (финансовая история остаётся обезличенно) |
 | `hub.users` | `hub.users.referred_by` | **SET NULL** |
+| `hub.users` | `hub.site_visits` → `hub.site_hits` | CASCADE (история посещений) |
 | `billing.subscriptions` | `billing.payments.subscription_id` | **SET NULL** |
 | `catalog.titles` | `diary.entries`, `diary.events` | **RESTRICT** (тайтл с записями удалить нельзя) |
 | `catalog.titles` | `title_names`, `title_genres` | CASCADE (внутренности каталога) |
@@ -315,7 +336,7 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 | уникальный индекс `import_jobs_one_active_per_user` (`where status in ('queued','running')`) | не больше одной активной задачи импорта на пользователя (и на уровне БД) |
 | `diary.import_items (job_id, shikimori_id, status, progress, rating, note, state)` | снимок списка пользователя: обработка пачками и возобновление без дублей |
 
-**Видимость тайтлов.** `is_adult`, `is_hidden` и `synced_at is not null` вместе определяют, виден ли тайтл; этот предикат (`visible!` в Rust) обязан стоять во всех запросах
+**Видимость тайтлов.** `media_type`, `is_adult`, `is_hidden` и `synced_at is not null` вместе определяют, виден ли тайтл; этот предикат (`visible!` в Rust) обязан стоять во всех запросах
 каталога, дневника, статистики и импорта. Тайтл без деталей (`synced_at is null`) невидим, пока воркер не проверил рейтинг и жанры.
 
 **Лимит записей.** `billing.usage_counters` (`diary.max_entries`, период `none`) меняется в той же транзакции, что `diary.entries`: создание и импорт тратят, удаление
@@ -348,7 +369,7 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 **Повторный прогон и восстановление.** Файл идемпотентен (проверено тестами `migrations_are_idempotent` и `catalog_providers_migration_keeps_ids_links_and_data`). При ошибке транзакция откатывается целиком, база остаётся в состоянии `0009`;
 прежние столбцы `titles` не удалялись, поэтому прежний код продолжает работать. При неудаче уже применённой миграции — восстановление из ночного дампа (`backup`).
 
-**Видимость и 18+** по-прежнему определяют `is_adult`, `is_hidden` и `synced_at is not null` (предикат `visible!`); `is_adult` теперь считается при слиянии: тайтл скрыт, если за 18+ проголосовал любой источник (кроме AniLiberty: его флаг `R18_PLUS` не голос, `merge::adult_vote`).
+**Видимость и 18+** по-прежнему определяют `is_adult`, `is_hidden` и `synced_at is not null` (предикат `visible!`; с 25.12.2026 он пропускает только `media_type = 'anime'`, манга просит о себе явно); `is_adult` теперь считается при слиянии: тайтл скрыт, если за 18+ проголосовал любой источник (кроме AniLiberty: его флаг `R18_PLUS` не голос, `merge::adult_vote`).
 
 ## Решить до запуска
 
@@ -360,7 +381,7 @@ for update skip locked limit N`, затем `update ... set published_at = now()
 | Лимит `diary.max_entries` на Pro | безлимит | `plan_features` |
 | Цена Pro | 299 Stars | `plans.price_stars` |
 | Период Pro | 30 дней | `plans.period_days` |
-| Импорт `diary.import` на Free | выключен (в ТЗ не задан) | `plan_features` |
+| Импорт `diary.import` на Free | открыт (решение владельца 25.12.2026, миграция 0089) | `plan_features` |
 
 Прочие открытые вопросы:
 

@@ -145,10 +145,18 @@ func (d digestTransport) sendPoll(ctx context.Context, tg *bot.Bot, post *bot.Se
 // Закрывает опрос и передаёт голоса. Telegram отдаёт итог закрытия один раз, поэтому до подтверждения API храним его в Redis.
 func (d digestTransport) closePoll(ctx context.Context, tg *bot.Bot, data string) error {
 	var p struct {
-		ID     int64 `json:"id"`
-		PollID int   `json:"poll_id"`
+		ID      int64 `json:"id"`
+		PollID  int   `json:"poll_id"`
+		Channel int64 `json:"channel"`
 	}
-	if err := json.Unmarshal([]byte(data), &p); err != nil || p.ID <= 0 || p.PollID <= 0 || d.channel >= 0 {
+	err := json.Unmarshal([]byte(data), &p)
+	// опрос закрываем там, где он вышел; без адреса — в основном канале, как до появления второго
+	for _, c := range d.each() {
+		if p.Channel != 0 && c.channel == p.Channel {
+			d = c
+		}
+	}
+	if err != nil || p.ID <= 0 || p.PollID <= 0 || d.channel >= 0 || (p.Channel != 0 && p.Channel != d.channel) {
 		d.log.Error("editorial poll event", "data", data, "err", err)
 		return nil
 	}
@@ -173,6 +181,6 @@ func (d digestTransport) closePoll(ctx context.Context, tg *bot.Bot, data string
 			d.log.Error("editorial votes cache", "id", p.ID, "err", err)
 		}
 	}
-	_, err := d.api.EditorialVotes(ctx, apiclient.EditorialVotes{Channel: d.channel, Id: p.ID, Votes: votes})
+	_, err = d.api.EditorialVotes(ctx, apiclient.EditorialVotes{Channel: d.channel, Id: p.ID, Votes: votes})
 	return err
 }

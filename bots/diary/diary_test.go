@@ -42,7 +42,7 @@ func TestSearchFlowEditsTheSameMessageAndTidiesTheUsersText(t *testing.T) {
 		t.Errorf("результаты правят то же сообщение, а не шлют новое: %+v", b.tg.sent)
 	}
 	// приглашение → «Ищу…» → результаты: всё правки одного сообщения
-	if len(b.tg.edits) != 3 || b.tg.edits[1].MessageID != 50 || !strings.Contains(b.tg.edits[1].Text, "Ищу «атака титонов»") ||
+	if len(b.tg.edits) != 3 || b.tg.edits[1].MessageID != 50 || !strings.Contains(b.tg.edits[1].Text, "Ищу…") ||
 		b.tg.edits[2].MessageID != 50 || !strings.Contains(b.tg.edits[2].Text, "атака титонов") || strings.Contains(b.tg.edits[2].Text, "Результаты") {
 		t.Fatalf("экран ожидания и результаты: %+v", b.tg.edits)
 	}
@@ -93,7 +93,7 @@ func TestSearchTooShortAndApiErrorsAreFriendly(t *testing.T) {
 	b2.api.searchErr = errNet
 	b2.say("наруто")
 	got := b2.tg.shownText()
-	if !strings.Contains(got, "Не получилось") || strings.Contains(got, "10.0.0.1") || strings.Contains(got, "refused") {
+	if !strings.Contains(got, "Поиск сейчас недоступен") || strings.Contains(got, "10.0.0.1") || strings.Contains(got, "refused") {
 		t.Errorf("ошибка без технических деталей: %q", got)
 	}
 }
@@ -777,7 +777,7 @@ func TestWaitingScreenIsShownBeforeTheSearchRequestStarts(t *testing.T) {
 		}
 	}
 	b.say("solo leveling")
-	if len(atCall) != 1 || !strings.Contains(atCall[0], "Ищу «solo leveling»") {
+	if len(atCall) != 1 || !strings.Contains(atCall[0], "Ищу…") {
 		t.Fatalf("к моменту запроса в API на экране уже «Ищу…»: %q", atCall)
 	}
 	if last := b.tg.edits[len(b.tg.edits)-1]; !strings.Contains(last.Text, "solo leveling") || strings.Contains(last.Text, "Ищу") {

@@ -75,6 +75,18 @@ describe('теги каталога в админке', () => {
     await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/tags/batch')?.body).toEqual({ model: 'claude-sonnet-5-5', effort: 'low', limit: null, vocab_version: 'v3', sample_heads: 1000 }));
   });
 
+  it('раздел «Манга» идёт и в оценку, и в запуск', async () => {
+    const calls = api();
+    await renderApp(<TagsScreen />);
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Раздел' }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Манга' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Оценить' }));
+    await screen.findByText(/В разметку уйдёт 3 из 3/);
+    expect(calls.find((c) => c.path === '/v1/admin/tags/batch/preview')?.query).toBe('?model=claude-sonnet-5-5&media=manga');
+    await userEvent.click(screen.getByRole('button', { name: 'Запустить (3)' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/admin/tags/batch')?.body).toEqual({ model: 'claude-sonnet-5-5', effort: 'low', limit: null, media: 'manga' }));
+  });
+
   it('ручной пилот: инструкция, порция карточек и внесение ответа модели', async () => {
     const calls = api();
     await renderApp(<TagsScreen />);

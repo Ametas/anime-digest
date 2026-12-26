@@ -10,7 +10,10 @@ use uuid::Uuid;
 use super::{Status, import_file, import_snapshot};
 use crate::{
     error::ApiError,
-    services::{entitlements, providers::Registry},
+    services::{
+        entitlements,
+        providers::{MediaType, Provider, Registry},
+    },
 };
 
 pub const IMPORT_FEATURE: &str = "diary.import";
@@ -27,12 +30,18 @@ pub struct StartImport {
     pub source: String,
     /// Ник пользователя на внешнем сервисе (публичный список).
     pub username: String,
+    /// Какой список переносить: `anime` (по умолчанию) или `manga` (умеет Shikimori).
+    #[serde(default)]
+    pub media: MediaType,
 }
 
 #[derive(Debug, Serialize, ToSchema, FromRow)]
 pub struct ImportJob {
     pub id: Uuid,
     pub source: String,
+    /// Чей список: `anime` или `manga`. У файла раздел определяется по нему самому.
+    #[sqlx(rename = "media_type", try_from = "String")]
+    pub media: MediaType,
     #[sqlx(rename = "external_username")]
     pub username: String,
     /// `queued`, `running`, `done`, `failed`.
@@ -50,7 +59,7 @@ pub struct ImportJob {
     pub not_found: i32,
     /// Не поместились в лимит записей тарифа: импорт остановился на лимите.
     pub over_limit: i32,
-    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`; у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
+    /// Код ошибки у `failed`: `profile_not_found`, `profile_private`, `empty_list`, `<источник>_unavailable` (`shikimori_unavailable`, `anilist_unavailable`, `mal_unavailable`, `kitsu_unavailable`, `yummyanime_unavailable`), `source_unsupported`, `internal_error` (сбой у нас); у импорта из файла (`source = file`) ещё `file_not_mal_xml`, `file_not_anime`, `file_too_big`.
     pub error: Option<String>,
     pub created_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
@@ -64,7 +73,7 @@ pub struct ActiveImport {
 
 macro_rules! job_cols {
     () => {
-        "id, source, external_username, status, total, processed, added, skipped, skipped_adult, not_found, over_limit, error, created_at, finished_at"
+        "id, source, media_type, external_username, status, total, processed, added, skipped, skipped_adult, not_found, over_limit, error, created_at, finished_at"
     };
 }
 
@@ -96,14 +105,19 @@ pub async fn start(
     user_id: i64,
     req: StartImport,
 ) -> Result<ImportJob, ApiError> {
+    let can = |p: &dyn Provider| {
+        p.capabilities().user_lists
+            && (req.media.is_anime() || (providers.config().manga.get() && p.manga().is_some()))
+    };
     let source = providers
         .get(&req.source)
-        .filter(|p| p.capabilities().user_lists)
+        .filter(|p| can(p.as_ref()))
         .map(|p| p.code())
         .ok_or_else(|| {
             let supported: Vec<&str> = providers
                 .with(|c| c.user_lists)
                 .iter()
+                .filter(|p| can(p.as_ref()))
                 .map(|p| p.code())
                 .collect();
             ApiError::invalid(format!(
@@ -124,12 +138,13 @@ pub async fn start(
         });
     }
     let created = sqlx::query_as::<_, ImportJob>(concat!(
-        "insert into diary.import_jobs (user_id, source, external_username) values ($1, $2, $3) returning ",
+        "insert into diary.import_jobs (user_id, source, external_username, media_type) values ($1, $2, $3, $4) returning ",
         job_cols!()
     ))
     .bind(user_id)
     .bind(source)
     .bind(username)
+    .bind(req.media.as_str())
     .fetch_one(db)
     .await;
     match created {
@@ -158,13 +173,14 @@ fn display_name(name: &str) -> String {
 }
 
 /// Задача импорта из файла (MyAnimeList XML и совместимые). Файл разбирается сразу: нечитаемый — задача `failed` с кодом (`file_not_mal_xml`,
-/// `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued` со снимком списка, дальше работает воркер. Флаг тарифа и «одна
+/// `file_not_anime`, `file_too_big`, `empty_list`), годный — `queued` (аниме или манга — видно по файлу; `manga` — включена ли манга) со снимком списка, дальше работает воркер. Флаг тарифа и «одна
 /// активная задача» те же, что у импорта по нику.
 pub async fn start_file(
     db: &PgPool,
     user_id: i64,
     name: &str,
     bytes: Vec<u8>,
+    manga: bool,
 ) -> Result<ImportJob, ApiError> {
     let feature = entitlements::feature(db, user_id, IMPORT_FEATURE).await?;
     if !feature.is_some_and(|f| f.enabled) {
@@ -174,19 +190,20 @@ pub async fn start_file(
     }
     let name = display_name(name);
     // разбор файла — работа процессора: не на потоке запросов
-    let parsed = tokio::task::spawn_blocking(move || import_file::parse(&bytes))
+    let parsed = tokio::task::spawn_blocking(move || import_file::parse(&bytes, manga))
         .await
         .map_err(ApiError::internal)?;
     let mut tx = db.begin().await?;
     let created = match &parsed {
-        Ok(_) => {
+        Ok(parsed) => {
             sqlx::query_as::<_, ImportJob>(concat!(
-                "insert into diary.import_jobs (user_id, source, external_username) values ($1, $2, $3) returning ",
+                "insert into diary.import_jobs (user_id, source, external_username, media_type) values ($1, $2, $3, $4) returning ",
                 job_cols!()
             ))
             .bind(user_id)
             .bind(FILE_SOURCE)
             .bind(&name)
+            .bind(parsed.media.as_str())
             .fetch_one(&mut *tx)
             .await
         }

@@ -1,6 +1,8 @@
 import * as RadixTabs from '@radix-ui/react-tabs';
-import type { ReactNode } from 'react';
+import { type ReactNode, useRef } from 'react';
+import { useSlideIn } from '../../hooks/useSlideIn';
 import { Skeleton } from '../Skeleton';
+import { TabsPages, type TabsPagesProps } from '../Tabs';
 import styles from './DayTabs.module.css';
 
 export interface DayTab {
@@ -17,7 +19,7 @@ export interface DayTab {
   load?: { filled: number; total: number; tone?: 'normal' | 'warn' | 'bad' };
 }
 
-export interface DayTabsProps {
+export interface DayTabsProps extends Pick<TabsPagesProps, 'onEdge' | 'onSwipe' | 'hint'> {
   days: DayTab[];
   value: string;
   onValueChange: (value: string) => void;
@@ -26,26 +28,31 @@ export interface DayTabsProps {
   children: ReactNode;
 }
 
-/** Неделя карточками-днями (вкладки): день недели, число, подпись. Выбранный день залит акцентом. Содержимое одно, под рядом. */
-export function DayTabs({ days, value, onValueChange, children, ...rest }: DayTabsProps) {
+/** Неделя карточками-днями (вкладки): день недели, число, подпись. Выбранный день залит акцентом. Содержимое одно, под рядом; на сенсорном экране дни листаются свайпом. */
+export function DayTabs({ days, value, onValueChange, onEdge, onSwipe, hint, children, ...rest }: DayTabsProps) {
+  const week = useRef<HTMLDivElement>(null);
+  // неделя сменилась (стрелкой, «Сегодня» или свайпом за край): ряд дней въезжает вместе с содержимым
+  useSlideIn(week, days[0]?.value ?? '');
   return (
     <RadixTabs.Root value={value} onValueChange={onValueChange}>
-      <RadixTabs.List className={styles.week} aria-label={rest['aria-label']}>
-        {days.map((d) => (
-          <RadixTabs.Trigger key={d.value} value={d.value} className={styles.day} data-rad aria-current={d.today ? 'date' : undefined}>
-            <span className={styles.fill} aria-hidden="true" />
-            <span className={styles.w}>{d.weekday}</span>{' '}
-            <span className={d.today ? `${styles.d} ${styles.today}` : styles.d}>{d.number}</span>{' '}
-            <span className={styles.c}>{d.note}</span>
-            {d.load && (
-              <span className={styles.load} data-tone={d.load.tone} aria-hidden="true">
-                {Array.from({ length: Math.max(d.load.total, d.load.filled) }, (_, i) => <i key={i} data-on={i < d.load!.filled || undefined} />)}
-              </span>
-            )}
-          </RadixTabs.Trigger>
-        ))}
-      </RadixTabs.List>
-      <RadixTabs.Content value={value}>{children}</RadixTabs.Content>
+      <div data-slide-track>
+        <RadixTabs.List ref={week} className={styles.week} aria-label={rest['aria-label']}>
+          {days.map((d) => (
+            <RadixTabs.Trigger key={d.value} value={d.value} className={styles.day} data-rad aria-current={d.today ? 'date' : undefined}>
+              <span className={styles.fill} aria-hidden="true" />
+              <span className={styles.w}>{d.weekday}</span>{' '}
+              <span className={d.today ? `${styles.d} ${styles.today}` : styles.d}>{d.number}</span>{' '}
+              <span className={styles.c}>{d.note}</span>
+              {d.load && (
+                <span className={styles.load} data-tone={d.load.tone} aria-hidden="true">
+                  {Array.from({ length: Math.max(d.load.total, d.load.filled) }, (_, i) => <i key={i} data-on={i < d.load!.filled || undefined} />)}
+                </span>
+              )}
+            </RadixTabs.Trigger>
+          ))}
+        </RadixTabs.List>
+      </div>
+      <TabsPages values={days.map((d) => d.value)} value={value} onValueChange={onValueChange} onEdge={onEdge} onSwipe={onSwipe} hint={hint}>{children}</TabsPages>
     </RadixTabs.Root>
   );
 }

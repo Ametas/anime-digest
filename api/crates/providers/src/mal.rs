@@ -568,6 +568,7 @@ pub fn parse_node(node: &Value, hide_r_plus: bool) -> Result<SourceTitle, String
         cross_ids: Vec::new(),
         franchise: None,
         url: Some(format!("https://myanimelist.net/anime/{id}")),
+        ..SourceTitle::default()
     })
 }
 
@@ -597,6 +598,7 @@ pub fn parse_user_list(json: &Value) -> Result<Page<ListEntry>, ProviderError> {
             };
             let score = st.get("score").and_then(Value::as_i64).unwrap_or(0);
             Ok(ListEntry {
+                volumes: 0,
                 external_id: id.to_string(),
                 status,
                 progress: st

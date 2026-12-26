@@ -56,6 +56,12 @@ pub async fn load(db: &PgPool, cfg: &ProvidersConfig, user_id: i64) -> Result<Pe
     })
 }
 
+impl Personal {
+    pub(super) fn preferred(&self) -> Option<&str> {
+        self.preferred.as_deref()
+    }
+}
+
 #[derive(Default)]
 struct Found {
     sources: Vec<TitleSource>,

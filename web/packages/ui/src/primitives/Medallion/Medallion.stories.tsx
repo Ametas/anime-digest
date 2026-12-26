@@ -36,3 +36,23 @@ function FlightDemo({ tone, label, artwork, mystery, dim }: MedallionProps) {
 export const Flight: StoryObj<typeof meta> = {
   render: (args) => <FlightDemo {...args} />,
 };
+
+const tones = [['common', 'Обычная'], ['uncommon', 'Необычная'], ['rare', 'Редкая'], ['epic', 'Эпическая'], ['legendary', 'Легендарная'], ['mythic', 'Мифическая']] as const;
+
+/** Все рамки в трёх размерах: наведите на карточку или перейдите к ней клавишей Tab. */
+export const Wings: StoryObj<typeof meta> = {
+  render: ({ artwork, mystery, dim }) => (
+    <>
+      {['4rem', '10rem', '13rem'].map((width) => (
+        <ul key={width} style={{ display: 'flex', gap: '2rem', padding: 0 }}>
+          {tones.map(([tone, label]) => (
+            <li key={tone} style={{ position: 'relative', width, listStyle: 'none' }}>
+              <Medallion {...{ artwork, mystery, dim, tone, label }} motion="preview" compact />
+              <OverlayButton aria-label={label} />
+            </li>
+          ))}
+        </ul>
+      ))}
+    </>
+  ),
+};

@@ -5,8 +5,10 @@ use super::Episode;
 use crate::{
     error::ApiError,
     services::{
+        catalog::public::page::esc,
         channel_memory::Echo,
         channel_reaction::Reaction,
+        channel_table::{END, Wide},
         channel_voice::{self, Ask, Memory, escape},
         llm::{Llm, ModelSpec, Provider, registry},
     },
@@ -28,6 +30,26 @@ fn greeting(day: NaiveDate, v: &Character) -> &'static str {
 pub(super) struct Edition {
     pub plain: String,
     pub markdown: String,
+}
+
+/// Какая таблица у группы: с озвучкой номер серии стоит справа, у эфира слева время, а серия рядом с названием.
+fn layout(dub: bool) -> (Wide, [&'static str; 2]) {
+    if dub {
+        (Wide::First, ["Тайтл", "Серия"])
+    } else {
+        (Wide::Last, ["МСК", "Тайтл и серия"])
+    }
+}
+
+fn table_row(r: &Episode, name: &str, tag: &str) -> String {
+    let (name, n) = (esc(name), r.episode);
+    let (wide, _) = layout(r.dub);
+    if r.dub {
+        wide.row([&name, &format!("{n}{tag}")])
+    } else {
+        let time = r.air.as_deref().unwrap_or("—");
+        wide.row([time, &format!("{name} · серия {n}{tag}")])
+    }
 }
 
 pub(super) fn render(
@@ -81,11 +103,7 @@ pub(super) fn render(
             };
             let time = r.air.as_deref().unwrap_or("—");
             let label = if r.dub { "•" } else { time };
-            let row = if r.dub {
-                format!("\n| {} | {}{tag} |", escape(&name), r.episode)
-            } else {
-                format!("\n| {time} | {} | {}{tag} |", escape(&name), r.episode)
-            };
+            let row = table_row(r, &name, tag);
             if row.chars().count() > 1000 {
                 continue;
             }
@@ -93,18 +111,17 @@ pub(super) fn render(
                 if shown > 0 {
                     markdown.push_str("\n\n---")
                 }
-                markdown.push_str(&format!("\n\n**{title}**\n\n"));
-                markdown.push_str(if r.dub {
-                    "| Тайтл | Серия |\n|:---|---:|"
-                } else {
-                    "| МСК | Тайтл | Серия |\n|:---|:---|---:|"
-                });
+                let (wide, labels) = layout(r.dub);
+                markdown.push_str(&format!("\n\n**{title}**\n\n{}", wide.head(labels)));
                 plain.push_str(&format!("\n\n{title}"));
                 first = false;
             }
             markdown.push_str(&row);
             plain.push_str(&format!("\n{label} {name} — {}{tag}", r.episode));
             shown += 1;
+        }
+        if !first {
+            markdown.push_str(END)
         }
     }
     let mut note = String::new();
@@ -139,8 +156,7 @@ pub(super) fn render(
 
 /// Место реплики в выпуске. Общие правила — в `channel_voice::RULES`.
 const TASK: &str = "Ты пишешь одну реплику в утренний выпуск телеграм-канала об аниме. Реплика стоит сразу после твоего приветствия \
-и перед таблицами расписания: это твой личный комментарий к сегодняшнему дню. Опирайся на сводку дня из сообщения: сколько серий, \
-есть ли финалы и премьеры, какой день недели. Не повторяй приветствие.";
+и перед таблицами расписания: это твоё отношение к сегодняшнему дню. Не повторяй приветствие.";
 
 const WEEKDAYS: [&str; 7] = [
     "понедельник",
@@ -223,7 +239,7 @@ mod tests {
         let episode = |dub, aired, time: &str| Episode {
             title_id: 1,
             at: None,
-            name: "Тайтл | *ссылка*\n# тест".into(),
+            name: "Тайтл | *ссылка*\n# <тест>".into(),
             episode: 5.,
             dub,
             aired,
@@ -255,9 +271,12 @@ mod tests {
                 1
             );
             assert!(!md.lines().any(|line| line.starts_with('#')));
-            assert!(md.contains(r"Тайтл \| \*ссылка\* \# тест"));
+            // длинное название занимает два столбца из трёх, номер серии эфира стоит рядом с ним
+            assert!(md.contains(r#"<tr><td colspan="2" align="left">Тайтл | *ссылка* # &lt;тест&gt;</td><td align="right">5</td></tr></table>"#), "{md}");
+            assert!(md.contains(r#"<tr><td align="left">17:25</td><td colspan="2" align="left">Тайтл | *ссылка* # &lt;тест&gt; · серия 5</td></tr>"#), "{md}");
+            assert_eq!(md.matches("<table").count(), md.matches("</table>").count());
             assert!(md.find("17:25").unwrap() < md.find("18:55").unwrap());
-            assert_eq!(md.matches("Тайтл \\|").count(), 4);
+            assert_eq!(md.matches("Тайтл |").count(), 4);
         }
     }
 

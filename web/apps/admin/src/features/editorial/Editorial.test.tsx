@@ -19,6 +19,7 @@ const generateMock = vi.fn<(g: { day: string | null; test: boolean; now?: boolea
 let rubricSeen = 'binge';
 let topicsNow: EditorialTopic[] = [];
 const historyMock = vi.fn<() => Promise<EditorialPost[]>>();
+const titlesMock = vi.fn((query: { q: string; media: string }) => [{ title_id: 5, name: `Найдено: ${query.q}`, name_orig: 'X', kind: 'manga', year: 2020 }]);
 let searchNow: EditorialSearch | null = null;
 const topicsSeen: string[] = [];
 const removeMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
@@ -34,6 +35,7 @@ vi.mock('../../api', () => ({
       }
       if (path === '/v1/admin/channel/digest') return { data: { enabled: false, auto: false, publish_minute: 540, daily_state: 'published' } };
       if (path === '/v1/admin/editorial/schedule' || path === '/v1/admin/arena/connections') return { data: undefined };
+      if (path === '/v1/admin/achievements/titles') return { data: titlesMock(params.query as never) };
       if (path === '/v1/admin/editorial/history') return { data: await historyMock() };
       expect(params.query.rubric).toBe(rubricSeen);
       expect(path).toBe('/v1/admin/editorial');
@@ -126,6 +128,13 @@ describe('когда выходит рубрика', () => {
 });
 
 describe('рубрики', () => {
+  it('переключатель канала меняет набор рубрик', async () => {
+    await renderApp(<EditorialScreen />);
+    await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Рубрика' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['После финала', 'Особенности тайтлов', 'За пределами популярного', 'Мысли вслух', 'Что почитать на выходных', 'Манга под микроскопом', 'Итоги и реакции', 'Новости', 'Новые главы', 'Свой пост']);
+  });
+
   it('у каждой рубрики своё объяснение пустой выборки', async () => {
     rubricSeen = 'weekend';
     generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'conflict'));
@@ -154,12 +163,12 @@ describe('свой пост', () => {
 
   it('тест оставляет форму, черновик её очищает', async () => {
     noteMock.mockResolvedValue(data);
-    await renderApp(<NotePanel data={data} />);
+    await renderApp(<NotePanel channel="anime" data={data} />);
     const field = screen.getByRole('textbox', { name: 'Текст поста' });
     await userEvent.type(screen.getByRole('textbox', { name: 'Заголовок' }), 'Дождь');
     await userEvent.type(field, text);
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
-    const body = { section: 'details', headline: 'Дождь', text, source: null, voice: false, author: null, title_id: null };
+    const body = { channel: 'anime', section: 'details', headline: 'Дождь', text, source: null, voice: false, author: null, title_id: null };
     expect(noteMock).toHaveBeenLastCalledWith({ ...body, test: true });
     expect(field).toHaveValue(text);
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
@@ -168,7 +177,7 @@ describe('свой пост', () => {
   });
 
   it('не отправляет пустой черновик и предупреждает о пересказе без модели', async () => {
-    await renderApp(<NotePanel data={data} />);
+    await renderApp(<NotePanel channel="anime" data={data} />);
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
     expect(noteMock).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('switch', { name: 'Пересказать голосом маскота' }));
@@ -176,8 +185,20 @@ describe('свой пост', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(/Модель не выбрана/);
   });
 
-  it('в настройках нет расписания', async () => {
-    await renderApp(<SettingsPanel onSchedule={() => {}} data={data} />);
+  it('в канал манги прикрепляется манга', async () => {
+    noteMock.mockResolvedValue({ ...base, rubric: 'manga_note' });
+    await renderApp(<NotePanel channel="manga" data={{ ...base, rubric: 'manga_note' }} />);
+    await userEvent.type(screen.getByRole('textbox', { name: 'Найти тайтл в каталоге' }), 'Берс');
+    await userEvent.click(await screen.findByRole('button', { name: 'Прикрепить' }));
+    expect(titlesMock).toHaveBeenLastCalledWith({ q: 'Берс', media: 'manga' });
+    await userEvent.type(screen.getByRole('textbox', { name: 'Заголовок' }), 'Финал');
+    await userEvent.type(screen.getByRole('textbox', { name: 'Текст поста' }), text);
+    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    expect(noteMock).toHaveBeenLastCalledWith(expect.objectContaining({ channel: 'manga', title_id: 5 }));
+  });
+
+  it.each(['note', 'manga_note'] as const)('в настройках нет расписания: %s', async (rubric) => {
+    await renderApp(<SettingsPanel onSchedule={() => {}} data={{ ...base, rubric }} />);
     expect(screen.queryByRole('button', { name: 'Изменить расписание' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Модель' })).toBeInTheDocument();
   });
@@ -186,6 +207,14 @@ describe('свой пост', () => {
 describe('темы «Мыслей вслух»', () => {
   const data: EditorialStatus = { ...base, rubric: 'thoughts', settings: { ...base.settings, model: 'gpt/mini' } };
   const topic = (id: number, state = 'proposed'): EditorialTopic => ({ id, rubric: 'thoughts', question: `Тема ${id}?`, angle: 'Спор', options: ['Да', 'Нет'], state, facts: [], source: null, title_id: null });
+
+  it('у канала манги тот же экран тем со своим запасом', async () => {
+    topicsNow = [topic(1)];
+    await renderApp(<TopicsPanel data={{ ...data, rubric: 'manga_thoughts' }} />);
+    expect(await screen.findByText('Тема 1?')).toBeInTheDocument();
+    expect(screen.getByText(/Темы предлагает модель. Одобренные ждут/)).toBeInTheDocument();
+    expect(topicsSeen.at(-1)).toBe('manga_thoughts');
+  });
 
   it('владелец берёт или отклоняет тему, одобренную можно только отклонить', async () => {
     topicsNow = [topic(1, 'approved'), topic(2)];

@@ -4,6 +4,9 @@
 
 .rows span { display: flex; align-items: center; }
 
+/* легенда стоит под клетками: подписи дней до неё не растягиваются */
+.heat:has(.legend) .rows { padding-bottom: calc(12px + 1rem); }
+
 .body { flex: 1; min-width: 0; }
 
 .months { display: grid; grid-template-columns: repeat(var(--heat-cols), minmax(0, 1fr)); gap: 4px; height: 1.4rem; color: var(--muted); font-size: 0.6875rem; }
@@ -22,7 +25,7 @@
 
 .l4 { background: var(--lav); }
 
-.legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 12px; color: var(--muted); font-size: 0.6875rem; }
+.legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px; height: 1rem; margin-top: 12px; color: var(--muted); font-size: 0.6875rem; }
 
 .legend .cell { width: 0.75rem; min-height: 0.75rem; height: 0.75rem; }
 

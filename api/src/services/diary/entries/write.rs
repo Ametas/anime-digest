@@ -9,30 +9,32 @@ pub async fn get(db: &PgPool, user_id: i64, title_id: i64) -> Result<Entry, ApiE
 
 /// Создаёт запись (лимит тарифа проверяется в этой же транзакции). Если запись уже есть, возвращает её (`created = false`).
 pub async fn create(db: &PgPool, user_id: i64, req: CreateEntry) -> Result<CreateResult, ApiError> {
-    create_with(db, user_id, req, None).await
+    create_with(db, user_id, req, None, 0).await
 }
 
 /// То же; `provider` — источник данных, если запись добавлена из результата живого поиска: он попадает в журнал и в событие `diary.entry_added`
-/// отдельным полем `provider` (поле `source` занято: `api` или `import`).
+/// отдельным полем `provider` (поле `source` занято: `api` или `import`). `known` — сколько первых глав знакомы только по аниме.
 pub async fn create_with(
     db: &PgPool,
     user_id: i64,
     req: CreateEntry,
     provider: Option<&str>,
+    known: i32,
 ) -> Result<CreateResult, ApiError> {
     let mut tx = db.begin().await?;
-    let facts = visibility::require_visible(&mut tx, req.title_id).await?;
+    let facts = visibility::require_visible_any(&mut tx, req.title_id).await?;
     let patch = Patch {
         status: req.status,
         progress: req.progress,
+        volumes: req.progress_volumes,
         rating: req.rating.map(Some),
         note: req.note.map(Some),
     };
     let out = rules::apply(&EntryState::blank(), &patch, &facts, Utc::now())?;
     let s = &out.state;
     let entry_id: Option<i64> = sqlx::query_scalar(
-        "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
+        "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at, progress_volumes, known_chapters)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
          on conflict (user_id, title_id) do nothing returning id",
     )
     .bind(user_id)
@@ -43,6 +45,8 @@ pub async fn create_with(
     .bind(&s.note)
     .bind(s.started_at)
     .bind(s.finished_at)
+    .bind(s.volumes)
+    .bind(known.min(s.progress))
     .fetch_optional(&mut *tx)
     .await?;
     let Some(entry_id) = entry_id else {
@@ -55,16 +59,13 @@ pub async fn create_with(
         });
     };
     // Лимит тарифа: счётчик растёт в той же транзакции; отказ откатывает и запись.
-    entitlements::consume_conn(&mut tx, user_id, MAX_ENTRIES_FEATURE, Some(1)).await?;
+    entitlements::consume_conn(&mut tx, user_id, entries_feature(facts.media()), Some(1)).await?;
     journal(
         &mut tx,
         user_id,
         facts.id,
         "added",
-        match provider {
-            Some(p) => json!({"status": s.status, "progress": s.progress, "rating": s.rating, "provider": p}),
-            None => json!({"status": s.status, "progress": s.progress, "rating": s.rating}),
-        },
+        added_payload(s, provider, known),
     )
     .await?;
     events::emit(
@@ -106,6 +107,7 @@ pub(super) struct Locked {
     pub(super) id: i64,
     pub(super) status: Status,
     pub(super) progress: i32,
+    pub(super) progress_volumes: i32,
     pub(super) rating: Option<i16>,
     pub(super) note: Option<String>,
     pub(super) started_at: Option<DateTime<Utc>>,
@@ -120,7 +122,7 @@ pub async fn patch(
 ) -> Result<Entry, ApiError> {
     let mut tx = db.begin().await?;
     let row: Locked = sqlx::query_as(
-        "select id, status, progress, rating, note, started_at, finished_at from diary.entries
+        "select id, status, progress, progress_volumes, rating, note, started_at, finished_at from diary.entries
          where user_id = $1 and title_id = $2 for update",
     )
     .bind(user_id)
@@ -128,10 +130,11 @@ pub async fn patch(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
-    let facts: TitleFacts = visibility::require_visible(&mut tx, title_id).await?;
+    let facts: TitleFacts = visibility::require_visible_any(&mut tx, title_id).await?;
     let prev = EntryState {
         status: row.status,
         progress: row.progress,
+        volumes: row.progress_volumes,
         rating: row.rating,
         note: row.note,
         started_at: row.started_at,
@@ -140,6 +143,7 @@ pub async fn patch(
     let patch = Patch {
         status: req.status,
         progress: req.progress,
+        volumes: req.progress_volumes,
         rating: req.rating,
         note: req.note,
     };
@@ -153,7 +157,8 @@ pub async fn patch(
     }
     let s = &out.state;
     sqlx::query(
-        "update diary.entries set status = $2, progress = $3, rating = $4, note = $5, started_at = $6, finished_at = $7
+        "update diary.entries set status = $2, progress = $3, rating = $4, note = $5, started_at = $6, finished_at = $7, progress_volumes = $8,
+                known_chapters = least(known_chapters, $3)
          where id = $1",
     )
     .bind(row.id)
@@ -163,6 +168,7 @@ pub async fn patch(
     .bind(&s.note)
     .bind(s.started_at)
     .bind(s.finished_at)
+    .bind(s.volumes)
     .execute(&mut *tx)
     .await?;
     journal_changes(&mut tx, user_id, title_id, &out.changes).await?;
@@ -194,19 +200,49 @@ pub async fn patch(
     Ok(entry)
 }
 
-pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiError> {
+/// Главы, знакомые по аниме, теперь и прочитаны: они входят в статистику. Повтор ничего не меняет.
+pub async fn mark_known_read(db: &PgPool, user_id: i64, title_id: i64) -> Result<Entry, ApiError> {
     let mut tx = db.begin().await?;
-    let removed: Option<(i64, Status, i32)> = sqlx::query_as(
-        "delete from diary.entries where user_id = $1 and title_id = $2 returning id, status, progress",
+    let known: Option<i32> = sqlx::query_scalar(
+        "select least(known_chapters, progress) from diary.entries where user_id = $1 and title_id = $2 for update",
     )
     .bind(user_id)
     .bind(title_id)
     .fetch_optional(&mut *tx)
     .await?;
-    let (entry_id, status, progress) =
+    if let Some(known) = known.filter(|n| *n > 0) {
+        sqlx::query(
+            "update diary.entries set known_chapters = 0 where user_id = $1 and title_id = $2",
+        )
+        .bind(user_id)
+        .bind(title_id)
+        .execute(&mut *tx)
+        .await?;
+        let read = json!({"from": 0, "to": known});
+        journal(&mut tx, user_id, title_id, "progress", read).await?;
+    }
+    let entry = fetch_entry(&mut tx, user_id, title_id, false)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
+    tx.commit().await?;
+    Ok(entry)
+}
+
+pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiError> {
+    let mut tx = db.begin().await?;
+    let removed: Option<(i64, Status, i32, String)> = sqlx::query_as(
+        "delete from diary.entries where user_id = $1 and title_id = $2
+         returning id, status, progress, (select t.media_type from catalog.titles t where t.id = title_id)",
+    )
+    .bind(user_id)
+    .bind(title_id)
+    .fetch_optional(&mut *tx)
+    .await?;
+    let (entry_id, status, progress, media) =
         removed.ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
     // Место на тарифе освобождается.
-    entitlements::release_conn(&mut tx, user_id, MAX_ENTRIES_FEATURE, 1).await?;
+    let feature = entries_feature(MediaType::from_column(&media));
+    entitlements::release_conn(&mut tx, user_id, feature, 1).await?;
     journal(
         &mut tx,
         user_id,
@@ -224,4 +260,19 @@ pub async fn delete(db: &PgPool, user_id: i64, title_id: i64) -> Result<(), ApiE
     .await?;
     tx.commit().await?;
     Ok(())
+}
+
+/// Что журнал помнит о добавлении: `progress` — отмеченное человеком, знакомые по аниме главы отдельно (`known`); тома — только если они есть (манга), источник — если тайтл добавили из него.
+fn added_payload(s: &EntryState, provider: Option<&str>, known: i32) -> Value {
+    let mut out = json!({"status": s.status, "progress": s.progress - known.min(s.progress), "rating": s.rating});
+    if known > 0 {
+        out["known"] = json!(known.min(s.progress));
+    }
+    if s.volumes > 0 {
+        out["volumes"] = json!(s.volumes);
+    }
+    if let Some(p) = provider {
+        out["provider"] = json!(p);
+    }
+    out
 }

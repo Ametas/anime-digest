@@ -21,7 +21,7 @@ use moka::future::Cache;
 use super::{card, similar};
 use crate::{
     error::ApiError,
-    services::{billing, diary::groups},
+    services::{billing, diary::groups, providers::MediaType},
     state::AppState,
 };
 
@@ -89,12 +89,26 @@ fn json<T: serde::Serialize>(v: &T) -> Result<String, Miss> {
     serde_json::to_string(v).map_err(|e| Miss::Failed(e.to_string()))
 }
 
+/// Показываем ли гостям мангу. Входит в ключи кеша: выключенная в админке манга пропадает сразу, а не через [`TTL`].
+fn manga_on(state: &AppState) -> bool {
+    state.providers.config().manga.get()
+}
+
+/// Карточка для гостя. Манга выключена — её страниц нет.
+async fn public_card(state: &AppState, id: i64) -> Result<card::TitleCard, ApiError> {
+    let card = card::card(&state.db, state.providers.config(), VIEWER, id).await?;
+    if card.title.manga.is_some() && !manga_on(state) {
+        return Err(ApiError::NotFound("title not found".into()));
+    }
+    Ok(card)
+}
+
 /// Карточка тайтла без пользователя (JSON `TitleCard`).
 pub async fn card_json(state: &AppState, id: i64) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
-        .get_or(format!("card:{id}"), async {
-            json(&card::card(&state.db, state.providers.config(), VIEWER, id).await?)
+        .get_or(format!("card:{id}:{}", manga_on(state)), async {
+            json(&public_card(state, id).await?)
         })
         .await
 }
@@ -103,7 +117,7 @@ pub async fn card_json(state: &AppState, id: i64) -> Result<Arc<str>, ApiError> 
 pub async fn similar_json(state: &AppState, id: i64) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
-        .get_or(format!("similar:{id}"), async {
+        .get_or(format!("similar:{id}:{}", manga_on(state)), async {
             json(&similar::of_title(&state.db, state.providers.config(), VIEWER, id).await?)
         })
         .await
@@ -138,20 +152,30 @@ pub async fn franchise_json(
         .await
 }
 
-/// HTML-фрагмент страницы тайтла для оболочки сайта (`page::render`); тайтла нет — `None`.
-pub async fn page_html(state: &AppState, id: i64) -> Result<Option<Arc<str>>, ApiError> {
+/// HTML-фрагмент страницы тайтла для оболочки сайта (`page::render`); тайтла в этом разделе нет — `None` (манга по адресу `/anime/…` второй страницей не станет).
+pub async fn page_html(
+    state: &AppState,
+    media: MediaType,
+    id: i64,
+) -> Result<Option<Arc<str>>, ApiError> {
     let made = state
         .public_cache
-        .get_or(format!("page:{id}"), async {
-            let card = card::card(&state.db, state.providers.config(), VIEWER, id).await?;
-            let franchise = match card.title.franchise_id {
-                Some(fid) => Some(franchise_view(state, fid, true).await?),
-                None => None,
-            };
-            let similar =
-                similar::of_title(&state.db, state.providers.config(), VIEWER, id).await?;
-            Ok(page::render(&card, franchise.as_ref(), &similar))
-        })
+        .get_or(
+            format!("page:{}:{id}:{}", media.as_str(), manga_on(state)),
+            async {
+                let card = public_card(state, id).await?;
+                if page::media_of(&card) != media {
+                    return Err(Miss::NotFound);
+                }
+                let franchise = match card.title.franchise_id {
+                    Some(fid) => Some(franchise_view(state, fid, true).await?),
+                    None => None,
+                };
+                let similar =
+                    similar::of_title(&state.db, state.providers.config(), VIEWER, id).await?;
+                Ok(page::render(&card, franchise.as_ref(), &similar))
+            },
+        )
         .await;
     match made {
         Ok(v) => Ok(Some(v)),
@@ -164,8 +188,8 @@ pub async fn page_html(state: &AppState, id: i64) -> Result<Option<Arc<str>>, Ap
 pub async fn sitemap_xml(state: &AppState, origin: &str) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
-        .get_or(format!("sitemap:{origin}"), async {
-            Ok(sitemap::render(&state.db, origin).await?)
+        .get_or(format!("sitemap:{origin}:{}", manga_on(state)), async {
+            Ok(sitemap::render(&state.db, origin, manga_on(state)).await?)
         })
         .await
 }
@@ -195,7 +219,13 @@ pub async fn plans_json(state: &AppState) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
         .get_or("plans".into(), async {
-            json(&billing::list_plans(&state.db).await?)
+            json(
+                &billing::list_plans(
+                    &state.db,
+                    crate::services::diary::hidden_features(state.providers.config()),
+                )
+                .await?,
+            )
         })
         .await
 }

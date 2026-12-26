@@ -60,7 +60,7 @@ describe('LoginForm', () => {
   it('возврат из Telegram: поля и метка уходят в API с защитным заголовком, затем открывается главная', async () => {
     window.sessionStorage.setItem('ah:tg-login-state', 's1');
     const { calls, replace } = await renderForm(`#tgAuthResult=${encode(FIELDS)}`, config);
-    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/'));
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?from=login'));
     const login = calls.find((c) => c.path === '/v1/auth/telegram/login')!;
     expect(login.method).toBe('POST');
     expect(login.body).toEqual({ state: 's1', fields: FIELDS });

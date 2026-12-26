@@ -86,7 +86,7 @@ flowchart LR
 * **Бот → API.** HTTP/JSON. Go-клиент генерируется из `contracts/openapi.yaml`. Каждый запрос
   несёт `X-Service-Token` (у каждого бота свой, проверяется middleware; сервис определяется по
   токену) и, если речь о пользователе, `X-On-Behalf-Of` (Telegram id): первый же такой вызов создаёт
-  пользователя. Права токена — scope `bot` / `payments` / `admin` / `moderation` (см. «Хаб»). Сайт ходит в тот же API без сервисного
+  пользователя. Права токена — scope `bot` / `payments` / `admin` / `moderation` / `support` (см. «Хаб»). Сайт ходит в тот же API без сервисного
   токена: пользователь входит виджетом Telegram Login (бот хаба, `BOT_HUB_TOKEN`), получает серверную сессию
   (cookie `__Host-session`), Caddy пропускает к API только публичные маршруты под `/api` (`docs/web-design.md`, §6.4а).
 * **API → бот.** Redis Streams. Доменные события хаба публикует воркер из outbox в стримы
@@ -116,7 +116,7 @@ flowchart LR
 
 | Заголовок | Назначение |
 |---|---|
-| `X-Service-Token` | токен сервиса. `SERVICE_TOKEN_<NAME>` — бот (scope `bot`), у хаба дополнительно `payments`; `ADMIN_TOKEN_<NAME>` — только `admin`; у бота `moderation` дополнительно `moderation` (вердикты по сайтам). Свои права токену можно задать `SERVICE_SCOPES_<NAME>=bot,payments` |
+| `X-Service-Token` | токен сервиса. `SERVICE_TOKEN_<NAME>` — бот (scope `bot`), у хаба дополнительно `payments` и `support` ([поддержка](docs/support.md)); `ADMIN_TOKEN_<NAME>` — только `admin`; у бота `moderation` дополнительно `moderation` (вердикты по сайтам). Свои права токену можно задать `SERVICE_SCOPES_<NAME>=bot,payments` |
 | `X-On-Behalf-Of` | Telegram id пользователя, от имени которого действует бот. Первый вызов создаёт пользователя |
 | `X-Request-Id` | сквозной идентификатор; если не передан, API создаёт его сам. Возвращается в ответе и попадает в логи |
 
@@ -158,6 +158,8 @@ flowchart LR
 Боты, созданные `make new-bot`, уже используют `libs/go/botmw`. Middleware на каждый апдейт создаёт пользователя,
 обновляет `last_seen` и статус бота, разбирает deep-link `/start` (`ref_<код>`, `from_<бот>`, `plan_<тариф>`),
 передаёт `X-On-Behalf-Of` и `X-Request-Id`, обрабатывает `my_chat_member` (бот заблокирован/разблокирован).
+Бот отвечает только в личке: апдейты из групп middleware отбрасывает, пользователя по ним не заводит. Боту, который работает в группе
+(модерация, канал), нужен `Groups: true` в `botmw.Config`.
 Сессию достают через `botmw.SessionFrom(ctx)`. Готовые помощники: `BuyProKeyboard`, `LimitExhausted`,
 `FeatureUnavailable`, `ReplyAPIError`, `HubLink`. Лимит тратят так:
 
@@ -309,7 +311,7 @@ if _, err := b.api.Consume(ctx, "diary.max_entries", 1); err != nil {
 
 **Живой поиск по источникам** ([`docs/multisource-search-design.md`](docs/multisource-search-design.md)):
 `GET /v1/catalog/sources` — допущенные источники (код, официальное название, возможности, атрибуция как данные, правила изображений) и источник по умолчанию;
-`GET /v1/catalog/source-search?source=&q=&page=` — поиск в выбранном источнике в реальном времени. Каталог он **не пополняет**: кеш только в Redis на `<P>_CACHE_TTL_SECS`, добавленное в дневник
+`GET /v1/catalog/source-search?source=&q=&page=` — поиск для сайта и ботов: без `source` сначала каталог, а если там пусто, источник по умолчанию; с `source` — в выбранном источнике в реальном времени. Каталог он **не пополняет**: кеш только в Redis на `<P>_CACHE_TTL_SECS`, добавленное в дневник
 сохраняется отдельным шагом. Ответ всегда единого формата с явным статусом (`ok`, `empty`, `unavailable`, `rate_limited`), признаком повтора, названием для показа на языке пользователя
 (язык → ромадзи → оригинал), признаком «уже в дневнике» по идентификаторам (своим и перекрёстным), `can_add` с причиной отказа и `group_key` (франшиза у источников, которые её отдают; сейчас Shikimori; страница результатов приходит ещё и сгруппированной: `franchises`).
 Поиск в Annict понимает только японские названия, поэтому для русского/английского запроса бот-API сначала берёт японское название у Shikimori (перекрёстный поиск, `docs/multisource-search-design.md`, раздел 8).

@@ -22,6 +22,7 @@ const (
 // inPlace — кнопки, которые меняют данные текущего экрана и перерисовывают его же: адрес экрана и стек они не двигают.
 var inPlace = map[string]bool{
 	actNop: true, actBack: true,
+	actVolume: true, actInvite: true, actKnownRead: true, actMangaAdd: true, actSearchMedia: true,
 	actProgress: true, actResetYes: true, actStatusSet: true, actStatusYes: true, actRateSet: true, actAdd: true, actSourceAdd: true,
 	actNoteClear: true, actDelYes: true, actSetFlag: true, actPrefSource: true, actSourceSet: true, actFranchiseSource: true,
 	actNotifySet: true, actNotifyDub: true, actNotifyOpen: true, actNotifyOff: true, actDubSet: true,

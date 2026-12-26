@@ -1352,6 +1352,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Журнал визитов, новые первыми. */
+        get: operations["admin_visits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/visits/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость. */
+        get: operations["admin_visit_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/visits/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Что было внутри визита и другие визиты того же посетителя. */
+        get: operations["admin_visit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/admin/logout": {
         parameters: {
             query?: never;
@@ -1396,7 +1447,7 @@ export interface components {
         Achievement: {
             /** @description SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`. */
             artwork: string;
-            /** @description Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
+            /** @description Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой. */
             artwork_url?: string | null;
             /** @description Для закрытого секрета — нейтральный ключ `secret_<n>`. */
             code: string;
@@ -1906,6 +1957,8 @@ export interface components {
              */
             titles: number;
         };
+        /** @enum {string} */
+        EditorialChannel: "anime" | "manga";
         EditorialFact: {
             fact: string;
             /** @description Дословный отрывок источника, на котором держится факт. */
@@ -1922,6 +1975,8 @@ export interface components {
         EditorialMode: "manual" | "moderated" | "auto";
         EditorialNote: {
             author?: string | null;
+            /** @description В какой канал. */
+            channel?: components["schemas"]["EditorialChannel"];
             headline: string;
             section: components["schemas"]["NoteSection"];
             /** @description Первоисточник: `https://…`. */
@@ -1985,7 +2040,7 @@ export interface components {
             message_id: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "manga_after" | "manga_chapters" | "manga_details" | "manga_hidden" | "manga_microscope" | "manga_news" | "manga_note" | "manga_recap" | "manga_thoughts" | "manga_weekend" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
         EditorialSearch: {
             checked: components["schemas"]["EditorialSearchItem"][];
             /** @description Что проверяется сейчас; пусто — темы придумывает модель. */
@@ -2413,6 +2468,8 @@ export interface components {
         ManualImport: {
             /** @description Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`. */
             label?: string | null;
+            /** @description Раздел, к которому относится ответ; без значения — аниме. */
+            media?: components["schemas"]["MediaType"];
             /** @description Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив). */
             text: string;
             /** @description Версия словаря (`v2` или `v3`); `null` — действующая. */
@@ -2494,6 +2551,11 @@ export interface components {
              */
             size: number;
         };
+        /**
+         * @description Что за произведение: колонка `media_type` каталога.
+         * @enum {string}
+         */
+        MediaType: "anime" | "manga";
         MissingNote: {
             missing: string;
             title: string;
@@ -3060,7 +3122,7 @@ export interface components {
         RuleView: {
             /** @description Картинка награды в base64: у встроенной иконки готовая, у загруженной только рамка (сама иконка по `artwork_url`). */
             artwork: string;
-            /** @description Картинка с загруженной иконкой (добавьте `?size=`); путь админского маршрута. */
+            /** @description Картинка с загруженной иконкой (допишите `&size=`); путь админского маршрута. */
             artwork_url?: string | null;
             code: string;
             condition: string;
@@ -3094,7 +3156,7 @@ export interface components {
             titles: components["schemas"]["NamedTitle"][];
         };
         SchedulePlan: {
-            digest: components["schemas"]["DigestPlan"];
+            digest?: components["schemas"]["DigestPlan"] | null;
             /**
              * Format: date
              * @description Пауза всего канала до этого дня включительно: новые выпуски не собираются.
@@ -3129,6 +3191,8 @@ export interface components {
              * @description Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
              */
             limit?: number | null;
+            /** @description Раздел каталога; без значения — аниме. */
+            media?: components["schemas"]["MediaType"];
             /** @description Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами. */
             model: string;
             /**
@@ -3493,6 +3557,211 @@ export interface components {
             /** Format: int32 */
             page_size: number;
         };
+        /** @description Кто впервые пришёл на этой неделе и сколько из них было на сайте в следующие. */
+        VisitCohort: {
+            /** Format: int64 */
+            people: number;
+            /** @description По неделям после первой; недели, которые ещё не наступили, в список не входят. */
+            returned: number[];
+            /**
+             * Format: date
+             * @description Понедельник недели.
+             */
+            week: string;
+        };
+        VisitDay: {
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            guests: number;
+            /** Format: int64 */
+            users: number;
+            /** Format: int64 */
+            views: number;
+            /** Format: int64 */
+            visits: number;
+        };
+        VisitDetails: {
+            hits: components["schemas"]["VisitHit"][];
+            /** @description Другие визиты того же посетителя, новые первыми. */
+            others: components["schemas"]["VisitRow"][];
+            /**
+             * Format: int64
+             * @description Сколько всего визитов посетителя хранится.
+             */
+            total: number;
+            visit: components["schemas"]["VisitRow"];
+        };
+        /** @description Путь от гостя до постоянного пользователя. Гостей и вошедших мы не связываем, поэтому первые два шага это просто числа одного периода. */
+        VisitFunnel: {
+            /**
+             * Format: int64
+             * @description Из вошедших добавили аниме.
+             */
+            added: number;
+            /**
+             * Format: int64
+             * @description Вошли через Telegram за период.
+             */
+            entered: number;
+            /** Format: int64 */
+            guests: number;
+            /**
+             * Format: int64
+             * @description Из вошедших вернулись в другой день.
+             */
+            returned: number;
+        };
+        VisitHit: {
+            /** Format: date-time */
+            at: string;
+            /** @description `view` — открыли страницу, `action` — что-то сделали. */
+            kind: string;
+            name: string;
+            /** Format: int32 */
+            seconds: number;
+            /** @description Тайтл страницы, если он ещё есть в каталоге. */
+            title?: string | null;
+        };
+        /** @description Визиты по часам недели. */
+        VisitHour: {
+            /** Format: int32 */
+            hour: number;
+            /** Format: int64 */
+            visits: number;
+            /**
+             * Format: int32
+             * @description 1 — понедельник, 7 — воскресенье.
+             */
+            weekday: number;
+        };
+        VisitList: {
+            items: components["schemas"]["VisitRow"][];
+            /**
+             * Format: int64
+             * @description Значение `before` для следующей страницы; пусто — это конец списка.
+             */
+            next?: number | null;
+        };
+        VisitPage: {
+            /**
+             * Format: int64
+             * @description Сколько визитов начались и закончились на этой странице.
+             */
+            entries: number;
+            /** Format: int64 */
+            exits: number;
+            page: string;
+            /** Format: int64 */
+            people: number;
+            /**
+             * Format: int64
+             * @description Среднее активное время на просмотр, секунды.
+             */
+            seconds: number;
+            /** Format: int64 */
+            views: number;
+        };
+        VisitReport: {
+            actions: components["schemas"]["VisitShare"][];
+            browsers: components["schemas"]["VisitShare"][];
+            /** @description Не зависит от выбранного периода: всегда последние недели. */
+            cohorts: components["schemas"]["VisitCohort"][];
+            countries: components["schemas"]["VisitShare"][];
+            days: components["schemas"]["VisitDay"][];
+            devices: components["schemas"]["VisitShare"][];
+            funnel: components["schemas"]["VisitFunnel"];
+            hours: components["schemas"]["VisitHour"][];
+            /** Format: int64 */
+            online: number;
+            pages: components["schemas"]["VisitPage"][];
+            /** @description Такой же отрезок перед этим. */
+            previous: components["schemas"]["VisitTotals"];
+            referrers: components["schemas"]["VisitShare"][];
+            sources: components["schemas"]["VisitShare"][];
+            systems: components["schemas"]["VisitShare"][];
+            tags: components["schemas"]["VisitShare"][];
+            titles: components["schemas"]["VisitTitle"][];
+            totals: components["schemas"]["VisitTotals"];
+        };
+        VisitRow: {
+            /** Format: int32 */
+            actions: number;
+            browser: string;
+            country?: string | null;
+            device: string;
+            entry_page: string;
+            exit_page: string;
+            /** @description Начало случайного номера гостя: отличить одного гостя от другого. */
+            guest?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: date-time */
+            last_at: string;
+            name?: string | null;
+            os: string;
+            referrer: string;
+            repeated: boolean;
+            /** Format: int32 */
+            seconds: number;
+            source: string;
+            /** Format: date-time */
+            started_at: string;
+            tag: string;
+            /**
+             * Format: int64
+             * @description Пусто у гостя.
+             */
+            telegram_id?: number | null;
+            /** Format: int32 */
+            views: number;
+        };
+        /** @description Строка разреза: источник, страна, устройство и так далее. */
+        VisitShare: {
+            /** Format: int64 */
+            count: number;
+            key: string;
+            /** Format: int64 */
+            people: number;
+        };
+        VisitTitle: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            people: number;
+            /** Format: int64 */
+            views: number;
+        };
+        /** @description Главные числа периода. */
+        VisitTotals: {
+            /**
+             * Format: int64
+             * @description Действия: поиск, добавление, вопрос маскоту и так далее.
+             */
+            actions: number;
+            /**
+             * Format: int64
+             * @description Визиты из одной страницы без действий.
+             */
+            bounces: number;
+            /**
+             * Format: int64
+             * @description Кто пришёл впервые за срок хранения.
+             */
+            newcomers: number;
+            /** Format: int64 */
+            people: number;
+            /**
+             * Format: int64
+             * @description Секунд активного времени на все визиты.
+             */
+            seconds: number;
+            /** Format: int64 */
+            views: number;
+            /** Format: int64 */
+            visits: number;
+        };
         VocabEntry: {
             key: string;
             /** @description `flag` или `level`. */
@@ -3688,6 +3957,8 @@ export interface operations {
             query: {
                 /** @description Часть названия, не короче 2 символов. */
                 q: string;
+                /** @description `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;
@@ -4524,7 +4795,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime */
+                /** @description Код источника: shikimori, anilist, mal, anilibria, annict, kitsu, yummyanime, mangaupdates */
                 code: string;
             };
             cookie?: never;
@@ -5153,7 +5424,9 @@ export interface operations {
     };
     admin_mascot_memory: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5180,7 +5453,9 @@ export interface operations {
     };
     admin_mascot_forget: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5348,7 +5623,9 @@ export interface operations {
     };
     admin_channel_schedule: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5375,7 +5652,9 @@ export interface operations {
     };
     admin_save_channel_schedule: {
         parameters: {
-            query?: never;
+            query?: {
+                channel?: components["schemas"]["EditorialChannel"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6337,6 +6616,8 @@ export interface operations {
                 vocab_version?: string;
                 /** @description Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз. */
                 sample_heads?: number;
+                /** @description Раздел каталога; без значения — аниме. */
+                media?: components["schemas"]["MediaType"];
             };
             header?: never;
             path?: never;
@@ -6407,6 +6688,8 @@ export interface operations {
             query?: {
                 /** @description Версия словаря (`v2` или `v3`); без значения — действующая. */
                 vocab_version?: string;
+                /** @description Раздел каталога; без значения — аниме. */
+                media?: components["schemas"]["MediaType"];
             };
             header?: never;
             path?: never;
@@ -6439,6 +6722,8 @@ export interface operations {
                 vocab_version?: string;
                 /** @description Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки). */
                 sample_heads?: number;
+                /** @description Раздел каталога; без значения — аниме. */
+                media?: components["schemas"]["MediaType"];
                 /** @description Сколько карточек в порции (1–100, по умолчанию 40). */
                 limit?: number;
             };
@@ -7041,6 +7326,132 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_visits: {
+        parameters: {
+            query?: {
+                /** @description Сколько последних дней, считая сегодняшний: 1..=90. */
+                days?: number;
+                who?: "guest" | "user";
+                /** @description Показать и администраторов. */
+                staff?: boolean;
+                /** @description Только из этого источника. */
+                source?: string;
+                /** @description Визиты одного пользователя по Telegram id; администратор показывается и без `staff`. */
+                telegram_id?: number;
+                /** @description Номер последнего визита прошлой страницы. */
+                before?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_visit_report: {
+        parameters: {
+            query?: {
+                /** @description Сколько последних дней, считая сегодняшний: 1..=90. */
+                days?: number;
+                who?: "guest" | "user";
+                /** @description Показать и администраторов. */
+                staff?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitReport"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    admin_visit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Номер визита */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitDetails"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -14,14 +14,14 @@ use super::{
     MAX_PAGE_SIZE,
     admission::{Need, admit},
     source_search::{
-        Quota, SearchStatus, SourceHit, cache_record, decorate, map_error, take_quota,
+        Quota, SearchStatus, SourceHit, cache_record, decorate, lifetime, map_error, take_quota,
         user_language,
     },
 };
 use crate::{
     error::ApiError,
     services::providers::{
-        Call, SourceTitle,
+        Call, MediaType, SourceTitle,
         config::{Attribution, ProviderSettings},
     },
     state::AppState,
@@ -79,6 +79,9 @@ struct Cached {
     /// Название франшизы, если источник его отдал (иначе название главного участника).
     #[serde(default)]
     name: Option<String>,
+    /// Жанры участников проверены; нужно только сразу после запроса, чтобы выбрать срок кеша.
+    #[serde(skip)]
+    checked: bool,
     /// Ключ франшизы у источника (uuid AniLiberty, id серии Annict) — для склейки франшиз каталога.
     #[serde(default)]
     key: Option<String>,
@@ -233,11 +236,8 @@ async fn load_composition(
         Ok(c) => {
             // У источника со связями `main = None` значит «связи получить не удалось»: такой состав кешируем ненадолго, иначе
             // временный сбой на весь TTL оставил бы приблизительную основную историю.
-            let cache_for = if c.main.is_none() && has_story_relations(settings.code) {
-                ttl.min(RELATIONS_RETRY_TTL)
-            } else {
-                ttl
-            };
+            let related = c.main.is_some() || !has_story_relations(settings.code);
+            let cache_for = lifetime(settings, related && c.checked);
             if !ttl.is_zero()
                 && let Ok(raw) = serde_json::to_string(&c)
             {
@@ -245,7 +245,7 @@ async fn load_composition(
                     .set_ex::<_, _, ()>(&k, raw, cache_for.as_secs().max(1))
                     .await;
                 for t in &c.items {
-                    cache_record(state, settings, t).await;
+                    cache_record(state, settings, t, c.checked).await;
                 }
             }
             Ok(c)
@@ -283,7 +283,16 @@ async fn assemble(
         ..
     } = cached;
     let lang = user_language(&state.db, user_id).await;
-    let mut hits = decorate(state, cfg, settings, user_id, &lang, items).await?;
+    let mut hits = decorate(
+        state,
+        cfg,
+        settings,
+        user_id,
+        &lang,
+        MediaType::Anime,
+        items,
+    )
+    .await?;
     // побочные истории: по связям источника, а без них — по виду (основной — ТВ-сериал или фильм)
     for h in &mut hits {
         h.side_story = match &main_ids {
@@ -360,9 +369,6 @@ fn kind_counts(hits: &[SourceHit]) -> Vec<KindCount> {
     kinds
 }
 
-/// Через сколько повторить запрос связей, если он не удался (составу без связей долгий TTL не даём).
-const RELATIONS_RETRY_TTL: Duration = Duration::from_secs(60);
-
 /// Источники, у которых тайтлы связаны между собой (`main = None` у них — сбой, а не отсутствие связей).
 fn has_story_relations(source: &str) -> bool {
     matches!(source, "shikimori" | "anilist" | "mal")
@@ -421,9 +427,10 @@ async fn fetch(
             .position(|i| *i == t.external_id)
             .unwrap_or(usize::MAX)
     });
-    super::source_search::verify_adult(state, &mut items).await;
+    let checked = super::source_search::verify_adult(state, &mut items).await;
     Ok(Cached {
         items,
+        checked,
         main: fr.main,
         name: fr.name,
         key: fr.key,

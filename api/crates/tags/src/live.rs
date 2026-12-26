@@ -71,11 +71,12 @@ async fn portion(
     ids: &[i64],
 ) -> Result<(), anime_core::error::ApiError> {
     let titles = runs::inputs(db, ids).await?;
-    if titles.is_empty() {
+    // прогон размечает один раздел: порция целиком аниме или целиком манга
+    let Some(media) = titles.first().map(|t| t.media_type) else {
         return Ok(());
-    }
+    };
     let req = ChatRequest {
-        system: prompt::portion_system(vocab),
+        system: prompt::portion_system(vocab, media),
         turns: vec![Turn {
             role: Role::User,
             text: prompt::cards_text(&titles),

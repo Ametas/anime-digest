@@ -544,7 +544,7 @@ async fn the_system_report_lists_tables_migrations_queue_and_redis(pool: PgPool)
         .collect();
     assert!(sizes.windows(2).all(|w| w[0] >= w[1]), "крупные первыми");
     assert!(r.body["migrations_applied"].as_i64().unwrap() >= 30);
-    assert!(r.body["last_migration"].as_str().unwrap().starts_with("00"));
+    assert!(r.body["last_migration"].as_str().unwrap().starts_with("01"));
 }
 
 fn story(revision: i64, status: &str, news: bool) -> Value {

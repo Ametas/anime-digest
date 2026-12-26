@@ -1,5 +1,5 @@
 //! Отбор и пересборка вечерних рубрик редакции. Очередь, модерация и сбои — в `editorial.rs`.
-use super::editorial::{CHANNEL, notices, poll, prepare, req, send};
+use super::editorial::{CHANNEL, CHANNELS, notices, poll, prepare, req, send};
 use crate::common::mock::{Mock, Reply};
 use anime_api::services::editorial::*;
 use anime_api::services::llm::{Llm, LlmConfig};
@@ -178,6 +178,7 @@ async fn weekly_focus_lists_dated_events_and_drops_a_moved_one(db: PgPool) {
 
 fn note(text: &str, voice: bool) -> EditorialNote {
     EditorialNote {
+        channel: EditorialChannel::Anime,
         section: NoteSection::News,
         headline: "Новый сезон".into(),
         text: text.into(),
@@ -194,9 +195,7 @@ async fn own_posts_are_unlimited_and_leave_when_the_title_is_hidden(db: PgPool) 
     let id = shelf(&db, "action", 100..101, 8.0, 10).await[0];
     let mut body = note("Показали **первый** трейлер продолжения.", false);
     body.title_id = Some(id);
-    submit(&db, "admin", body.clone(), Some(CHANNEL))
-        .await
-        .unwrap();
+    submit(&db, "admin", body.clone(), CHANNELS).await.unwrap();
     prepare(&db).await;
     let t = poll(&db).await.unwrap();
     assert_eq!(
@@ -223,15 +222,13 @@ async fn own_posts_are_unlimited_and_leave_when_the_title_is_hidden(db: PgPool) 
     assert!(poll(&db).await.is_none());
     assert_eq!(notices(&db).await, ["facts"]);
     // скрытый тайтл не прикрепить, а без него второй пост за день проходит
-    let err = submit(&db, "admin", body.clone(), Some(CHANNEL))
+    let err = submit(&db, "admin", body.clone(), CHANNELS)
         .await
         .unwrap_err();
     assert_eq!(err.code(), "invalid_payload");
     body.title_id = None;
     for _ in 0..2 {
-        submit(&db, "admin", body.clone(), Some(CHANNEL))
-            .await
-            .unwrap();
+        submit(&db, "admin", body.clone(), CHANNELS).await.unwrap();
         prepare(&db).await;
         assert!(poll(&db).await.is_some());
     }
@@ -247,7 +244,7 @@ async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) 
     );
     let llm = model(&db, &mock, "note").await;
     let notes = "Продолжение анонсировали через 3 года после финала.";
-    submit(&db, "admin", note(notes, true), Some(CHANNEL))
+    submit(&db, "admin", note(notes, true), CHANNELS)
         .await
         .unwrap();
     for (revision, retold) in [(1, true), (2, false)] {
@@ -307,7 +304,7 @@ pub async fn model(db: &PgPool, mock: &Mock, rubric: &str) -> Llm {
     Llm::new(LlmConfig::from_vars(&get).unwrap())
 }
 /// Настройки рубрики: выпуск сегодня.
-async fn schedule(db: &PgPool, rubric: &str, mode: &str) {
+pub async fn schedule(db: &PgPool, rubric: &str, mode: &str) {
     let today = (Utc::now() + Duration::hours(3))
         .date_naive()
         .weekday()
@@ -333,11 +330,11 @@ async fn events(db: &PgPool, topic: &str) -> i64 {
         .unwrap()
 }
 
-const IDEAS: &str = r#"[{"question":"Опенинг: смотреть или мотать?","angle":"Ритуал против нетерпения.","options":["Смотрю","Мотаю"]},
+pub const IDEAS: &str = r#"[{"question":"Опенинг: смотреть или мотать?","angle":"Ритуал против нетерпения.","options":["Смотрю","Мотаю"]},
 {"question":"Дубляж или субтитры?","angle":"Комфорт против голоса актёра.","options":["Дубляж","Субтитры"]},
 {"question":"Филлеры нужны?","angle":"Отдых против темпа.","options":["Да","Нет"]},
 {"question":"Лишняя четвёртая тема?","angle":"Больше, чем просили.","options":["Да","Нет"]}]"#;
-const THOUGHT: &str = "Я каждый раз клянусь промотать опенинг и каждый раз пою его до конца. Соседи уже знают слова.\n\nА вы сильнее меня?";
+pub const THOUGHT: &str = "Я каждый раз клянусь промотать опенинг и каждый раз пою его до конца. Соседи уже знают слова.\n\nА вы сильнее меня?";
 
 #[sqlx::test]
 async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
@@ -390,6 +387,55 @@ async fn topics_are_proposed_by_the_model_and_refilled(db: PgPool) {
     assert_eq!(left[2].question, "Лишняя четвёртая тема?");
 }
 
+/// Пост с мнением выходит частями, а на сплошной текст просим второй вариант. Нет и его — выходит первый.
+#[sqlx::test]
+async fn an_opinion_is_split_into_parts_and_solid_text_is_asked_again(db: PgPool) {
+    const PARTS: &str = "Коротко: опенинг я не мотаю никогда!\n\n== Соседи знают слова ==\n\nВчера пел так громко, что снизу начали подпевать! Пришлось включить второй раз.\n\n- Первый раз смотрим молча\n- Дальше поём вместе!\n\nИтог: А ты мотаешь?";
+    for (answers, asked, split) in [
+        (vec![THOUGHT, PARTS], 2, true),
+        (vec![PARTS], 1, true),
+        (vec![THOUGHT, THOUGHT], 2, false),
+    ] {
+        let mock = Mock::start().await;
+        let answers = answers.into_iter().map(reply).collect();
+        mock.on("POST /v1/chat/completions", answers);
+        let llm = model(&db, &mock, "thoughts").await;
+        sqlx::query("insert into hub.editorial_topics(question,angle,options,state) values(md5(random()::text),'Спор','{Да,Нет}','approved')")
+            .execute(&db)
+            .await
+            .unwrap();
+        let body = EditorialGenerate {
+            test: true,
+            day: None,
+            now: false,
+        };
+        generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
+            .await
+            .unwrap();
+        assert!(
+            prepare_one(&db, &llm, crate::common::COVER, None)
+                .await
+                .unwrap()
+        );
+        assert_eq!(mock.seen().len(), asked);
+        let (rich, plain): (String, String) = sqlx::query_as(
+            "select markdown,caption from hub.editorial_versions order by created_at desc,id desc,revision desc limit 1",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        let parts = rich.contains("> опенинг я не мотаю")
+            && rich.contains("**Соседи знают слова**")
+            && rich.contains("---\n\nПервый раз смотрим молча.\n\nДальше поём вместе")
+            && rich.contains("*— А ты мотаешь?*");
+        assert_eq!(parts, split, "{rich}");
+        assert!(
+            !plain.contains("==") && !plain.contains("Коротко:"),
+            "{plain}"
+        );
+    }
+}
+
 /// Доводит «Мысли вслух» до публикации в режиме без одобрения, возвращает id выпуска.
 async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
     let mock = Mock::start().await;
@@ -400,7 +446,7 @@ async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
         .await
         .unwrap();
     schedule(db, "thoughts", "auto").await;
-    refresh(db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(db, CHANNELS, at(12)).await.unwrap();
     assert!(
         prepare_one(db, &llm, crate::common::COVER, None)
             .await
@@ -421,9 +467,9 @@ async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
     );
     assert_eq!(t.poll.as_ref().unwrap().options, ["Смотрю", "Мотаю"]);
     assert!(send(db, req("reviewing", t.id, 1, 7)).await);
-    refresh(db, Some(CHANNEL), at(18)).await.unwrap();
+    refresh(db, CHANNELS, at(18)).await.unwrap();
     assert!(poll(db).await.is_none());
-    refresh(db, Some(CHANNEL), at(19)).await.unwrap();
+    refresh(db, CHANNELS, at(19)).await.unwrap();
     let t = poll(db).await.unwrap();
     assert_eq!(t.state, EditorialState::Publishing);
     let mut ack = req("publishing", t.id, 1, 40);
@@ -487,7 +533,7 @@ async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db:
     assert!(save_votes(&db, CHANNEL, id, &[3, 9]).await.unwrap());
     assert!(!save_votes(&db, CHANNEL, id, &[9, 3]).await.unwrap());
     schedule(&db, "recap", "moderated").await;
-    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(&db, CHANNELS, at(12)).await.unwrap();
     assert!(
         prepare_one(&db, &llm, crate::common::COVER, None)
             .await
@@ -522,7 +568,7 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
     schedule(&db, "thoughts", "auto").await;
     // одобренной темы нет: напоминание приходит один раз
     for hour in [12, 13, 14] {
-        refresh(&db, Some(CHANNEL), at(hour)).await.unwrap();
+        refresh(&db, CHANNELS, at(hour)).await.unwrap();
     }
     assert_eq!(notices(&db).await, ["topic"]);
     let id: i64 = sqlx::query_scalar("insert into hub.editorial_topics(question,angle,options) values('Филлеры нужны?','Спор','{Да,Нет}') returning id")
@@ -530,7 +576,7 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
         .await
         .unwrap();
     assert!(decide_topic(&db, "5", id, true).await.unwrap());
-    refresh(&db, Some(CHANNEL), at(14)).await.unwrap();
+    refresh(&db, CHANNELS, at(14)).await.unwrap();
     assert!(
         prepare_one(&db, &llm, crate::common::COVER, None)
             .await
@@ -547,14 +593,14 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
     let t = poll(&db).await.unwrap();
     assert!(!t.auto);
     assert!(send(&db, req("reviewing", t.id, 2, 8)).await);
-    refresh(&db, Some(CHANNEL), at(20)).await.unwrap();
+    refresh(&db, CHANNELS, at(20)).await.unwrap();
     assert!(poll(&db).await.is_none());
     // выпуск не одобрили: тема возвращается в очередь (утром: после часа сбора её сразу взял бы новый выпуск)
     sqlx::query("update hub.editorial_posts set day=day-1")
         .execute(&db)
         .await
         .unwrap();
-    refresh(&db, Some(CHANNEL), at(8)).await.unwrap();
+    refresh(&db, CHANNELS, at(8)).await.unwrap();
     assert_eq!(
         topics(&db, EditorialRubric::Thoughts).await.unwrap()[0].id,
         id
@@ -591,7 +637,7 @@ async fn a_thought_without_the_model_fails_and_a_lost_poll_is_reported(db: PgPoo
 }
 
 /// Источники фактов на фальшивом сервере: Shikimori и Википедия.
-async fn research(mock: &Mock) -> Research {
+pub async fn research(mock: &Mock) -> Research {
     let prefix = format!("research-{}:", uuid::Uuid::new_v4());
     let sources = super::providers::registry(mock, "shikimori", &[], &prefix).await;
     Research::new(
@@ -600,7 +646,7 @@ async fn research(mock: &Mock) -> Research {
     )
 }
 /// Статья: вступление, сюжет и раздел о производстве с тремя фактами.
-fn article(title: &str) -> Reply {
+pub fn article(title: &str) -> Reply {
     let facts = "The series was made in about 6 months by a small team. The final script was written after episode 7 aired. \
         The composer recorded the piano with a microphone inside it. ";
     let text = format!(
@@ -613,14 +659,14 @@ fn article(title: &str) -> Reply {
             .to_string(),
     )
 }
-const FACTS: &str = r#"[{"fact":"Сериал сделали примерно за 6 месяцев.","quote":"The series was made in about 6 months"},
+pub const FACTS: &str = r#"[{"fact":"Сериал сделали примерно за 6 месяцев.","quote":"The series was made in about 6 months"},
 {"fact":"Сценарий финала дописывали после показа 7 серии.","quote":"The final script was written after episode 7 aired."},
 {"fact":"Композитор записывал пианино микрофоном внутри корпуса.","quote":"recorded the piano with a microphone inside it"},
 {"fact":"Сериал окупился за 3 дня.","quote":"The series paid off in 3 days"}]"#;
 /// Выбор редактора: история из фактов 2 и 1.
-const PITCH: &str =
+pub const PITCH: &str =
     r#"[{"facts":[2,1],"hook":"Финал дописывали, когда показ уже шёл.","score":5}]"#;
-const STORY: &str = "Финал писали на бегу\n\nКоротко: сериал сделали за 6 месяцев.\n\n== Дописывали в эфире ==\n\nСценарий последней серии заканчивали, когда показ уже шёл. Я бы на их месте не спала.\n\nИтог: Зато теперь понятно, откуда это напряжение.";
+pub const STORY: &str = "Финал писали на бегу\n\nКоротко: сериал сделали за 6 месяцев.\n\n== Дописывали в эфире ==\n\nСценарий последней серии заканчивали, когда показ уже шёл. Я бы на их месте не спала.\n\nИтог: Зато теперь понятно, откуда это напряжение.";
 
 #[sqlx::test]
 async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
@@ -854,7 +900,7 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
     assert_eq!(sync_news(&db, &sources).await.unwrap(), 7);
     sync_news(&db, &sources).await.unwrap();
     let facts = r#"[{"fact":"Сериал получит второй сезон.","quote":"получит второй сезон"},{"fact":"Премьера ожидается в июле 2027 года.","quote":"Премьера запланирована на июль 2027 года"}]"#;
-    let text = "Второй сезон объявлен\n\nПродолжение обещают показать в июле 2027 года. Я уже отметила дату и советую вам сделать то же самое.\n\nЖдать недолго, если не считать дни.";
+    let text = "Второй сезон объявлен\n\nКоротко: продолжение обещают показать в июле 2027 года.\n\nЯ уже отметила дату и советую вам сделать то же самое.\n\nЖдать недолго, если не считать дни.";
     mock.on(
         "POST /v1/chat/completions",
         vec![reply(facts), reply(text), reply(facts), reply(text)],
@@ -869,7 +915,7 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
         .collect();
     let mut taken = vec![];
     for (round, other) in others.into_iter().take(3).enumerate() {
-        refresh(&db, Some(CHANNEL), at(11)).await.unwrap();
+        refresh(&db, CHANNELS, at(11)).await.unwrap();
         let made = prepare_one(
             &db,
             &llm,
@@ -995,7 +1041,7 @@ async fn the_author_describes_titles_in_character(db: PgPool) {
     // третье описание оборвано: вместо него целые предложения каталога
     assert_eq!(
         t.markdown
-            .matches("align=\"left\">Описание. Описание.")
+            .matches("</table>\n\nОписание. Описание.")
             .count(),
         1,
         "{}",
@@ -1089,7 +1135,7 @@ async fn a_slow_topic_search_does_not_hold_editions(db: PgPool) {
         .await
         .unwrap();
     let sources = research(&mock).await;
-    let worker = tokio::spawn(run(db.clone(), llm, None, None, sources));
+    let worker = tokio::spawn(run(db.clone(), llm, Channels::default(), None, sources));
     let wait = |sql: &'static str| {
         let db = db.clone();
         async move {
@@ -1130,7 +1176,7 @@ async fn an_edition_can_be_withdrawn_from_the_queue(db: PgPool) {
     shelf(&db, "action", 200..210, 7.5, 1000).await;
     schedule(&db, "hidden", "moderated").await;
     let hidden = EditorialRubric::Hidden;
-    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(&db, CHANNELS, at(12)).await.unwrap();
     let posts = || async {
         status(&db, &super::editorial::client(), hidden)
             .await
@@ -1195,7 +1241,7 @@ async fn an_edition_can_be_withdrawn_from_the_queue(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    refresh(&db, Some(CHANNEL), at(13)).await.unwrap();
+    refresh(&db, CHANNELS, at(13)).await.unwrap();
     assert_eq!(posts().await.len(), 1);
     // а человек может собрать заново; то, что уже отправляется, убрать нельзя
     let task = picks(&db, hidden, false).await.unwrap();
@@ -1441,7 +1487,7 @@ async fn a_forced_edition_skips_moderation_and_does_not_count(db: PgPool) {
     }
     // автосбор того же дня выпускает своё
     schedule(&db, "hidden", "moderated").await;
-    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(&db, CHANNELS, at(12)).await.unwrap();
     prepare(&db).await;
     let task = poll(&db).await.unwrap();
     assert_eq!(task.state, EditorialState::Reviewing);
@@ -1508,7 +1554,12 @@ async fn the_stock_fills_itself_and_remembers_old_topics(db: PgPool) {
 }
 
 async fn schedule_of(db: &PgPool) -> ChannelSchedule {
-    anime_api::services::editorial::schedule(db, &super::editorial::client(), None)
-        .await
-        .unwrap()
+    anime_api::services::editorial::schedule(
+        db,
+        &super::editorial::client(),
+        EditorialChannel::Anime,
+        None,
+    )
+    .await
+    .unwrap()
 }

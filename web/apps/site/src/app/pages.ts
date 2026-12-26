@@ -8,10 +8,12 @@ export const pages = {
   '/identify': async () => ({ Component: (await import('../pages/identify')).IdentifyPage }),
   '/recommendations': async () => ({ Component: (await import('../pages/recommendations')).RecommendationsPage }),
   '/anime/:ref': async () => ({ Component: (await import('../pages/title')).TitlePage }),
+  '/manga/:ref': async () => ({ Component: (await import('../pages/title')).TitlePage }),
   '/search': async () => ({ Component: (await import('../pages/search')).SearchPage }),
   '/stats': async () => ({ Component: (await import('../pages/stats')).StatsPage }),
   '/profile': async () => ({ Component: (await import('../pages/profile')).ProfilePage }),
   '/friends': async () => ({ Component: (await import('../pages/friends')).FriendsPage }),
+  '/privacy': async () => ({ Component: (await import('../pages/privacy')).PrivacyPage }),
   '/pro': async () => ({ Component: (await import('../pages/pro')).ProPage }),
 };
 

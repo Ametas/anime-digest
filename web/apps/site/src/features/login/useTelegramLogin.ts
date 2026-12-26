@@ -49,6 +49,9 @@ function takeReturn(): Promise<Outcome> | null {
   return current;
 }
 
+/** После входа на главную. Метка говорит учёту посещений, что человек пришёл не по прямой ссылке; из адреса её сразу убирает `readArrival`. */
+const AFTER_LOGIN = '/?from=login';
+
 /**
  * Вход через Telegram: кнопка берёт у API номер бота и метку, запоминает метку во вкладке и уходит в Telegram;
  * по возвращении (`#tgAuthResult` в адресе) поля и метка уходят в API, при успехе открывается главная.
@@ -62,7 +65,7 @@ export function useTelegramLogin() {
     let alive = true;
     void attempt.then((outcome) => {
       if (!alive) return;
-      if (outcome.ok) window.location.replace('/');
+      if (outcome.ok) window.location.replace(AFTER_LOGIN);
       else setPhase({ kind: 'failed', code: outcome.code });
     });
     return () => {

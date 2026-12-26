@@ -7,6 +7,8 @@ export type PutRule = components['schemas']['PutRule'];
 export type Frame = components['schemas']['FrameView'];
 export type Picked = components['schemas']['PickerItem'];
 
+export type Media = components['schemas']['EditorialChannel'];
+
 const KEY = ['admin', 'awards'] as const;
 
 /** Правила секретных наград, включая выключенные. */
@@ -51,12 +53,12 @@ export function useUploadIcon() {
 }
 
 /** Поиск тайтлов каталога для правил; короче двух символов не ищем. */
-export function useTitleSearch(q: string) {
+export function useTitleSearch(q: string, media: Media = 'anime') {
   const text = q.trim();
   return useQuery({
-    queryKey: [...KEY, 'titles', text],
+    queryKey: [...KEY, 'titles', media, text],
     enabled: text.length >= 2,
-    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/achievements/titles', { params: { query: { q: text } }, signal })).data!,
+    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/achievements/titles', { params: { query: { q: text, media } }, signal })).data!,
     staleTime: 30_000,
   });
 }

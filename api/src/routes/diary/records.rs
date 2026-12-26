@@ -22,13 +22,17 @@ pub(super) async fn decorate(
     operation_id = "diary_summary",
     tag = "diary",
     security(("service_token" = [], "on_behalf_of" = [])),
+    params(MediaParams),
     responses((status = 200, body = Summary), (status = 401, body = Problem, content_type = "application/problem+json"))
 )]
 pub async fn summary(
     State(state): State<AppState>,
     ctx: AuthContext,
+    ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<Summary>, ApiError> {
-    Ok(Json(entries::summary(&state.db, ctx.user_id).await?))
+    Ok(Json(
+        entries::summary(&state.db, ctx.user_id, p.media).await?,
+    ))
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -48,6 +52,10 @@ pub struct ListParams {
     pub cursor: Option<String>,
     /// Размер страницы, 1..50 (по умолчанию 8).
     pub limit: Option<i64>,
+    /// Раздел: `anime` (по умолчанию) или `manga`.
+    #[serde(default)]
+    #[param(inline)]
+    pub media: MediaType,
 }
 
 /// Список записей с курсорной пагинацией. 18+ и скрытые тайтлы не показываются.
@@ -73,6 +81,7 @@ pub async fn list(
         &state.db,
         ctx.user_id,
         ListFilter {
+            media: p.media,
             status: p.status,
             genre: p.genre_id,
             rating: p.rating,
@@ -219,6 +228,53 @@ pub async fn patch(
     let mut entry = entries::patch(&state.db, ctx.user_id, title_id, body).await?;
     decorate(&state, ctx.user_id, vec![&mut entry]).await?;
     Ok(Json(entry))
+}
+
+/// Отметить прочитанными главы манги, знакомые по аниме (`known_chapters`): они войдут в статистику. Повтор безопасен.
+#[utoipa::path(
+    post,
+    path = "/v1/me/diary/entries/{title_id}/known-read",
+    operation_id = "mark_known_read",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "id манги")),
+    responses((status = 200, body = Entry), (status = 404, body = Problem, content_type = "application/problem+json"))
+)]
+pub async fn known_read(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(title_id): ApiPath<i64>,
+) -> Result<Json<Entry>, ApiError> {
+    let mut entry = entries::mark_known_read(&state.db, ctx.user_id, title_id).await?;
+    decorate(&state, ctx.user_id, vec![&mut entry]).await?;
+    Ok(Json(entry))
+}
+
+/// Ответить на приглашение маскота почитать мангу (`TitleCard.invite`). `continue` и `start` добавляют её в «Читаю», `later` убирает приглашение.
+#[utoipa::path(
+    post,
+    path = "/v1/me/diary/manga-invites/{title_id}",
+    operation_id = "answer_manga_invite",
+    tag = "diary",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("title_id" = i64, Path, description = "id досмотренного аниме")),
+    request_body = AnswerInvite,
+    responses(
+        (status = 200, body = InviteAnswered),
+        (status = 404, description = "У аниме нет известного продолжения в манге", body = Problem, content_type = "application/problem+json"),
+        (status = 429, description = "limit_exceeded: лимит записей манги", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn answer_manga_invite(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(title_id): ApiPath<i64>,
+    ApiJson(body): ApiJson<AnswerInvite>,
+) -> Result<Json<InviteAnswered>, ApiError> {
+    let cfg = state.providers.config();
+    let mut out = manga_invite::answer(&state.db, cfg, ctx.user_id, title_id, body.answer).await?;
+    decorate(&state, ctx.user_id, out.entry.iter_mut().collect()).await?;
+    Ok(Json(out))
 }
 
 /// Убрать тайтл из дневника (место на тарифе освобождается).

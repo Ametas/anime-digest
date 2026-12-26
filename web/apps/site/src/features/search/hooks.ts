@@ -1,6 +1,7 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type AddTarget, CATALOG, fromCatalogItem, fromSourceHit, groupCatalogHits, type Group, type Hit, MIN_QUERY, toGroups } from './model';
+import { type Media, mediaQuery } from '../media/model';
+import { type AddTarget, fromSourceHit, type Group, type Hit, MIN_QUERY, toGroups } from './model';
 
 const KEY = ['search'] as const;
 const PAGE = 20;
@@ -18,7 +19,7 @@ export interface SearchResult {
   hits: Hit[];
   /** Франшизы страницы (только в режиме «по франшизам»). */
   groups: Group[];
-  /** Итог источника: `ok`, `empty`, `unavailable`, `rate_limited` (поиск по каталогу всегда `ok`/`empty`). */
+  /** Итог: `ok`, `empty`, `unavailable`, `rate_limited` (у каталога только первые два). */
   status: 'ok' | 'empty' | 'unavailable' | 'rate_limited';
   retryable: boolean;
   /** Через сколько секунд повторять, если источник или квота сказали. */
@@ -27,31 +28,30 @@ export interface SearchResult {
   hasMore: boolean;
 }
 
+/** Где искать, решает API: сначала каталог, а если там пусто — источник по умолчанию. */
+export const ANYWHERE = 'anywhere';
+
 /**
- * Поиск одним хуком: источник `catalog` — свой каталог со сдвигом, остальные — живой поиск по страницам; при `group` выдача склеивается по франшизам
- * (у каталога по `franchise_id` результатов, у источника — на стороне API).
- * Прошлый запрос, который ещё идёт, отменяется (сигнал уходит в `fetch`), чтобы устаревшие ответы не тратили лимит впустую.
+ * Поиск в каталоге (`CATALOG`), в источнике по его коду или там, где решит API (`ANYWHERE`); при `group` ответ склеен по франшизам. Пустой `source` —
+ * не искать. Прошлый запрос, который ещё идёт, отменяется (сигнал уходит в `fetch`), чтобы устаревшие ответы не тратили лимит впустую.
  */
-export function useSearch(source: string, q: string, group: boolean) {
-  const enabled = q.length >= MIN_QUERY && source !== '';
-  const grouped = group;
+export function useSearch(source: string, q: string, group: boolean, media: Media = 'anime') {
   return useInfiniteQuery({
-    queryKey: [...KEY, 'results', source, q, grouped],
-    enabled,
-    initialPageParam: 1,
+    queryKey: [...KEY, 'results', source, q, group, media],
+    enabled: q.length >= MIN_QUERY && source !== '',
+    initialPageParam: { page: 1, source: source === ANYWHERE ? undefined : source },
     placeholderData: keepPreviousData,
-    queryFn: async ({ pageParam, signal }): Promise<SearchResult & { next: number }> => {
-      const client = createSiteClient();
-      if (source === CATALOG) {
-        const page = (await client.GET('/v1/catalog/search', { params: { query: { q, limit: PAGE, offset: pageParam - 1 } }, signal })).data!;
-        const hits = page.items.map(fromCatalogItem);
-        return { hits, groups: grouped ? groupCatalogHits(hits) : [], status: hits.length || pageParam > 1 ? 'ok' : 'empty', retryable: false, retryAfter: null, attribution: null, hasMore: page.has_more, next: page.next_offset ?? pageParam - 1 + hits.length + 1 };
-      }
-      const page = (await client.GET('/v1/catalog/source-search', { params: { query: { source, q, page: pageParam, limit: PAGE, group: grouped || undefined } }, signal })).data!;
-      const hits = page.items.map(fromSourceHit);
-      return { hits, groups: grouped ? toGroups(page, hits) : [], status: page.status, retryable: page.retryable, retryAfter: page.retry_after_secs ?? null, attribution: page.attribution?.text ?? null, hasMore: page.has_more, next: pageParam + 1 };
+    queryFn: async ({ pageParam, signal }): Promise<SearchResult & { page: number; source: string }> => {
+      const query = { ...pageParam, q, limit: PAGE, group: group || undefined, media: mediaQuery(media) };
+      const found = (await createSiteClient().GET('/v1/catalog/source-search', { params: { query }, signal })).data!;
+      const hits = found.items.map(fromSourceHit);
+      return {
+        hits, groups: group ? toGroups(found, hits) : [], status: found.status, retryable: found.retryable, retryAfter: found.retry_after_secs ?? null,
+        attribution: found.attribution?.text ?? null, hasMore: found.has_more, page: found.page, source: found.source,
+      };
     },
-    getNextPageParam: (last) => (last.hasMore ? last.next : undefined),
+    // следующие страницы — оттуда же, где нашлась первая
+    getNextPageParam: (last) => (last.hasMore ? { page: last.page + 1, source: last.source } : undefined),
   });
 }
 
@@ -71,17 +71,17 @@ export function useAddToDiary() {
       const client = createSiteClient();
       const body = { status: target.status ?? ('planned' as const) };
       if (target.kind === 'title') return (await client.POST('/v1/me/diary/entries', { body: { ...body, rating: target.rating, title_id: target.id } })).data!;
-      return (await client.POST('/v1/me/diary/entries/from-source', { body: { ...body, source: target.source, external_id: target.externalId } })).data!;
+      return (await client.POST('/v1/me/diary/entries/from-source', { body: { ...body, source: target.source, external_id: target.externalId, media: target.media } })).data!;
     },
     onSuccess: () => refreshAfterAdd(queryClient),
   });
 }
 
 /** Карточка тайтла источника (для тайтла, которого в каталоге может ещё не быть): в нём же описание, жанры и признак «уже в дневнике». */
-export function useSourceCard(source: string, externalId: string) {
+export function useSourceCard(source: string, externalId: string, media: Media) {
   return useQuery({
-    queryKey: [...KEY, 'card', source, externalId],
-    queryFn: async () => (await createSiteClient().GET('/v1/catalog/source-titles/{source}/{external_id}', { params: { path: { source, external_id: externalId } } })).data!,
+    queryKey: [...KEY, 'card', source, externalId, media],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/catalog/source-titles/{source}/{external_id}', { signal, params: { path: { source, external_id: externalId }, query: { media: mediaQuery(media) } } })).data!,
     staleTime: 60_000,
   });
 }

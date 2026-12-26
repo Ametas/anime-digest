@@ -45,12 +45,12 @@ func linkMenuView(lang string, c cardData, back string) View {
 		row(btn(i18n.T(lang, "diary.btn_link_delete"), actLinkDel, id, back)),
 		row(btn(i18n.T(lang, "diary.btn_cancel"), actTitle, id, back)),
 	}
-	return View{Text: i18n.T(lang, "diary.link_menu", "name", spa.Truncate(c.Name, 100), "url", spa.Truncate(l.Url, 300), "status", status), Rows: rows}
+	return View{Text: words(lang, c.Media, "diary.link_menu", "name", spa.Truncate(c.Name, 100), "url", spa.Truncate(l.Url, 300), "status", status), Rows: rows}
 }
 
 func linkPromptView(lang string, c cardData, back, problem string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	text := i18n.T(lang, "diary.link_prompt", "name", spa.Truncate(c.Name, 100))
+	text := words(lang, c.Media, "diary.link_prompt", "name", spa.Truncate(c.Name, 100))
 	if problem != "" {
 		text = problem + "\n\n" + text
 	}

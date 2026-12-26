@@ -6,8 +6,9 @@ import styles from './ViewTools.module.css';
 interface Props {
   mode: ViewMode;
   onMode: (mode: ViewMode) => void;
-  grouped: boolean;
-  onGrouped: (grouped: boolean) => void;
+  grouped?: boolean;
+  /** Без него чипа «По франшизам» нет (у манги франшиз нет). */
+  onGrouped?: (grouped: boolean) => void;
 }
 
 /** Вид списка («Обложки»/«Список») и чип «По франшизам». Первый — выбор экрана на этом устройстве, второй — настройка дневника в API. */
@@ -16,7 +17,7 @@ export function ViewTools({ mode, onMode, grouped, onGrouped }: Props) {
   return (
     <div className={styles.tools}>
       <Segmented aria-label={t('diary.view.label')} value={mode} onValueChange={onMode} options={MODES.map((m) => ({ value: m, label: t(`diary.view.${m}`) }))} />
-      <Chip pressed={grouped} onPressedChange={onGrouped}>{t('diary.grouped')}</Chip>
+      {onGrouped && <Chip pressed={grouped ?? false} onPressedChange={onGrouped}>{t('diary.grouped')}</Chip>}
     </div>
   );
 }

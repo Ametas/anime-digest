@@ -14,9 +14,21 @@ export const SORTS = ['recent', 'name'] as const;
 /** Вкладка «Все» не статус: в виде списка она хранится как `null`. */
 export const ALL = 'all';
 
-/** Всего серий: пока неизвестно (идущий сериал), показываем вышедшие. */
+/** Всего серий (у манги — глав); `null` — пока неизвестно (идущий сериал, выходящая манга). */
 export function episodesTotal(entry: Entry): number | null {
-  return entry.title.episodes_total ?? null;
+  const { manga, episodes_total } = entry.title;
+  return (manga ? manga.chapters_total : episodes_total) ?? null;
+}
+
+/** Сколько глав или томов можно отметить: у закончившейся манги — сколько их есть, у анонса ни одной, а у выходящей предела нет (источник числа не знает). */
+function mangaLimit(status: string, total: number | null | undefined): number {
+  if (status === 'anons') return 0;
+  return (status === 'released' || status === 'discontinued') && total ? total : Infinity;
+}
+
+/** Предел для томов (главы — `maxProgress`). */
+export function maxVolumes(entry: Entry): number {
+  return Math.max(entry.progress_volumes ?? 0, mangaLimit(entry.title.release_status, entry.title.manga?.volumes_total));
 }
 
 /**
@@ -25,7 +37,8 @@ export function episodesTotal(entry: Entry): number | null {
  * Прогресс не уменьшается, даже если данные источника отстали.
  */
 export function maxProgress(entry: Entry): number {
-  const { episodes_aired, episodes_total, release_status: status } = entry.title;
+  const { episodes_aired, episodes_total, release_status: status, manga } = entry.title;
+  if (manga) return Math.max(entry.progress, mangaLimit(status, manga.chapters_total));
   const aired = Math.max(0, episodes_aired);
   const total = episodes_total && episodes_total > 0 ? episodes_total : null;
   let ceiling: number;

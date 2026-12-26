@@ -34,6 +34,7 @@ pub(in super::super) fn group_by_franchise(
                     in_diary: i64::from(h.in_diary.is_some()),
                     source: h.source.clone(),
                     external_id: h.external_id.clone(),
+                    franchise_id: None,
                     title_id: h.title_id,
                     lookup: lookup && h.group_key.is_none(),
                 })
@@ -105,6 +106,7 @@ pub(in super::super) async fn decorate(
     settings: &ProviderSettings,
     user_id: i64,
     lang: &str,
+    media: MediaType,
     items: Vec<SourceTitle>,
 ) -> Result<Vec<SourceHit>, ApiError> {
     let items: Vec<SourceTitle> = items
@@ -123,12 +125,13 @@ pub(in super::super) async fn decorate(
          from catalog.title_external_ids e
          join catalog.titles t on t.id = e.title_id
          left join diary.entries d on d.user_id = $3 and d.title_id = e.title_id
-         where e.media_type = 'anime'
+         where e.media_type = $4
            and (e.provider, e.external_id) in (select * from unnest($1::text[], $2::text[]))",
     )
     .bind(&providers)
     .bind(&ids)
     .bind(user_id)
+    .bind(media.as_str())
     .fetch_all(&state.db)
     .await?;
 
@@ -178,8 +181,17 @@ pub(in super::super) async fn decorate(
                 &t.provider,
                 known.is_some_and(|m| m.has_dub),
             ),
-            group_key: t.franchise.as_ref().map(|f| format!("{}:{f}", t.provider)),
+            // слаг франшизы у манги общий с аниме и увёл бы в его состав
+            group_key: t
+                .franchise
+                .as_ref()
+                .filter(|_| media.is_anime())
+                .map(|f| format!("{}:{f}", t.provider)),
             side_story: false,
+            manga: (media == MediaType::Manga).then_some(MangaBrief {
+                chapters_total: t.chapters_total,
+                volumes_total: t.volumes_total,
+            }),
         });
     }
     Ok(out)

@@ -9,6 +9,7 @@ pub(super) async fn apply_batch(
     db: &PgPool,
     cfg: &ImportConfig,
     job: &Claimed,
+    space: &str,
     items: &[Item],
     resolved: HashMap<String, Resolution>,
 ) -> Result<bool> {
@@ -31,7 +32,7 @@ pub(super) async fn apply_batch(
         entitlements::consume_up_to_conn(
             &mut tx,
             job.user_id,
-            MAX_ENTRIES_FEATURE,
+            entries_feature(job.media),
             candidates.len() as i64,
         )
         .await
@@ -39,11 +40,14 @@ pub(super) async fn apply_batch(
     };
     let conflicts = add_entries(&mut tx, job, &candidates, granted, &mut states).await?;
     if conflicts > 0 {
-        entitlements::release_conn(&mut tx, job.user_id, MAX_ENTRIES_FEATURE, conflicts)
+        entitlements::release_conn(&mut tx, job.user_id, entries_feature(job.media), conflicts)
             .await
             .map_err(|e| anyhow::anyhow!("limit: {e}"))?;
     }
-    record_progress(&mut tx, cfg, job, &states, granted < candidates.len()).await?;
+    if granted < candidates.len() {
+        states.extend(over_limit(&mut tx, job, space, &states).await?);
+    }
+    record_progress(&mut tx, cfg, job, &states).await?;
     tx.commit().await?;
     Ok(true)
 }
@@ -130,8 +134,8 @@ async fn add_entries(
         }
         let s = entry_state(item, facts, now);
         let entry_id: Option<i64> = sqlx::query_scalar(
-            "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at)
-             values ($1, $2, $3, $4, $5, $6, $7, $8)
+            "insert into diary.entries (user_id, title_id, status, progress, rating, note, started_at, finished_at, progress_volumes)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
              on conflict (user_id, title_id) do nothing returning id",
         )
         .bind(job.user_id)
@@ -142,6 +146,7 @@ async fn add_entries(
         .bind(&s.note)
         .bind(s.started_at)
         .bind(s.finished_at)
+        .bind(s.volumes)
         .fetch_optional(&mut *tx)
         .await?;
         let Some(entry_id) = entry_id else {
@@ -168,17 +173,44 @@ async fn add_entries(
     Ok(conflicts)
 }
 
-/// Состояния строк и счётчики задачи: считаем только реально перешедшие из pending (идемпотентность). `hit_limit` — упёрлись в лимит:
-/// всё, что ещё не обработано, считаем «не поместилось».
+/// Место кончилось: что с остальными строками задачи. Уже есть в дневнике — так и говорим, прочее «не поместилось» (каталог для них не спрашиваем).
+async fn over_limit(
+    tx: &mut PgConnection,
+    job: &Claimed,
+    space: &str,
+    decided: &[(String, &'static str)],
+) -> Result<Vec<(String, &'static str)>> {
+    let decided: Vec<&str> = decided.iter().map(|(id, _)| id.as_str()).collect();
+    let rest: Vec<(String, bool)> = sqlx::query_as(
+        "select i.external_id,
+                exists (select 1 from catalog.title_external_ids x
+                        join diary.entries e on e.title_id = x.title_id and e.user_id = $2
+                        where x.provider = $3 and x.media_type = $4 and x.external_id = i.external_id)
+         from diary.import_items i
+         where i.job_id = $1 and i.state = 'pending' and i.external_id <> all($5) for update of i",
+    )
+    .bind(job.id)
+    .bind(job.user_id)
+    .bind(space)
+    .bind(job.media.as_str())
+    .bind(&decided)
+    .fetch_all(tx)
+    .await?;
+    Ok(rest
+        .into_iter()
+        .map(|(id, mine)| (id, if mine { "exists" } else { "over_limit" }))
+        .collect())
+}
+
+/// Состояния строк и счётчики задачи: считаем только реально перешедшие из pending (идемпотентность).
 async fn record_progress(
     tx: &mut PgConnection,
     cfg: &ImportConfig,
     job: &Claimed,
     states: &[(String, &'static str)],
-    hit_limit: bool,
 ) -> Result<()> {
     let (row_ids, row_states): (Vec<String>, Vec<&str>) = states.iter().cloned().unzip();
-    let mut moved: Vec<String> = sqlx::query_scalar(
+    let moved: Vec<String> = sqlx::query_scalar(
         "update diary.import_items i set state = d.state
          from unnest($2::text[], $3::text[]) as d(id, state)
          where i.job_id = $1 and i.external_id = d.id and i.state = 'pending' returning i.state",
@@ -188,15 +220,6 @@ async fn record_progress(
     .bind(&row_states)
     .fetch_all(&mut *tx)
     .await?;
-    if hit_limit {
-        let rest: Vec<String> = sqlx::query_scalar(
-            "update diary.import_items set state = 'over_limit' where job_id = $1 and state = 'pending' returning state",
-        )
-        .bind(job.id)
-        .fetch_all(&mut *tx)
-        .await?;
-        moved.extend(rest);
-    }
     let n = |s: &str| moved.iter().filter(|m| m.as_str() == s).count() as i32;
     sqlx::query(
         "update diary.import_jobs set processed = processed + $2, added = added + $3, skipped = skipped + $4,

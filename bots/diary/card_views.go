@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
 	"github.com/ametas/anime-digest/libs/go/i18n"
@@ -12,6 +13,7 @@ import (
 // cardData — всё, что нужно нарисовать карточку; собирается и из карточки каталога, и из ответа дневника.
 type cardData struct {
 	ID            int64
+	AppURL        string // страница тайтла в миниаппе; пусто — миниапп не включён
 	Name          string
 	NameOrig      string
 	Kind          *string
@@ -23,6 +25,8 @@ type cardData struct {
 	Poster        *string
 	// DubAvailable — у тайтла есть русская озвучка и подписка на её выход возможна; DubSubscribed — пользователь подписан.
 	DubAvailable, DubSubscribed bool
+	// Chapters — у манги есть уведомления о новых главах (источник глав включён в API).
+	Chapters bool
 	// SourceName — название источника для карточки результата поиска (пусто — прежняя подпись карточки каталога).
 	SourceName string
 	// Sources — названия источников, давших данные тайтла каталога (пусто — прежняя подпись «Shikimori»).
@@ -38,6 +42,18 @@ type cardData struct {
 	Link      *apiclient.WatchLink
 	LinkKnown bool
 	LinkRow   []Button
+
+	// Media — раздел: у манги EpisodesTotal и Progress — главы, рядом тома.
+	Media        apiclient.MediaType
+	VolumesTotal *int32
+	Volumes      int32
+
+	// Source — манга, по которой снято аниме, и до какой главы оно дошло (nil — не знаем или это манга).
+	Source *apiclient.AnimeSource
+	// Invite — маскот зовёт в эту мангу сразу после последней серии (nil — не зовёт).
+	Invite *apiclient.MangaInvite
+	// Known — сколько первых глав манги знакомы только по аниме и прочитанными не считаются.
+	Known int32
 
 	InDiary  bool
 	Status   apiclient.Status
@@ -56,15 +72,35 @@ func sourceNames(src []apiclient.TitleSource) []string {
 	return out
 }
 
+// withManga дополняет карточку главами и томами; у аниме ничего не меняет.
+func (c *cardData) withManga(m *apiclient.MangaBrief, volumes *int32) {
+	c.Media = mediaOf(m)
+	if m == nil {
+		return
+	}
+	c.EpisodesTotal, c.VolumesTotal, c.EpisodesAired = m.ChaptersTotal, m.VolumesTotal, 0
+	if volumes != nil {
+		c.Volumes = *volumes
+	}
+}
+
+// finished — тайтл закончился, и число глав и томов окончательное: у выходящей манги источник отстаёт, поэтому потолка нет (так же считает API).
+func (c cardData) finished() bool {
+	return c.ReleaseStatus == "released" || c.ReleaseStatus == "discontinued"
+}
+
 func cardFromTitle(c *apiclient.TitleCard) cardData {
 	t := c.Title
 	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
+		DubAvailable: c.DubSubscriptionAvailable, DubSubscribed: c.DubSubscribed, Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId, Source: bookOf(t.AdaptedFrom), Invite: c.Invite}
 	if e := c.Entry; e != nil {
 		d.InDiary, d.Status, d.Progress, d.Rating, d.Note = true, e.Status, e.Progress, e.Rating, e.Note
-		d.AdvisedBy = adviser(e.AdvisedBy)
+		d.AdvisedBy, d.Known = adviser(e.AdvisedBy), count(e.KnownChapters)
+		d.withManga(t.Manga, e.ProgressVolumes)
+		return d
 	}
+	d.withManga(t.Manga, nil)
 	return d
 }
 
@@ -78,12 +114,24 @@ func adviser(m *apiclient.Mascot) string {
 
 func cardFromEntry(e *apiclient.Entry) cardData {
 	t := e.Title
-	return cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
+	d := cardData{ID: t.Id, Name: t.Name, NameOrig: t.NameOrig, Kind: t.Kind, Year: t.Year, EpisodesTotal: t.EpisodesTotal,
 		EpisodesAired: t.EpisodesAired, ReleaseStatus: t.ReleaseStatus, Score: t.Score, Poster: t.PosterUrl,
-		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, AdvisedBy: adviser(e.AdvisedBy), Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId}
+		InDiary: true, Status: e.Status, Progress: e.Progress, Rating: e.Rating, Note: e.Note, AdvisedBy: adviser(e.AdvisedBy), Sources: sourceNames(t.Sources), FranchiseID: t.FranchiseId, Known: count(e.KnownChapters)}
+	d.withManga(t.Manga, e.ProgressVolumes)
+	return d
 }
 
 func episodesLine(lang string, c cardData) string {
+	if c.Media == manga {
+		var parts []string
+		if c.EpisodesTotal != nil && *c.EpisodesTotal > 0 {
+			parts = append(parts, i18n.T(lang, "diary.card_chapters", "total", *c.EpisodesTotal))
+		}
+		if c.VolumesTotal != nil && *c.VolumesTotal > 0 {
+			parts = append(parts, i18n.T(lang, "diary.card_volumes", "total", *c.VolumesTotal))
+		}
+		return strings.Join(parts, " · ")
+	}
 	switch {
 	case c.EpisodesTotal != nil && *c.EpisodesTotal > 0 && c.ReleaseStatus == "ongoing" && c.EpisodesAired > 0:
 		return i18n.T(lang, "diary.card_episodes_aired", "aired", c.EpisodesAired, "total", *c.EpisodesTotal)
@@ -98,21 +146,26 @@ func episodesLine(lang string, c cardData) string {
 type cardOpts struct {
 	// JustCompleted — запись только что завершена: поздравление и сразу сетка оценки.
 	JustCompleted bool
+	// Say — слова маскота над карточкой.
+	Say string
 }
 
 // cardView — карточка тайтла с кнопками. Для тайтла не из дневника — кнопки добавления.
 func cardView(lang string, c cardData, back string, o cardOpts) View {
 	id := strconv.FormatInt(c.ID, 10)
-	if c.ID > 0 && c.SourceName == "" && !(o.JustCompleted && c.InDiary) {
+	if c.ID > 0 && c.SourceName == "" && c.Media != manga && !(o.JustCompleted && c.InDiary) {
 		// у тайтла каталога источник данных можно сменить (личный приоритет источника): карандаш у подписи источников
 		c.SourceEdit = &Button{Text: i18n.T(lang, "diary.btn_edit"), Data: cbData(actSourcePick, id, back)}
 	}
-	head := ""
+	head := o.Say
 	var inline [][]Button // один ряд из пяти кнопок: в rich встроен в карточку, без rich — первый ряд клавиатуры
 	if o.JustCompleted && c.InDiary {
-		head = i18n.T(lang, "diary.completed")
+		head = words(lang, c.Media, "diary.completed")
 	} else if c.InDiary && !c.announced() { // у анонса серий нет: ни шкалы прогресса, ни кнопок серий
 		inline = append(inline, episodeRow(lang, c, id, back))
+		if c.Media == manga {
+			inline = append(inline, volumeRow(lang, c, id, back))
+		}
 	}
 	if c.InDiary && !o.JustCompleted {
 		c.LinkRow = linkRow(lang, c, id, back)
@@ -129,6 +182,11 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	v := cardScreen(lang, c, head, inline, edit)
 	if o.JustCompleted && c.InDiary {
 		v.Rows = ratingRows(lang, id, back, c.Rating != nil)
+		if c.Invite != nil {
+			v.Rows = append(appendBook(lang, nil, c, back), v.Rows...)
+		} else {
+			v.Rows = appendBook(lang, v.Rows, c, back)
+		}
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "diary.rating_skip"), actTitle, id, back)))
 		return v
 	}
@@ -138,11 +196,12 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	if !c.InDiary {
 		v.Rows = [][]Button{
-			row(btn(i18n.T(lang, "diary.btn_add_planned"), actAdd, id, "p", back), btn(i18n.T(lang, "diary.btn_add_watching"), actAdd, id, "w", back)),
+			row(btn(i18n.T(lang, "diary.btn_add_planned"), actAdd, id, "p", back), btn(words(lang, c.Media, "diary.btn_add_watching"), actAdd, id, "w", back)),
 		}
 		v.Rows = appendNotify(lang, v.Rows, c, id, back)
 		v.Rows = appendDub(lang, v.Rows, c, id, back)
 		v.Rows = appendFranchise(lang, v.Rows, c)
+		v.Rows = appendBook(lang, v.Rows, c, back)
 		v.Rows = appendShare(lang, v.Rows, c, id, back)
 		return v
 	}
@@ -186,7 +245,9 @@ func cardView(lang string, c cardData, back string, o cardOpts) View {
 	}
 	v.Rows = appendNotify(lang, v.Rows, c, id, back)
 	v.Rows = appendDub(lang, v.Rows, c, id, back)
+	v.Rows = appendKnown(lang, v.Rows, c, id, back)
 	v.Rows = appendFranchise(lang, v.Rows, c)
+	v.Rows = appendBook(lang, v.Rows, c, back)
 	v.Rows = appendShare(lang, v.Rows, c, id, back)
 	v.Rows = append(v.Rows, row(remove))
 	return v
@@ -199,7 +260,7 @@ func (c cardData) announced() bool { return c.ReleaseStatus == "anons" }
 // переводят запись в начало и в конец, «−1» и «+1» двигают на серию, «Серия» просит ввести номер. Кнопки, которым сейчас некуда вести (в начале нет «−1»
 // и «С нуля», в конце — «+1», у просмотренного — «Просмотрено»), остаются на месте и ничего не делают (`nop`): ряд не прыгает.
 func episodeRow(lang string, c cardData, id, back string) []Button {
-	inert := func(key string) Button { return Button{Text: i18n.T(lang, key), Data: actNop} }
+	inert := func(key string) Button { return Button{Text: words(lang, c.Media, key), Data: actNop} }
 	fromStart, minus, plus, watched := inert("diary.btn_from_start"), inert("diary.btn_minus_one"), inert("diary.btn_plus_one"), inert("diary.btn_watched")
 	if c.Progress > 0 {
 		fromStart = btn(i18n.T(lang, "diary.btn_from_start"), actResetAsk, id, back) // с подтверждением: прогресс и даты пропадут
@@ -209,10 +270,23 @@ func episodeRow(lang string, c cardData, id, back string) []Button {
 		plus = btn(i18n.T(lang, "diary.btn_plus_one"), actProgress, id, strconv.Itoa(int(next)), back)
 	}
 	if c.Status != apiclient.Completed {
-		watched = btn(i18n.T(lang, "diary.btn_watched"), actStatusSet, id, "c", back) // прогресс на максимум решает API
+		watched = btn(words(lang, c.Media, "diary.btn_watched"), actStatusSet, id, "c", back) // прогресс на максимум решает API
 	}
-	episode := btn(i18n.T(lang, "diary.btn_episode"), actEpisodeAsk, id, back)
+	episode := btn(words(lang, c.Media, "diary.btn_episode"), actEpisodeAsk, id, back)
 	return []Button{fromStart, minus, episode, plus, watched}
+}
+
+// volumeRow — тома манги: «−1 том · Том · +1 том». Том отмечают рядом с главой по желанию, поэтому ряд короче и без «С нуля» и «Прочитано».
+func volumeRow(lang string, c cardData, id, back string) []Button {
+	minus := Button{Text: i18n.T(lang, "diary.btn_minus_volume"), Data: actNop}
+	plus := Button{Text: i18n.T(lang, "diary.btn_plus_volume"), Data: actNop}
+	if c.Volumes > 0 {
+		minus.Data = cbData(actVolume, id, strconv.Itoa(int(c.Volumes-1)), back)
+	}
+	if last := c.VolumesTotal; !c.finished() || last == nil || *last <= 0 || c.Volumes < *last {
+		plus.Data = cbData(actVolume, id, strconv.Itoa(int(c.Volumes+1)), back)
+	}
+	return []Button{minus, btn(i18n.T(lang, "diary.btn_volume"), actVolumeAsk, id, back), plus}
 }
 
 // navRow — переходы между записями дневника внутри франшизы: «Пред · 2 / 5 · След». Только если у пользователя в франшизе не меньше двух записей;
@@ -251,7 +325,7 @@ func appendFranchise(lang string, rows [][]Button, c cardData) [][]Button {
 // уже достигнуто; тонкости (вышла ли серия) решает API, бот лишь показывает его ответ.
 func nextEpisode(c cardData) (int32, bool) {
 	next := c.Progress + 1
-	if c.EpisodesTotal != nil && *c.EpisodesTotal > 0 && next > *c.EpisodesTotal {
+	if c.EpisodesTotal != nil && *c.EpisodesTotal > 0 && next > *c.EpisodesTotal && (c.Media != manga || c.finished()) {
 		return 0, false
 	}
 	return next, true
@@ -285,7 +359,7 @@ func statusView(lang string, c cardData, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
 	v := cardScreen(lang, c, i18n.T(lang, "diary.status_pick"), nil, nil)
 	for _, s := range statusOrder {
-		b := btn(statusLabel(lang, s), actStatusSet, id, statusCode(string(s)), back)
+		b := btn(statusIn(lang, c.Media, s), actStatusSet, id, statusCode(string(s)), back)
 		if s == c.Status {
 			b.Style = stylePrimary // текущий статус выделен цветом кнопки, а не значком в тексте
 		}
@@ -296,7 +370,7 @@ func statusView(lang string, c cardData, back string) View {
 
 func confirmView(lang, textKey string, c cardData, yesLabelKey, yesAction, back string) View {
 	id := strconv.FormatInt(c.ID, 10)
-	v := View{TitleID: c.ID, Text: spa.FitText(i18n.T(lang, textKey, "name", spa.Truncate(c.Name, 100)), maxCaption)}
+	v := View{TitleID: c.ID, Text: spa.FitText(words(lang, c.Media, textKey, "name", spa.Truncate(c.Name, 100)), maxCaption)}
 	if c.Poster != nil {
 		v.Poster = *c.Poster
 	}
@@ -325,8 +399,25 @@ func maxEpisode(c cardData) int32 {
 
 // episodePromptView — приглашение ввести номер серии; hint — почему прошлый ввод не принят.
 func episodePromptView(lang string, c cardData, back, hint string) View {
+	return numberPromptView(lang, c, back, hint, "diary.episode_prompt", maxEpisode(c))
+}
+
+// volumePromptView — то же для номера тома манги.
+func volumePromptView(lang string, c cardData, back, hint string) View {
+	last := int32(0)
+	if c.VolumesTotal != nil {
+		last = *c.VolumesTotal
+	}
+	return numberPromptView(lang, c, back, hint, "diary.volume_prompt", last)
+}
+
+// numberPromptView — приглашение ввести число; last — наибольшее допустимое. У манги, пока она выходит, оно неизвестно: предела в тексте нет.
+func numberPromptView(lang string, c cardData, back, hint, key string, last int32) View {
 	id := strconv.FormatInt(c.ID, 10)
-	text := i18n.T(lang, "diary.episode_prompt", "max", maxEpisode(c))
+	if c.Media == manga && (last <= 0 || !c.finished()) {
+		key += "_open"
+	}
+	text := words(lang, c.Media, key, "max", last)
 	if hint != "" {
 		text = hint + "\n\n" + text
 	}

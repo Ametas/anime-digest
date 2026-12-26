@@ -16,7 +16,7 @@ use crate::{
             brief::{TitleBrief, TitleBriefRow},
             personal,
         },
-        providers::ProvidersConfig,
+        providers::{MediaType, ProvidersConfig},
     },
 };
 
@@ -62,18 +62,9 @@ struct BriefRow {
     aired_on: Option<NaiveDate>,
 }
 
-/// Продолжения для пользователя. `limit` — 1..=[`MAX_LIMIT`].
-pub async fn list(
-    db: &PgPool,
-    cfg: &ProvidersConfig,
-    user_id: i64,
-    limit: i64,
-) -> Result<Continuations, ApiError> {
-    if !(1..=MAX_LIMIT).contains(&limit) {
-        return Err(ApiError::invalid(format!("limit must be 1..{MAX_LIMIT}")));
-    }
-    // кандидаты: видимые тайтлы тех франшиз, где у пользователя есть начатая запись, самих их в дневнике нет
-    let candidates: Vec<i64> = sqlx::query_scalar(concat!(
+/// Видимые тайтлы тех франшиз, где у пользователя есть начатая запись; самих их в дневнике нет.
+async fn franchise_parts(db: &PgPool, user_id: i64) -> Result<Vec<i64>, ApiError> {
+    Ok(sqlx::query_scalar(concat!(
         "select distinct t.id
          from diary.entries e
          join catalog.franchise_titles fe on fe.title_id = e.title_id
@@ -88,7 +79,43 @@ pub async fn list(
     .bind(user_id)
     .bind(MAX_CANDIDATES)
     .fetch_all(db)
-    .await?;
+    .await?)
+}
+
+/// То же для манги: прямые связи «следующая часть».
+async fn next_manga(db: &PgPool, user_id: i64) -> Result<Vec<i64>, ApiError> {
+    Ok(sqlx::query_scalar(concat!(
+        "select distinct t.id
+         from diary.entries e
+         join catalog.v_manga_sequels l on l.title_id = e.title_id
+         join catalog.titles t on t.id = l.next_id and ",
+        visible_any!("t"),
+        "
+         where e.user_id = $1 and e.status <> 'planned'
+           and not exists (select 1 from diary.entries x where x.user_id = $1 and x.title_id = t.id)
+         limit $2"
+    ))
+    .bind(user_id)
+    .bind(MAX_CANDIDATES)
+    .fetch_all(db)
+    .await?)
+}
+
+/// Продолжения для пользователя. `limit` — 1..=[`MAX_LIMIT`].
+pub async fn list(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    user_id: i64,
+    media: MediaType,
+    limit: i64,
+) -> Result<Continuations, ApiError> {
+    if !(1..=MAX_LIMIT).contains(&limit) {
+        return Err(ApiError::invalid(format!("limit must be 1..{MAX_LIMIT}")));
+    }
+    let candidates = match media {
+        MediaType::Anime => franchise_parts(db, user_id).await?,
+        MediaType::Manga => next_manga(db, user_id).await?,
+    };
     let decisions = rules::evaluate(db, user_id, &candidates, &Options::default()).await?;
     // (кандидат, предыдущая часть, смотрит ли ещё, догадка)
     let sequels: Vec<(i64, i64, bool, bool)> = decisions

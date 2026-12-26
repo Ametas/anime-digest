@@ -14,12 +14,12 @@
 
 # Строгая политика приложения: без сторонних скриптов (docs/web-design.md, §6.5).
 # У плеера один разрешённый origin. Для постеров источников с `*_IMAGES=hotlink`: их хосты перечислены в `IMG_HOSTS` (через пробел, из .env).
-# Хеши в style-src — CSS тостов sonner (проверяет web/scripts/csp.test.mjs); других inline-стилей нет.
+# Хеши в style-src — CSS тостов sonner (проверяет web/scripts/csp.test.mjs). Стиль блокировки прокрутки из Radix заменён правилом в base.css; других inline-стилей нет.
 # Нарушения браузер сам присылает в API (S1, docs/web-design.md §6.5а): `report-uri` — для Firefox и старых браузеров, `report-to` —
 # Reporting API (адрес из `Reporting-Endpoints`, только https и свой хост). Отчёты идут без cookie; шум расширений API отбрасывает.
 (app_csp) {
 	header Cross-Origin-Opener-Policy "same-origin"
-	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-src {$VIBIX_FRAME_ORIGIN:'none'}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; report-uri /api/v1/public/csp-report; report-to csp"
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'report-sample' 'sha256-StEaX+se6YS7pqjzrzMIA0KaX9zF/8zAhvQXZAe5epY=' 'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='; img-src 'self' data: {$IMG_HOSTS}; font-src 'self'; connect-src 'self'; frame-src {$VIBIX_FRAME_ORIGIN:'none'}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; report-uri /api/v1/public/csp-report; report-to csp"
 	header Reporting-Endpoints `csp="https://{host}/api/v1/public/csp-report"`
 }
 
@@ -78,7 +78,7 @@
 	handle_path /api/* {
 		# Вход через Telegram, выход, состояние админского доступа и открытие админской сессии (passkey) — для обычной сессии сайта.
 		# `/v1/auth/admin/logout` — выход из админской сессии; `/v1/auth/admin/verify` (проверка шлюза) наружу не выставляем.
-		@public path /v1/me /v1/me/* /v1/catalog/* /v1/public/* /v1/achievements/art/* /v1/plans /v1/bots /v1/site/appearance /v1/site/popular /v1/site/random /v1/site/channel /v1/site/channel/* /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
+		@public path /v1/me /v1/me/* /v1/catalog/* /v1/public/* /v1/achievements/art/* /v1/plans /v1/bots /v1/site/appearance /v1/site/popular /v1/site/random /v1/site/channel /v1/site/channel/* /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/telegram/miniapp /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
 		handle @public {
 			reverse_proxy api:8080 {
 				# Служебные заголовки ботов из браузера не принимаем вообще: сайт ходит только по сессии (cookie).
@@ -129,6 +129,7 @@
 		respond <<TXT
 			User-agent: *
 			Allow: /anime/
+			Allow: /manga/
 			Allow: /assets/
 			Disallow: /
 			Sitemap: https://{host}/sitemap.xml
@@ -145,12 +146,12 @@
 		}
 	}
 
-	# Страница тайтла `/anime/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
-	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/anime/{id}`. В подзапрос
-	# идёт только id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
+	# Страница тайтла `/anime/{id}-{слово}` или `/manga/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
+	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/{раздел}/{id}`. В подзапрос
+	# идут только раздел и id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
 	# оболочку сайта с кодом 404 (экран «Такого тайтла нет»).
-	@anime path_regexp anime ^/anime/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
-	handle @anime {
+	@title_page path_regexp title ^/(anime|manga)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
+	handle @title_page {
 		import app_csp
 		header Cache-Control "no-cache"
 		root * /srv/site
@@ -211,8 +212,8 @@
 
 	# Тайтла нет (`httpError 404` в шаблоне страницы тайтла): обычная оболочка сайта с кодом 404, экран сам скажет «Такого тайтла нет».
 	handle_errors 404 {
-		@anime_missing path /anime/*
-		handle @anime_missing {
+		@title_missing path /anime/* /manga/*
+		handle @title_missing {
 			import app_csp
 			header Cache-Control "no-cache"
 			root * /srv/site

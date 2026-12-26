@@ -6,6 +6,8 @@ pub(super) struct EntryRow {
     pub(super) title: TitleBriefRow,
     pub(super) status: Status,
     pub(super) progress: i32,
+    pub(super) progress_volumes: i32,
+    pub(super) known_chapters: i32,
     pub(super) rating: Option<i16>,
     pub(super) note: Option<String>,
     pub(super) started_at: Option<DateTime<Utc>>,
@@ -15,8 +17,11 @@ pub(super) struct EntryRow {
 
 impl EntryRow {
     pub(super) fn into_entry(self, completed_now: bool) -> Entry {
+        let title = TitleBrief::from(self.title);
         Entry {
-            title: self.title.into(),
+            progress_volumes: title.manga.is_some().then_some(self.progress_volumes),
+            known_chapters: Some(self.known_chapters.min(self.progress)).filter(|n| *n > 0),
+            title,
             status: self.status,
             progress: self.progress,
             rating: self.rating,
@@ -60,7 +65,7 @@ pub(super) async fn fetch_entry(
     let row = sqlx::query_as::<_, EntryRow>(concat!(
         entry_select!(""),
         " where e.user_id = $1 and e.title_id = $2 and ",
-        visible!("t")
+        visible_any!("t")
     ))
     .bind(user_id)
     .bind(title_id)

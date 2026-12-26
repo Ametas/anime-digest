@@ -178,7 +178,8 @@ func (f *fakeAPI) FriendPrefs(ctx context.Context, id int64, level *apiclient.Pr
 	return f.Friend(ctx, id)
 }
 
-func (f *fakeAPI) FriendDiary(_ context.Context, id int64, status *apiclient.Status, cursor string, limit int64) (*apiclient.FriendDiary, error) {
+func (f *fakeAPI) FriendDiary(_ context.Context, id int64, media apiclient.MediaType, status *apiclient.Status, cursor string, limit int64) (*apiclient.FriendDiary, error) {
+	f.section("FriendDiary", media)
 	fr := f.friends()
 	if err := fr.rec("Diary"); err != nil {
 		return nil, err
@@ -269,8 +270,8 @@ func TestFriendScreensRespectTelegramLimitsAndNeverShowRawKeys(t *testing.T) {
 	for name, v := range map[string]View{
 		"friends":      friendsView("ru", list, 8),
 		"friend":       friendView("ru", &list.Items[0]),
-		"friend-diary": friendDiaryView("ru", long, 11, "a", 1, diary),
-		"closed":       friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.LevelNone}),
+		"friend-diary": friendDiaryView("ru", long, 11, "a", 1, diary, false),
+		"closed":       friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.LevelNone}, false),
 		"shares":       sharesView("ru", shares),
 		"no-shares":    sharesView("ru", nil),
 		"notice-1":     friendNoticeView(friendNotice{Kind: "invite_accepted", Friend: long}),
@@ -289,7 +290,7 @@ func TestFriendScreensRespectTelegramLimitsAndNeverShowRawKeys(t *testing.T) {
 		}
 	}
 	// у закрытого дневника — ни записей, ни счётчиков
-	closed := texts(friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.LevelNone}))
+	closed := texts(friendDiaryView("ru", "Боря", 12, "a", 1, &apiclient.FriendDiary{Access: apiclient.LevelNone}, false))
 	if strings.ContainsAny(closed, "0123456789") {
 		t.Errorf("при закрытом доступе в тексте не должно быть чисел: %q", closed)
 	}
@@ -485,12 +486,12 @@ func TestInviteLinkUsesTheBotNameWhenKnown(t *testing.T) {
 	defer botUsername.Store(old)
 	name := "anime_diary_bot"
 	botUsername.Store(&name)
-	if got := inviteLink("abcdefghijklmnop"); got != "https://t.me/anime_diary_bot?start=inv_abcdefghijklmnop" {
+	if got := newTestBot().inviteLink(context.Background(), "abcdefghijklmnop"); got != "https://t.me/anime_diary_bot?start=inv_abcdefghijklmnop" {
 		t.Fatalf("ссылка: %q", got)
 	}
 	empty := ""
 	botUsername.Store(&empty)
-	if got := inviteLink("abcdefghijklmnop"); !strings.Contains(got, "inv_abcdefghijklmnop") {
+	if got := newTestBot().inviteLink(context.Background(), "abcdefghijklmnop"); !strings.Contains(got, "inv_abcdefghijklmnop") {
 		t.Fatalf("запасной вариант без имени бота: %q", got)
 	}
 }
@@ -546,7 +547,7 @@ func TestFriendDiaryReusesTheOwnListScreen(t *testing.T) {
 		},
 		NextCursor: p("c2"),
 	}
-	v := friendDiaryView("ru", "Борис", 11, "a", 1, d)
+	v := friendDiaryView("ru", "Борис", 11, "a", 1, d, false)
 	if !strings.Contains(v.Rich, "Борис") || !strings.Contains(v.Rich, "<table") || !strings.Contains(v.Rich, "Берсерк") {
 		t.Errorf("шапка с именем и таблица записей, как у своего списка: %s", v.Rich)
 	}
@@ -569,7 +570,7 @@ func TestFriendDiaryReusesTheOwnListScreen(t *testing.T) {
 	if !strings.Contains(v.Text, "13") {
 		t.Errorf("счёт вкладки «Все» из counts: %q", v.Text)
 	}
-	if w := friendDiaryView("ru", "Борис", 11, "w", 1, d); !strings.Contains(w.Text, "Смотрю") || !strings.Contains(w.Text, "11") {
+	if w := friendDiaryView("ru", "Борис", 11, "w", 1, d, false); !strings.Contains(w.Text, "Смотрю") || !strings.Contains(w.Text, "11") {
 		t.Errorf("счёт вкладки «Смотрю»: %q", w.Text)
 	}
 	// старые кнопки «ud:<связь>» продолжают работать как первая страница «Все»

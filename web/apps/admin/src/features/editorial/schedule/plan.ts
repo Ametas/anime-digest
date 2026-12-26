@@ -22,7 +22,7 @@ export function fromClock(text: string): number | null {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-const active = (p: { mode: string }) => p.mode !== 'manual';
+const active = (p?: { mode: string } | null) => p != null && p.mode !== 'manual';
 
 /** Рубрики дня по времени выхода, вместе с выключенными. */
 export const onDay = (plan: SchedulePlan, day: number) =>
@@ -37,7 +37,7 @@ export function neighbours(plan: SchedulePlan, day: number, rubric: RubricPlan):
   if (!active(rubric)) return [];
   const near = (minute: number) => Math.abs(minute - rubric.publish_minute) < CLOSE;
   return [
-    ...(active(plan.digest) && near(plan.digest.publish_minute) ? ['digest' as const] : []),
+    ...(plan.digest && active(plan.digest) && near(plan.digest.publish_minute) ? ['digest' as const] : []),
     ...onDay(plan, day).filter((r) => r.rubric !== rubric.rubric && active(r) && near(r.publish_minute)).map((r) => r.rubric),
   ];
 }

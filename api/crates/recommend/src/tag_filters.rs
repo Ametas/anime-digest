@@ -123,7 +123,7 @@ macro_rules! tag_sql {
 pub(crate) use tag_sql;
 
 /// Тег на карточке: ключ, название, уровень (у тегов-уровней).
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct TagBadge {
     pub key: String,
     pub ru: String,

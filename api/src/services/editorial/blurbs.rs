@@ -5,7 +5,7 @@ use super::{preparation::Job, titles::Title, *};
 use crate::services::{
     catalog::excerpt,
     channel_memory::no_strangers,
-    channel_style,
+    channel_role, channel_style,
     channel_voice::{ask, numbers_within},
 };
 use anime_mascots::speech::{LIVE, Tells, tells};
@@ -18,7 +18,7 @@ const ABOUT: usize = 180;
 const LONGEST: usize = 400;
 const BLURB: std::ops::RangeInclusive<usize> = 40..=280;
 
-const TASK: &str = "Ты ведёшь телеграм-канал об аниме и рассказываешь подписчикам о тайтлах из списка. Для каждого напиши описание для карточки: \
+pub(super) const TASK: &str = "Ты ведёшь телеграм-канал об аниме и рассказываешь подписчикам о тайтлах из списка. Для каждого напиши описание для карточки: \
 одно-два законченных предложения, всего от девяноста до двухсот двадцати знаков, по-русски. Это должны быть твои слова: твой характер, твои \
 словечки, твоё отношение к завязке, а не аннотация с обложки. Но из описания должно быть понятно, кто герой и что с ним случилось. О сюжете говори \
 только то, что есть в данном описании: ничего не добавляй, имена и числа не меняй, развязку не раскрывай. Описания не должны быть похожи друг на \
@@ -67,11 +67,16 @@ pub(super) async fn write(db: &PgPool, llm: &Llm, job: &Job, mut titles: Vec<Tit
     let Some((llm, model)) = job.model(db, llm).await else {
         return titles;
     };
-    let text = request(&titles, &wanted, &job.note);
+    let mut text = request(&titles, &wanted, &job.note);
+    text.push_str(&channel_role::cue(author));
     let system = vec![
         author.character().prompt(),
         job.prompt.clone(),
-        format!("{TASK} {LIVE}"),
+        format!(
+            "{} {} {LIVE}",
+            job.rubric.channel().task(TASK),
+            channel_role::blurb(author)
+        ),
     ];
     let Ok(answer) = ask(&llm, &model, system, text).await else {
         return titles;

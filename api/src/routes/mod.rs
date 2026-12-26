@@ -28,9 +28,11 @@ pub mod recommend_ai;
 pub mod schedule;
 pub mod site;
 pub mod stories;
+pub mod support;
 pub mod system;
 pub mod tags;
 pub mod titles;
+pub mod visits;
 
 use axum::{
     Router,
@@ -46,7 +48,7 @@ use crate::{
     auth::{Scope, authenticate, require_scope, require_user},
     error::ApiError,
     http::{request_id::request_id, security_headers::security_headers},
-    services::diary::import_file,
+    services::{diary::import_file, visits::actions::count as count_action},
     state::AppState,
 };
 
@@ -174,6 +176,14 @@ pub fn router(state: AppState) -> Router {
             get(diary::get_watch_link)
                 .put(diary::put_watch_link)
                 .delete(diary::delete_watch_link),
+        )
+        .route(
+            "/me/diary/entries/{title_id}/known-read",
+            post(diary::known_read),
+        )
+        .route(
+            "/me/diary/manga-invites/{title_id}",
+            post(diary::answer_manga_invite),
         )
         .route(
             "/me/diary/entries/{title_id}",
@@ -312,6 +322,21 @@ pub fn router(state: AppState) -> Router {
         )
         .route_layer(middleware::from_fn_with_state(
             Scope::Moderation,
+            require_scope,
+        ));
+
+    // Поддержка: scope support (бот-хаб).
+    let support_routes = Router::new()
+        .route("/support/messages", post(support::message))
+        .route("/support/topic", put(support::put_topic))
+        .route(
+            "/support/topics/{topic_id}/status",
+            put(support::put_status),
+        )
+        .route("/support/posts", post(support::add_post))
+        .route("/support/answers", post(support::recipient))
+        .route_layer(middleware::from_fn_with_state(
+            Scope::Support,
             require_scope,
         ));
 
@@ -454,6 +479,9 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/admin/editorial/topics/{id}", put(editorial::topic))
         .route("/admin/csp-reports", get(csp::admin_list))
+        .route("/admin/visits", get(visits::admin_list))
+        .route("/admin/visits/report", get(visits::admin_report))
+        .route("/admin/visits/{id}", get(visits::admin_details))
         .route(
             "/admin/users/{telegram_id}/subscriptions",
             post(admin::grant),
@@ -505,13 +533,17 @@ pub fn router(state: AppState) -> Router {
         .merge(user_routes)
         .merge(payment_routes)
         .merge(moderation_routes)
+        .merge(support_routes)
         .merge(admin_routes)
+        // действие считается после входа (кто это) и до ответа (удалось ли)
+        .route_layer(middleware::from_fn_with_state(state.clone(), count_action))
         .layer(middleware::from_fn_with_state(state.clone(), authenticate));
 
     // Вход на сайт: до сессии её ещё нет, поэтому мимо `authenticate`.
     let auth_routes = Router::new()
         .route("/auth/telegram/config", get(auth::login_config))
         .route("/auth/telegram/login", post(auth::login))
+        .route("/auth/telegram/miniapp", post(auth::miniapp))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/access/status", get(auth_admin::status))
         .route("/auth/access/session", post(auth_admin::session))
@@ -530,12 +562,20 @@ pub fn router(state: AppState) -> Router {
         .route("/public/titles/{id}", get(public::title))
         .route("/public/titles/{id}/similar", get(public::similar))
         .route("/public/franchises/{id}", get(public::franchise))
-        .route("/public/pages/anime/{id}", get(public::page))
+        .route("/public/pages/{media}/{id}", get(public::page))
         .route("/public/sitemap.xml", get(public::sitemap))
         .route(
             "/public/csp-report",
             post(csp::report).layer(DefaultBodyLimit::max(crate::services::csp::MAX_BODY_BYTES)),
-        );
+        )
+        .route(
+            "/public/visit",
+            get(visits::choice)
+                .post(visits::record)
+                .put(visits::choose)
+                .layer(DefaultBodyLimit::max(visits::MAX_BODY_BYTES)),
+        )
+        .route_layer(middleware::from_fn_with_state(state.clone(), count_action));
 
     Router::new()
         .route("/health", get(system::health))

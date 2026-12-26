@@ -372,7 +372,7 @@ func TestOneWindowListsEveryTitleWithNotificationsAndMarksTheKinds(t *testing.T)
 	b.api.dubList = &apiclient.DubSubscriptions{Items: []apiclient.DubSubscription{{Title: titleBrief(8, "Берсерк", nil, 0, "ongoing")}, {Title: titleBrief(9, "Ванпанчмен", nil, 0, "ongoing")}}, Used: 2}
 	b.press("na", 50, false)
 	text := b.tg.shownText()
-	for _, want := range []string{"Выход серий: 2 из 15", "Русская озвучка: 2 из без предела"} {
+	for _, want := range []string{"Выход: 2 из 15", "Русская озвучка: 2 из без предела"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("нет %q: %q", want, text)
 		}
@@ -433,7 +433,7 @@ func TestOneWindowIsATableWithAColumnPerKindAndDropsTheDubLegendWhenDubIsOff(t *
 	subs := &apiclient.Subscriptions{Items: []apiclient.Subscription{subOf(7, "Врата Штейна"), subOf(8, "Берсерк")}, Used: 2, Limit: p(int64(15))}
 	dubs := &apiclient.DubSubscriptions{Items: []apiclient.DubSubscription{{Title: titleBrief(8, "Берсерк", nil, 0, "ongoing")}}, Used: 1}
 	v := notifyAllView("ru", subs, dubs)
-	for _, want := range []string{"<table", ":notify: Серии", ":dub: Озвучка", "Название", "nm:7:na", "nm:8:na", ":toggle_on:", ":toggle_off:", "Выход серий: 2 из 15", "Русская озвучка: 1 из без предела"} {
+	for _, want := range []string{"<table", ":notify: Выход", ":dub: Озвучка", "Название", "nm:7:na", "nm:8:na", ":toggle_on:", ":toggle_off:", "Выход: 2 из 15", "Русская озвучка: 1 из без предела"} {
 		if !strings.Contains(v.Rich, want) {
 			t.Errorf("в таблице нет %q: %s", want, v.Rich)
 		}
@@ -460,7 +460,7 @@ func TestOneWindowIsATableWithAColumnPerKindAndDropsTheDubLegendWhenDubIsOff(t *
 func TestNotifyMenuIsATableWithToggleButtonsColoredWhenOn(t *testing.T) {
 	st := notifyFix(true)
 	st.DubAvailable, st.DubSubscribed, st.WithDub = true, true, false
-	v := notifyMenuView("ru", "Врата Штейна", st, "7", "m")
+	v := notifyMenuView("ru", notifySubject{Name: "Врата Штейна"}, st, "7", "m")
 	for _, want := range []string{"<table", "Врата Штейна", ":notify: Выход серий", ":wait: Время", ":dub: Русская озвучка", ":dub: Озвучка в уведомлении", ":toggle_on:", ":toggle_off:"} {
 		if !strings.Contains(v.Rich, want) {
 			t.Errorf("в таблице нет %q: %s", want, v.Rich)
@@ -477,7 +477,7 @@ func TestNotifyMenuIsATableWithToggleButtonsColoredWhenOn(t *testing.T) {
 	}
 	checkScreen(t, "notify-menu", v, maxText)
 	// озвучки у тайтла нет — строк и кнопок про неё нет
-	plain := notifyMenuView("ru", "Врата Штейна", notifyFix(false), "7", "m")
+	plain := notifyMenuView("ru", notifySubject{Name: "Врата Штейна"}, notifyFix(false), "7", "m")
 	if strings.Contains(plain.Rich, "озвучка") || strings.Contains(plain.Rich, "Озвучка") {
 		t.Errorf("озвучки нет: %s", plain.Rich)
 	}

@@ -39,3 +39,5 @@
 .thumb { width: 56px; }
 
 .rating { min-width: 1.75rem; padding: 2px 8px; border-radius: var(--r-pill); background: var(--lav); color: var(--ink); text-align: center; }
+
+.shareRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; min-width: 0; }

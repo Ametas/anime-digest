@@ -8,27 +8,49 @@
   flex-direction: column;
   /* шторка растёт с окном: на широком экране карточка получает место под две колонки, на узком занимает всю ширину */
   width: min(clamp(560px, 64vw, 1100px), 100%);
-  padding: max(20px, env(safe-area-inset-top, 0px)) max(20px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) 20px;
+  padding: max(20px, var(--safe-top)) max(20px, var(--safe-right)) max(20px, var(--safe-bottom)) 20px;
   border-left: 1px solid var(--line);
   background: var(--s1);
   color: var(--fg);
-  animation: slide var(--dur-slow) var(--out);
+  /* фокус при открытии берёт сама шторка, а не кнопка: рамка вокруг всего экрана ничего не говорит */
+  outline: none;
+  /* движение вправо отдаём жесту закрытия; вложенные карусели листаются сами */
+  touch-action: pan-y pinch-zoom;
+  animation: enter var(--dur-slow) var(--spring-soft);
+
+  /* откуда выезжает: на широком экране — короткий сдвиг, на телефоне шторка проходит весь путь */
+  --away: 56px;
+  --away-opacity: 0;
+
+  /* сколько места справа сверху занимают плавающие кнопки: на столько отступает содержимое hero */
+  --sheet-corner: 3.5rem;
 }
+
+/* запас за правым краем: пружина уводит шторку влево на несколько пикселей, и без него открылась бы щель */
+.content::after { content: ''; position: absolute; inset: 0 -48px 0 100%; background: inherit; pointer-events: none; }
 
 .narrow { width: min(40rem, 100%); }
 
-.content[data-state='closed'] { animation: slideOut var(--dur) var(--out) forwards; }
+.content[data-state='closed'] { animation: leave var(--dur) ease-in forwards; }
+
+/* брошена пальцем: продолжает движение с того места, где её отпустили */
+.content[data-swiped][data-state='closed'] { animation: fling var(--dur) var(--out) forwards; }
 
 .overlay[data-state='closed'] { animation: fadeOut var(--dur) var(--out) forwards; }
+
+.content[data-back] { --sheet-corner: 6.5rem; }
 
 /* вариант hero: поля у прокручиваемой области (полоса прокрутки у края), кнопка закрытия плавает над обложкой */
 .hero { padding: 0; }
 
-.hero .body { margin-top: 0; padding: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) max(32px, env(safe-area-inset-bottom, 0px)) 24px; }
+.hero .body { margin-top: 0; padding: max(24px, var(--safe-top)) max(24px, var(--safe-right)) max(32px, var(--safe-bottom)) 24px; }
 
 .float { position: sticky; top: 12px; z-index: 5; height: 0; align-self: stretch; }
 
 .closeFloat { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid color-mix(in srgb, var(--on-fill) 35%, transparent); border-radius: var(--r-round); background: color-mix(in srgb, var(--deep) 62%, transparent); backdrop-filter: blur(8px); color: var(--on-fill); cursor: pointer; transition: transform var(--dur-fast) ease; }
+
+/* «назад» стоит слева от «закрыть»: слева сверху на обложке бывают свои кнопки */
+.backFloat { right: 60px; }
 
 .closeFloat:active { transform: scale(0.94); }
 
@@ -36,28 +58,48 @@
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-.title { font-size: 1.25rem; letter-spacing: -0.04em; }
+.title { flex: 1; min-width: 0; font-size: 1.25rem; letter-spacing: -0.04em; }
 
 .close { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--bd); border-radius: var(--r-round); background: none; color: var(--fg); cursor: pointer; }
 
 .desc { margin: 6px 0 0; color: var(--muted); font-size: 0.8125rem; }
 
-.body { flex: 1; min-height: 0; margin-top: 16px; overflow-y: auto; overflow-x: hidden; /* горизонтально шторка не прокручивается: лишние пиксели от теней и подсветки строк не должны рисовать вторую полосу */ /* содержимое шторки подстраивает раскладку под её ширину: `@container sheet (min-width: …)` */ container: sheet / inline-size; }
+.body { flex: 1; min-height: 0; margin-top: 16px; overflow-y: auto; overflow-x: hidden; touch-action: pan-y pinch-zoom; /* горизонтально шторка не прокручивается: лишние пиксели от теней и подсветки строк не должны рисовать вторую полосу */ /* содержимое шторки подстраивает раскладку под её ширину: `@container sheet (min-width: …)` */ container: sheet / inline-size; }
 
 
 .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
 
 @keyframes fade { from { opacity: 0; } }
 
-@keyframes slide { from { transform: translateX(56px); opacity: 0; } }
+@keyframes enter { from { transform: translateX(var(--away)); opacity: var(--away-opacity); } }
 
-@keyframes slideOut { to { transform: translateX(56px); opacity: 0; } }
+/* перед уходом шторка чуть подаётся назад, как отпущенная пружина */
+@keyframes leave { 30% { transform: translateX(-12px); opacity: 1; } 100% { transform: translateX(var(--away)); opacity: var(--away-opacity); } }
+
+@keyframes fling { from { transform: translateX(var(--swipe, 0)); } to { transform: translateX(100%); } }
+
+@media (max-width: 45rem) {
+  .content { --away: 100%; --away-opacity: 1; }
+}
+
+/* ручка у края и подсказка — только там, где есть палец */
+.hint { display: none; }
+
+@media (pointer: coarse) {
+  .content::before { content: ''; position: absolute; top: 50%; left: 5px; z-index: 6; width: 4px; height: 44px; translate: 0 -50%; border-radius: var(--r-pill); background: color-mix(in srgb, var(--fg) 34%, transparent); pointer-events: none; }
+
+  .hint { position: absolute; left: 50%; bottom: max(28px, var(--safe-bottom)); z-index: 6; display: block; margin: 0; padding: 10px 16px; translate: -50% 0; border-radius: var(--r-pill); background: var(--paper); color: var(--ink); font-size: 0.8125rem; font-weight: 700; white-space: nowrap; pointer-events: none; animation: hint 4.5s var(--out) 0.7s both; }
+
+  .hinted { animation: enter var(--dur-slow) var(--spring-soft), nudge 0.9s var(--out) 1s; }
+}
+
+@keyframes hint { 0%, 100% { opacity: 0; transform: translateY(8px); } 8%, 90% { opacity: 1; transform: none; } }
+
+@keyframes nudge { 35% { transform: translateX(26px); } 70% { transform: translateX(-4px); } }
 
 @keyframes fadeOut { to { opacity: 0; } }
 
-@media (prefers-reduced-motion: reduce) {
-  .overlay, .content { animation: none; }
-}
+
 
 /* Прокручивается сцена целиком, чтобы движение от карточки не обрезалось границей диалога. */
 .stage {
@@ -76,17 +118,23 @@
   border: none;
   background: transparent;
   color: var(--on-fill);
+  touch-action: auto;
   animation: none;
 }
 
-.popup .body { overflow: visible; padding: 10px 12px; }
+.popup::before, .popup::after { content: none; }
+
+.popup .body { overflow: visible; touch-action: auto; padding: 10px 12px; }
 .popup .float { top: 0; }
 .popup .closeFloat { top: 0; right: 0; background: transparent; border-color: transparent; }
 .popup.cinema { width: min(76rem, 100%, calc((100dvh - 7rem) * 16 / 9)); }
 .popup.viewport { position: fixed; inset: 0; width: 100%; height: 100dvh; }
 .popup:is(.cinema, .viewport) .body { padding: 0; }
 .popup:is(.cinema, .viewport) .closeFloat { right: 10px; top: 10px; background: var(--deep); }
-.popup .closeFloat:hover { border-color: currentColor; }
+
+@media (hover: hover) {
+  .popup .closeFloat:hover { border-color: currentColor; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .stage { animation: dim 360ms var(--out); }
@@ -100,3 +148,55 @@
 @keyframes clear { to { background-color: transparent; backdrop-filter: blur(0); } }
 
 @keyframes depart { 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* вариант dock: нижнее меню вырастает вверх. Панель меняет высоту по-настоящему, поэтому рамка и скругления целы на каждом кадре, а нижний ряд
+   стоит там же, где стояло меню: палец с кнопки уводить не нужно */
+.dock {
+  --bar: 56px;
+  --rows: min(calc(var(--inner, 0px) - var(--swipe, 0px)), calc(100dvh - var(--bar) - 26px - var(--safe-top) - var(--safe-bottom)));
+
+  inset: auto max(12px, var(--safe-right)) max(12px, var(--safe-bottom)) max(12px, var(--safe-left));
+  display: grid;
+  grid-template-rows: var(--rows) var(--bar);
+  width: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r-dock);
+  touch-action: none;
+  transition: grid-template-rows var(--dur) var(--spring-soft);
+  animation: grow var(--dur) var(--out);
+}
+
+.dock[data-dragging] { transition: none; }
+
+.dock::after { content: none; }
+
+.dock .body { min-height: 0; padding: 0; touch-action: none; }
+
+.inner { padding: 20px 12px 10px; animation: fade var(--dur) ease-out; }
+
+.bar { position: relative; display: flex; align-items: center; justify-content: space-around; padding: 6px; }
+
+/* черта появляется вместе с содержимым: у свёрнутого меню её нет */
+.bar::before { content: ''; position: absolute; inset: 0 0 auto; height: 1px; background: var(--line); animation: fade var(--dur) ease-out; }
+
+.closeDock { display: grid; place-items: center; width: 44px; height: 44px; border: none; border-radius: var(--r-round); background: var(--s2); color: var(--fg); cursor: pointer; animation: fade var(--dur) ease-out; }
+
+.dock[data-state='closed'], .dock[data-swiped][data-state='closed'] { transition: none; animation: shrink var(--dur) var(--out) forwards; }
+
+.dock[data-state='closed'] .inner, .dock[data-state='closed'] .bar::before, .dock[data-state='closed'] .closeDock { animation: fadeOut var(--dur-fast) ease-in forwards; }
+
+@keyframes grow { from { grid-template-rows: 0 var(--bar); } }
+
+@keyframes shrink { to { grid-template-rows: 0 var(--bar); } }
+
+@media (pointer: coarse) {
+  /* ручка лежит на верхней кромке: внутри она задевала бы кнопки */
+  .dock::before { top: -3px; left: 50%; width: 36px; height: 5px; translate: -50% 0; background: var(--bd3); }
+  .dock .hint { position: static; margin: 0 0 14px; padding: 0; translate: none; background: none; color: var(--muted); font-weight: 400; text-align: center; white-space: normal; animation: none; }
+  .dock.hinted { animation: grow var(--dur) var(--out); }
+  .dock.hinted[data-state='closed'] { animation: shrink var(--dur) var(--out) forwards; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay, .content, .dock, .inner, .hinted { animation: none; }
+}

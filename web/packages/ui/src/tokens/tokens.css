@@ -1,11 +1,19 @@
 /* Токены дизайн-системы (база — AMOLED). Значения перенесены из демо; цвета, радиусы и движение берём только отсюда. */
 :root {
-  --award-common: #dac6fa;
-  --award-uncommon: #83f5d0;
-  --award-rare: #91d3ff;
-  --award-epic: #d383ff;
-  --award-legendary: #ffcb82;
-  --award-mythic: #ff87af;
+  --award-common: #cfc4e0;
+  --award-uncommon: #67eec5;
+  --award-rare: #78c4ff;
+  /* окно значка: тёмное во всех темах, как в готовой картинке награды */
+  --award-window: #292037;
+  --award-window-edge: #0b0813;
+  /* отступы под вырезы и жесты; `--tg-*` задаёт мостик Telegram: в его окне `env()` бывает нулём */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--tg-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--tg-left, 0px));
+  --award-epic: #c483ff;
+  --award-legendary: #ffc466;
+  --award-mythic: #ff7fb2;
   --bg: #000;
   --s1: #0b0910;
   --s2: #14111c;
@@ -16,6 +24,10 @@
   --fill: #7c3aed;
   --deep: #2a1660;
   --lav: #ddd6fe;
+
+  /* пара рядов на графике: проверена на всех темах (светлота, контраст, цветовая слепота), поэтому от темы не зависит */
+  --series-1: #7c3aed;
+  --series-2: #db2777;
   /* сакура: цветок и лепестки гостевой главной */
   --sakura: #f9a8d4;
   --paper: #d9d3ee;
@@ -53,6 +65,7 @@
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
+  --r-dock: 28px;
   --r-pill: 999px;
   --r-round: 50%;
 
@@ -60,8 +73,9 @@
   --shadow-pop: 0 16px 48px color-mix(in srgb, var(--ink) 55%, transparent);
 
   /* стекло: полупрозрачная подложка блоков, сквозь неё виден фон страницы (маскот, снег); блик по верхней кромке */
-  --glass: color-mix(in srgb, var(--s1) 42%, transparent);
+  --glass: color-mix(in srgb, var(--s1) 52%, transparent);
   --glass-blur: blur(2.5px) saturate(1.6);
+  --focus-soft: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   --glass-edge: inset 0 1px 0 color-mix(in srgb, var(--fg) 9%, transparent);
 
   /* подложка кнопки с рамкой: плотная, чтобы кнопка не сливалась с фоном */
@@ -69,6 +83,8 @@
 
   /* движение: тайминги и кривые живут только здесь */
   --spring: cubic-bezier(0.3, 1.5, 0.5, 1);
+  /* та же пружина для большого хода (шторка во весь экран): отскок в несколько пикселей */
+  --spring-soft: cubic-bezier(0.3, 1.12, 0.5, 1);
   --out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-fast: 0.15s;
   --dur: 0.3s;

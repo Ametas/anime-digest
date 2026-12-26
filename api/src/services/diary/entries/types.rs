@@ -8,7 +8,14 @@ pub(super) const DEFAULT_PAGE: i64 = 8;
 pub struct Entry {
     pub title: TitleBrief,
     pub status: Status,
+    /// Просмотрено серий; у манги — прочитано глав.
     pub progress: i32,
+    /// Прочитано томов; поля нет — это аниме.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub progress_volumes: Option<i32>,
+    /// Манга: первые столько глав знакомы только по аниме и прочитанными не считаются. Поля нет — таких глав нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub known_chapters: Option<i32>,
     pub rating: Option<i16>,
     pub note: Option<String>,
     pub started_at: Option<DateTime<Utc>>,
@@ -34,6 +41,8 @@ pub struct CreateEntry {
     /// По умолчанию `planned`.
     pub status: Option<Status>,
     pub progress: Option<i32>,
+    /// Прочитано томов (только манга).
+    pub progress_volumes: Option<i32>,
     pub rating: Option<i16>,
     pub note: Option<String>,
 }
@@ -43,8 +52,10 @@ pub struct CreateEntry {
 #[serde(deny_unknown_fields)]
 pub struct PatchEntry {
     pub status: Option<Status>,
-    /// На какой серии пользователь остановился (целевое значение, а не «+1»).
+    /// На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
     pub progress: Option<i32>,
+    /// Прочитано томов (только манга); из главы не выводится.
+    pub progress_volumes: Option<i32>,
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<i16>, nullable = true)]
     pub rating: Option<Option<i16>>,
@@ -121,6 +132,8 @@ pub struct EntryNeighbors {
 /// Фильтры списков дневника: вкладка (статус), жанр каталога, оценка и «только отслеживаемые». Пустые поля — «все».
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ListFilter {
+    /// Раздел дневника: аниме (по умолчанию) или манга.
+    pub media: MediaType,
     pub status: Option<Status>,
     pub genre: Option<i64>,
     pub rating: Option<i16>,

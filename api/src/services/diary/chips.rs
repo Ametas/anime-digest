@@ -44,7 +44,7 @@ struct Row {
 async fn rows(db: &PgPool, user_id: i64, status: Option<Status>) -> Result<Vec<Row>, ApiError> {
     // $3..$5 остались от запросов списка (`groups_cte!` делит с ними нумерацию), здесь они не нужны: ссылаемся на них, чтобы Postgres вывел типы
     Ok(sqlx::query_as(concat!(
-        groups_cte!(),
+        groups_cte!(visible!("t"), visible!("t2")),
         "
          select fid, name, total, matched, first_title, rep_poster
          from named

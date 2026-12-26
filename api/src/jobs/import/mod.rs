@@ -7,21 +7,23 @@
 //! меняет **одной транзакцией**. Поэтому падение воркера в любой точке не создаёт дублей и не теряет прогресс: необработанные строки остаются
 //! `pending`, после окончания аренды задачу подхватывает любой воркер.
 //!
+//! Задача переносит один раздел (`import_jobs.media_type`): аниме или мангу. У манги `progress` — главы, тома отдельно, лимит свой.
+//!
 //! Правила: существующие записи не перезаписываются (`exists`); 18+ пропускаются (`adult`: по голосу источника или по итоговому тайтлу каталога);
 //! тайтлы, которых нет в каталоге и у источника, — `not_found`; упёрлись в лимит записей тарифа — импорт останавливается на лимите,
-//! остаток — `over_limit`. События: `diary.entry_added` на каждую запись (источник `import`); события завершения не шлются: импорт переносит
+//! остаток — `over_limit` (а то, что уже есть в дневнике, — по-прежнему `exists`). События: `diary.entry_added` на каждую запись (источник `import`); события завершения не шлются: импорт переносит
 //! историю, а не отмечает просмотр.
 
 use crate::services::{
     catalog::{ingest, visibility::TitleFacts},
     diary::{
-        MAX_ENTRIES_FEATURE, Status, import_snapshot,
+        Status, entries_feature, import_snapshot,
         imports::{FILE_ID_SPACE, FILE_SOURCE},
         rules::{self, EntryState, Patch},
     },
     entitlements, events,
     events::topic,
-    providers::{Call, Provider, ProviderError, Registry},
+    providers::{self, Call, MediaType, Provider, ProviderError, Registry},
 };
 use anyhow::Result;
 use serde_json::json;
@@ -59,6 +61,8 @@ struct Claimed {
     source: String,
     external_username: String,
     list_loaded: bool,
+    #[sqlx(rename = "media_type", try_from = "String")]
+    media: MediaType,
 }
 
 enum Outcome {
@@ -68,6 +72,8 @@ enum Outcome {
     Failed(&'static str),
     /// Источник недоступен: пробуем позже.
     Transient(String),
+    /// Сбой у нас (база, битая запись): тоже пробуем позже, но не вечно. Иначе одна запись навсегда оставила бы импорт «идущим», а новый не начать.
+    Internal(String),
 }
 
 #[derive(FromRow, Clone)]
@@ -75,6 +81,7 @@ struct Item {
     external_id: String,
     status: String,
     progress: i32,
+    progress_volumes: i32,
     rating: Option<i16>,
     note: Option<String>,
 }
@@ -93,7 +100,7 @@ pub async fn run_pending(db: &PgPool, reg: &Registry, cfg: &ImportConfig) -> Res
          where id = (select id from diary.import_jobs
                      where status in ('queued', 'running') and (locked_until is null or locked_until < now())
                      order by created_at limit 1 for update skip locked)
-         returning id, user_id, source, external_username, list_loaded",
+         returning id, user_id, source, external_username, list_loaded, media_type",
     )
     .bind(cfg.lease_secs)
     .fetch_optional(db)
@@ -101,7 +108,10 @@ pub async fn run_pending(db: &PgPool, reg: &Registry, cfg: &ImportConfig) -> Res
     let Some(job) = claimed else {
         return Ok(0);
     };
-    let (outcome, done) = process(db, reg, cfg, &job).await?;
+    let (outcome, done) = process(db, reg, cfg, &job)
+        .await
+        .unwrap_or_else(|e| (Outcome::Internal(format!("{e:#}")), 0));
+    let internal = matches!(outcome, Outcome::Internal(_));
     match outcome {
         Outcome::Finished => {
             sqlx::query(
@@ -113,7 +123,7 @@ pub async fn run_pending(db: &PgPool, reg: &Registry, cfg: &ImportConfig) -> Res
             .await?;
         }
         Outcome::Failed(code) => fail(db, job.id, code).await?,
-        Outcome::Transient(reason) => {
+        Outcome::Transient(reason) | Outcome::Internal(reason) => {
             let attempts: i32 = sqlx::query_scalar(
                 "update diary.import_jobs set attempts = attempts + 1,
                         locked_until = now() + make_interval(secs => $2::float8)
@@ -124,9 +134,14 @@ pub async fn run_pending(db: &PgPool, reg: &Registry, cfg: &ImportConfig) -> Res
             .fetch_optional(db)
             .await?
             .unwrap_or(0);
-            tracing::warn!(job = %job.id, source = %job.source, attempts, reason, "import paused: source unavailable");
+            tracing::warn!(job = %job.id, source = %job.source, attempts, reason, "import paused");
             if attempts >= cfg.max_failures {
-                fail(db, job.id, unavailable_code(&job.source)).await?;
+                let code = if internal {
+                    "internal_error"
+                } else {
+                    unavailable_code(&job.source)
+                };
+                fail(db, job.id, code).await?;
             }
         }
     }
@@ -212,9 +227,11 @@ async fn process(
     let mut done = 0;
     loop {
         touch_lease(db, job.id, cfg).await?;
+        // место на тарифе может кончиться: сначала то, что смотрят сейчас, а не то, у чего меньше номер
         let items: Vec<Item> = sqlx::query_as(
-            "select external_id, status, progress, rating, note from diary.import_items
-             where job_id = $1 and state = 'pending' order by external_id limit $2",
+            "select external_id, status, progress, progress_volumes, rating, note from diary.import_items
+             where job_id = $1 and state = 'pending'
+             order by array_position(array['watching', 'on_hold', 'completed', 'planned', 'dropped'], status), external_id limit $2",
         )
         .bind(job.id)
         .bind(cfg.batch as i64)
@@ -227,7 +244,7 @@ async fn process(
             Ok(r) => r,
             Err(stop) => return Ok((stop, done)),
         };
-        if !apply_batch(db, cfg, job, &items, resolved).await? {
+        if !apply_batch(db, cfg, job, space, &items, resolved).await? {
             // задачу перехватил другой воркер или она остановлена: не мешаем
             return Ok((Outcome::Transient("job taken over".into()), done));
         }

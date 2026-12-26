@@ -10,11 +10,9 @@ use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Map, Value, json};
 
 use crate::services::providers::{
-    GenreEntry, NameKind, ProvidersConfig, ReleaseStatus, SourceTitle,
+    GenreEntry, MediaType, NameKind, ProvidersConfig, ReleaseStatus, SourceTitle,
+    adult::hidden_by_genres,
 };
-
-/// Жанры 18+ по каноническому коду (английский слаг названия).
-pub const ADULT_GENRE_CODES: [&str; 5] = ["hentai", "erotica", "yaoi", "yuri", "doujinshi"];
 
 /// Канонический код жанра: латинский слаг английского названия.
 pub fn genre_slug(name: &str) -> String {
@@ -44,12 +42,15 @@ pub struct Stored {
 /// Текущие значения тайтла (то, что лежит в `catalog.titles`).
 #[derive(Debug, Clone, Default)]
 pub struct Current {
+    pub media: MediaType,
     pub name_ru: Option<String>,
     pub name_orig: String,
     pub kind: Option<String>,
     pub release_status: String,
     pub episodes_total: Option<i32>,
     pub episodes_aired: i32,
+    pub chapters_total: Option<i32>,
+    pub volumes_total: Option<i32>,
     pub duration_min: Option<i32>,
     pub aired_on: Option<NaiveDate>,
     pub next_episode_at: Option<DateTime<Utc>>,
@@ -76,6 +77,8 @@ pub struct Merged {
     pub release_status: String,
     pub episodes_total: Option<i32>,
     pub episodes_aired: i32,
+    pub chapters_total: Option<i32>,
+    pub volumes_total: Option<i32>,
     pub duration_min: Option<i32>,
     pub aired_on: Option<NaiveDate>,
     pub next_episode_at: Option<DateTime<Utc>>,
@@ -120,11 +123,7 @@ fn pick<'a, T>(
 pub fn adult_vote(r: &SourceTitle, cfg: &ProvidersConfig) -> bool {
     // флаг AniLiberty (`R18_PLUS`) ставят и этти, и насилию, а 18+ в экосистеме — только хентай (решение владельца): его флаг не голос
     let flag = r.adult == Some(true) && !UNRELIABLE_ADULT_FLAG.contains(&r.provider.as_str());
-    let by_genre = r
-        .genres
-        .iter()
-        .filter_map(|g| g.name_en.as_deref())
-        .any(|n| ADULT_GENRE_CODES.contains(&genre_slug(n).as_str()));
+    let by_genre = hidden_by_genres(r.media, &r.genres, r.age_rating.as_deref());
     let by_rating = cfg.hide_r_plus && r.age_rating.as_deref() == Some("r_plus");
     flag || by_genre || by_rating
 }
@@ -280,6 +279,12 @@ pub fn merge(
     let episodes_aired = p
         .pick("episodes_aired", "episodes", |r| r.episodes_aired)
         .unwrap_or(current.episodes_aired);
+    let chapters_total = p
+        .pick("chapters_total", "episodes", |r| r.chapters_total)
+        .or(current.chapters_total);
+    let volumes_total = p
+        .pick("volumes_total", "episodes", |r| r.volumes_total)
+        .or(current.volumes_total);
     let duration_min = p
         .pick("duration_min", "dates", |r| r.duration_min)
         .or(current.duration_min);
@@ -325,6 +330,8 @@ pub fn merge(
         release_status,
         episodes_total,
         episodes_aired,
+        chapters_total,
+        volumes_total,
         duration_min,
         aired_on,
         next_episode_at,

@@ -161,6 +161,7 @@ impl TestApp {
             llm: anime_api::services::llm::Llm::new(config.llm.clone())
                 .with_meter(anime_api::services::llm::usage::meter(pool.clone())),
             public_cache: Default::default(),
+            recommend_cache: Default::default(),
         };
         Self {
             router: routes::router(state),

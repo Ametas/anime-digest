@@ -5,8 +5,26 @@
 /// SQL-предикат «тайтл видим пользователю» (псевдоним таблицы `catalog.titles` — аргумент). Единственное место правила 18+/скрытых:
 /// подставляется во ВСЕ запросы каталога, дневника, статистики и импорта (см. `catalog::visibility`). Тайтл без деталей
 /// (`synced_at is null`) не виден, пока воркер не проверил его возрастной рейтинг и жанры.
+///
+/// **Только аниме.** Манга лежит в той же таблице (`docs/manga/README.md`), и без этого условия попала бы в поиск, подбор, статистику и канал.
+/// Поэтому по умолчанию её не видит никто, а выборка, которой манга нужна, просит об этом явно.
 #[macro_export]
 macro_rules! visible {
+    ($t:literal) => {
+        concat!(
+            "(",
+            $t,
+            ".media_type = 'anime' and ",
+            $crate::visible_any!($t),
+            ")"
+        )
+    };
+}
+
+/// То же без условия «только аниме»: для действий и чтения по конкретному тайтлу, который человек выбрал сам, и для разделов манги
+/// (там рядом стоит условие на `media_type`). В списках, подборе и статистике аниме — только `visible!`.
+#[macro_export]
+macro_rules! visible_any {
     ($t:literal) => {
         concat!(
             "(not ",
@@ -16,6 +34,22 @@ macro_rules! visible {
             ".is_hidden and ",
             $t,
             ".synced_at is not null)"
+        )
+    };
+}
+
+/// Видимые тайтлы вида из параметра запроса (`$N` — `anime` или `manga`): списки и поиск, где человек сам выбирает раздел.
+#[macro_export]
+macro_rules! visible_media {
+    ($t:literal, $media:literal) => {
+        concat!(
+            "(",
+            $t,
+            ".media_type = ",
+            $media,
+            " and ",
+            $crate::visible_any!($t),
+            ")"
         )
     };
 }
@@ -31,6 +65,23 @@ macro_rules! tagged_in {
         concat!(
             "exists (select 1 from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
                       where rt.title_id = ", $t, ".id and r.mode = 'batch' and r.vocab_version = ", $v, " and rt.error is null and ", $extra, ")"
+        )
+    };
+}
+
+/// SQL-выражение «история тайтла» для подбора: франшиза каталога, а у манги (во франшизы она не входит) — франшиза её экранизации по общему слагу
+/// (`titles.series_key`) или, если экранизации в каталоге нет, минус наименьший id манги с тем же слагом. `null` — тайтл сам себе история.
+#[macro_export]
+macro_rules! story_of {
+    ($t:literal) => {
+        concat!(
+            "coalesce((select sf.franchise_id from catalog.franchise_titles sf where sf.title_id = ",
+            $t,
+            ".id), (select sk.franchise_id from catalog.franchise_keys sk where sk.provider = 'shikimori' and sk.key = ",
+            $t,
+            ".series_key), (select -min(ss.id) from catalog.titles ss where ss.series_key = ",
+            $t,
+            ".series_key))"
         )
     };
 }
@@ -56,12 +107,20 @@ macro_rules! franchise_head {
     };
 }
 
-/// SQL-условие «тайтл исключён флагами 18+ или скрыт» (без проверки `synced_at`): для мест, где важны только флаги (сопоставление записей
+/// SQL-условие «тайтл исключён: 18+, скрыт или не аниме» (без проверки `synced_at`): для мест, где важны только флаги (сопоставление записей
 /// источника, расписание). Часть единого правила: `visible!` = «не исключён» + «проверен воркером».
 #[macro_export]
 macro_rules! excluded {
     ($t:literal) => {
-        concat!("(", $t, ".is_adult or ", $t, ".is_hidden)")
+        concat!(
+            "(",
+            $t,
+            ".is_adult or ",
+            $t,
+            ".is_hidden or ",
+            $t,
+            ".media_type <> 'anime')"
+        )
     };
 }
 
@@ -83,6 +142,22 @@ macro_rules! tracked_cond {
             " and ds.title_id = ",
             $title,
             "))"
+        )
+    };
+}
+
+/// Сколько отмечено на самом деле: у манги главы, знакомые только по аниме, прочитанными не считаются. Аргумент — псевдоним `diary.entries`.
+#[macro_export]
+macro_rules! read_progress {
+    ($e:literal) => {
+        concat!(
+            "(",
+            $e,
+            ".progress - least(",
+            $e,
+            ".known_chapters, ",
+            $e,
+            ".progress))"
         )
     };
 }
@@ -112,7 +187,13 @@ macro_rules! title_brief_cols {
             $t,
             ".episodes_total as t_episodes_total, ",
             $t,
-            ".episodes_aired as t_episodes_aired,
+            ".episodes_aired as t_episodes_aired, ",
+            $t,
+            ".media_type as t_media_type, ",
+            $t,
+            ".chapters_total as t_chapters_total, ",
+            $t,
+            ".volumes_total as t_volumes_total,
              ",
             $t,
             ".score::float8 as t_score, ",

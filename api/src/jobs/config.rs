@@ -87,6 +87,7 @@ impl WorkerConfig {
             catalog: catalog::CatalogConfig {
                 ongoing_max_pages: num("CATALOG_ONGOING_MAX_PAGES", 15)? as u32,
                 popular_max_pages: num("CATALOG_POPULAR_MAX_PAGES", 200)? as u32,
+                popular_manga_max_pages: num("CATALOG_POPULAR_MANGA_MAX_PAGES", 60)? as u32,
                 details_per_run: num("CATALOG_DETAILS_PER_RUN", 50)? as usize,
                 quarantine_per_run: num("CATALOG_QUARANTINE_PER_RUN", 100)? as i64,
                 popular_refresh_secs: num("CATALOG_POPULAR_REFRESH_SECS", 3600)? as f64,

@@ -40,9 +40,17 @@
 /* ховер: нейтральная подсветка растёт кругом от точки, куда вошёл курсор (цвет акцента остаётся за выбранным) */
 .item::before { content: ''; position: absolute; inset: 0; z-index: -1; background: color-mix(in srgb, var(--fg) 12%, transparent); clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); transition: clip-path 0.3s var(--out); }
 
-.item:not([data-state='on']):hover::before, .item:not([data-state='on']):focus-visible::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
+.item:not([data-state='on']):focus-visible::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
 
-.item:not([data-state='on']):hover, .item:not([data-state='on']):focus-visible { color: var(--fg); }
+@media (hover: hover) {
+  .item:not([data-state='on']):hover::before { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); transition-duration: 0.6s; }
+}
+
+.item:not([data-state='on']):focus-visible { color: var(--fg); }
+
+@media (hover: hover) {
+  .item:not([data-state='on']):hover { color: var(--fg); }
+}
 
 .item:active { transform: scale(0.97); }
 

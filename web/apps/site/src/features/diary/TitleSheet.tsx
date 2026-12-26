@@ -1,11 +1,12 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
-import { TitleFriends } from '../friends';
+import { ShareTitle, TitleFriends } from '../friends';
 import { CatalogPreview } from './CatalogPreview';
 import { EntryPanel } from './EntryPanel';
 import { FranchiseNav } from './FranchiseNav';
 import { TitleSheetSkeleton } from './SheetSkeleton';
+import { ReadNext } from './ReadNext';
 import { SourcePicker } from './SourcePicker';
 import { WatchLinkSection } from './WatchLink';
 import { FranchiseBlock } from './FranchiseBlock';
@@ -30,10 +31,12 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
   const preview = useEntryPreview();
   const { entry, saving } = preview(saved);
   const remove = useRemoveEntry();
-  const { close } = useOpenTitle();
+  const { close, openTitle } = useOpenTitle();
   const franchise = useFranchise(entry.title.franchise_id);
   const card = useTitleCard(entry.title.id);
   const id = entry.title.id;
+  // у манги один источник, а друзья видят пока только аниме
+  const manga = entry.title.manga != null;
   const sources = entry.title.sources.map((s) => s.name).join(' · ');
   // смена обложки заметна, только когда тайтл поменялся под открытой шторкой, а не при первом показе
   const [shownId, setShownId] = useState(id);
@@ -54,21 +57,25 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
             {orig && <span className={styles.heroOrig}>{orig}</span>}
           </div>
         </div>
-        <OpenPageLink id={id} slug={entry.title.slug} />
+        <OpenPageLink title={entry.title} />
         <UpcomingEpisodes items={card.data?.title.upcoming ?? []} />
       </div>
       {card.data && <div {...at(1)}><FactTiles card={card.data} /></div>}
       <EntryPanel entry={entry} saving={saving} {...at(2)} />
-      <WatchLinkSection name={entry.title.name} titleId={id} {...at(3)} />
+      <WatchLinkSection name={entry.title.name} titleId={id} media={manga ? 'manga' : 'anime'} {...at(3)} />
+      {card.data && <ReadNext key={`next${id}`} card={card.data} onOpen={openTitle} {...at(4)} />}
       {card.data && <TitleMarkup card={card.data} {...at(4)} />}
-      <section {...at(5)}>
-        <h4>{t('diary.sheet.sources')}</h4>
-        {sources && <p className={styles.src}>{sources}</p>}
-        <SourcePicker titleId={id} chosen={card.data?.title.chosen_source ?? null} />
-      </section>
+      {!manga && (
+        <section {...at(5)}>
+          <h4>{t('diary.sheet.sources')}</h4>
+          {sources && <p className={styles.src}>{sources}</p>}
+          <SourcePicker titleId={id} chosen={card.data?.title.chosen_source ?? null} />
+        </section>
+      )}
       <FranchiseBlock id={entry.title.franchise_id} currentId={id} {...at(6)} />
       <TitleFriends titleId={id} {...at(7)} />
-      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(8)}>{t('diary.sheet.remove')}</Button>
+      <ShareTitle titleId={id} {...at(8)} />
+      <Button variant="linkDanger" className={styles.remove} loading={remove.isPending} onClick={() => remove.mutate(id, { onSuccess: close })} {...at(9)}>{t('diary.sheet.remove')}</Button>
     </div>
   );
 }

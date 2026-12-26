@@ -1,4 +1,4 @@
-//! «С этим смотрят» на странице тайтла: списки похожих Shikimori (`catalog.title_similar`, R14), только видимые тайтлы каталога,
+//! «С этим смотрят» на странице тайтла: списки похожих Shikimori (`catalog.title_similar`, R14), только видимые тайтлы каталога того же раздела (манга — пока она включена),
 //! в исходном порядке списка. Списки собирает воркер; пока список тайтла не загружен, ответ пустой.
 
 use serde::Serialize;
@@ -37,11 +37,12 @@ pub async fn of_title(
         title_brief_cols!("t"),
         " from catalog.title_similar s join catalog.titles t on t.id = s.similar_id
          where s.title_id = $1 and ",
-        visible!("t"),
-        " order by s.rank limit $2"
+        visible_any!("t"),
+        " and (t.media_type = 'anime' or $3) order by s.rank limit $2"
     ))
     .bind(title_id)
     .bind(LIMIT)
+    .bind(cfg.manga.get())
     .fetch_all(db)
     .await?;
     let mut items: Vec<TitleBrief> = rows

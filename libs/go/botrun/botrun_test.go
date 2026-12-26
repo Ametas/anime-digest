@@ -84,7 +84,7 @@ func TestRegisterSelfSendsTheUsernameAndRemembersIt(t *testing.T) {
 	tg := fakeTG(t, "anime_bot")
 	var sent, remembered string
 	registerSelf(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), tg, time.Millisecond,
-		func(_ context.Context, u string) error { sent = u; return nil },
+		func(_ context.Context, u string, _ bool) error { sent = u; return nil },
 		func(u string) { remembered = u })
 	if sent != "anime_bot" || remembered != "anime_bot" {
 		t.Errorf("username: отправлен %q, запомнен %q", sent, remembered)
@@ -95,7 +95,7 @@ func TestRegisterSelfRetriesAFailingApiAndThenGivesUp(t *testing.T) {
 	tg := fakeTG(t, "anime_bot")
 	var calls atomic.Int32
 	registerSelf(context.Background(), slog.New(slog.NewTextHandler(io.Discard, nil)), tg, time.Millisecond,
-		func(context.Context, string) error { calls.Add(1); return errors.New("api down") }, nil)
+		func(context.Context, string, bool) error { calls.Add(1); return errors.New("api down") }, nil)
 	if calls.Load() != registerAttempts {
 		t.Errorf("попыток %d, ждём %d", calls.Load(), registerAttempts)
 	}
@@ -104,7 +104,7 @@ func TestRegisterSelfRetriesAFailingApiAndThenGivesUp(t *testing.T) {
 	cancel()
 	calls.Store(0)
 	registerSelf(ctx, slog.New(slog.NewTextHandler(io.Discard, nil)), tg, time.Hour,
-		func(context.Context, string) error { calls.Add(1); return errors.New("x") }, nil)
+		func(context.Context, string, bool) error { calls.Add(1); return errors.New("x") }, nil)
 	if calls.Load() > 1 {
 		t.Errorf("после остановки повторов нет: %d", calls.Load())
 	}

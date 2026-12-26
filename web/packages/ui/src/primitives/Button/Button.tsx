@@ -28,6 +28,7 @@ export function Button({ variant = 'outline', size = 'md', loading, radial, asCh
       aria-disabled={asChild && (disabled || loading) ? true : undefined}
       type={asChild ? undefined : (type ?? 'button')}
       data-row-link={stretched ? '' : undefined}
+      data-stretch={variant === 'row' ? '' : undefined}
       {...rest}
     >
       {stretched ? <span data-row-label className={styles.label}>{children}</span> : children}

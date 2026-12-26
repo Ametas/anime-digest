@@ -17,6 +17,8 @@ type Config struct {
 	AdminIDs []int64 // HUB_ADMIN_IDS (через запятую)
 	// SupportContact — куда писать по оплате и возвратам (/paysupport). Требование Telegram к ботам с платежами.
 	SupportContact string // HUB_SUPPORT_CONTACT
+	// SupportChatID — закрытая группа с топиками, где бот заводит каждому человеку топик; 0 — поддержки через бота нет.
+	SupportChatID int64 // HUB_SUPPORT_CHAT_ID
 	// TermsURL — ссылка на условия оплаты (/terms). Пусто = показывается временный текст.
 	TermsURL string // HUB_TERMS_URL
 	// RichMessages — экраны Rich Messages (Bot API 10.1+); false — обычные текстовые сообщения.
@@ -41,6 +43,10 @@ func configFrom(common botrun.Common) (Config, error) {
 	}
 	ids, err := parseIDs(config.Get("HUB_ADMIN_IDS", ""))
 	cfg.AdminIDs = ids
+	if err != nil {
+		return cfg, err
+	}
+	cfg.SupportChatID, err = config.ChatID("HUB_SUPPORT_CHAT_ID")
 	return cfg, err
 }
 

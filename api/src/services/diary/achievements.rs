@@ -1,6 +1,6 @@
 //! Достижения. Прогресс считается из дневника и событий, выданное не пропадает (`diary.achievement_unlocks`),
 //! решение администратора важнее (`diary.achievement_overrides`). Два семейства наград:
-//! привычка (дни подряд и по месяцам, за год или за всё время) и правила из БД (`custom`): конкретные тайтлы, жанры, поведение,
+//! привычка (дни подряд и по месяцам, за год или за всё время; серии аниме и главы манги вместе) и правила из БД (`custom`): конкретные тайтлы, жанры, поведение,
 //! «Любимец маскота» (досмотрено по его совету) и собранные награды. Секретность — настройка правила.
 //! Простых «посмотрел N серий» нет: решение владельца от 14.12.2026 (`docs/achievements.md`).
 mod art;
@@ -8,8 +8,10 @@ pub mod custom;
 pub mod icons;
 pub mod management;
 pub mod picker;
+pub mod portraits;
 pub mod rules_admin;
 pub mod shelf;
+mod wings;
 use super::activity;
 use crate::{error::ApiError, services::mascot_picks};
 use anime_mascots::Mascot;
@@ -60,7 +62,7 @@ pub struct Achievement {
     pub hidden: bool,
     /// SVG в base64 без префикса. У скрытой награды только рамка; у награды с загруженной иконкой тоже только рамка, а сама картинка по `artwork_url`.
     pub artwork: &'static str,
-    /// Картинка награды с загруженной иконкой: добавьте `?size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
+    /// Картинка награды с загруженной иконкой: допишите `&size=` (128, 256, 512 или 1024). Кешируется надолго, ссылка меняется вместе с иконкой.
     pub artwork_url: Option<String>,
     /// Намёк на награду, пока она закрыта (необязательный; после получения null).
     pub hint: Option<String>,
@@ -132,7 +134,7 @@ impl Rule {
         let artwork_url = self
             .icon_id
             .filter(|_| uploaded && !hidden)
-            .map(|id| format!("/api/v1/achievements/art/{id}/{}", self.rarity.as_str()));
+            .map(|id| art::url("/api/v1/achievements/art", id, self.rarity));
         let mut item = Achievement {
             code: self.code,
             metric: self.metric,
@@ -269,7 +271,7 @@ pub(crate) async fn rules(
     user_id: i64,
     q: AchievementQuery,
 ) -> Result<(String, Vec<Rule>), ApiError> {
-    let (timezone, today, days) = activity::daily(db, user_id).await?;
+    let (timezone, today, days) = activity::daily(db, user_id, None).await?;
     if q.year.is_some_and(|y| !(1900..=today.year()).contains(&y)) {
         return Err(ApiError::invalid("year outside supported range"));
     }

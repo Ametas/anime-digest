@@ -45,6 +45,9 @@ type listExtra struct {
 	Genre  int64
 	Rating int64 // фильтр по своей оценке (0 — любые)
 	Facets *apiclient.DiaryFacets
+	// Media — раздел списка; Sections — показать переключатель «Аниме / Манга» (манга включена).
+	Media    apiclient.MediaType
+	Sections bool
 	// Friend — это дневник друга (связь `Link`), а не мой: тот же экран (вкладки, таблица, страницы), но без жанров и сортировки, а вкладки
 	// и страницы ведут в дневник друга.
 	Friend *friendList
@@ -66,7 +69,7 @@ func first(ex []listExtra) listExtra {
 func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext bool, s *apiclient.Summary, ex listExtra) View {
 	title := i18n.T(lang, "diary.btn_all")
 	if status != "" {
-		title = statusLabel(lang, apiclient.Status(status))
+		title = statusIn(lang, ex.Media, apiclient.Status(status))
 	}
 	count := int64(len(items))
 	if s != nil {
@@ -95,11 +98,8 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 		text += "\n\n" + i18n.T(lang, "diary.list_empty")
 	}
 	v.Text = spa.FitText(text, maxText)
-	code := statusCode(status)
-	if status == "" {
-		code = "a"
-	}
-	back := backList(status, sort, pageNo)
+	code := inSection(ex.Media, statusCode(status))
+	back := backTab(code, sort, pageNo)
 	pageData := func(n int) string { return cbData(actList, code, sort, strconv.Itoa(n)) }
 	if ex.Friend != nil {
 		back = "m" // карточка открывается из чужого списка: после действия она вернёт в меню, а «Назад» ведёт стек навигации
@@ -147,11 +147,21 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 	}
 	// Фильтры внутри сообщения: жанры с числом тайтлов, разделитель, сортировка; затем таблица и страницы под ней.
 	var genreRows [][]Button
-	var sortRow []Button
+	var sortRow, mediaSwitch []Button
 	var rich strings.Builder
 	if ex.Friend != nil {
 		rich.WriteString(spa.RichBoldParagraph(i18n.T(lang, "diary.friend_list_head", "name", spa.Truncate(ex.Friend.Name, 40))))
-	} else {
+	}
+	if ex.Sections {
+		mediaSwitch = mediaRow(lang, sectionOr(ex.Media), func(m apiclient.MediaType) string {
+			if ex.Friend != nil {
+				return cbData(actFriendDiary, strconv.FormatInt(ex.Friend.Link, 10), inSection(m, "a"), "1")
+			}
+			return listMemAction(m)
+		})
+		rich.WriteString(spa.RichButtons("center", mediaSwitch...))
+	}
+	if ex.Friend == nil {
 		genreRows, sortRow = listFilters(lang, code, sort, ex)
 		for _, r := range genreRows {
 			rich.WriteString(spa.RichButtons("center", r...))
@@ -171,7 +181,10 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 		rich.WriteString(spa.RichButtons("center", pager...))
 	}
 	v.Rich = rich.String()
-	v.Inline = append([][]Button{}, genreRows...)
+	if mediaSwitch != nil {
+		v.Inline = append(v.Inline, mediaSwitch)
+	}
+	v.Inline = append(v.Inline, genreRows...)
 	if sortRow != nil {
 		v.Inline = append(v.Inline, sortRow)
 	}
@@ -188,13 +201,13 @@ func renderList(lang, status, sort string, pageNo int, items []listItem, hasNext
 func listFilters(lang, code, sort string, ex listExtra) ([][]Button, []Button) {
 	var genreRows [][]Button
 	if ex.Facets != nil && len(ex.Facets.Genres) > 0 {
-		all := btn(i18n.T(lang, "diary.genre_all", "count", ex.Facets.Total), actListGenre, "0")
+		all := btn(i18n.T(lang, "diary.genre_all", "count", ex.Facets.Total), actListGenre, "0", inSection(ex.Media, "a"))
 		if ex.Genre == 0 {
 			all.Style = styleSuccess
 		}
 		chips := []Button{all}
 		for _, g := range ex.Facets.Genres {
-			b := btn(fmt.Sprintf("%s (%d)", spa.Truncate(g.Name, 14), g.Count), actListGenre, strconv.FormatInt(g.Id, 10))
+			b := btn(fmt.Sprintf("%s (%d)", spa.Truncate(g.Name, 14), g.Count), actListGenre, strconv.FormatInt(g.Id, 10), inSection(ex.Media, "a"))
 			if g.Id == ex.Genre {
 				b.Style = styleSuccess
 			}
@@ -214,7 +227,7 @@ func listFilters(lang, code, sort string, ex listExtra) ([][]Button, []Button) {
 	sortRow := []Button{byRecent, byName}
 	if ex.Rating > 0 {
 		// фильтр по оценке пришёл из статистики: его видно и можно снять одним нажатием
-		chip := btn(i18n.T(lang, "diary.list_rating_chip", "rating", ex.Rating), actListRating, "0")
+		chip := btn(i18n.T(lang, "diary.list_rating_chip", "rating", ex.Rating), actListRating, "0", inSection(ex.Media, "a"))
 		chip.Style = styleSuccess
 		sortRow = append(sortRow, chip)
 	}
@@ -304,8 +317,8 @@ func addAllSummary(lang string, r *apiclient.AddAllResult) string {
 
 func shortProgress(e apiclient.Entry) string {
 	total := "?"
-	if e.Title.EpisodesTotal != nil && *e.Title.EpisodesTotal > 0 {
-		total = strconv.Itoa(int(*e.Title.EpisodesTotal))
+	if n := unitsTotal(e.Title.Manga, e.Title.EpisodesTotal); n != nil && *n > 0 {
+		total = strconv.Itoa(int(*n))
 	}
 	return fmt.Sprintf("%d/%s", e.Progress, total)
 }
@@ -328,11 +341,12 @@ func countFor(s *apiclient.Summary, st apiclient.Status) int64 {
 
 // tabsRow — вкладки статусов; активная зелёная.
 func tabsRow(lang, activeCode, sort string, friend *friendList) [][]Button {
+	media, _ := sectionOf(activeCode)
 	codes := []string{"a", "w", "p", "c", "h", "d"}
 	label := func(code string) string {
 		name := i18n.T(lang, "diary.btn_all")
 		if code != "a" {
-			name = statusLabel(lang, apiclient.Status(statusCodes[code]))
+			name = statusIn(lang, media, apiclient.Status(statusCodes[code]))
 		}
 		return name
 	}
@@ -340,11 +354,12 @@ func tabsRow(lang, activeCode, sort string, friend *friendList) [][]Button {
 	for i := 0; i < len(codes); i += 3 {
 		var r []Button
 		for _, code := range codes[i : i+3] {
-			b := btn(label(code), actList, code, sort, "1")
+			tab := inSection(media, code)
+			b := btn(label(code), actList, tab, sort, "1")
 			if friend != nil {
-				b = btn(label(code), actFriendDiary, strconv.FormatInt(friend.Link, 10), code, "1")
+				b = btn(label(code), actFriendDiary, strconv.FormatInt(friend.Link, 10), tab, "1")
 			}
-			if code == activeCode {
+			if tab == activeCode {
 				b.Style = styleSuccess
 			}
 			r = append(r, b)

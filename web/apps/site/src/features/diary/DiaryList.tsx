@@ -2,20 +2,26 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, EmptyState, Skeleton, SkeletonList } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { DiaryItems } from './DiaryItems';
+import { type Media, withMedia, wordsFor } from '../media';
 import cards from './cards.module.css';
-import { useRows } from './hooks';
+import { useImportSheet } from '../import';
+import { useRows, useSummary } from './hooks';
 import type { ListView, ViewMode } from './model';
 
 interface Props {
+  media?: Media;
   view: ListView;
   mode: ViewMode;
   grouped: boolean;
 }
 
-function Empty() {
+/** Пусто: найти тайтл, а если в дневнике ещё ничего нет — перенести готовый список. */
+function Empty({ media }: { media: Media }) {
   const { t } = useTranslation('site');
+  const { search } = useImportSheet();
+  const fresh = useSummary(media).data?.total === 0;
   return (
-    <EmptyState title={t('diary.empty.title')} action={<Button asChild variant="fill"><Link to="/search">{t('diary.empty.action')}</Link></Button>}>
+    <EmptyState title={t('diary.empty.title')} action={<><Button asChild variant="fill"><Link to={withMedia('/search', media)}>{t('diary.empty.action', { context: wordsFor(media) })}</Link></Button>{fresh && <Button asChild><Link to={{ search }}>{t('import.title')}</Link></Button>}</>}>
       {t('diary.empty.hint')}
     </EmptyState>
   );
@@ -38,14 +44,14 @@ export function ListSkeleton({ mode, label }: { mode: ViewMode; label?: string }
 }
 
 /** Список постранично («Показать ещё» ведёт по курсору API): обложками или строками, с франшизами или без. */
-export function DiaryList({ view, mode, grouped }: Props) {
+export function DiaryList({ media = 'anime', view, mode, grouped }: Props) {
   const { t } = useTranslation('site');
-  const list = useRows(view, grouped);
+  const list = useRows(view, grouped, media);
   if (list.isPending) return <ListSkeleton mode={mode} label={t('diary.loading')} />;
   // сбой фонового обновления не стирает показанный список: ошибка только там, где показать нечего
   if (list.isError && !list.data) return <p role="alert">{t('diary.error')}</p>;
   const items = list.data.pages.flatMap((p) => p.items);
-  if (items.length === 0) return <Empty />;
+  if (items.length === 0) return <Empty media={media} />;
   return (
     <>
       <DiaryItems key={`${view.status ?? 'all'}:${mode}:${grouped}`} items={items} view={view} mode={mode} />

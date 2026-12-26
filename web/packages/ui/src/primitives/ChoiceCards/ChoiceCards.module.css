@@ -22,7 +22,9 @@
   transition: border-color var(--dur), color var(--dur), background-color var(--dur), transform var(--dur-fast) ease;
 }
 
-.card:hover { border-color: var(--accent); color: var(--fg); }
+@media (hover: hover) {
+  .card:hover { border-color: var(--accent); color: var(--fg); }
+}
 
 .card:active { transform: scale(0.98); }
 

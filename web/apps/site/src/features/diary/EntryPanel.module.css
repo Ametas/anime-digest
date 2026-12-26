@@ -5,6 +5,8 @@
 
 .label { min-width: 4.5rem; color: var(--muted); font-size: 0.75rem; }
 
+.known { flex: 1 1 12rem; color: var(--muted); font-size: 0.8125rem; line-height: 1.4; }
+
 .step { display: inline-flex; align-items: center; gap: 6px; }
 
 .count { min-width: 5.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -12,3 +14,7 @@
 .pc { margin-left: auto; color: var(--muted); font-size: 0.75rem; }
 
 .bar { height: 6px; }
+
+.number { display: flex; align-items: end; gap: 12px; max-width: 22rem; }
+
+.numberField { flex: 1; min-width: 0; }

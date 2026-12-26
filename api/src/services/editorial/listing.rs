@@ -1,7 +1,7 @@
 //! Пост со списком тайтлов: общая сборка для всех таких рубрик. Своими остаются отбор, заголовок, пометка и задача для реплики.
 use super::{
     blurbs,
-    card::DIVIDER,
+    card::{DIVIDER, Site},
     preparation::{Edition, Job},
     titles::{self, Facts, Title},
     *,
@@ -28,7 +28,7 @@ impl Listing<'_> {
         db: &PgPool,
         llm: &Llm,
         bin: &str,
-        site: Option<&str>,
+        site: Option<Site<'_>>,
         job: &Job,
     ) -> anyhow::Result<Edition> {
         let author = job.mascot()?;
@@ -67,8 +67,11 @@ pub(super) fn written(
     model: Option<&str>,
     remarked: bool,
 ) -> Option<String> {
-    use EditorialRubric::{Binge, Focus, Hidden, Weekend};
-    if !matches!(rubric, Binge | Focus | Hidden | Weekend) {
+    use EditorialRubric::{Binge, Focus, Hidden, MangaAfter, MangaHidden, MangaWeekend, Weekend};
+    if !matches!(
+        rubric,
+        Binge | Focus | Hidden | Weekend | MangaAfter | MangaHidden | MangaWeekend
+    ) {
         return None;
     }
     let Some(model) = model else {
@@ -107,7 +110,7 @@ struct Post<'a> {
     with_year: bool,
     note: &'a str,
     author: Mascot,
-    site: Option<&'a str>,
+    site: Option<Site<'a>>,
 }
 
 impl Post<'_> {
@@ -182,9 +185,9 @@ mod tests {
             rich.contains("**Заголовок**\n\nЕщё \\*одна\\*?\n\n---\n\n<table bordered>"),
             "{rich}"
         );
-        assert_eq!(rich.matches("</table>\n\n---\n\n<table").count(), 1);
+        assert_eq!(rich.matches("\n\n---\n\n<table").count(), 2);
         assert!(
-            rich.ends_with("</table>\n\nПометка.\n\n| 💜 Ая |\n|:---|"),
+            rich.ends_with("Учёный шлёт письма в прошлое.\n\nПометка.\n\n| 💜 Ая |\n|:---|"),
             "{rich}"
         );
         assert!(plain.contains("Первый\nДрама") && plain.ends_with("Пометка.\n\n💜 Ая"));

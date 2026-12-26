@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, CloseIcon, Segmented, SettingsIcon } from '@anime-hub/ui';
 import { useState } from 'react';
+import type { Media } from '../media';
 import { FilterSheet } from './FilterSheet';
 import { type Facets, type Filters, type Mood, narrowed, NEUTRAL, NO_LIMITS, toggled, withoutLevel } from './model';
 import { TasteSheet } from './TasteSheet';
@@ -28,6 +29,7 @@ function useActive(facets: Facets, f: Filters): Active[] {
 }
 
 interface Props {
+  media: Media;
   facets: Facets;
   filters: Filters;
   set: (patch: Partial<Filters>) => void;
@@ -39,7 +41,7 @@ interface Props {
  * Управление подбором одной строкой: настроение на виду (его меняют чаще всего), остальное — в шторках «Фильтры» и «Мой вкус». Ниже — сколько тайтлов
  * подходит и чем выдача сужена.
  */
-export function Toolbar({ facets, filters, set, side, pool }: Props) {
+export function Toolbar({ media, facets, filters, set, side, pool }: Props) {
   const { t } = useTranslation('site');
   const { number } = useFormat();
   const [open, setOpen] = useState<'filters' | 'taste' | null>(null);
@@ -47,30 +49,36 @@ export function Toolbar({ facets, filters, set, side, pool }: Props) {
   // шкала тона: «полегче» — «как обычно» — «помрачнее» (взаимоисключение видно из самой шкалы)
   const [first, ...rest] = facets.tones;
   const tones: (Mood | typeof NEUTRAL)[] = first ? [first, NEUTRAL, ...rest] : [];
+  // без настроений (манга) панели не из чего быть: кнопка фильтров встаёт в строку состояния
+  const moody = tones.length > 0 || facets.moods.length > 0;
+  const openFilters = <Button size="sm" onClick={() => setOpen('filters')}><SettingsIcon />{active.length > 0 ? t('recommendations.filters.count', { count: active.length }) : t('recommendations.filters.label')}</Button>;
   const sheet = (name: 'filters' | 'taste') => ({ open: open === name, onOpenChange: (v: boolean) => setOpen(v ? name : null) });
   return (
     <section className={styles.control} aria-label={t('recommendations.toolbar')}>
-      <div data-glass className={styles.toolbar}>
-        <div className={styles.moods} role="group" aria-label={t('recommendations.mood.label')}>
-          {tones.length > 0 && <Segmented size="sm" aria-label={t('recommendations.mood.tone')} value={filters.tone} onValueChange={(tone) => set({ tone })} options={tones.map((m) => ({ value: m, label: t(`recommendations.mood.${m}`) }))} />}
-          {facets.moods.map((m) => (
-            <Chip key={m} size="sm" pressed={filters.moods.includes(m)} onPressedChange={() => set({ moods: toggled(filters.moods, m) })}>{t(`recommendations.mood.${m}`)}</Chip>
-          ))}
+      {moody && (
+        <div data-glass className={styles.toolbar}>
+          <div className={styles.moods} role="group" aria-label={t('recommendations.mood.label')}>
+            {tones.length > 0 && <Segmented size="sm" aria-label={t('recommendations.mood.tone')} value={filters.tone} onValueChange={(tone) => set({ tone })} options={tones.map((m) => ({ value: m, label: t(`recommendations.mood.${m}`) }))} />}
+            {facets.moods.map((m) => (
+              <Chip key={m} size="sm" pressed={filters.moods.includes(m)} onPressedChange={() => set({ moods: toggled(filters.moods, m) })}>{t(`recommendations.mood.${m}`)}</Chip>
+            ))}
+          </div>
+          <div className={styles.tools}>
+            {media === 'anime' && <Button size="sm" variant="ghost" onClick={() => setOpen('taste')}>{t('recommendations.taste.open')}</Button>}
+            {openFilters}
+          </div>
         </div>
-        <div className={styles.tools}>
-          <Button size="sm" variant="ghost" onClick={() => setOpen('taste')}>{t('recommendations.taste.open')}</Button>
-          <Button size="sm" onClick={() => setOpen('filters')}><SettingsIcon />{active.length > 0 ? t('recommendations.filters.count', { count: active.length }) : t('recommendations.filters.label')}</Button>
-        </div>
-      </div>
+      )}
       <div className={styles.status}>
+        {!moody && openFilters}
         <p className={styles.pool} aria-live="polite">{pool != null && t('recommendations.pool', { formatted: number(pool) })}</p>
         {active.map((a) => (
           <Button key={a.key} variant="ghost" size="sm" className={styles.active} aria-label={t('recommendations.filters.remove', { name: a.label })} onClick={() => set(a.off)}>{a.label}<CloseIcon /></Button>
         ))}
         {narrowed(filters) && pool !== 0 && <Button variant="link" size="sm" onClick={() => set(NO_LIMITS)}>{t('recommendations.empty.reset')}</Button>}
       </div>
-      <FilterSheet {...sheet('filters')} facets={facets} filters={filters} set={set} side={side} pool={pool} />
-      <TasteSheet {...sheet('taste')} />
+      <FilterSheet {...sheet('filters')} media={media} facets={facets} filters={filters} set={set} side={side} pool={pool} />
+      {media === 'anime' && <TasteSheet {...sheet('taste')} />}
     </section>
   );
 }

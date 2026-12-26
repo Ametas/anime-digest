@@ -39,7 +39,7 @@ impl Issue {
     /// Подходит ли поза по смыслу: с блокнотом — итоги и планы, с книгой — разборы, с попкорном — подборки.
     fn suits(self, author: Mascot, pose: &str) -> bool {
         let rubric = match self {
-            Issue::Edition(_, rubric) => Some(rubric),
+            Issue::Edition(_, rubric) => rubric.twin(),
             Issue::Digest(_) => None,
         };
         match (author, pose) {

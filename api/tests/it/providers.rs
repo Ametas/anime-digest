@@ -725,14 +725,14 @@ async fn user_lists_work_where_the_source_provides_them() {
         .await
         .unwrap();
     assert_eq!(shiki.items.len(), 2);
-    // второй запрос с censored=true: чего в нём нет, то 18+ (здесь мок отдаёт тот же список, поэтому все «не взрослые»)
-    assert!(shiki.items.iter().all(|e| e.adult == Some(false)));
+    // жанров в списке нет: 18+ решают детали тайтла при импорте
+    assert!(shiki.items.iter().all(|e| e.adult.is_none()));
     assert_eq!(
         mock.seen()
             .iter()
             .filter(|s| s.path == "/api/users/1/anime_rates")
             .count(),
-        2
+        1
     );
     // у AniLiberty публичных списков нет — это заявлено, а не угадывается
     assert!(!reg.get("anilibria").unwrap().capabilities().user_lists);
@@ -963,7 +963,7 @@ async fn registry_works_with_every_subset_of_sources_including_none() {
     assert!(empty.all().is_empty() && empty.get("shikimori").is_none());
     assert!(empty.with(|c| c.search).is_empty());
     let health = empty.health().await;
-    assert_eq!(health.len(), 7);
+    assert_eq!(health.len(), 8);
     assert!(health.iter().all(|h| !h.enabled && h.health.is_none()));
 }
 
@@ -972,8 +972,8 @@ async fn unsupported_capabilities_are_reported_not_guessed() {
     let mock = Mock::start().await;
     let reg = registry(
         &mock,
-        "shikimori,anilist,mal,anilibria,annict,kitsu,yummyanime",
-        &[],
+        "shikimori,anilist,mal,anilibria,annict,kitsu,yummyanime,mangaupdates",
+        &[("MANGAUPDATES_CONTACT", "https://hub.example")],
         &prefix(),
     )
     .await;

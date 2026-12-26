@@ -1,6 +1,7 @@
-.field { position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; margin-bottom: 16px; padding: 0 20px; border: 2px solid var(--accent); border-radius: var(--r-md); }
+.field { position: relative; display: flex; align-items: center; gap: 14px; min-height: 68px; margin-bottom: 16px; padding: 0 20px; border: 1px solid var(--bd2); border-radius: var(--r-md); transition: border-color var(--dur), box-shadow var(--dur); }
 
-.field:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* курсор и так стоит в поле: рамка и мягкий ореол вместо двойной обводки */
+.field:focus-within { border-color: var(--accent); box-shadow: var(--focus-soft); }
 
 .icon { flex: 0 0 auto; color: var(--fg); }
 
@@ -16,7 +17,9 @@
 
 .clear { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-round); background: none; color: var(--muted); cursor: pointer; }
 
-.clear:hover { color: var(--fg); }
+@media (hover: hover) {
+  .clear:hover { color: var(--fg); }
+}
 
 .kbd { padding: 2px 8px; border: 1px solid var(--bd); border-radius: var(--r-sm); color: var(--muted); font: inherit; font-size: 0.75rem; }
 
@@ -39,7 +42,7 @@
 }
 
 /* compact: поле внутри панели списка */
-.compact { min-height: 48px; margin-bottom: 0; padding: 0 16px; border-width: 1px; }
+.compact { min-height: 48px; margin-bottom: 0; padding: 0 16px; }
 
 .compact .icon { width: 18px; height: 18px; }
 

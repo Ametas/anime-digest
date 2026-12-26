@@ -175,6 +175,9 @@ func lastCaptionMarkup(b *testBot) any {
 	if n := len(b.tg.edits); n > 0 {
 		return b.tg.edits[n-1].ReplyMarkup
 	}
+	if n := len(b.tg.sent); n > 0 {
+		return b.tg.sent[n-1].ReplyMarkup
+	}
 	return nil
 }
 

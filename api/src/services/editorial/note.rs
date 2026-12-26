@@ -1,12 +1,14 @@
 //! «Свой пост»: владелец пишет готовый текст или заметки, которые модель пересказывает голосом маскота. Обложка, подпись и модерация — общие.
 //! Закрывает рубрики, для которых нет проверенного источника фактов: особенности тайтлов, разборы и новости.
 use super::{
-    card::DIVIDER,
+    card::{DIVIDER, Site},
     preparation::{Edition, Job},
+    prose::{self, MARKS},
     rubric::Snapshot,
     titles::{Facts, Title, editorial_title_cols},
     *,
 };
+use crate::services::channel_role;
 use crate::services::channel_voice::{Essay, Memory, RETELL, escape, signature};
 
 /// Раздел: заголовок обложки.
@@ -20,11 +22,12 @@ pub enum NoteSection {
 }
 
 impl NoteSection {
-    pub(super) fn cover(self) -> [&'static str; 2] {
+    pub(super) fn cover(self, channel: EditorialChannel) -> [&'static str; 2] {
+        let manga = channel == EditorialChannel::Manga;
         match self {
             Self::Details => ["Особенности", "тайтлов"],
-            Self::Microscope => ["Аниме", "под микроскопом"],
-            Self::News => ["Новости", "аниме"],
+            Self::Microscope => [if manga { "Манга" } else { "Аниме" }, "под микроскопом"],
+            Self::News => ["Новости", if manga { "манги" } else { "аниме" }],
             Self::Other => ["Заметка", "редакции"],
         }
     }
@@ -33,6 +36,9 @@ impl NoteSection {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct EditorialNote {
+    /// В какой канал.
+    #[serde(default)]
+    pub channel: EditorialChannel,
     pub section: NoteSection,
     pub headline: String,
     /// Готовый текст с разметкой Telegram или, если `voice`, заметки с фактами.
@@ -86,10 +92,11 @@ impl EditorialNote {
             titles = sqlx::query_as(concat!(
                 "select ",
                 editorial_title_cols!(),
-                " from catalog.titles t where t.id=$1 and ",
-                visible!("t")
+                " from catalog.titles t where t.id=$1 and t.media_type=$2 and ",
+                visible_any!("t")
             ))
             .bind(id)
+            .bind(self.channel)
             .fetch_all(conn)
             .await?;
             if titles.is_empty() {
@@ -127,15 +134,17 @@ pub async fn submit(
     db: &PgPool,
     actor: &str,
     body: EditorialNote,
-    channel: Option<i64>,
+    channels: Channels,
 ) -> Result<(), ApiError> {
     body.validate()?;
+    let channel = channels.of(body.channel);
+    let rubric = body.channel.note();
     if !body.test && channel.is_none() {
         return Err(ApiError::invalid("live editions require a channel"));
     }
     let day = (Utc::now() + chrono::Duration::hours(3)).date_naive();
     let mut tx = db.begin().await?;
-    let mut settings = lock_settings(&mut tx, EditorialRubric::Note).await?;
+    let mut settings = lock_settings(&mut tx, rubric).await?;
     if body.author.is_some() {
         settings.author = body.author.clone();
     }
@@ -143,16 +152,9 @@ pub async fn submit(
     let target = channel
         .filter(|_| !body.test)
         .map_or(Target::Preview, Target::Live);
-    let id = insert(
-        &mut tx,
-        EditorialRubric::Note,
-        day,
-        target,
-        snapshot,
-        &settings,
-    )
-    .await?
-    .ok_or_else(|| ApiError::Conflict("cannot create the edition".into()))?;
+    let id = insert(&mut tx, rubric, day, target, snapshot, &settings)
+        .await?
+        .ok_or_else(|| ApiError::Conflict("cannot create the edition".into()))?;
     events::audit(
         &mut tx,
         "admin",
@@ -178,7 +180,7 @@ pub(super) async fn prepare(
     db: &PgPool,
     llm: &Llm,
     bin: &str,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
     job: &Job,
 ) -> anyhow::Result<Edition> {
     let draft = Draft::deserialize(&job.facts)?;
@@ -192,7 +194,10 @@ pub(super) async fn prepare(
         Essay {
             author,
             wishes: &job.prompt,
-            task: RETELL,
+            task: &job
+                .rubric
+                .channel()
+                .task(&format!("{}{RETELL}{MARKS}", channel_role::tells(author))),
             facts: &format!("Заметки редактора:\n{}", draft.text),
             note: &job.note,
             // владелец пишет сам: коллег в его пост не зовём
@@ -205,7 +210,13 @@ pub(super) async fn prepare(
         .write(&llm, &model, |_| true)
         .await
     };
-    let cover = titles::cover(bin, job, draft.section.cover(), &draft.headline, &titles);
+    let cover = titles::cover(
+        bin,
+        job,
+        draft.section.cover(job.rubric.channel()),
+        &draft.headline,
+        &titles,
+    );
     let (cover, told) = tokio::join!(cover, told);
     let (plain, rich) = render(&draft, told.as_deref(), titles.first(), author, site);
     Ok(Edition {
@@ -224,18 +235,14 @@ fn render(
     told: Option<&str>,
     title: Option<&Title>,
     author: Mascot,
-    site: Option<&str>,
+    site: Option<Site<'_>>,
 ) -> (String, String) {
-    // Текст владельца уходит с его разметкой, ответ модели экранируем по абзацам.
-    let body = match told {
-        Some(text) => text
-            .split("\n\n")
-            .map(escape)
-            .collect::<Vec<_>>()
-            .join("\n\n"),
-        None => draft.text.clone(),
+    // Текст владельца уходит с его разметкой, ответ модели размечен частями.
+    let (text, body) = match told {
+        Some(told) => prose::render(told),
+        None => (draft.text.clone(), draft.text.clone()),
     };
-    let mut plain = format!("{}\n\n{}", draft.headline, told.unwrap_or(&draft.text));
+    let mut plain = format!("{}\n\n{text}", draft.headline);
     let mut rich = format!(
         "![](tg://photo?id=cover)\n\n**{}**\n\n{body}",
         escape(&draft.headline)
@@ -261,6 +268,7 @@ mod tests {
 
     fn note() -> EditorialNote {
         EditorialNote {
+            channel: EditorialChannel::Anime,
             section: NoteSection::Details,
             headline: "Почему *это* работает".into(),
             text: "Первый **абзац** с фактом.\n\nВторой абзац.".into(),
@@ -307,11 +315,15 @@ mod tests {
             None,
             Some(&t),
             Mascot::Rei,
-            Some("https://site.example"),
+            Some(Site {
+                base: "https://site.example",
+                app: None,
+                rubric: "news",
+            }),
         );
         assert!(rich.contains(r"**Почему \*это\* работает**"), "{rich}");
         assert!(rich.contains("Первый **абзац** с фактом.\n\nВторой абзац."));
-        assert!(rich.contains("---\n\n<table bordered><tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate\">Тайтл</a></b>"));
+        assert!(rich.contains("---\n\n<table bordered><tr><td colspan=\"3\" align=\"center\"><b><a href=\"https://site.example/anime/1-steins-gate?from=channel-news\">Тайтл</a></b>"));
         assert!(rich.contains("Источник: [example.org](https://www.example.org/a_%28b%29)"));
         assert!(rich.ends_with("| 🖊️ Рэй |\n|:---|"));
         assert!(plain.contains("Источник: https://www.example.org/"));

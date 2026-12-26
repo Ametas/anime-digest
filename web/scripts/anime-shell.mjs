@@ -1,5 +1,5 @@
-// Оболочка страницы тайтла для Caddy (`/anime/*`, директива `templates`): копия `index.html` сборки сайта, в которую Caddy подставляет
-// HTML от API (`/v1/public/pages/anime/{id}`): часть для `<head>` (заголовок, описание, канонический адрес, Open Graph) и тело внутрь
+// Оболочка страницы тайтла для Caddy (`/anime/*` и `/manga/*`, директива `templates`): копия `index.html` сборки сайта, в которую Caddy подставляет
+// HTML от API (`/v1/public/pages/{раздел}/{id}`): часть для `<head>` (заголовок, описание, канонический адрес, Open Graph) и тело внутрь
 // `<div id="root">` (React рисует страницу поверх). Нет тайтла — пустой ответ API, шаблон отвечает 404.
 // Запуск после сборки: node scripts/anime-shell.mjs [каталог сборки сайта]; пишет `anime.html` рядом с `index.html`.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,8 +11,8 @@ const here = fileURLToPath(new URL('.', import.meta.url));
 /** Разделитель частей ответа API (тот же, что `PAGE_SPLIT` в `services::catalog::public::page`). */
 export const SPLIT = '<!--body-->';
 
-/** id тайтла Caddy берёт из совпадения пути (`@anime` в Caddyfile), а не из адреса целиком: подзапрос не уйдёт по чужому пути. */
-const INCLUDE = `{{$p := splitList "${SPLIT}" (httpInclude (printf "/api/v1/public/pages/anime/%s" (placeholder "http.regexp.anime.1")))}}{{if lt (len $p) 2}}{{httpError 404}}{{end}}`;
+/** Раздел и id тайтла Caddy берёт из совпадения пути (`@title_page` в Caddyfile), а не из адреса целиком: подзапрос не уйдёт по чужому пути. */
+const INCLUDE = `{{$p := splitList "${SPLIT}" (httpInclude (printf "/api/v1/public/pages/%s/%s" (placeholder "http.regexp.title.1") (placeholder "http.regexp.title.2")))}}{{if lt (len $p) 2}}{{httpError 404}}{{end}}`;
 
 /** Оболочка из `index.html`: свой `<title>` убирается (его даёт API), в конец `<head>` — подзапрос и `<head>`-часть, в корень — тело. */
 export function animeShell(index) {
