@@ -19,6 +19,7 @@ use anime_llm::{
     ChatRequest, EFFORTS, Llm, ModelSpec, Provider, Role, Turn,
     batch::{BatchRequest, Outcome},
 };
+use anime_providers::MediaType;
 
 /// Сколько запросов в одном пакете: пакет грузится одним запросом, и слишком большое тело упирается в таймауты и прокси.
 const CHUNK: usize = 2000;
@@ -42,18 +43,26 @@ pub struct StartBatch {
     pub vocab_version: Option<String>,
     /// Пилотная выборка вместо всего каталога: франшизы из вашего дневника целиком и столько случайных (по хешу, одних и тех же при каждом запуске) голов франшиз.
     pub sample_heads: Option<i64>,
+    /// Раздел каталога; без значения — аниме.
+    #[serde(default)]
+    pub media: MediaType,
 }
 
-/// Что размечаем: версия словаря и, если задана, пилотная выборка.
+/// Что размечаем: раздел, версия словаря и, если задана, пилотная выборка.
 #[derive(Debug, Clone)]
 pub struct Scope {
     pub vocab: &'static str,
     pub sample_heads: Option<i64>,
+    pub media: MediaType,
 }
 
 impl Scope {
     /// Разбирает версию словаря и размер выборки из запроса.
-    pub fn parse(vocab_version: Option<&str>, sample_heads: Option<i64>) -> Result<Self, ApiError> {
+    pub fn parse(
+        vocab_version: Option<&str>,
+        sample_heads: Option<i64>,
+        media: MediaType,
+    ) -> Result<Self, ApiError> {
         let vocab = match vocab_version {
             None => VOCAB_VERSION,
             Some(v) => vocab::known(v)
@@ -67,6 +76,7 @@ impl Scope {
         Ok(Scope {
             vocab,
             sample_heads,
+            media,
         })
     }
 }
@@ -110,7 +120,7 @@ pub(super) async fn pending(
     Ok(sqlx::query_scalar(concat!(
         "select t.id from catalog.titles t
          where ",
-        visible!("t"),
+        visible_media!("t", "$8"),
         " and not ",
         tagged_in!("t", "$1", "($6 or r.model not like 'manual:%')"),
         " and ((select count(*) from catalog.tag_run_titles rt join catalog.tag_runs r on r.id = rt.run_id
@@ -121,7 +131,7 @@ pub(super) async fn pending(
                             join catalog.franchise_titles f on f.title_id = e.title_id
                             join catalog.franchise_titles m on m.franchise_id = f.franchise_id where e.user_id = $5)
                 or t.id in (select h.id from catalog.titles h where ",
-        visible!("h"),
+        visible_media!("h", "$8"),
         " and ",
         franchise_head!("h"),
         " order by md5(h.id::text) limit $4))
@@ -134,6 +144,7 @@ pub(super) async fn pending(
     .bind(owner)
     .bind(count_manual)
     .bind(exhausted)
+    .bind(scope.media.as_str())
     .fetch_all(db)
     .await?)
 }
@@ -229,7 +240,7 @@ pub async fn start(
             "a batch run is already in progress".into(),
         ));
     }
-    let scope = Scope::parse(req.vocab_version.as_deref(), req.sample_heads)?;
+    let scope = Scope::parse(req.vocab_version.as_deref(), req.sample_heads, req.media)?;
     let ids = pending(db, &scope, owner, wanted(llm, req.limit)?, false, false).await?;
     if ids.is_empty() {
         return Err(ApiError::Conflict(
@@ -263,7 +274,7 @@ fn request_for(t: &prompt::TitleInput, effort: &Option<String>, vocab: &str) -> 
     BatchRequest {
         custom_id: format!("t{}", t.id),
         req: ChatRequest {
-            system: prompt::system_blocks_compact_in(vocab),
+            system: prompt::system_blocks_compact_in(vocab, t.media_type),
             turns: vec![Turn {
                 role: Role::User,
                 text: prompt::user_text(t),
@@ -470,7 +481,7 @@ pub async fn resume(db: &PgPool, llm: &Llm) -> Result<usize, ApiError> {
                 .await?;
             continue;
         };
-        let vocab = Scope::parse(Some(&vocab_version), None)?.vocab;
+        let vocab = Scope::parse(Some(&vocab_version), None, MediaType::default())?.vocab;
         let (db, llm) = (db.clone(), llm.clone());
         tokio::spawn(async move { wait(&db, &llm, id, &model, vocab).await });
         resumed += 1;

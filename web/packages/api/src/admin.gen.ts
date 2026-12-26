@@ -2468,6 +2468,8 @@ export interface components {
         ManualImport: {
             /** @description Короткая метка модели для названия прогона (`gpt`): буквы, цифры, `-`, `_`, `.`. */
             label?: string | null;
+            /** @description Раздел, к которому относится ответ; без значения — аниме. */
+            media?: components["schemas"]["MediaType"];
             /** @description Ответ модели: по одному JSON-объекту `{"id": 123, "unknown": false, "tags": ["…"]}` в строке (допустимы блок кода и массив). */
             text: string;
             /** @description Версия словаря (`v2` или `v3`); `null` — действующая. */
@@ -2549,6 +2551,11 @@ export interface components {
              */
             size: number;
         };
+        /**
+         * @description Что за произведение: колонка `media_type` каталога.
+         * @enum {string}
+         */
+        MediaType: "anime" | "manga";
         MissingNote: {
             missing: string;
             title: string;
@@ -3184,6 +3191,8 @@ export interface components {
              * @description Сколько самых популярных ещё не размеченных тайтлов взять; `null` — все (в пределах `TAGS_BATCH_MAX_TITLES`).
              */
             limit?: number | null;
+            /** @description Раздел каталога; без значения — аниме. */
+            media?: components["schemas"]["MediaType"];
             /** @description Идентификатор модели (`GET /v1/admin/tags`). У Anthropic прогон идёт пакетом (половина цены), у остальных поставщиков — обычными запросами. */
             model: string;
             /**
@@ -6607,6 +6616,8 @@ export interface operations {
                 vocab_version?: string;
                 /** @description Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз. */
                 sample_heads?: number;
+                /** @description Раздел каталога; без значения — аниме. */
+                media?: components["schemas"]["MediaType"];
             };
             header?: never;
             path?: never;
@@ -6677,6 +6688,8 @@ export interface operations {
             query?: {
                 /** @description Версия словаря (`v2` или `v3`); без значения — действующая. */
                 vocab_version?: string;
+                /** @description Раздел каталога; без значения — аниме. */
+                media?: components["schemas"]["MediaType"];
             };
             header?: never;
             path?: never;
@@ -6709,6 +6722,8 @@ export interface operations {
                 vocab_version?: string;
                 /** @description Пилотная выборка: франшизы вашего дневника и столько случайных голов франшиз (как у пакетной разметки). */
                 sample_heads?: number;
+                /** @description Раздел каталога; без значения — аниме. */
+                media?: components["schemas"]["MediaType"];
                 /** @description Сколько карточек в порции (1–100, по умолчанию 40). */
                 limit?: number;
             };

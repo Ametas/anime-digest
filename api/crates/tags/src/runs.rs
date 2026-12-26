@@ -114,7 +114,7 @@ async fn sample(
 pub(super) async fn inputs(db: &PgPool, ids: &[i64]) -> Result<Vec<TitleInput>, ApiError> {
     Ok(sqlx::query_as(
         "select t.id, coalesce(t.name_ru, t.name_orig) as name, t.name_orig, extract(year from t.aired_on)::int as year, t.kind,
-                t.episodes_total, t.description,
+                t.episodes_total, t.media_type, t.chapters_total, t.volumes_total, t.description,
                 coalesce((select array_agg(g.name_ru order by g.id) from catalog.title_genres tg
                           join catalog.genres g on g.id = tg.genre_id and not g.is_adult where tg.title_id = t.id), '{}') as genres
          from catalog.titles t where t.id = any($1)",

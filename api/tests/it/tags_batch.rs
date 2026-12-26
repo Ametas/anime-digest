@@ -549,3 +549,53 @@ async fn a_v3_sample_run_uses_the_v3_prompt_and_keeps_the_v2_tags_of_the_same_ti
         .await;
     assert_eq!(again.status, StatusCode::CONFLICT, "{:?}", again.body);
 }
+
+#[sqlx::test]
+async fn a_manga_run_takes_only_manga_and_reads_the_manga_rules(pool: PgPool) {
+    let rig = rig(pool).await;
+    let anime = rig.catalog_title(8201, 100).await;
+    let manga = rig.catalog_title(8202, 200).await;
+    let hidden = rig.catalog_title(8203, 300).await;
+    sqlx::query("update catalog.titles set media_type = 'manga', kind = 'manhwa', episodes_total = null, chapters_total = 652, is_adult = (id = $2) where id = any($1)")
+        .bind(vec![manga, hidden])
+        .bind(hidden)
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    provider(
+        &rig,
+        vec![line(
+            manga,
+            r#"{"unknown": false, "tags": ["weak_to_strong", "darkness:2"]}"#,
+        )],
+    );
+    let r = rig
+        .post(
+            "/v1/admin/tags/batch",
+            json!({"model": SONNET, "effort": "low", "limit": null, "media": "manga"}),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+    assert_eq!(r.body["planned"], 1, "ни аниме, ни скрытая манга не уходят");
+    let run = finished(&rig, r.body["id"].as_i64().unwrap()).await;
+    assert_eq!(run["done"], 1, "{run}");
+
+    let created = rig.requests("POST /v1/messages/batches");
+    let sent = created[0]["requests"].as_array().unwrap();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["custom_id"], format!("t{manga}"));
+    assert!(
+        sent[0]["params"]["system"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("манхву")
+    );
+    assert!(sent[0].to_string().contains("Глав: 652"));
+
+    // аниме по-прежнему ждёт своей разметки
+    let p = rig
+        .get(&format!("/v1/admin/tags/batch/preview?model={SONNET}"))
+        .await;
+    assert_eq!(p.body["titles"], 1, "{:?}", p.body);
+    let _ = anime;
+}

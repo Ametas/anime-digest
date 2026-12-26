@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 anime-core = { path = "../core" }
 anime-llm = { path = "../llm" }
+anime-providers = { path = "../providers" }
 anime-recommend = { path = "../recommend" }
 chrono = { workspace = true }
 serde = { workspace = true }

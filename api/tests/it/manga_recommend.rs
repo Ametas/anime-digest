@@ -206,6 +206,29 @@ async fn an_anime_viewer_gets_the_original_and_what_is_like_it(pool: PgPool) {
         names(&picks(&app, "media=manga&year_to=1980").await).len(),
         0
     );
+
+    // после разметки у манги появляются теги и настроения, и настроение меняет порядок
+    let manga: Vec<(i64, String)> = sqlx::query_as(
+        "select id, coalesce(name_ru, name_orig) from catalog.titles where media_type = 'manga'",
+    )
+    .fetch_all(&app.pool)
+    .await
+    .unwrap();
+    for (id, name) in manga {
+        let dark = if name == "Бродяга" { 3 } else { 0 };
+        crate::common::tags::tagged(&app, id, "batch", &[("darkness", Some(dark))]).await;
+    }
+    let f = app
+        .get(&format!("{PATH}/facets?media=manga"), TOK_DIARY, USER)
+        .await
+        .body;
+    assert_eq!(f["tones"], json!(["light", "dark"]));
+    assert_eq!(f["tags"][0]["key"], "darkness", "{f}");
+    let place_in = async |mood: &str| {
+        let items = picks(&app, &format!("media=manga&moods={mood}")).await;
+        names(&items).iter().position(|n| *n == "Бродяга").unwrap()
+    };
+    assert!(place_in("dark").await < place_in("light").await);
 }
 
 #[sqlx::test]

@@ -3,7 +3,7 @@ import { Button, Field, Select } from '@anime-hub/ui';
 import { useState } from 'react';
 import { useMoney } from '../../shared/format';
 import { EFFORTS } from '../arena/SettingsPanel';
-import { type TagsError, useBatchPreview, useStartBatch, useTagsOverview } from './hooks';
+import { type BatchScope, type TagsError, useBatchPreview, useStartBatch, useTagsOverview } from './hooks';
 import styles from './Tags.module.css';
 
 const DEFAULT = 'default';
@@ -20,6 +20,7 @@ export function BatchForm() {
   const [model, setModel] = useState('');
   const [effort, setEffort] = useState('low');
   const [limit, setLimit] = useState('');
+  const [media, setMedia] = useState<BatchScope['media']>('anime');
   const [vocab, setVocab] = useState<'v2' | 'v3'>('v2');
   const [sample, setSample] = useState('');
   // что именно оценено: смена любого поля сбрасывает оценку, запускать можно только оценённое
@@ -28,8 +29,8 @@ export function BatchForm() {
   const chosen = model || models[0] || '';
   const count = limit.trim() === '' ? null : Math.max(1, Math.floor(Number(limit)) || 1);
   const sampleHeads = sample.trim() === '' ? null : Math.max(1, Math.floor(Number(sample)) || 1);
-  const scope = { vocab, sampleHeads };
-  const key = `${chosen}|${effort}|${count ?? ''}|${vocab}|${sampleHeads ?? ''}`;
+  const scope: BatchScope = { media, vocab, sampleHeads };
+  const key = `${chosen}|${effort}|${count ?? ''}|${media}|${vocab}|${sampleHeads ?? ''}`;
   const preview = useBatchPreview(chosen, count, scope, asked === key);
   const error = (start.error ?? (asked === key ? preview.error : null)) as TagsError | null;
   const effortOptions = [{ value: DEFAULT, label: t('arena.settings.default') }, ...EFFORTS.map((e) => ({ value: e, label: t(`arena.settings.effort.${e}`) }))];
@@ -40,6 +41,12 @@ export function BatchForm() {
       <p className={styles.hint}>{t('tags.batch.hint')}</p>
       <p className={styles.hint}>{t('tags.batch.sampleHint')}</p>
       <div className={styles.form}>
+        <Select
+          label={t('tags.batch.media')}
+          options={[{ value: 'anime', label: t('tags.batch.mediaAnime') }, { value: 'manga', label: t('tags.batch.mediaManga') }]}
+          value={media}
+          onValueChange={(v) => setMedia(v === 'manga' ? 'manga' : 'anime')}
+        />
         <Select label={t('tags.start.model')} options={models.map((m) => ({ value: m, label: m }))} value={chosen} onValueChange={setModel} />
         <Select label={t('tags.start.effort')} options={effortOptions} value={effort} onValueChange={setEffort} />
         <Select

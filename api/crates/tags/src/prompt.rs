@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::vocab::{self, Kind};
+use anime_providers::MediaType;
 
 /// Сколько знаков описания отдаём модели.
 const DESCRIPTION_CHARS: usize = 1500;
@@ -21,6 +22,11 @@ pub struct TitleInput {
     pub year: Option<i32>,
     pub kind: Option<String>,
     pub episodes_total: Option<i32>,
+    /// У манги своё вступление промпта и объём в главах и томах.
+    #[sqlx(try_from = "String")]
+    pub media_type: MediaType,
+    pub chapters_total: Option<i32>,
+    pub volumes_total: Option<i32>,
     pub description: Option<String>,
     pub genres: Vec<String>,
 }
@@ -61,6 +67,24 @@ pub struct Parsed {
 const INTRO: &str = "Ты размечаешь аниме тегами для сервиса подбора. По данным о тайтле (название, год, жанры источников, описание) выбери теги СТРОГО из словаря ниже: \
 другие теги ставить нельзя.\n\n\
 Правила:\n";
+
+/// Вступление и оговорки для манги: словарь общий с аниме (вкус человека один), поэтому определения не меняем, а говорим, как их читать.
+const INTRO_MANGA: &str = "Ты размечаешь мангу, манхву и маньхуа тегами для сервиса подбора. По данным о тайтле (название, вид, год, жанры источника, \
+описание) выбери теги СТРОГО из словаря ниже: другие теги ставить нельзя. Словарь общий с аниме: где в определении сказано про серии, сезоны, экран, кадры и \
+зрителя, читай главы, арки, страницы и читателя.\n\n\
+Правила:\n\
+- Размечай саму мангу, а не её экранизацию: если аниме охватило только начало или изменило тон, решает манга.\n\
+- Манхва и веб-романы: перерождение в мире книги или игры — isekai; возврат героя в собственное прошлое — петля времени (time_loop или \
+time_manipulation, что есть в словаре), а не isekai. Наш мир сам стал игрой или сюжетом романа, героя никуда не перенесло — тоже не isekai.\n\
+- Студенты вуза — adult_cast, а не school. В длинной истории тег места и возраста ставь по большей части глав.\n\
+- Рисовку (теги art_…) не ставь никогда: по карточке её не видно.\n";
+
+fn intro(media: MediaType) -> &'static str {
+    match media {
+        MediaType::Anime => INTRO,
+        MediaType::Manga => INTRO_MANGA,
+    }
+}
 
 /// Правила, общие у пилота и боевого режима: что считать тегом и как читать жанры.
 const SHARED_RULES: &str = "- Если описания и жанров недостаточно и тайтл тебе твёрдо не знаком, верни unknown=true и пустой список тегов.\n\
@@ -104,21 +128,22 @@ const V3_RULES: &str = "- Если описания и жанров недост
 
 /// Системная часть боевой разметки: те же правила и словарь, ответ только списком тегов (мало выходных токенов, значит дёшево).
 pub fn system_blocks_compact() -> Vec<String> {
-    system_blocks_compact_in(vocab::VOCAB_VERSION)
+    system_blocks_compact_in(vocab::VOCAB_VERSION, MediaType::Anime)
 }
 
 /// То же для словаря заданной версии; `v3` без уровней и со своими правилами.
-pub fn system_blocks_compact_in(version: &str) -> Vec<String> {
+pub fn system_blocks_compact_in(version: &str, media: MediaType) -> Vec<String> {
+    let intro = intro(media);
     if version == crate::vocab_v3::VOCAB_V3 {
         let rules = format!(
-            "{INTRO}{V3_RULES}\
+            "{intro}{V3_RULES}\
 - Ничего не пиши вне JSON.\n\n\
 Ответ — один JSON-объект: {{\"unknown\": false, \"tags\": [\"dungeon_crawl\", \"level_system\"]}}. Каждый тег — ключ из словаря.\n\n"
         );
         return vec![format!("{rules}{}", vocab::vocabulary_text_of(version))];
     }
     let rules = format!(
-        "{INTRO}\
+        "{intro}\
 - Ставь только то, что можешь честно обосновать: не уверен — не ставь тег.\n\
 {SHARED_RULES}\
 - Ничего не пиши вне JSON.\n\n\
@@ -143,8 +168,8 @@ pub fn cards_text(titles: &[TitleInput]) -> String {
 }
 
 /// Системная часть запроса порцией: правила и словарь версии и формат порции.
-pub fn portion_system(version: &str) -> Vec<String> {
-    let mut blocks = system_blocks_compact_in(version);
+pub fn portion_system(version: &str, media: MediaType) -> Vec<String> {
+    let mut blocks = system_blocks_compact_in(version, media);
     let last = blocks.pop().unwrap_or_default();
     blocks.push(format!("{last}\n\n{PORTION_FORMAT}"));
     blocks
@@ -159,8 +184,14 @@ pub fn user_text(t: &TitleInput) -> String {
     if let Some(k) = &t.kind {
         out.push_str(&format!("Вид: {k}\n"));
     }
-    if let Some(n) = t.episodes_total {
-        out.push_str(&format!("Серий: {n}\n"));
+    for (label, n) in [
+        ("Серий", t.episodes_total),
+        ("Томов", t.volumes_total),
+        ("Глав", t.chapters_total),
+    ] {
+        if let Some(n) = n {
+            out.push_str(&format!("{label}: {n}\n"));
+        }
     }
     if !t.genres.is_empty() {
         out.push_str(&format!("Жанры источников: {}\n", t.genres.join(", ")));
@@ -377,6 +408,9 @@ mod tests {
             year: Some(2011),
             kind: Some("tv".into()),
             episodes_total: Some(24),
+            media_type: MediaType::Anime,
+            chapters_total: None,
+            volumes_total: None,
             description: Some("Описание".into()),
             genres: vec!["Триллер".into(), "Фантастика".into()],
         }
@@ -400,6 +434,24 @@ mod tests {
             ..input()
         });
         assert!(long.chars().count() < 1700, "описание обрезано");
+    }
+
+    #[test]
+    fn manga_gets_its_own_rules_and_the_same_vocabulary() {
+        for version in ["v2", "v3"] {
+            let manga = &system_blocks_compact_in(version, MediaType::Manga)[0];
+            let anime = &system_blocks_compact_in(version, MediaType::Anime)[0];
+            assert!(manga.contains("манхву") && !anime.contains("манхву"));
+            assert!(manga.ends_with(&vocab::vocabulary_text_of(version)));
+        }
+        let card = user_text(&TitleInput {
+            media_type: MediaType::Manga,
+            episodes_total: None,
+            chapters_total: Some(652),
+            volumes_total: Some(20),
+            ..input()
+        });
+        assert!(card.contains("Томов: 20\nГлав: 652\n") && !card.contains("Серий"));
     }
 
     #[test]
@@ -549,7 +601,7 @@ mod tests {
                 ("urban_fantasy", None)
             ]
         );
-        let v3_prompt = &system_blocks_compact_in("v3")[0];
+        let v3_prompt = &system_blocks_compact_in("v3", MediaType::Anime)[0];
         assert!(v3_prompt.contains("level_system:") && !v3_prompt.contains("pace:"));
         assert!(system_blocks_compact()[0].contains("pace:"));
     }
