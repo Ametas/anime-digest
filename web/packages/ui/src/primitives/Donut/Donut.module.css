@@ -4,7 +4,7 @@
 
 .chart svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
 
-.chart circle { fill: none; stroke-width: 18; }
+.chart path { fill-rule: evenodd; }
 
 .center { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--display); font-size: 2rem; font-weight: 800; letter-spacing: -0.06em; }
 
@@ -14,15 +14,15 @@
 
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: var(--r-sm); }
 
-.seg0 { stroke: var(--fill); background: var(--fill); }
+.seg0 { fill: var(--fill); background: var(--fill); }
 
-.seg1 { stroke: var(--lav); background: var(--lav); }
+.seg1 { fill: var(--lav); background: var(--lav); }
 
-.seg2 { stroke: var(--paper); background: var(--paper); }
+.seg2 { fill: var(--paper); background: var(--paper); }
 
-.seg3 { stroke: var(--bd3); background: var(--bd3); }
+.seg3 { fill: var(--bd3); background: var(--bd3); }
 
-.seg4 { stroke: var(--faint); background: var(--faint); }
+.seg4 { fill: var(--faint); background: var(--faint); }
 
 /* вход на экран: пончик «довёртывается» из прокрученного положения */
 @keyframes spin { from { transform: rotate(-230deg); opacity: 0; } }

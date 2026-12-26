@@ -38,7 +38,7 @@ export function Award({ item, mascot: today }: { item: Item; mascot: Mascot }) {
       <OverlayButton aria-label={t('awards.open', { name, label })} aria-haspopup="dialog" onClick={() => setOpen(true)} />
       <Sheet open={open} onOpenChange={setOpen} variant="popup" title={name} closeLabel={t('close')}>
         <div className={styles.detail}>
-          <Medallion {...medal} artworkUrl={sized(item, 512)} origin={origin} returning={!open} motion="reveal" />
+          <Medallion {...medal} artworkUrl={sized(item, 512)} origin={origin} motion="reveal" />
           <strong>{name}</strong>
           <span>{condition}{item.unlocked && !item.reveal && ` · ${number(item.goal)}`}</span>
           {status}

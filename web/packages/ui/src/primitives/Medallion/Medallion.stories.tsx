@@ -26,7 +26,7 @@ function FlightDemo({ tone, label, artwork, mystery, dim }: MedallionProps) {
         </li>
       </ul>
       <Sheet open={open} onOpenChange={setOpen} variant="popup" title={label} closeLabel="Закрыть">
-        <Medallion {...props} origin={origin} returning={!open} motion="reveal" />
+        <Medallion {...props} origin={origin} motion="reveal" />
       </Sheet>
     </>
   );
