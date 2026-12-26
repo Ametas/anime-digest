@@ -1,9 +1,10 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, EmptyState } from '@anime-hub/ui';
+import { Button, EmptyState, SettingsIcon } from '@anime-hub/ui';
 import { useState } from 'react';
-import { MediaSwitch, useMedia } from '../media';
+import { useMedia } from '../media';
 import { type ProfileBlock, useFriendProfile, useMyProfile, useProfileSettings } from './hooks';
 import { BLOCKS, ProfileSettingsSheet } from './ProfileSettingsSheet';
+import { previewProfile } from './model';
 import { ProfileSkeleton } from './ProfileSkeleton';
 import { ProfileView, type ProfileSlots } from './ProfileView';
 
@@ -11,6 +12,7 @@ import { ProfileView, type ProfileSlots } from './ProfileView';
 export function ProfileScreen({ slots }: { slots?: ProfileSlots }) {
   const { t } = useTranslation('site');
   const { media } = useMedia();
+  const [preview, setPreview] = useState(false);
   const q = useMyProfile(media);
   const settings = useProfileSettings();
   const [open, setOpen] = useState(false);
@@ -20,9 +22,11 @@ export function ProfileScreen({ slots }: { slots?: ProfileSlots }) {
   const hidden = new Set<ProfileBlock>(settings.data ? BLOCKS.filter((b) => !settings.data[`show_${b}`]) : []);
   return (
     <>
-      <MediaSwitch />
-      <ProfileView profile={q.data} media={media} hidden={hidden} slots={slots} actions={<Button onClick={() => setOpen(true)}>{t('profile.settings.open')}</Button>} />
-      <ProfileSettingsSheet open={open} onOpenChange={setOpen} />
+      <ProfileView profile={preview ? previewProfile(q.data, hidden) : q.data} media={media} hidden={hidden} slots={slots} preview={preview} actions={
+        preview ? <Button size="sm" onClick={() => setPreview(false)}>{t('profile.back')}</Button> :
+          <Button size="icon" aria-label={t('profile.settings.open')} title={t('profile.settings.open')} onClick={() => setOpen(true)}><SettingsIcon /></Button>
+      } />
+      <ProfileSettingsSheet open={open} onOpenChange={setOpen} onPreview={() => { setOpen(false); setPreview(true); }} />
     </>
   );
 }
