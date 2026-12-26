@@ -23,8 +23,8 @@ export function ProfileScreen({ slots }: { slots?: ProfileSlots }) {
   return (
     <>
       <ProfileView profile={preview ? previewProfile(q.data, hidden) : q.data} media={media} hidden={hidden} slots={slots} preview={preview} actions={
-        preview ? <Button size="sm" onClick={() => setPreview(false)}>{t('profile.back')}</Button> :
-          <Button size="icon" aria-label={t('profile.settings.open')} title={t('profile.settings.open')} onClick={() => setOpen(true)}><SettingsIcon /></Button>
+        preview ? <Button variant="onFill" size="sm" onClick={() => setPreview(false)}>{t('profile.back')}</Button> :
+          <Button variant="onFill" size="icon" aria-label={t('profile.settings.open')} title={t('profile.settings.open')} onClick={() => setOpen(true)}><SettingsIcon /></Button>
       } />
       <ProfileSettingsSheet open={open} onOpenChange={setOpen} onPreview={() => { setOpen(false); setPreview(true); }} />
     </>

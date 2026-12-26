@@ -31,12 +31,10 @@
 .avatar .skRound { border-radius: var(--r-round); }
 .text { display: grid; gap: 10px; min-width: 0; font-size: 0.8125rem; }
 .title { flex-wrap: wrap; }
-.title .pro { color: var(--on-fill); background: var(--tline); border-color: var(--tline); }
 .name { margin: 0; font: 800 clamp(1.6rem, 3.1cqi, 3rem)/1.2 var(--display); letter-spacing: -0.055em; overflow-wrap: anywhere; }
 .since { gap: 7px; color: var(--award-common); }
 .since svg { width: 1rem; height: 1rem; }
 .actions { position: absolute; top: 16px; right: 16px; }
-.actions button { color: var(--on-fill); background: var(--scrim); border-color: var(--tline); }
 .stats { margin: 0; display: flex; flex-wrap: wrap; row-gap: 16px; }
 .stats div { display: flex; flex-direction: column-reverse; gap: 6px; padding-inline: clamp(12px, 2cqi, 36px); }
 .stats div:first-child { padding-left: 0; }

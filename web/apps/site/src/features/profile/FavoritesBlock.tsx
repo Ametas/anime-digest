@@ -1,25 +1,22 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, ChevronRightIcon } from '@anime-hub/ui';
+import { Button, ChevronRightIcon, Section } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
-import { TitleTile } from '../diary';
+import { RatingBadge, TitleTile } from '../diary';
 import type { Profile } from './hooks';
 import styles from './Blocks.module.css';
 
+/** «Любимое» с оценкой на обложке. На обзоре (`onMore`) — один ряд и переход ко всем, во вкладке — вся выборка. */
 export function FavoritesBlock({ items, aside, onMore }: { items: Profile['favorites']; aside?: ReactNode; onMore?: () => void }) {
   const { t } = useTranslation('site');
   return (
-    <section>
-      <div className={styles.head}>
-        <h3>{t('profile.favorites')}</h3>{aside}
-        {onMore && <Button variant="link" size="sm" onClick={onMore}>{t('profile.all')}<ChevronRightIcon /></Button>}
-      </div>
+    <Section plain title={t('profile.favorites')} aside={<>{aside}{onMore && <Button variant="link" onClick={onMore}>{t('profile.all')}<ChevronRightIcon /></Button>}</>}>
       <ol className={onMore ? styles.preview : styles.ranks}>
         {items.slice(0, onMore ? 4 : undefined).map(({ title, rating }) => (
-          <TitleTile key={title.id} title={title} className={styles.rank} compact>
-            <Badge className={styles.rating} aria-label={t('friends.ofTitle.ratingLabel', { rating })}>{rating}</Badge>
+          <TitleTile key={title.id} title={title} compact>
+            <RatingBadge value={rating} label={t('friends.ofTitle.ratingLabel', { rating })} className={styles.rating} />
           </TitleTile>
         ))}
       </ol>
-    </section>
+    </Section>
   );
 }

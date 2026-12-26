@@ -1,7 +1,8 @@
 /* в колонке с `display: grid|flex` переключатель не растягивается на всю ширину */
 .switch { align-self: start; justify-self: start; margin-bottom: 20px; }
 
+.inline { max-width: 13rem; }
+
 @container (max-width: 47rem) {
-  .inline { width: 100%; }
-  .inline [role="radio"] { flex: 1; }
+  .inline { max-width: none; }
 }

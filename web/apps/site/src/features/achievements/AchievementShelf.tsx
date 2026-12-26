@@ -27,7 +27,7 @@ export function AchievementShelf({ shelf, self, onMore }: { shelf: Shelf; self?:
   const count = t('awards.shelfCount', { earned: shelf.unlocked, total: shelf.total });
   const items = onMore ? shelf.items.slice(0, 3) : shelf.items;
   return (
-    <Panel className={styles.shelf} title={t('awards.title')} aside={onMore ? <Button variant="link" size="sm" onClick={onMore}>{count}<ChevronRightIcon /></Button> : count} flow>
+    <Panel className={styles.shelf} title={t('awards.title')} aside={onMore ? <Button variant="link" onClick={onMore}>{count}<ChevronRightIcon /></Button> : count} flow>
       {shelf.items.length > 0 ? (
         <ul className={onMore ? styles.showcase : styles.grid}>{items.map((item) => <Award key={item.code} compact={!!onMore} item={asAward(item)} mascot={shelf.mascot} />)}</ul>
       ) : (

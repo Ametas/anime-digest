@@ -6,6 +6,7 @@ import type { Profile } from './hooks';
 import { initialOf } from './model';
 import styles from './ProfileHero.module.css';
 
+/** Итоги строкой поверх обложки: пять чисел вместо плиток `Stat`, у которых своя подложка и рамка. */
 function Totals({ stats: s, media, self }: { self: boolean; stats: NonNullable<Profile['stats']>; media: Media }) {
   const { t, i18n } = useTranslation('site');
   const number = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
@@ -34,6 +35,7 @@ interface HeroProps {
   preview?: boolean;
 }
 
+/** Обложка профиля: аватар, имя, итоги, слот закреплённых наград (`pinned`) и кнопки (`actions` — у своего профиля). */
 export function ProfileHero({ profile: p, media, actions, pinned, statsHidden, preview }: HeroProps) {
   const { t, i18n } = useTranslation('site');
   const since = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' }).format(new Date(p.member_since));
@@ -47,7 +49,7 @@ export function ProfileHero({ profile: p, media, actions, pinned, statsHidden, p
         <div className={styles.text}>
           <div className={styles.title}>
             <Heading className={styles.name}>{p.name}</Heading>
-            {p.pro && <Badge className={styles.pro}>{t('profile.pro')}</Badge>}
+            {p.pro && <Badge tone="pro">{t('profile.pro')}</Badge>}
           </div>
           <div className={styles.since}><ScheduleIcon />{t('profile.since', { date: since })}</div>
           {p.mutual_friends != null && p.mutual_friends > 0 && <span>{t('profile.mutual', { count: p.mutual_friends })}</span>}

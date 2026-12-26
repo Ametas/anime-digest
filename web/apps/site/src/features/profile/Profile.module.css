@@ -4,8 +4,6 @@
 .error { color: var(--bad); }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 14px 0 24px; border-bottom: 1px solid var(--line); }
 .toolbar .tabs { gap: 6px clamp(14px, 2.5cqi, 36px); font-size: 0.875rem; font-weight: 700; }
-.tabs [role="tab"] { padding-block: 18px; }
-.tabs [aria-selected="true"] { color: var(--accent); }
 .cols:not([hidden]) { display: grid; align-items: start; gap: 24px 3cqi; }
 .watching, .favorites { container: shelves / inline-size; min-width: 0; }
 .aside { min-width: 0; }
@@ -20,5 +18,4 @@
 @container profile (max-width: 47rem) {
   .toolbar { flex-direction: column-reverse; gap: 4px; margin-bottom: 8px; }
   .toolbar .tabs { width: 100%; justify-content: space-between; gap: 4px; font-size: clamp(0.625rem, 3.2cqi, 0.875rem); }
-  .tabs [role="tab"] { padding-block: 12px; }
 }

@@ -11,6 +11,7 @@ import { WatchingBlock } from './WatchingBlock';
 import styles from './Profile.module.css';
 
 type Shelf = NonNullable<Profile['achievements']>;
+/** Места под содержимое других фич: страница собирает, профиль их не импортирует. Нет данных или слота — ничего не рисуется. */
 export interface ProfileSlots {
   /** На обзоре есть переход к полке, во вкладке показывается всё полученное из ответа профиля. */
   achievements?: (shelf: Shelf, self: boolean, onMore?: () => void) => ReactNode;

@@ -3,6 +3,7 @@ export { OnHoldBlock } from './OnHoldBlock';
 export { ContinueSlab } from './ContinueSlab';
 export { TitleCover } from './TitleCover';
 export { TitleList, TitleRow } from './TitleRow';
+export { RatingBadge } from './RatingBadge';
 export { TitleTile } from './TitleTile';
 export { useTitleMeta } from './useTitleMeta';
 export { maxProgress } from './model';

@@ -8,6 +8,7 @@ import { useOpenTitle } from './useOpenTitle';
 interface Props {
   title: ComponentProps<typeof TitleCover>['title'];
   className?: string;
+  /** Без типа и года на обложке. */
   compact?: boolean;
   /** Под названием: пояснение и кнопка (она лежит выше растянутой). */
   children?: ReactNode;
