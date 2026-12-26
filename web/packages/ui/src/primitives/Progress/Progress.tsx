@@ -25,7 +25,7 @@ export function Progress({ value, from = 0, tone = 'normal', className, ...rest 
   const before = Math.max(0, Math.min(v, from));
   return (
     <RadixProgress.Root className={clsx(styles.root, className)} value={v} aria-label={rest['aria-label']}>
-      <RadixProgress.Indicator className={clsx(styles.bar, styles[tone])} style={{ transform: `translateX(-${100 - v}%)` }} />
+      <RadixProgress.Indicator data-ambient="" className={clsx(styles.bar, styles[tone])} style={{ transform: `translateX(-${100 - v}%)` }} />
       {from > 0 && <span className={styles.before} style={{ transform: `translateX(-${100 - before}%)` }} aria-hidden="true" />}
     </RadixProgress.Root>
   );

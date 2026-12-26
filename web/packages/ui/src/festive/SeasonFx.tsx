@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { onAwake } from '../hooks/awake';
-import { build, draw, type Particle, type Season, step } from './fx';
+import { onDecorFrame } from '../hooks/decor';
+import { build, covered, draw, type Particle, type Season, softStamps, step, swayed } from './fx';
 import styles from './SeasonFx.module.css';
 
 export type { Season };
@@ -13,7 +13,13 @@ interface Props {
   on: boolean;
 }
 
-/** Слой сезонных эффектов поверх фона и под содержимым: снег, лепестки, светлячки, листопад. Холст декоративный и неинтерактивный; в окне без фокуса и в скрытой вкладке не рисует, после возврата ждёт, пока страница дорисуется. */
+/** Видимые блоки-стёкла: под ними частицы рисуются мягкими. */
+const glass = (h: number) => [...document.querySelectorAll('[data-glass]')].map((el) => el.getBoundingClientRect()).filter((b) => b.bottom > 0 && b.top < h);
+
+/**
+ * Слой сезонных эффектов поверх фона и под содержимым: снег, лепестки, светлячки, листопад. Холст декоративный и неинтерактивный. Кадры — общие с остальным
+ * декором (`hooks/decor`): 30 в секунду; без фокуса, в скрытой вкладке и под открытой шторкой снег стоит.
+ */
 export function SeasonFx({ season, light, on }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -25,11 +31,15 @@ export function SeasonFx({ season, light, on }: Props) {
     let h = 0;
     let dpr = 1;
     let ps: Particle[] = [];
-    let raf = 0;
-    let last = performance.now();
-    // Декоративный фон не требует 120–240 перерисовок в секунду на быстрых дисплеях.
-    const interval = 1000 / 60;
-    let next = last;
+    let stamp = softStamps(season, dpr);
+    const paint = (ts: number, dt: number) => {
+      const t = ts / 1000;
+      const boxes = glass(h);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      step(ps, dt / 1000, season, light, w, h);
+      ps.forEach((p) => draw(ctx, p, season, t, light, covered(boxes, swayed(p, t), p.y), stamp, dpr));
+    };
     const size = () => {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = window.innerWidth;
@@ -37,32 +47,14 @@ export function SeasonFx({ season, light, on }: Props) {
       el.width = w * dpr;
       el.height = h * dpr;
       ps = build(season, light, w, h);
-    };
-    const loop = (ts: number) => {
-      raf = requestAnimationFrame(loop);
-      if (ts + 0.5 < next) return;
-      next = ts - next >= interval ? ts + interval : next + interval;
-      const dt = Math.max(0, Math.min(0.05, (ts - last) / 1000));
-      last = ts;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      step(ps, dt, season, light, w, h);
-      ps.forEach((p) => draw(ctx, p, season, ts / 1000, light));
-    };
-    const run = (awake: boolean) => {
-      cancelAnimationFrame(raf);
-      if (awake) {
-        last = performance.now();
-        next = last;
-        raf = requestAnimationFrame(loop);
-      }
+      stamp = softStamps(season, dpr);
+      // первый кадр сразу: декор может стоять (открыты настройки), а смена размера очищает холст
+      paint(performance.now(), 0);
     };
     size();
-    run(!document.hidden);
     window.addEventListener('resize', size);
-    const stop = onAwake(run);
+    const stop = onDecorFrame(paint);
     return () => {
-      cancelAnimationFrame(raf);
       window.removeEventListener('resize', size);
       stop();
       ctx.clearRect(0, 0, el.width, el.height);

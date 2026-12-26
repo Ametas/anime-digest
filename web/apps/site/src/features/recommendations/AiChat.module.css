@@ -65,7 +65,7 @@
 
 .composer { position: sticky; bottom: 0; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding-block: 20px 14px; background: linear-gradient(transparent, var(--bg) 24px); }
 
-.box { display: flex; align-items: flex-end; gap: 6px; padding: 6px; border: 1px solid var(--bd); border-radius: calc(var(--r-lg) * 2 + 3px); background: color-mix(in srgb, var(--s1) 86%, transparent); backdrop-filter: blur(14px); transition: border-color var(--dur); }
+.box { display: flex; align-items: flex-end; gap: 6px; padding: 6px; border: 1px solid var(--bd); border-radius: calc(var(--r-lg) * 2 + 3px); background: color-mix(in srgb, var(--s1) 95%, transparent); transition: border-color var(--dur); }
 
 .box:focus-within { border-color: var(--accent); }
 
@@ -85,7 +85,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .box { background: var(--s1); backdrop-filter: none; }
+  .box { background: var(--s1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
