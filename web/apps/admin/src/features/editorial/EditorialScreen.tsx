@@ -10,7 +10,7 @@ import { PostsPanel } from './PostsPanel';
 import { ScheduleSheet } from './schedule/ScheduleSheet';
 import { TodayLine } from './schedule/TodayLine';
 import { TopicsPanel } from './TopicsPanel';
-import { type Channel, type Rubric, useEditorial, useEditorialBusy } from './useEditorial';
+import { type Channel, type Rubric, twin, useEditorial, useEditorialBusy } from './useEditorial';
 
 // По дням недели. Новый код рубрики без подписи не пройдёт проверку типов.
 const rubrics: Record<Rubric, string> = {
@@ -25,8 +25,13 @@ const rubrics: Record<Rubric, string> = {
   news: 'editorial.rubrics.news',
   note: 'editorial.rubrics.note',
   manga_after: 'editorial.rubrics.manga_after',
+  manga_details: 'editorial.rubrics.manga_details',
   manga_hidden: 'editorial.rubrics.manga_hidden',
+  manga_thoughts: 'editorial.rubrics.manga_thoughts',
   manga_weekend: 'editorial.rubrics.manga_weekend',
+  manga_microscope: 'editorial.rubrics.manga_microscope',
+  manga_recap: 'editorial.rubrics.manga_recap',
+  manga_news: 'editorial.rubrics.manga_news',
   manga_chapters: 'editorial.rubrics.manga_chapters',
   manga_note: 'editorial.rubrics.manga_note',
 };
@@ -36,7 +41,7 @@ const channelOf = (rubric: string): Channel => (rubric.startsWith('manga_') ? 'm
 const START: Record<Channel, Rubric> = { anime: 'binge', manga: 'manga_chapters' };
 
 /** Рубрики с запасом тем. */
-const withTopics: Rubric[] = ['thoughts', 'details', 'microscope'];
+const withTopics = ['thoughts', 'details', 'microscope'];
 
 const DIGEST = 'digest';
 
@@ -86,8 +91,8 @@ function RubricSection({ channel, rubric, head, onSchedule }: { channel: Channel
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && <>
         <SettingsPanel key={rubric} data={q.data} onDirty={setDirty} onSchedule={onSchedule} />
-        {withTopics.includes(rubric) && <TopicsPanel key={`topics-${rubric}`} data={q.data} />}
-        {rubric === 'note' || rubric === 'manga_note' ? <NotePanel key={rubric} channel={channel} data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} model={q.data.settings.model ?? null} unsaved={dirty} />}
+        {withTopics.includes(twin(rubric)) && <TopicsPanel key={`topics-${rubric}`} data={q.data} />}
+        {twin(rubric) === 'note' ? <NotePanel key={rubric} channel={channel} data={q.data} /> : <GeneratePanel key={`generate-${rubric}`} rubric={rubric} model={q.data.settings.model ?? null} unsaved={dirty} />}
         <PostsPanel key={`posts-${rubric}`} posts={q.data.posts} rubric={rubric} />
       </>}
     </>

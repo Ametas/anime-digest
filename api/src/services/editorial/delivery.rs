@@ -275,7 +275,7 @@ async fn keep_poll(conn: &mut PgConnection, r: &EditorialRequest) -> Result<(), 
     .bind(r.poll_id.filter(|id| *id > 0))
     .fetch_one(&mut *conn)
     .await?;
-    if rubric == EditorialRubric::Thoughts && r.poll_id.is_none_or(|id| id <= 0) {
+    if rubric.is(EditorialRubric::Thoughts) && r.poll_id.is_none_or(|id| id <= 0) {
         recovery::notice(conn, r.id, r.revision, Loss::Poll, "").await?;
     }
     Ok(())

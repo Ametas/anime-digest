@@ -232,14 +232,15 @@ pub trait Provider: Send + Sync {
         Err(ProviderError::Unsupported("dub_history"))
     }
 
-    /// Последние записи новостного раздела об аниме, новые первыми.
-    async fn news(&self, _call: Call) -> Result<Vec<NewsItem>, ProviderError> {
+    /// Последние записи новостного раздела о тайтлах вида `media`, новые первыми.
+    async fn news(&self, _media: MediaType, _call: Call) -> Result<Vec<NewsItem>, ProviderError> {
         Err(ProviderError::Unsupported("news"))
     }
 
     /// Адреса статей Википедии о тайтле, как их указал источник.
     async fn articles(
         &self,
+        _media: MediaType,
         _call: Call,
         _external_id: &str,
     ) -> Result<Vec<String>, ProviderError> {

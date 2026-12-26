@@ -2040,7 +2040,7 @@ export interface components {
             message_id: number;
         };
         /** @enum {string} */
-        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "manga_after" | "manga_chapters" | "manga_hidden" | "manga_note" | "manga_weekend" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
+        EditorialRubric: "binge" | "details" | "focus" | "hidden" | "manga_after" | "manga_chapters" | "manga_details" | "manga_hidden" | "manga_microscope" | "manga_news" | "manga_note" | "manga_recap" | "manga_thoughts" | "manga_weekend" | "microscope" | "news" | "note" | "recap" | "thoughts" | "weekend";
         EditorialSearch: {
             checked: components["schemas"]["EditorialSearchItem"][];
             /** @description Что проверяется сейчас; пусто — темы придумывает модель. */
@@ -3948,6 +3948,8 @@ export interface operations {
             query: {
                 /** @description Часть названия, не короче 2 символов. */
                 q: string;
+                /** @description `anime` (по умолчанию) или `manga`. */
+                media?: "anime" | "manga";
             };
             header?: never;
             path?: never;

@@ -137,15 +137,17 @@ const EXTRA_PER_WEEK: i64 = 2;
 
 async fn week_is_full(
     conn: &mut PgConnection,
+    channel: EditorialChannel,
     day: NaiveDate,
     planned: usize,
 ) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
-        "select count(*)>=$2 from hub.editorial_posts where rubric in ('news','note') and channel is not null
+        "select count(*)>=$2 from hub.editorial_posts where rubric=any($3) and channel is not null
         and closed_at is null and not forced and date_trunc('week',day)=date_trunc('week',$1::date)",
     )
     .bind(day)
     .bind(EXTRA_PER_WEEK.max(planned as i64))
+    .bind([channel.news().code(), channel.note().code()])
     .fetch_one(conn)
     .await
 }
@@ -157,7 +159,9 @@ async fn collect_auto(
     channel: i64,
     s: &EditorialSettings,
 ) -> Result<(), sqlx::Error> {
-    if rubric == EditorialRubric::News && week_is_full(conn, day, s.weekdays.len()).await? {
+    if rubric.is(EditorialRubric::News)
+        && week_is_full(conn, rubric.channel(), day, s.weekdays.len()).await?
+    {
         return Ok(());
     }
     let made = enqueue(conn, rubric, day, Target::Live(channel), s).await?;
@@ -168,8 +172,8 @@ async fn collect_auto(
             .execute(conn)
             .await?;
     } else if matches!(
-        rubric,
-        EditorialRubric::Thoughts | EditorialRubric::Microscope
+        rubric.twin(),
+        Some(EditorialRubric::Thoughts | EditorialRubric::Microscope)
     ) {
         // напоминаем раз в день
         let first = sqlx::query(

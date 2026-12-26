@@ -20,9 +20,11 @@ pub(super) async fn of(conn: &mut PgConnection, title: i64) -> Result<Vec<String
     let parts: Vec<Title> = sqlx::query_as(concat!(
         "select ",
         editorial_title_cols!(),
-        " from catalog.franchise_titles own join catalog.franchise_titles o using(franchise_id)
-        join catalog.titles t on t.id=o.title_id
-        where own.title_id=$1 and o.title_id<>$1 and o.side_story is not true
+        " from catalog.titles t
+        where t.id in (
+            select o.title_id from catalog.franchise_titles own join catalog.franchise_titles o using(franchise_id)
+            where own.title_id=$1 and o.title_id<>$1 and o.side_story is not true
+            union select v.anime_id from catalog.v_anime_sources v where v.manga_id=$1)
         and t.media_type='anime' and t.release_status<>'anons' and ",
         visible!("t"),
         " order by t.aired_on nulls last,t.id limit $2"
@@ -31,8 +33,8 @@ pub(super) async fn of(conn: &mut PgConnection, title: i64) -> Result<Vec<String
     .bind(PARTS)
     .fetch_all(&mut *conn)
     .await?;
-    let own: Option<String> =
-        sqlx::query_scalar("select description from catalog.titles where id=$1")
+    let (own, manga): (Option<String>, bool) =
+        sqlx::query_as("select description,media_type='manga' from catalog.titles where id=$1")
             .bind(title)
             .fetch_one(conn)
             .await?;
@@ -49,7 +51,12 @@ pub(super) async fn of(conn: &mut PgConnection, title: i64) -> Result<Vec<String
     }
     if !parts.is_empty() {
         let parts: Vec<_> = parts.iter().map(Title::part).collect();
-        lines.push(format!("Уже выходило: {}.", parts.join("; ")));
+        let what = if manga {
+            "По этой манге снято"
+        } else {
+            "Уже выходило"
+        };
+        lines.push(format!("{what}: {}.", parts.join("; ")));
     }
     Ok(lines)
 }
@@ -57,6 +64,7 @@ pub(super) async fn of(conn: &mut PgConnection, title: i64) -> Result<Vec<String
 /// Недавние новости о той же истории, кроме `news`: дата, заголовок и текст.
 pub(super) async fn earlier(
     conn: &mut PgConnection,
+    channel: EditorialChannel,
     title: i64,
     provider: &str,
     news: i64,
@@ -65,8 +73,8 @@ pub(super) async fn earlier(
     sqlx::query_scalar(
         "select 'Новость от '||to_char(n.published_at at time zone 'Europe/Moscow','DD.MM.YYYY')||'. '||n.title||E'\\n'||left(n.body,1500)
         from hub.editorial_news n
-        join catalog.title_external_ids x on x.provider=n.provider and x.media_type='anime' and x.external_id=n.anime_id
-        where n.provider=$2 and n.id<>$3
+        join catalog.title_external_ids x on x.provider=n.provider and x.media_type=n.media_type and x.external_id=n.anime_id
+        where n.media_type=$7 and n.provider=$2 and n.id<>$3
         and n.published_at>=($4::date-$5::int)::timestamp at time zone 'Europe/Moscow'
         and n.published_at<($4::date+1)::timestamp at time zone 'Europe/Moscow'
         and (x.title_id=$1 or exists(select from catalog.franchise_titles own join catalog.franchise_titles o using(franchise_id)
@@ -79,6 +87,7 @@ pub(super) async fn earlier(
     .bind(day)
     .bind(RECENT_DAYS)
     .bind(RECENT)
+    .bind(channel)
     .fetch_all(conn)
     .await
 }

@@ -10,6 +10,7 @@ mod focus;
 mod history;
 mod lines;
 mod listing;
+mod manga_tasks;
 mod note;
 mod picks;
 mod pitch;

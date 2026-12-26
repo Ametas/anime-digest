@@ -82,6 +82,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0098_anime_manga_links` | связь аниме с мангой: `catalog.anime_sources` (номера первоисточников у Shikimori) и представление `v_anime_sources`, `catalog.titles.origin` (откуда сюжет), `catalog.anime_coverage` (заметки MangaUpdates о главах, которые рассказало аниме). Подробнее — [docs/manga/anime-link.md](../docs/manga/anime-link.md) |
 | `0099_manga_invite` | приглашение в мангу: `diary.entries.known_chapters` (сколько первых глав знакомы только по аниме, в прочитанные не входят) и `diary.manga_invites_declined` (кто ответил «Не сейчас»). Подробнее — [docs/manga/anime-link.md](../docs/manga/anime-link.md) |
 | `0100_manga_channel` | рубрики канала манги в `hub.editorial_rubrics` (`manga_*`); «Свой пост» обоих каналов не ограничен одним в день. Подробнее — [docs/manga/channel.md](../docs/manga/channel.md) |
+| `0101_manga_channel_rubrics` | остальные рубрики канала манги (`manga_details`, `manga_thoughts`, `manga_microscope`, `manga_recap`, `manga_news`) с моделями одноимённых рубрик аниме; `hub.editorial_news.media_type` — о чём новость |
 
 ## Запуск и проверка
 

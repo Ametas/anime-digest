@@ -10,15 +10,15 @@ pub(super) fn fallback(
     last: Option<&str>,
 ) -> &'static str {
     let lines = &author.character().lines;
-    let pair = match rubric {
+    let pair = match (rubric, rubric.twin()) {
+        (MangaChapters, _) => lines.chapters,
+        (MangaAfter, _) => lines.read_on,
+        (_, Some(Binge)) => lines.binge,
+        (_, Some(Weekend)) => lines.weekend,
+        (_, Some(Hidden)) => lines.hidden,
+        (_, Some(Focus)) => lines.focus,
         // текст пишет владелец или модель целиком, реплики нет
-        Details | MangaNote | Microscope | News | Note | Recap | Thoughts => return "",
-        Binge => lines.binge,
-        Weekend | MangaWeekend => lines.weekend,
-        Hidden | MangaHidden => lines.hidden,
-        MangaChapters => lines.chapters,
-        MangaAfter => lines.read_on,
-        Focus => lines.focus,
+        _ => return "",
     };
     let pick = turn.rem_euclid(2) as usize;
     let repeated = last.is_some_and(|l| l.contains(pair[pick]));
@@ -33,7 +33,7 @@ mod tests {
     fn every_line_is_short_and_the_pair_alternates() {
         for &rubric in EditorialRubric::ALL
             .iter()
-            .filter(|r| !r.written() && !matches!(r, Note | MangaNote))
+            .filter(|r| !r.written() && !r.is(Note))
         {
             for m in Mascot::ALL {
                 let (a, b) = (fallback(rubric, m, 1, None), fallback(rubric, m, 2, None));

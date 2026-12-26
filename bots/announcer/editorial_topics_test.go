@@ -197,3 +197,34 @@ func TestTopicCardShowsOptionsOrFacts(t *testing.T) {
 		t.Errorf("длина %d", n)
 	}
 }
+
+// Номера опросов в каналах совпадают, поэтому закрываем опрос только там, где он вышел.
+func TestThePollIsClosedInItsOwnChannel(t *testing.T) {
+	cache := testRedis(t)
+	forget := func() { cache.Del(context.Background(), "announcer:votes:-9:52") }
+	forget()
+	t.Cleanup(forget)
+	var closed []string
+	var saved []int64
+	d, tg := editorialPair(t, func(w http.ResponseWriter, r *http.Request) {
+		var q apiclient.EditorialVotes
+		_ = json.NewDecoder(r.Body).Decode(&q)
+		saved = append(saved, q.Channel)
+		w.Header().Set("Content-Type", "application/json")
+		fmt.Fprint(w, `{"accepted":true}`)
+	}, func(w http.ResponseWriter, r *http.Request) {
+		closed = append(closed, r.FormValue("chat_id"))
+		fmt.Fprint(w, `{"ok":true,"result":{"id":"p","question":"?","is_closed":true,"options":[{"text":"а","voter_count":4}]}}`)
+	})
+	d.cache, d.manga = cache, -9
+	if err := d.closePoll(t.Context(), tg, `{"id":12,"poll_id":52,"channel":-9}`); err != nil {
+		t.Fatal(err)
+	}
+	// канал, которого у бота больше нет: ничего не закрываем
+	if err := d.closePoll(t.Context(), tg, `{"id":13,"poll_id":52,"channel":-10}`); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(closed, []string{"-9"}) || !slices.Equal(saved, []int64{-9}) {
+		t.Errorf("закрыт в %v, голоса для %v", closed, saved)
+	}
+}

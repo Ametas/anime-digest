@@ -265,21 +265,26 @@ func (e EditorialMode) Valid() bool {
 
 // Defines values for EditorialRubric.
 const (
-	EditorialRubricBinge         EditorialRubric = "binge"
-	EditorialRubricDetails       EditorialRubric = "details"
-	EditorialRubricFocus         EditorialRubric = "focus"
-	EditorialRubricHidden        EditorialRubric = "hidden"
-	EditorialRubricMangaAfter    EditorialRubric = "manga_after"
-	EditorialRubricMangaChapters EditorialRubric = "manga_chapters"
-	EditorialRubricMangaHidden   EditorialRubric = "manga_hidden"
-	EditorialRubricMangaNote     EditorialRubric = "manga_note"
-	EditorialRubricMangaWeekend  EditorialRubric = "manga_weekend"
-	EditorialRubricMicroscope    EditorialRubric = "microscope"
-	EditorialRubricNews          EditorialRubric = "news"
-	EditorialRubricNote          EditorialRubric = "note"
-	EditorialRubricRecap         EditorialRubric = "recap"
-	EditorialRubricThoughts      EditorialRubric = "thoughts"
-	EditorialRubricWeekend       EditorialRubric = "weekend"
+	EditorialRubricBinge           EditorialRubric = "binge"
+	EditorialRubricDetails         EditorialRubric = "details"
+	EditorialRubricFocus           EditorialRubric = "focus"
+	EditorialRubricHidden          EditorialRubric = "hidden"
+	EditorialRubricMangaAfter      EditorialRubric = "manga_after"
+	EditorialRubricMangaChapters   EditorialRubric = "manga_chapters"
+	EditorialRubricMangaDetails    EditorialRubric = "manga_details"
+	EditorialRubricMangaHidden     EditorialRubric = "manga_hidden"
+	EditorialRubricMangaMicroscope EditorialRubric = "manga_microscope"
+	EditorialRubricMangaNews       EditorialRubric = "manga_news"
+	EditorialRubricMangaNote       EditorialRubric = "manga_note"
+	EditorialRubricMangaRecap      EditorialRubric = "manga_recap"
+	EditorialRubricMangaThoughts   EditorialRubric = "manga_thoughts"
+	EditorialRubricMangaWeekend    EditorialRubric = "manga_weekend"
+	EditorialRubricMicroscope      EditorialRubric = "microscope"
+	EditorialRubricNews            EditorialRubric = "news"
+	EditorialRubricNote            EditorialRubric = "note"
+	EditorialRubricRecap           EditorialRubric = "recap"
+	EditorialRubricThoughts        EditorialRubric = "thoughts"
+	EditorialRubricWeekend         EditorialRubric = "weekend"
 )
 
 // Valid indicates whether the value is a known member of the EditorialRubric enum.
@@ -297,9 +302,19 @@ func (e EditorialRubric) Valid() bool {
 		return true
 	case EditorialRubricMangaChapters:
 		return true
+	case EditorialRubricMangaDetails:
+		return true
 	case EditorialRubricMangaHidden:
 		return true
+	case EditorialRubricMangaMicroscope:
+		return true
+	case EditorialRubricMangaNews:
+		return true
 	case EditorialRubricMangaNote:
+		return true
+	case EditorialRubricMangaRecap:
+		return true
+	case EditorialRubricMangaThoughts:
 		return true
 	case EditorialRubricMangaWeekend:
 		return true
@@ -980,6 +995,24 @@ const (
 func (e VisitEvent1Kind) Valid() bool {
 	switch e {
 	case Time:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AchievementTitlesParamsMedia.
+const (
+	AchievementTitlesParamsMediaAnime AchievementTitlesParamsMedia = "anime"
+	AchievementTitlesParamsMediaManga AchievementTitlesParamsMedia = "manga"
+)
+
+// Valid indicates whether the value is a known member of the AchievementTitlesParamsMedia enum.
+func (e AchievementTitlesParamsMedia) Valid() bool {
+	switch e {
+	case AchievementTitlesParamsMediaAnime:
+		return true
+	case AchievementTitlesParamsMediaManga:
 		return true
 	default:
 		return false
@@ -6378,7 +6411,13 @@ type AdminAchievementArtParams struct {
 type AchievementTitlesParams struct {
 	// Q Часть названия, не короче 2 символов.
 	Q string `form:"q" json:"q"`
+
+	// Media `anime` (по умолчанию) или `manga`.
+	Media *AchievementTitlesParamsMedia `form:"media,omitempty" json:"media,omitempty"`
 }
+
+// AchievementTitlesParamsMedia defines parameters for AchievementTitles.
+type AchievementTitlesParamsMedia string
 
 // LlmUsageParams defines parameters for LlmUsage.
 type LlmUsageParams struct {
@@ -15319,6 +15358,18 @@ func NewAchievementTitlesRequest(server string, params *AchievementTitlesParams)
 			for _, qp := range strings.Split(queryFrag, "&") {
 				rawQueryFragments = append(rawQueryFragments, qp)
 			}
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {
