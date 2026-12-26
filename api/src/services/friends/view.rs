@@ -2,6 +2,8 @@
 //! спрашивающему. Заметки не показываются никогда; оценки — с уровня `ratings`; лента событий — с уровня `history`. Закрытое не обозначается ни `null`, ни счётчиком:
 //! при недостаточном уровне ответ пустой, а `access` называет текущий уровень. Кеша нет: отзыв действует сразу.
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::{FromRow, PgPool};
@@ -27,6 +29,14 @@ macro_rules! manga_volumes {
         "case when t.media_type = 'manga' then e.progress_volumes end as progress_volumes"
     };
 }
+
+/// Событие журнала, которое можно показать другу: добавил, сменил статус, отметил серию, оценил. Перенос списка из другого сервиса — не событие.
+macro_rules! shown_event {
+    () => {
+        "ev.kind in ('added', 'status', 'progress', 'rating') and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))"
+    };
+}
+pub(super) use shown_event;
 
 const DEFAULT_PAGE: i64 = 10;
 const MAX_PAGE: i64 = 30;
@@ -100,63 +110,52 @@ pub struct TitleFriends {
 
 #[derive(FromRow)]
 struct TitleFriendRow {
-    link_id: i64,
-    name: String,
-    level: String,
+    user_id: i64,
     status: String,
     progress: i32,
     progress_volumes: Option<i32>,
     rating: Option<i16>,
 }
 
-/// Друзья, у которых этот тайтл есть в дневнике, одним запросом. Права те же, что у [`diary`]: связь не заблокирована, друг выдал уровень `list` и выше
-/// (друзья с уровнем `none` не показываются вовсе, чтобы не выдать, что тайтл у них есть); оценка — с `ratings`; скрытые тайтлы и хентай не показываются.
+/// Друзья, у которых этот тайтл есть в дневнике. Права те же, что у [`diary`] ([`access::open_friends`]): друзья с уровнем `none` не показываются
+/// вовсе, чтобы не выдать, что тайтл у них есть; оценка — с `ratings`; скрытые тайтлы и хентай не показываются.
 pub async fn title_friends(
     db: &PgPool,
     viewer: i64,
     title_id: i64,
 ) -> Result<TitleFriends, ApiError> {
+    let friends = access::open_friends(db, viewer).await?;
+    let owners: Vec<i64> = friends.iter().map(|f| f.other).collect();
     let rows: Vec<TitleFriendRow> = sqlx::query_as(concat!(
-        "select l.id as link_id, ",
-        person_name!("os.alias", "u.display_name"),
-        " as name, ",
-        effective_level!("g.level", "os.default_level"),
-        " as level, e.status, e.progress, ",
+        "select e.user_id, e.status, e.progress, ",
         manga_volumes!(),
         ", e.rating
-         from friends.links l
-         cross join lateral (select case when l.user_a = $1 then l.user_b else l.user_a end as other_id) o
-         join hub.users u on u.id = o.other_id and u.status = 'active'
-         left join friends.settings os on os.user_id = o.other_id
-         left join friends.grants g on g.owner_id = o.other_id and g.friend_id = $1
-         join diary.entries e on e.user_id = o.other_id and e.title_id = $2
-         join catalog.titles t on t.id = e.title_id
-         where (l.user_a = $1 or l.user_b = $1) and ",
-        visible_any!("t"),
-        " and not exists (select 1 from friends.blocks b
-                           where (b.blocker_id = $1 and b.blocked_id = o.other_id)
-                              or (b.blocked_id = $1 and b.blocker_id = o.other_id))
-         order by name, l.id limit 200"
+         from diary.entries e join catalog.titles t on t.id = e.title_id
+         where e.title_id = $2 and e.user_id = any($1) and ",
+        visible_any!("t")
     ))
-    .bind(viewer)
+    .bind(&owners)
     .bind(title_id)
     .fetch_all(db)
     .await?;
+    let mut entries: HashMap<i64, TitleFriendRow> =
+        rows.into_iter().map(|r| (r.user_id, r)).collect();
     Ok(TitleFriends {
-        items: rows
+        items: friends
             .into_iter()
-            .filter_map(|r| {
-                let access = Level::parse(&r.level);
-                (access >= Level::List).then(|| TitleFriend {
-                    link_id: r.link_id,
-                    name: r.name,
+            .filter_map(|f| {
+                let e = entries.remove(&f.other)?;
+                let access = f.level();
+                Some(TitleFriend {
+                    link_id: f.link_id,
+                    name: f.name,
                     access,
-                    status: serde_json::from_value(serde_json::Value::String(r.status))
+                    status: serde_json::from_value(serde_json::Value::String(e.status))
                         .unwrap_or(Status::Planned),
-                    progress: r.progress,
-                    progress_volumes: r.progress_volumes,
+                    progress: e.progress,
+                    progress_volumes: e.progress_volumes,
                     rating: if access >= Level::Ratings {
-                        r.rating
+                        e.rating
                     } else {
                         None
                     },
@@ -166,12 +165,12 @@ pub async fn title_friends(
     })
 }
 
-fn decode_cursor(c: &str) -> Result<(DateTime<Utc>, i64), ApiError> {
+pub(super) fn decode_cursor(c: &str) -> Result<(DateTime<Utc>, i64), ApiError> {
     let c = Cursor::decode(c)?;
     Ok((c.time()?, c.id))
 }
 
-fn page_size(limit: Option<i64>) -> Result<i64, ApiError> {
+pub(super) fn page_size(limit: Option<i64>) -> Result<i64, ApiError> {
     let limit = limit.unwrap_or(DEFAULT_PAGE);
     if !(1..=MAX_PAGE).contains(&limit) {
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_PAGE}")));
@@ -261,13 +260,24 @@ pub async fn diary(
 }
 
 #[derive(FromRow)]
-struct EventRow {
-    id: i64,
+pub(super) struct EventRow {
+    pub id: i64,
     kind: String,
     payload: serde_json::Value,
-    created_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
     #[sqlx(flatten)]
     title: TitleBriefRow,
+}
+
+impl From<EventRow> for FriendEvent {
+    fn from(e: EventRow) -> Self {
+        Self {
+            data: sanitize(&e.kind, &e.payload),
+            kind: e.kind,
+            at: e.created_at,
+            title: e.title.into(),
+        }
+    }
 }
 
 /// Оставляет в полезной нагрузке события только то, что можно показать другу.
@@ -325,10 +335,11 @@ pub async fn events_page(
         title_brief_cols!("t"),
         "
          from diary.events ev join catalog.titles t on t.id = ev.title_id
-         where ev.user_id = $1 and ev.kind in ('added', 'status', 'progress', 'rating') and ",
+         where ev.user_id = $1 and ",
+        shown_event!(),
+        " and ",
         visible_media!("t", "$5"),
-        " and not (ev.kind = 'added' and coalesce((ev.payload->>'imported')::boolean, false))
-           and ($2::timestamptz is null or (ev.created_at, ev.id) < ($2, $3))
+        " and ($2::timestamptz is null or (ev.created_at, ev.id) < ($2, $3))
          order by ev.created_at desc, ev.id desc limit $4"
     ))
     .bind(owner)
@@ -345,14 +356,5 @@ pub async fn events_page(
     } else {
         None
     };
-    let items = page
-        .into_iter()
-        .map(|e| FriendEvent {
-            data: sanitize(&e.kind, &e.payload),
-            kind: e.kind,
-            at: e.created_at,
-            title: e.title.into(),
-        })
-        .collect();
-    Ok((items, next_cursor))
+    Ok((page.into_iter().map(Into::into).collect(), next_cursor))
 }

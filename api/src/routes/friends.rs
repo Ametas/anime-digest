@@ -8,6 +8,7 @@ use crate::{
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::friends::{
         blocks::{self, BlockItem},
+        feed::{self, FriendsFeed, FriendsNow},
         invites::{
             self, AcceptResult, CodeBody, CreateInvite, InviteCreated, InviteItem, InvitePreview,
         },
@@ -326,6 +327,37 @@ pub async fn friend_history(
             p.limit,
         )
         .await?,
+    ))
+}
+
+/// Что друзья смотрят сейчас и когда были активны. Только открывшие вам дневник; время — у тех, кто открыл ленту. Не кешировать: отзыв действует сразу.
+#[utoipa::path(get, path = "/v1/me/friends/now", operation_id = "get_friends_now", tag = "friends", security(("service_token" = [], "on_behalf_of" = [])),
+    responses((status = 200, body = FriendsNow), (status = 401, body = Problem, content_type = "application/problem+json")))]
+pub async fn friends_now(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<FriendsNow>, ApiError> {
+    Ok(Json(feed::now(&state.db, ctx.user_id).await?))
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct FriendsFeedParams {
+    pub cursor: Option<String>,
+    pub limit: Option<i64>,
+}
+
+/// «Что нового»: события всех друзей, открывших вам ленту (уровень `history`), аниме и манга вместе, новые первыми.
+#[utoipa::path(get, path = "/v1/me/friends/feed", operation_id = "get_friends_feed", tag = "friends", security(("service_token" = [], "on_behalf_of" = [])),
+    params(FriendsFeedParams),
+    responses((status = 200, body = FriendsFeed), (status = 400, body = Problem, content_type = "application/problem+json")))]
+pub async fn friends_feed(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(p): ApiQuery<FriendsFeedParams>,
+) -> Result<Json<FriendsFeed>, ApiError> {
+    Ok(Json(
+        feed::feed(&state.db, ctx.user_id, p.cursor.as_deref(), p.limit).await?,
     ))
 }
 

@@ -15,16 +15,18 @@ export interface ChoiceCardsProps<T extends string> {
   onValueChange: (value: T) => void;
   options: readonly ChoiceCard<T>[];
   'aria-label': string;
-  /** `row`: тесный ряд маленьких карточек (шапка); по умолчанию — сетка крупных. */
-  layout?: 'grid' | 'row';
+  /** `row`: тесный ряд маленьких карточек (шапка); `list`: столбец строк с отметкой слева (уровни, режимы); по умолчанию — сетка крупных. */
+  layout?: 'grid' | 'row' | 'list';
+  disabled?: boolean;
   className?: string;
 }
 
 /** Выбор «ровно один из» карточками с любым содержимым (портрет, картинка, пара строк). Для коротких подписей есть `Segmented`. */
-export function ChoiceCards<T extends string>({ value, onValueChange, options, layout = 'grid', className, ...rest }: ChoiceCardsProps<T>) {
+export function ChoiceCards<T extends string>({ value, onValueChange, options, layout = 'grid', disabled, className, ...rest }: ChoiceCardsProps<T>) {
   return (
     <ToggleGroup.Root
       type="single"
+      disabled={disabled}
       value={value}
       // повторный клик по выбранной карточке Radix считает снятием выбора: здесь выбор есть всегда
       onValueChange={(next) => { if (next) onValueChange(next as T); }}

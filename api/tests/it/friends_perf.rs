@@ -169,6 +169,19 @@ async fn measure_friends_on_twenty_thousand_links(pool: PgPool) {
             .as_u16()
     })
     .await;
+    for path in ["now", "feed", "feed?limit=30"] {
+        measure(
+            &format!("экран друзей, {path}"),
+            30,
+            async |_| {
+                app.get(&format!("/v1/me/friends/{path}"), TOK_DIARY, tg(1000))
+                    .await
+                    .status
+                    .as_u16()
+            },
+        )
+        .await;
+    }
     measure(
         "дневник друга, 1-я страница (10), уровень history",
         30,

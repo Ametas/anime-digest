@@ -3,3 +3,5 @@
 .empty b { display: block; margin-bottom: 8px; color: var(--fg); font-family: var(--display); font-size: 1.25rem; font-weight: 800; letter-spacing: -0.04em; }
 
 .action { margin-top: 20px; }
+
+.beside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap: 40px; align-items: center; padding-inline: clamp(0px, 2vw, 32px); text-align: left; }

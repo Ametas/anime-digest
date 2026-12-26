@@ -23,6 +23,9 @@ export const HeartIcon = () => <Icon><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0
 export const ShieldIcon = () => <Icon><path d="M12 3l7 3v5.5c0 4.4-2.9 7.7-7 9.5-4.1-1.8-7-5.1-7-9.5V6l7-3z" /><path d="M9 12l2.2 2.2L15.5 10" /></Icon>;
 /** «Ещё»: остальные разделы, не поместившиеся в нижнюю панель на узком экране. */
 export const MoreIcon = () => <Icon><circle cx="5.5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="18.5" cy="12" r="1.4" /></Icon>;
+export const EyeIcon = () => <Icon><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></Icon>;
+export const PlusIcon = () => <Icon><path d="M12 5v14M5 12h14" /></Icon>;
+export const CheckIcon = () => <Icon><path d="M5 12.5l4.5 4.5L19 7.5" /></Icon>;
 /** Тариф: бриллиант. */
 export const PlanIcon = () => <Icon><path d="M7 4h10l4 5-9 11L3 9z" /><path d="M3 9h18M9.5 9L12 20l2.5-11M7 4l2.5 5L12 4l2.5 5L17 4" /></Icon>;
 export const SettingsIcon = () => <Icon><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></Icon>;

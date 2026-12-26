@@ -3018,6 +3018,18 @@ type FeaturesList struct {
 	Items []FeatureStatus `json:"items"`
 }
 
+// FeedItem defines model for FeedItem.
+type FeedItem struct {
+	Event FriendEvent `json:"event"`
+
+	// InDiary Тайтл уже есть в вашем дневнике.
+	InDiary bool  `json:"in_diary"`
+	LinkId  int64 `json:"link_id"`
+
+	// Name Имя друга: его alias, иначе имя из хаба.
+	Name string `json:"name"`
+}
+
 // FoundTitles defines model for FoundTitles.
 type FoundTitles struct {
 	Items []TitleBrief `json:"items"`
@@ -3344,6 +3356,16 @@ type FriendList struct {
 	Used  int64  `json:"used"`
 }
 
+// FriendNow defines model for FriendNow.
+type FriendNow struct {
+	// LastActive Последняя отметка в дневнике; поля нет, если друг не открыл вам ленту.
+	LastActive *time.Time `json:"last_active"`
+	LinkId     int64      `json:"link_id"`
+
+	// Watching Что друг смотрит и читает сейчас, последнее отмеченное первым; пусто, если нечего показать или он это скрыл.
+	Watching []ProfileWatching `json:"watching"`
+}
+
 // FriendSettings defines model for FriendSettings.
 type FriendSettings struct {
 	// AcceptShares Принимать рекомендации тайтлов от друзей (общий выключатель; по каждому другу — в `PUT /me/friends/{link}/prefs`).
@@ -3354,6 +3376,19 @@ type FriendSettings struct {
 
 	// DefaultLevel Что вы показываете всем друзьям по умолчанию. Личная настройка для конкретного друга выше общей; по умолчанию `none`.
 	DefaultLevel Level `json:"default_level"`
+}
+
+// FriendsFeed defines model for FriendsFeed.
+type FriendsFeed struct {
+	Items []FeedItem `json:"items"`
+
+	// NextCursor Курсор следующей страницы; пусто на последней.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// FriendsNow Только друзья, открывшие вам дневник (уровень `list` и выше).
+type FriendsNow struct {
+	Items []FriendNow `json:"items"`
 }
 
 // GenreCount defines model for GenreCount.
@@ -6884,6 +6919,12 @@ type DiarySummaryParams struct {
 // DiarySummaryParamsMedia defines parameters for DiarySummary.
 type DiarySummaryParamsMedia string
 
+// GetFriendsFeedParams defines parameters for GetFriendsFeed.
+type GetFriendsFeedParams struct {
+	Cursor *string `form:"cursor,omitempty" json:"cursor,omitempty"`
+	Limit  *int64  `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetFriendDiaryParams defines parameters for GetFriendDiary.
 type GetFriendDiaryParams struct {
 	// Status Фильтр по статусу записей.
@@ -8927,6 +8968,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/friends/by-title/{title_id} (the `GetTitleFriends` operationId).
 	GetTitleFriends(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetFriendsFeed «Что нового»: события всех друзей, открывших вам ленту (уровень `history`), аниме и манга вместе, новые первыми.
+	//
+	// Corresponds with GET /v1/me/friends/feed (the `GetFriendsFeed` operationId).
+	GetFriendsFeed(ctx context.Context, params *GetFriendsFeedParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListFriendInvites Мои приглашения (без кодов).
 	//
 	// Corresponds with GET /v1/me/friends/invites (the `ListFriendInvites` operationId).
@@ -8992,6 +9038,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
 	PutFriendNames(ctx context.Context, body PutFriendNamesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetFriendsNow Что друзья смотрят сейчас и когда были активны. Только открывшие вам дневник; время — у тех, кто открыл ленту. Не кешировать: отзыв действует сразу.
+	//
+	// Corresponds with GET /v1/me/friends/now (the `GetFriendsNow` operationId).
+	GetFriendsNow(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetFriendSettings Как меня видят друзья и общий выключатель приёма рекомендаций.
 	//
@@ -13297,6 +13348,21 @@ func (c *Client) GetTitleFriends(ctx context.Context, titleId int64, reqEditors 
 	return c.Client.Do(req)
 }
 
+// GetFriendsFeed «Что нового»: события всех друзей, открывших вам ленту (уровень `history`), аниме и манга вместе, новые первыми.
+//
+// Corresponds with GET /v1/me/friends/feed (the `GetFriendsFeed` operationId).
+func (c *Client) GetFriendsFeed(ctx context.Context, params *GetFriendsFeedParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendsFeedRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListFriendInvites Мои приглашения (без кодов).
 //
 // Corresponds with GET /v1/me/friends/invites (the `ListFriendInvites` operationId).
@@ -13453,6 +13519,21 @@ func (c *Client) PutFriendNamesWithBody(ctx context.Context, contentType string,
 // Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
 func (c *Client) PutFriendNames(ctx context.Context, body PutFriendNamesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutFriendNamesRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetFriendsNow Что друзья смотрят сейчас и когда были активны. Только открывшие вам дневник; время — у тех, кто открыл ленту. Не кешировать: отзыв действует сразу.
+//
+// Corresponds with GET /v1/me/friends/now (the `GetFriendsNow` operationId).
+func (c *Client) GetFriendsNow(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetFriendsNowRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -22739,6 +22820,72 @@ func NewGetTitleFriendsRequest(server string, titleId int64) (*http.Request, err
 	return req, nil
 }
 
+// NewGetFriendsFeedRequest constructs an http.Request for the GetFriendsFeed method
+func NewGetFriendsFeedRequest(server string, params *GetFriendsFeedParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/feed"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListFriendInvitesRequest constructs an http.Request for the ListFriendInvites method
 func NewListFriendInvitesRequest(server string) (*http.Request, error) {
 	var err error
@@ -22956,6 +23103,33 @@ func NewPutFriendNamesRequestWithBody(server string, contentType string, body io
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetFriendsNowRequest constructs an http.Request for the GetFriendsNow method
+func NewGetFriendsNowRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/friends/now"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -27846,6 +28020,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/me/friends/by-title/{title_id} (the `GetTitleFriends` operationId).
 	GetTitleFriendsWithResponse(ctx context.Context, titleId int64, reqEditors ...RequestEditorFn) (*GetTitleFriendsResponse, error)
 
+	// GetFriendsFeedWithResponse «Что нового»: события всех друзей, открывших вам ленту (уровень `history`), аниме и манга вместе, новые первыми.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/feed (the `GetFriendsFeed` operationId).
+	GetFriendsFeedWithResponse(ctx context.Context, params *GetFriendsFeedParams, reqEditors ...RequestEditorFn) (*GetFriendsFeedResponse, error)
+
 	// ListFriendInvitesWithResponse Мои приглашения (без кодов).
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -27915,6 +28096,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/friends/names (the `PutFriendNames` operationId).
 	PutFriendNamesWithResponse(ctx context.Context, body PutFriendNamesJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFriendNamesResponse, error)
+
+	// GetFriendsNowWithResponse Что друзья смотрят сейчас и когда были активны. Только открывшие вам дневник; время — у тех, кто открыл ленту. Не кешировать: отзыв действует сразу.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/friends/now (the `GetFriendsNow` operationId).
+	GetFriendsNowWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetFriendsNowResponse, error)
 
 	// GetFriendSettingsWithResponse Как меня видят друзья и общий выключатель приёма рекомендаций.
 	//
@@ -37737,6 +37925,54 @@ func (r GetTitleFriendsResponse) ContentType() string {
 	return ""
 }
 
+type GetFriendsFeedResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendsFeed
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFriendsFeedResponse) GetJSON200() *FriendsFeed {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetFriendsFeedResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFriendsFeedResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFriendsFeedResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFriendsFeedResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFriendsFeedResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListFriendInvitesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -38005,6 +38241,54 @@ func (r PutFriendNamesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutFriendNamesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetFriendsNowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FriendsNow
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetFriendsNowResponse) GetJSON200() *FriendsNow {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetFriendsNowResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r GetFriendsNowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetFriendsNowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetFriendsNowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetFriendsNowResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -44915,6 +45199,19 @@ func (c *ClientWithResponses) GetTitleFriendsWithResponse(ctx context.Context, t
 	return ParseGetTitleFriendsResponse(rsp)
 }
 
+// GetFriendsFeedWithResponse «Что нового»: события всех друзей, открывших вам ленту (уровень `history`), аниме и манга вместе, новые первыми.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/feed (the `GetFriendsFeed` operationId).
+func (c *ClientWithResponses) GetFriendsFeedWithResponse(ctx context.Context, params *GetFriendsFeedParams, reqEditors ...RequestEditorFn) (*GetFriendsFeedResponse, error) {
+	rsp, err := c.GetFriendsFeed(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFriendsFeedResponse(rsp)
+}
+
 // ListFriendInvitesWithResponse Мои приглашения (без кодов).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -45043,6 +45340,19 @@ func (c *ClientWithResponses) PutFriendNamesWithResponse(ctx context.Context, bo
 		return nil, err
 	}
 	return ParsePutFriendNamesResponse(rsp)
+}
+
+// GetFriendsNowWithResponse Что друзья смотрят сейчас и когда были активны. Только открывшие вам дневник; время — у тех, кто открыл ленту. Не кешировать: отзыв действует сразу.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/friends/now (the `GetFriendsNow` operationId).
+func (c *ClientWithResponses) GetFriendsNowWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetFriendsNowResponse, error) {
+	rsp, err := c.GetFriendsNow(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetFriendsNowResponse(rsp)
 }
 
 // GetFriendSettingsWithResponse Как меня видят друзья и общий выключатель приёма рекомендаций.
@@ -52945,6 +53255,39 @@ func ParseGetTitleFriendsResponse(rsp *http.Response) (*GetTitleFriendsResponse,
 	return response, nil
 }
 
+// ParseGetFriendsFeedResponse parses an HTTP response from a GetFriendsFeedWithResponse call
+func ParseGetFriendsFeedResponse(rsp *http.Response) (*GetFriendsFeedResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFriendsFeedResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendsFeed
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListFriendInvitesResponse parses an HTTP response from a ListFriendInvitesWithResponse call
 func ParseListFriendInvitesResponse(rsp *http.Response) (*ListFriendInvitesResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -53120,6 +53463,39 @@ func ParsePutFriendNamesResponse(rsp *http.Response) (*PutFriendNamesResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetFriendsNowResponse parses an HTTP response from a GetFriendsNowWithResponse call
+func ParseGetFriendsNowResponse(rsp *http.Response) (*GetFriendsNowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetFriendsNowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FriendsNow
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
 
 	}
 

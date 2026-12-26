@@ -7,13 +7,7 @@ import { FriendProfile } from '../../features/profile';
 import { profileSlots } from '../profile/slots';
 
 export function FriendsPage() {
-  const { t } = useTranslation('site');
-  return (
-    <main>
-      <PageHeader title={t('nav.friends')} caption={t('friends.caption')} />
-      <FriendsScreen />
-    </main>
-  );
+  return <main><FriendsScreen /></main>;
 }
 
 /** Дневник одного друга: адрес `/friends/<link_id>`; нечисловой идентификатор уводит к списку. */

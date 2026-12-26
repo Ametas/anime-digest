@@ -1,5 +1,13 @@
 .panel { min-width: 0; padding: 20px 22px; border: 1px solid var(--line); border-radius: var(--r-md); }
 
+.interactive { position: relative; transition: border-color var(--dur); }
+
+.interactive:focus-within { border-color: var(--bd3); }
+
+@media (hover: hover) {
+  .interactive:hover { border-color: var(--accent); }
+}
+
 .head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
 
 .title { font-size: 1.0625rem; letter-spacing: -0.03em; }

@@ -2,6 +2,7 @@ import * as Popover from '@radix-ui/react-popover';
 import clsx from 'clsx';
 import { ChevronDown } from 'lucide-react';
 import { type KeyboardEvent, useId, useRef, useState } from 'react';
+import { PopoverPanel } from '../Popover/PopoverPanel';
 import { Listbox, optionId } from './Listbox';
 import styles from './Select.module.css';
 
@@ -97,18 +98,9 @@ export function Select({ label, hideLabel, options, value, onValueChange, disabl
             <ChevronDown aria-hidden="true" size={18} className={styles.chev} />
           </button>
         </Popover.Trigger>
-        <Popover.Portal>
-          <Popover.Content
-            role="presentation"
-            align="start"
-            sideOffset={6}
-            collisionPadding={12}
-            className={styles.panel}
-            onOpenAutoFocus={(e) => e.preventDefault()}
-          >
-            <Listbox id={listId} labelledBy={labelId} options={options} value={value} active={active} onActive={setActive} onChoose={choose} />
-          </Popover.Content>
-        </Popover.Portal>
+        <PopoverPanel role="presentation" align="start" className={styles.panel} onOpenAutoFocus={(e) => e.preventDefault()}>
+          <Listbox id={listId} labelledBy={labelId} options={options} value={value} active={active} onActive={setActive} onChoose={choose} />
+        </PopoverPanel>
       </Popover.Root>
     </div>
   );

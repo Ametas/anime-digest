@@ -28,6 +28,7 @@ macro_rules! effective_level {
 
 pub mod access;
 pub mod blocks;
+pub mod feed;
 pub mod invites;
 pub mod links;
 pub mod names;

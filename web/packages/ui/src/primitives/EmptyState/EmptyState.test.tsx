@@ -9,4 +9,10 @@ describe('EmptyState', () => {
     expect(screen.getByText('Добавьте тайтл через поиск.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Найти аниме' })).toBeInTheDocument();
   });
+
+  it('рисунок рядом скринридер пропускает', () => {
+    render(<EmptyState title="Пусто" art={<button type="button">пример</button>} />);
+    expect(screen.getByText('Пусто')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
 });

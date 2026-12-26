@@ -1167,6 +1167,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/friends/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** «Что нового»: события всех друзей, открывших вам ленту (уровень `history`), аниме и манга вместе, новые первыми. */
+        get: operations["get_friends_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/friends/invites": {
         parameters: {
             query?: never;
@@ -1247,6 +1264,23 @@ export interface paths {
         put?: never;
         /** Записать имена друзей, полученные у Telegram. Принимаются только друзья вызывающего и только пустые имена: известное имя не перезаписывается. */
         post: operations["put_friend_names"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/friends/now": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Что друзья смотрят сейчас и когда были активны. Только открывшие вам дневник; время — у тех, кто открыл ленту. Не кешировать: отзыв действует сразу. */
+        get: operations["get_friends_now"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3316,6 +3350,15 @@ export interface components {
             identify: boolean;
             recommendations: boolean;
         };
+        FeedItem: {
+            event: components["schemas"]["FriendEvent"];
+            /** @description Тайтл уже есть в вашем дневнике. */
+            in_diary: boolean;
+            /** Format: int64 */
+            link_id: number;
+            /** @description Имя друга: его alias, иначе имя из хаба. */
+            name: string;
+        };
         FoundTitles: {
             items: components["schemas"]["TitleBrief"][];
         };
@@ -3563,6 +3606,17 @@ export interface components {
             /** Format: int64 */
             used: number;
         };
+        FriendNow: {
+            /**
+             * Format: date-time
+             * @description Последняя отметка в дневнике; поля нет, если друг не открыл вам ленту.
+             */
+            last_active?: string | null;
+            /** Format: int64 */
+            link_id: number;
+            /** @description Что друг смотрит и читает сейчас, последнее отмеченное первым; пусто, если нечего показать или он это скрыл. */
+            watching: components["schemas"]["ProfileWatching"][];
+        };
         FriendSettings: {
             /** @description Принимать рекомендации тайтлов от друзей (общий выключатель; по каждому другу — в `PUT /me/friends/{link}/prefs`). */
             accept_shares: boolean;
@@ -3570,6 +3624,15 @@ export interface components {
             alias?: string | null;
             /** @description Что вы показываете всем друзьям по умолчанию. Личная настройка для конкретного друга выше общей; по умолчанию `none`. */
             default_level: components["schemas"]["Level"];
+        };
+        FriendsFeed: {
+            items: components["schemas"]["FeedItem"][];
+            /** @description Курсор следующей страницы; пусто на последней. */
+            next_cursor?: string | null;
+        };
+        /** @description Только друзья, открывшие вам дневник (уровень `list` и выше). */
+        FriendsNow: {
+            items: components["schemas"]["FriendNow"][];
         };
         GenreCount: {
             /** Format: int64 */
@@ -8173,6 +8236,36 @@ export interface operations {
             };
         };
     };
+    get_friends_feed: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendsFeed"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_friend_invites: {
         parameters: {
             query?: never;
@@ -8341,6 +8434,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NamesSaved"];
+                };
+            };
+        };
+    };
+    get_friends_now: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FriendsNow"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

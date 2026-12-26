@@ -19,26 +19,12 @@
 .chev { flex: 0 0 auto; color: var(--muted); transition: transform var(--dur) var(--spring); }
 .trigger[aria-expanded='true'] .chev { transform: rotate(180deg); }
 
-/* поповер: ширина по самому длинному пункту, но не меньше кнопки; растёт и гаснет от кнопки, а не из центра */
+/* ширина по самому длинному пункту, но не меньше кнопки; вид и анимация панели — в `Popover` */
 .panel {
-  z-index: 80;
   width: max-content;
   min-width: min(max(var(--radix-popover-trigger-width), 14rem), 100vw - 24px);
   max-width: min(max(var(--radix-popover-trigger-width), 34rem), 100vw - 24px);
-  padding: 6px;
-  border: 1px solid var(--bd);
-  border-radius: var(--r-md);
-  background: var(--s1);
-  box-shadow: var(--shadow-pop);
-  transform-origin: var(--radix-popover-content-transform-origin);
 }
-
-.panel[data-state='open'] { animation: pop var(--dur) var(--spring); }
-.panel[data-state='closed'] { animation: unpop var(--dur-fast) ease-in; }
-
-@keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(0.94); } }
-
-@keyframes unpop { to { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 
 .scroll { max-height: min(22rem, calc(var(--radix-popover-content-available-height) - 16px)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--bd) transparent; }
 
@@ -64,7 +50,6 @@
 @keyframes tick { from { opacity: 0; transform: scale(0.3) rotate(-30deg); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .panel[data-state] { animation: none; }
   .chev, .trigger, .option, .list[data-ready] .glide { transition: none; }
   .check { animation: none; }
 }
