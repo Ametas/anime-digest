@@ -126,6 +126,13 @@ describe('когда выходит рубрика', () => {
 });
 
 describe('рубрики', () => {
+  it('переключатель канала меняет набор рубрик', async () => {
+    await renderApp(<EditorialScreen />);
+    await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Рубрика' }));
+    expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['После финала', 'За пределами популярного', 'Что почитать на выходных', 'Новые главы', 'Свой пост']);
+  });
+
   it('у каждой рубрики своё объяснение пустой выборки', async () => {
     rubricSeen = 'weekend';
     generateMock.mockRejectedValueOnce(new ApiError(409, 'Conflict', undefined, undefined, 'conflict'));
@@ -154,12 +161,12 @@ describe('свой пост', () => {
 
   it('тест оставляет форму, черновик её очищает', async () => {
     noteMock.mockResolvedValue(data);
-    await renderApp(<NotePanel data={data} />);
+    await renderApp(<NotePanel channel="anime" data={data} />);
     const field = screen.getByRole('textbox', { name: 'Текст поста' });
     await userEvent.type(screen.getByRole('textbox', { name: 'Заголовок' }), 'Дождь');
     await userEvent.type(field, text);
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
-    const body = { section: 'details', headline: 'Дождь', text, source: null, voice: false, author: null, title_id: null };
+    const body = { channel: 'anime', section: 'details', headline: 'Дождь', text, source: null, voice: false, author: null, title_id: null };
     expect(noteMock).toHaveBeenLastCalledWith({ ...body, test: true });
     expect(field).toHaveValue(text);
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
@@ -168,7 +175,7 @@ describe('свой пост', () => {
   });
 
   it('не отправляет пустой черновик и предупреждает о пересказе без модели', async () => {
-    await renderApp(<NotePanel data={data} />);
+    await renderApp(<NotePanel channel="anime" data={data} />);
     await userEvent.click(screen.getByRole('button', { name: 'Собрать черновик для модерации' }));
     expect(noteMock).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole('switch', { name: 'Пересказать голосом маскота' }));

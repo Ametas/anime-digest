@@ -242,7 +242,14 @@ pub(super) async fn prepare(
     .await?;
     let (title, body) = split(&text).ok_or(NoVoice)?;
     let author = job.mascot()?;
-    let cover = titles::cover(bin, job, headline.cover(), title, &story.titles).await?;
+    let cover = titles::cover(
+        bin,
+        job,
+        headline.cover(job.rubric.channel()),
+        title,
+        &story.titles,
+    )
+    .await?;
     let (plain, rich) = render(title, body, story.titles.first(), author, site);
     Ok(Edition {
         cover: Some(cover),

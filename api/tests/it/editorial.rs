@@ -6,6 +6,10 @@ use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 
 pub const CHANNEL: i64 = -123;
+pub const CHANNELS: Channels = Channels {
+    anime: Some(CHANNEL),
+    manga: None,
+};
 pub fn client() -> Llm {
     Llm::new(LlmConfig::from_vars(&|_| None).unwrap())
 }
@@ -174,7 +178,7 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
     seed(&db, 1011, 3).await;
     let today = (Utc::now() + Duration::hours(3)).date_naive();
     let now = today.and_hms_opt(10, 0, 0).unwrap().and_utc();
-    let run = |time| refresh(&db, Some(CHANNEL), time);
+    let run = |time| refresh(&db, CHANNELS, time);
     run(now).await.unwrap();
     assert!(
         status(&db, &client(), EditorialRubric::Binge)
@@ -388,13 +392,9 @@ async fn unrelated_rubric_is_not_prepared_or_scheduled(db: PgPool) {
         .await
         .unwrap();
     let day = (Utc::now() + Duration::hours(3)).date_naive();
-    refresh(
-        &db,
-        Some(CHANNEL),
-        day.and_hms_opt(14, 0, 0).unwrap().and_utc(),
-    )
-    .await
-    .unwrap();
+    refresh(&db, CHANNELS, day.and_hms_opt(14, 0, 0).unwrap().and_utc())
+        .await
+        .unwrap();
     let state: EditorialState = sqlx::query_scalar("select state from hub.editorial_versions")
         .fetch_one(&db)
         .await
@@ -544,7 +544,7 @@ async fn an_expired_edition_returns_its_titles_and_a_rejected_one_does_not(db: P
             .execute(&db)
             .await
             .unwrap();
-        refresh(&db, Some(CHANNEL), Utc::now()).await.unwrap();
+        refresh(&db, CHANNELS, Utc::now()).await.unwrap();
     }
     assert_eq!(notices(&db).await, ["expired"]);
     assert_eq!(live(&db).await, Err("conflict".into()));
@@ -589,7 +589,7 @@ async fn a_publication_is_repeated_only_after_an_explicit_refusal(db: PgPool) {
     assert_eq!(task.state, EditorialState::Publishing);
     assert!(!task.cover_base64.is_empty());
     // ответа нет дольше пяти минут: сообщение могло выйти
-    refresh(&db, Some(CHANNEL), Utc::now() + Duration::minutes(6))
+    refresh(&db, CHANNELS, Utc::now() + Duration::minutes(6))
         .await
         .unwrap();
     assert_eq!(last(&db).await.state, EditorialState::Uncertain);
@@ -685,7 +685,7 @@ async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tri
         assert_eq!(set(bad).await.unwrap_err().code(), "invalid_payload");
     }
     set(vec![iso % 7 + 1]).await.unwrap();
-    refresh(&db, Some(CHANNEL), at(0)).await.unwrap();
+    refresh(&db, CHANNELS, at(0)).await.unwrap();
     assert!(
         !prepare_one(&db, &client(), "missing-cover", None)
             .await
@@ -693,7 +693,7 @@ async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tri
     );
     set(vec![iso]).await.unwrap();
     for attempt in 0..5 {
-        refresh(&db, Some(CHANNEL), at(attempt * 16)).await.unwrap();
+        refresh(&db, CHANNELS, at(attempt * 16)).await.unwrap();
         // обложка не собирается: выпуск закрывается, следующая проверка пробует снова
         assert_eq!(
             prepare_one(&db, &client(), "missing-cover", None)

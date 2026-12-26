@@ -1,5 +1,5 @@
 //! Отбор и пересборка вечерних рубрик редакции. Очередь, модерация и сбои — в `editorial.rs`.
-use super::editorial::{CHANNEL, notices, poll, prepare, req, send};
+use super::editorial::{CHANNEL, CHANNELS, notices, poll, prepare, req, send};
 use crate::common::mock::{Mock, Reply};
 use anime_api::services::editorial::*;
 use anime_api::services::llm::{Llm, LlmConfig};
@@ -178,6 +178,7 @@ async fn weekly_focus_lists_dated_events_and_drops_a_moved_one(db: PgPool) {
 
 fn note(text: &str, voice: bool) -> EditorialNote {
     EditorialNote {
+        channel: EditorialChannel::Anime,
         section: NoteSection::News,
         headline: "Новый сезон".into(),
         text: text.into(),
@@ -194,9 +195,7 @@ async fn own_posts_are_unlimited_and_leave_when_the_title_is_hidden(db: PgPool) 
     let id = shelf(&db, "action", 100..101, 8.0, 10).await[0];
     let mut body = note("Показали **первый** трейлер продолжения.", false);
     body.title_id = Some(id);
-    submit(&db, "admin", body.clone(), Some(CHANNEL))
-        .await
-        .unwrap();
+    submit(&db, "admin", body.clone(), CHANNELS).await.unwrap();
     prepare(&db).await;
     let t = poll(&db).await.unwrap();
     assert_eq!(
@@ -223,15 +222,13 @@ async fn own_posts_are_unlimited_and_leave_when_the_title_is_hidden(db: PgPool) 
     assert!(poll(&db).await.is_none());
     assert_eq!(notices(&db).await, ["facts"]);
     // скрытый тайтл не прикрепить, а без него второй пост за день проходит
-    let err = submit(&db, "admin", body.clone(), Some(CHANNEL))
+    let err = submit(&db, "admin", body.clone(), CHANNELS)
         .await
         .unwrap_err();
     assert_eq!(err.code(), "invalid_payload");
     body.title_id = None;
     for _ in 0..2 {
-        submit(&db, "admin", body.clone(), Some(CHANNEL))
-            .await
-            .unwrap();
+        submit(&db, "admin", body.clone(), CHANNELS).await.unwrap();
         prepare(&db).await;
         assert!(poll(&db).await.is_some());
     }
@@ -247,7 +244,7 @@ async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) 
     );
     let llm = model(&db, &mock, "note").await;
     let notes = "Продолжение анонсировали через 3 года после финала.";
-    submit(&db, "admin", note(notes, true), Some(CHANNEL))
+    submit(&db, "admin", note(notes, true), CHANNELS)
         .await
         .unwrap();
     for (revision, retold) in [(1, true), (2, false)] {
@@ -449,7 +446,7 @@ async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
         .await
         .unwrap();
     schedule(db, "thoughts", "auto").await;
-    refresh(db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(db, CHANNELS, at(12)).await.unwrap();
     assert!(
         prepare_one(db, &llm, crate::common::COVER, None)
             .await
@@ -470,9 +467,9 @@ async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
     );
     assert_eq!(t.poll.as_ref().unwrap().options, ["Смотрю", "Мотаю"]);
     assert!(send(db, req("reviewing", t.id, 1, 7)).await);
-    refresh(db, Some(CHANNEL), at(18)).await.unwrap();
+    refresh(db, CHANNELS, at(18)).await.unwrap();
     assert!(poll(db).await.is_none());
-    refresh(db, Some(CHANNEL), at(19)).await.unwrap();
+    refresh(db, CHANNELS, at(19)).await.unwrap();
     let t = poll(db).await.unwrap();
     assert_eq!(t.state, EditorialState::Publishing);
     let mut ack = req("publishing", t.id, 1, 40);
@@ -536,7 +533,7 @@ async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db:
     assert!(save_votes(&db, CHANNEL, id, &[3, 9]).await.unwrap());
     assert!(!save_votes(&db, CHANNEL, id, &[9, 3]).await.unwrap());
     schedule(&db, "recap", "moderated").await;
-    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(&db, CHANNELS, at(12)).await.unwrap();
     assert!(
         prepare_one(&db, &llm, crate::common::COVER, None)
             .await
@@ -571,7 +568,7 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
     schedule(&db, "thoughts", "auto").await;
     // одобренной темы нет: напоминание приходит один раз
     for hour in [12, 13, 14] {
-        refresh(&db, Some(CHANNEL), at(hour)).await.unwrap();
+        refresh(&db, CHANNELS, at(hour)).await.unwrap();
     }
     assert_eq!(notices(&db).await, ["topic"]);
     let id: i64 = sqlx::query_scalar("insert into hub.editorial_topics(question,angle,options) values('Филлеры нужны?','Спор','{Да,Нет}') returning id")
@@ -579,7 +576,7 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
         .await
         .unwrap();
     assert!(decide_topic(&db, "5", id, true).await.unwrap());
-    refresh(&db, Some(CHANNEL), at(14)).await.unwrap();
+    refresh(&db, CHANNELS, at(14)).await.unwrap();
     assert!(
         prepare_one(&db, &llm, crate::common::COVER, None)
             .await
@@ -596,14 +593,14 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
     let t = poll(&db).await.unwrap();
     assert!(!t.auto);
     assert!(send(&db, req("reviewing", t.id, 2, 8)).await);
-    refresh(&db, Some(CHANNEL), at(20)).await.unwrap();
+    refresh(&db, CHANNELS, at(20)).await.unwrap();
     assert!(poll(&db).await.is_none());
     // выпуск не одобрили: тема возвращается в очередь (утром: после часа сбора её сразу взял бы новый выпуск)
     sqlx::query("update hub.editorial_posts set day=day-1")
         .execute(&db)
         .await
         .unwrap();
-    refresh(&db, Some(CHANNEL), at(8)).await.unwrap();
+    refresh(&db, CHANNELS, at(8)).await.unwrap();
     assert_eq!(
         topics(&db, EditorialRubric::Thoughts).await.unwrap()[0].id,
         id
@@ -918,7 +915,7 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
         .collect();
     let mut taken = vec![];
     for (round, other) in others.into_iter().take(3).enumerate() {
-        refresh(&db, Some(CHANNEL), at(11)).await.unwrap();
+        refresh(&db, CHANNELS, at(11)).await.unwrap();
         let made = prepare_one(
             &db,
             &llm,
@@ -1138,7 +1135,7 @@ async fn a_slow_topic_search_does_not_hold_editions(db: PgPool) {
         .await
         .unwrap();
     let sources = research(&mock).await;
-    let worker = tokio::spawn(run(db.clone(), llm, None, None, sources));
+    let worker = tokio::spawn(run(db.clone(), llm, Channels::default(), None, sources));
     let wait = |sql: &'static str| {
         let db = db.clone();
         async move {
@@ -1179,7 +1176,7 @@ async fn an_edition_can_be_withdrawn_from_the_queue(db: PgPool) {
     shelf(&db, "action", 200..210, 7.5, 1000).await;
     schedule(&db, "hidden", "moderated").await;
     let hidden = EditorialRubric::Hidden;
-    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(&db, CHANNELS, at(12)).await.unwrap();
     let posts = || async {
         status(&db, &super::editorial::client(), hidden)
             .await
@@ -1244,7 +1241,7 @@ async fn an_edition_can_be_withdrawn_from_the_queue(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    refresh(&db, Some(CHANNEL), at(13)).await.unwrap();
+    refresh(&db, CHANNELS, at(13)).await.unwrap();
     assert_eq!(posts().await.len(), 1);
     // а человек может собрать заново; то, что уже отправляется, убрать нельзя
     let task = picks(&db, hidden, false).await.unwrap();
@@ -1490,7 +1487,7 @@ async fn a_forced_edition_skips_moderation_and_does_not_count(db: PgPool) {
     }
     // автосбор того же дня выпускает своё
     schedule(&db, "hidden", "moderated").await;
-    refresh(&db, Some(CHANNEL), at(12)).await.unwrap();
+    refresh(&db, CHANNELS, at(12)).await.unwrap();
     prepare(&db).await;
     let task = poll(&db).await.unwrap();
     assert_eq!(task.state, EditorialState::Reviewing);
@@ -1557,7 +1554,12 @@ async fn the_stock_fills_itself_and_remembers_old_topics(db: PgPool) {
 }
 
 async fn schedule_of(db: &PgPool) -> ChannelSchedule {
-    anime_api::services::editorial::schedule(db, &super::editorial::client(), None)
-        .await
-        .unwrap()
+    anime_api::services::editorial::schedule(
+        db,
+        &super::editorial::client(),
+        EditorialChannel::Anime,
+        None,
+    )
+    .await
+    .unwrap()
 }

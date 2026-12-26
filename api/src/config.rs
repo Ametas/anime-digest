@@ -112,6 +112,8 @@ pub struct Config {
     pub rate: RateConfig,
     pub web: WebConfig,
     pub digest_channel_id: Option<i64>,
+    /// Канал манги (`MANGA_CHANNEL_ID`): свои рубрики, общая модерация. Пусто — канала нет, доступны только тесты.
+    pub manga_channel_id: Option<i64>,
     /// Группа поддержки (`HUB_SUPPORT_CHAT_ID`): там бот хаба заводит каждому человеку топик. Пусто — поддержки через бота нет.
     pub support_chat_id: Option<i64>,
     /// Клиенты языковых моделей (арена админки; позже чат рекомендаций и теги каталога).
@@ -229,6 +231,9 @@ impl Config {
                 prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
             },
             digest_channel_id: get("DIGEST_CHANNEL_ID")
+                .and_then(|v| v.parse().ok())
+                .filter(|v| *v < 0),
+            manga_channel_id: get("MANGA_CHANNEL_ID")
                 .and_then(|v| v.parse().ok())
                 .filter(|v| *v < 0),
             support_chat_id: get("HUB_SUPPORT_CHAT_ID")

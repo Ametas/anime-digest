@@ -1,7 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, DayTabs, Field, Select, Sheet, SkeletonRows, toast } from '@anime-hub/ui';
 import { useState } from 'react';
-import type { Rubric } from '../useEditorial';
+import type { Channel, Rubric } from '../useEditorial';
 import { DayPlan } from './DayPlan';
 import { type ChannelSchedule, dayLoad, isoDay, loadTone, type SchedulePlan, standard, WEEK } from './plan';
 import styles from './Schedule.module.css';
@@ -9,9 +9,9 @@ import { useSaveSchedule, useSchedule } from './useSchedule';
 import { WeekLoad } from './WeekLoad';
 
 /** Расписание канала: неделя по дням, загрузка и пауза. Правится черновик, в канал он попадает одной кнопкой. */
-export function ScheduleSheet({ open, onOpenChange, onOpenRubric }: { open: boolean; onOpenChange: (open: boolean) => void; /** Перейти к остальным настройкам рубрики. */ onOpenRubric: (rubric: Rubric) => void }) {
+export function ScheduleSheet({ channel, open, onOpenChange, onOpenRubric }: { channel: Channel; open: boolean; onOpenChange: (open: boolean) => void; /** Перейти к остальным настройкам рубрики. */ onOpenRubric: (rubric: Rubric) => void }) {
   const { t } = useTranslation('admin');
-  const q = useSchedule();
+  const q = useSchedule(channel);
   const [draft, setDraft] = useState<SchedulePlan | null>(null);
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(q.data?.plan);
@@ -23,11 +23,11 @@ export function ScheduleSheet({ open, onOpenChange, onOpenRubric }: { open: bool
     go();
   };
   return (
-    <Sheet open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))} title={t('editorial.plan.title')} closeLabel={t('editorial.plan.closeSheet')}>
+    <Sheet open={open} onOpenChange={(next) => (next ? onOpenChange(true) : leave(() => onOpenChange(false)))} title={t(`editorial.plan.title.${channel}`)} closeLabel={t('editorial.plan.closeSheet')}>
       {q.isPending && <SkeletonRows rows={6} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && (
-        <Week schedule={q.data} plan={draft ?? q.data.plan} dirty={dirty} onChange={(next) => { setLeaving(null); setDraft(next); }}
+        <Week channel={channel} schedule={q.data} plan={draft ?? q.data.plan} dirty={dirty} onChange={(next) => { setLeaving(null); setDraft(next); }}
           onSaved={() => setDraft(null)} onReset={discard} leaving={leaving && (() => { discard(); leaving(); })}
           onOpen={(rubric) => leave(() => { onOpenChange(false); onOpenRubric(rubric); })} />
       )}
@@ -35,7 +35,8 @@ export function ScheduleSheet({ open, onOpenChange, onOpenRubric }: { open: bool
   );
 }
 
-function Week({ schedule, plan, dirty, onChange, onSaved, onReset, leaving, onOpen }: {
+function Week({ channel, schedule, plan, dirty, onChange, onSaved, onReset, leaving, onOpen }: {
+  channel: Channel;
   schedule: ChannelSchedule;
   plan: SchedulePlan;
   dirty: boolean;
@@ -48,7 +49,7 @@ function Week({ schedule, plan, dirty, onChange, onSaved, onReset, leaving, onOp
 }) {
   const { t } = useTranslation('admin');
   const { weekday } = useFormat();
-  const save = useSaveSchedule();
+  const save = useSaveSchedule(channel);
   const today = isoDay(schedule.today);
   const [day, setDay] = useState(today);
   const submit = () => save.mutate(plan, {

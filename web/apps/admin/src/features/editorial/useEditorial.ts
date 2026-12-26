@@ -8,6 +8,7 @@ export type EditorialSettings = Schema['EditorialSettings'];
 export type EditorialPost = Schema['EditorialPost'];
 export type EditorialStatus = Schema['EditorialStatus'];
 export type Rubric = Schema['EditorialRubric'];
+export type Channel = Schema['EditorialChannel'];
 type EditorialGenerate = Schema['EditorialGenerate'];
 export type EditorialNote = Schema['EditorialNote'];
 export type EditorialTopic = Schema['EditorialTopic'];

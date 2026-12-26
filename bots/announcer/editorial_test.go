@@ -248,3 +248,47 @@ func TestRewritingAnApprovedEditionSaysThatApprovalIsGone(t *testing.T) {
 		}
 	}
 }
+
+// У канала манги своя очередь и свой адрес, а кнопки превью у обоих каналов одинаковые: чей это выпуск, решает API.
+func TestTheMangaChannelHasItsOwnQueueAndAddress(t *testing.T) {
+	var sent, sentTo atomic.Int64
+	d, tg := editorialPair(t, func(w http.ResponseWriter, r *http.Request) {
+		var q apiclient.EditorialRequest
+		_ = json.NewDecoder(r.Body).Decode(&q)
+		w.Header().Set("Content-Type", "application/json")
+		manga := q.Channel == -9
+		switch {
+		case q.Action == "poll" && manga && sent.Load() == 0:
+			fmt.Fprint(w, `{"accepted":true,"task":{"id":12,"revision":3,"state":"publishing","markdown":"x","cover_base64":"YWJj"}}`)
+		case q.Action == "poll":
+			fmt.Fprint(w, `{"accepted":true}`)
+		default:
+			fmt.Fprintf(w, `{"accepted":%t}`, manga)
+		}
+	}, func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/getChatMember") {
+			fmt.Fprint(w, `{"ok":true,"result":{"status":"administrator"}}`)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/sendRichMessage") {
+			sent.Add(1)
+			var chat int64
+			_, _ = fmt.Sscan(r.FormValue("chat_id"), &chat)
+			sentTo.Store(chat)
+		}
+		fmt.Fprint(w, `{"ok":true,"result":{"message_id":50}}`)
+	})
+	d.manga = -9
+	if err := d.drainEditorial(t.Context(), tg); err != nil || sent.Load() != 1 || sentTo.Load() != -9 {
+		t.Fatalf("пост манги: %v, сообщений %d в %d", err, sent.Load(), sentTo.Load())
+	}
+	kb := controls(12, 3, false, nil)
+	preview := &models.Message{ID: 49, Chat: models.Chat{ID: -7}, From: &models.User{ID: 123, IsBot: true}, ReplyMarkup: &kb}
+	if got := d.moderateEditorial(t.Context(), tg, preview, &models.User{ID: 55}, "ed:approve:12:3", ""); got != "Одобрено по расписанию" {
+		t.Errorf("решение: %q", got)
+	}
+	d.manga = 0
+	if got := d.moderateEditorial(t.Context(), tg, preview, &models.User{ID: 55}, "ed:approve:12:3", ""); got != "Выпуск недоступен или уже изменён" {
+		t.Errorf("без канала манги: %q", got)
+	}
+}

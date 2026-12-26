@@ -22,6 +22,7 @@ import (
 
 type digestTransport struct {
 	chat, channel int64
+	manga         int64 // канал манги; 0 — его нет
 	api           *apiclient.Hub
 	cache         *redis.Client
 	log           *slog.Logger
@@ -40,7 +41,11 @@ func attachDigest(rt *botrun.Runtime, app *botrun.App) error {
 	if err != nil || channel > 0 || channel == chat {
 		return errors.New("invalid DIGEST_CHANNEL_ID")
 	}
-	d := digestTransport{chat, channel, rt.API, rt.Redis, rt.Log}
+	manga, err := strconv.ParseInt(config.Get("MANGA_CHANNEL_ID", "0"), 10, 64)
+	if err != nil || manga > 0 || manga == chat || (manga != 0 && manga == channel) {
+		return errors.New("invalid MANGA_CHANNEL_ID")
+	}
+	d := digestTransport{chat, channel, manga, rt.API, rt.Redis, rt.Log}
 	options := app.Options
 	app.Options = func(extra ...bot.Option) []bot.Option {
 		return options(append(extra, bot.WithCallbackQueryDataHandler("morning:", bot.MatchTypePrefix, d.verdict))...)
@@ -65,6 +70,17 @@ func attachDigest(rt *botrun.Runtime, app *botrun.App) error {
 		}
 	})
 	return nil
+}
+
+// Каналы, которые ведёт бот. Очередь, рубрики и модерация у них общие, отличается только адрес, поэтому дальше каждый работает как единственный.
+func (d digestTransport) each() []digestTransport {
+	all := []digestTransport{d}
+	if d.manga < 0 {
+		m := d
+		m.channel, m.manga = d.manga, 0
+		all = append(all, m)
+	}
+	return all
 }
 
 func (d digestTransport) drain(ctx context.Context, tg *bot.Bot) error {

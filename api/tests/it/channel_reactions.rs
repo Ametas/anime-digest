@@ -171,7 +171,9 @@ async fn the_memory_is_visible_and_a_post_can_be_forgotten(db: PgPool) {
     let next = |m: &channel_memory::MascotMemory, who| {
         m.mascots.iter().find(|x| x.mascot == who).unwrap().next
     };
-    let now = channel_memory::overview(&db).await.unwrap();
+    let now = channel_memory::overview(&db, EditorialChannel::Anime)
+        .await
+        .unwrap();
     assert_eq!(
         now.posts.iter().map(|p| p.message_id).collect::<Vec<_>>(),
         [41, 40]
@@ -185,21 +187,32 @@ async fn the_memory_is_visible_and_a_post_can_be_forgotten(db: PgPool) {
     assert!(now.mascots.iter().all(|m| (1..2500).contains(&m.size)));
     let forget = |id, forgotten| channel_memory::forget(&db, "admin", Some(CHANNEL), id, forgotten);
     forget(41, true).await.unwrap();
-    let now = channel_memory::overview(&db).await.unwrap();
+    let now = channel_memory::overview(&db, EditorialChannel::Anime)
+        .await
+        .unwrap();
     assert!(now.posts[0].forgotten);
     assert_eq!(
         (next(&now, Mascot::Rei), next(&now, Mascot::Kai)),
         (Some(40), Some(40))
     );
     forget(41, false).await.unwrap();
-    let now = channel_memory::overview(&db).await.unwrap();
+    let now = channel_memory::overview(&db, EditorialChannel::Anime)
+        .await
+        .unwrap();
     assert_eq!(next(&now, Mascot::Rei), Some(41));
     assert_eq!(forget(99, true).await.unwrap_err().code(), "not_found");
     // удалённого из канала поста нет и в памяти
     channel_posts::remove(&db, "admin", Some(CHANNEL), 41)
         .await
         .unwrap();
-    assert_eq!(channel_memory::overview(&db).await.unwrap().posts.len(), 1);
+    assert_eq!(
+        channel_memory::overview(&db, EditorialChannel::Anime)
+            .await
+            .unwrap()
+            .posts
+            .len(),
+        1
+    );
 }
 
 /// У дайджеста реакция переживает правку расписания.

@@ -19,7 +19,7 @@ const STEP: chrono::Duration = chrono::Duration::minutes(5);
 pub async fn run(
     db: PgPool,
     llm: Llm,
-    channel: Option<i64>,
+    channels: Channels,
     site: Option<String>,
     research: Research,
 ) {
@@ -31,7 +31,7 @@ pub async fn run(
             db.clone(),
             llm.clone(),
             Kit::new(site),
-            channel,
+            channels,
             QUEUE,
             refresh,
             prepare
@@ -40,7 +40,7 @@ pub async fn run(
             db,
             llm,
             stock,
-            channel,
+            channels,
             QUEUE,
             async |_, _, now| Ok(now + STEP),
             restock
@@ -61,7 +61,7 @@ async fn restock(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
 
 pub async fn refresh(
     db: &PgPool,
-    channel: Option<i64>,
+    channels: Channels,
     now: DateTime<Utc>,
 ) -> anyhow::Result<DateTime<Utc>> {
     let local = now + chrono::Duration::hours(3);
@@ -69,7 +69,7 @@ pub async fn refresh(
     let mut tx = db.begin().await?;
     recovery::overdue(&mut tx, now).await?;
     recovery::expire(&mut tx, day).await?;
-    if let Some(ch) = channel {
+    if channels.anime.or(channels.manga).is_some() {
         let minute = i16::try_from(local.hour() * 60 + local.minute())?;
         let times: std::collections::HashMap<EditorialRubric, i16> =
             sqlx::query_as::<_, (EditorialRubric, i16)>(
@@ -81,7 +81,7 @@ pub async fn refresh(
             .into_iter()
             .collect();
         for &rubric in EditorialRubric::ALL {
-            let Some(&end) = times.get(&rubric) else {
+            let (Some(&end), Some(ch)) = (times.get(&rubric), channels.of(rubric.channel())) else {
                 continue;
             };
             if minute >= end {
@@ -357,7 +357,7 @@ pub async fn prepare_one(
     if job.rubric.talkative()
         && let Ok(author) = job.mascot()
     {
-        job.echo = channel_memory::echo(db, author, job.day).await?;
+        job.echo = channel_memory::echo(db, author, job.day, job.rubric.channel()).await?;
     }
     if let Ok(author) = job.mascot() {
         job.pose = channel_pose::pick(db, author, Issue::Edition(job.id, job.rubric)).await?;

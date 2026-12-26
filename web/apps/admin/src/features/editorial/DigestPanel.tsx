@@ -61,7 +61,7 @@ function TodayPanel({ data }: { data: DigestStatus }) {
 
 function SettingsPanel({ data, onSchedule }: { data: DigestStatus; onSchedule: () => void }) {
   const { t } = useTranslation('admin');
-  const schedule = useSchedule();
+  const schedule = useSchedule('anime');
   const at = toClock(data.publish_minute);
   return (
     <Panel title={t('digest.settings')} flow>

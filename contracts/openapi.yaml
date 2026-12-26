@@ -1386,6 +1386,12 @@ paths:
       tags:
       - admin
       operationId: admin_mascot_memory
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       responses:
         '200':
           content:
@@ -1403,6 +1409,12 @@ paths:
       tags:
       - admin
       operationId: admin_mascot_forget
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       requestBody:
         content:
           application/json:
@@ -1536,6 +1548,12 @@ paths:
       tags:
       - admin
       operationId: admin_channel_schedule
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       responses:
         '200':
           content:
@@ -1553,6 +1571,12 @@ paths:
       tags:
       - admin
       operationId: admin_save_channel_schedule
+      parameters:
+      - name: channel
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/EditorialChannel'
       requestBody:
         content:
           application/json:
@@ -10278,6 +10302,11 @@ components:
       properties:
         accepted:
           type: boolean
+    EditorialChannel:
+      type: string
+      enum:
+      - anime
+      - manga
     EditorialFact:
       type: object
       required:
@@ -10324,6 +10353,9 @@ components:
           type:
           - string
           - 'null'
+        channel:
+          $ref: '#/components/schemas/EditorialChannel'
+          description: В какой канал.
         headline:
           type: string
         section:
@@ -10523,6 +10555,11 @@ components:
       - details
       - focus
       - hidden
+      - manga_after
+      - manga_chapters
+      - manga_hidden
+      - manga_note
+      - manga_weekend
       - microscope
       - news
       - note
@@ -15092,12 +15129,14 @@ components:
     SchedulePlan:
       type: object
       required:
-      - digest
       - reactions
       - rubrics
       properties:
         digest:
-          $ref: '#/components/schemas/DigestPlan'
+          oneOf:
+          - $ref: '#/components/schemas/DigestPlan'
+            description: Утренний выпуск; пусто — в этом канале его нет.
+          - type: 'null'
         paused_until:
           type:
           - string

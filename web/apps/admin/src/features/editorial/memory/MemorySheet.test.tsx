@@ -18,7 +18,7 @@ const memory: MascotMemory = {
 
 it('видно, что получит каждый маскот, а лишний пост можно забыть', async () => {
   const calls = stubApi((c) => ({ body: c.method === 'POST' ? { ...memory, posts: [{ ...memory.posts[0], forgotten: true }] } : memory }));
-  await renderApp(<MemorySheet open onOpenChange={() => {}} />);
+  await renderApp(<MemorySheet channel="anime" open onOpenChange={() => {}} />);
   const aya = within(await screen.findByRole('listitem', { name: 'Ая' }));
   expect(aya.getByText('+740 знаков к запросу')).toBeInTheDocument();
   expect(aya.getByText('Может ответить на пост: Кай, «Новости».')).toBeInTheDocument();

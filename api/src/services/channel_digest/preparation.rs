@@ -154,7 +154,13 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         .bind(pose)
         .execute(db)
         .await?;
-    let echo = channel_memory::echo(db, author, day).await?;
+    let echo = channel_memory::echo(
+        db,
+        author,
+        day,
+        crate::services::editorial::EditorialChannel::Anime,
+    )
+    .await?;
     let model = editorial::model(db, llm).await?;
     let speak = async {
         match &model {

@@ -82,6 +82,9 @@ pub struct Lines {
     pub weekend: [&'static str; 2],
     pub hidden: [&'static str; 2],
     pub focus: [&'static str; 2],
+    /// Канал манги: вышедшие главы и продолжение после сезона.
+    pub chapters: [&'static str; 2],
+    pub read_on: [&'static str; 2],
 }
 
 impl Character {
