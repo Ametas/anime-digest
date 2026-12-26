@@ -21,6 +21,9 @@
   /* откуда выезжает: на широком экране — короткий сдвиг, на телефоне шторка проходит весь путь */
   --away: 56px;
   --away-opacity: 0;
+
+  /* сколько места справа сверху занимают плавающие кнопки: на столько отступает содержимое hero */
+  --sheet-corner: 3.5rem;
 }
 
 /* запас за правым краем: пружина уводит шторку влево на несколько пикселей, и без него открылась бы щель */
@@ -35,6 +38,8 @@
 
 .overlay[data-state='closed'] { animation: fadeOut var(--dur) var(--out) forwards; }
 
+.content[data-back] { --sheet-corner: 6.5rem; }
+
 /* вариант hero: поля у прокручиваемой области (полоса прокрутки у края), кнопка закрытия плавает над обложкой */
 .hero { padding: 0; }
 
@@ -44,13 +49,16 @@
 
 .closeFloat { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid color-mix(in srgb, var(--on-fill) 35%, transparent); border-radius: var(--r-round); background: color-mix(in srgb, var(--deep) 62%, transparent); backdrop-filter: blur(8px); color: var(--on-fill); cursor: pointer; transition: transform var(--dur-fast) ease; }
 
+/* «назад» стоит слева от «закрыть»: слева сверху на обложке бывают свои кнопки */
+.backFloat { right: 60px; }
+
 .closeFloat:active { transform: scale(0.94); }
 
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 
-.title { font-size: 1.25rem; letter-spacing: -0.04em; }
+.title { flex: 1; min-width: 0; font-size: 1.25rem; letter-spacing: -0.04em; }
 
 .close { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid var(--bd); border-radius: var(--r-round); background: none; color: var(--fg); cursor: pointer; }
 

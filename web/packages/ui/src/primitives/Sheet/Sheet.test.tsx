@@ -30,6 +30,17 @@ describe('Sheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it.each(['plain', 'hero'] as const)('вариант %s: стрелка «назад» есть, только когда есть куда вернуться, и шторку не закрывает', async (variant) => {
+    const props = { open: true, onOpenChange: vi.fn(), title: 'Манга', closeLabel: 'Закрыть', backLabel: 'Назад', variant };
+    const onBack = vi.fn();
+    const { rerender } = render(<Sheet {...props}>тело</Sheet>);
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+    rerender(<Sheet {...props} onBack={onBack}>тело</Sheet>);
+    await userEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(onBack).toHaveBeenCalledOnce();
+    expect(props.onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('при смене размера окна сохраняет содержимое диалога', () => {
     const props = { open: true, onOpenChange: vi.fn(), title: 'Плеер', closeLabel: 'Закрыть' };
     const { rerender } = render(<Sheet {...props} variant="popup" size="cinema">Видео</Sheet>);

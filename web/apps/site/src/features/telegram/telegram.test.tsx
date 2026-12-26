@@ -193,4 +193,21 @@ describe('кнопка «Назад»', () => {
     await act(async () => { sheet.remove(); await Promise.resolve(); });
     expect(app.last('web_app_setup_back_button')).toEqual({ is_visible: false });
   });
+
+  it('в шторку перешли из другой шторки: возвращает к ней, а не закрывает', async () => {
+    const app = telegram();
+    api();
+    window.history.replaceState(null, '', LAUNCH);
+    await startInTelegram();
+    const router = createMemoryRouter([{ path: '*', Component: Screen }], { initialEntries: ['/?title=1', { pathname: '/', search: '?title=2', state: { fromSheet: true } }] });
+    window.history.replaceState({ idx: 1 }, '');
+    render(<RouterProvider router={router} />);
+    const sheet = document.createElement('div');
+    sheet.setAttribute('role', 'dialog');
+    sheet.dataset.state = 'open';
+    document.body.append(sheet);
+    await act(async () => { app.emit('back_button_pressed'); await Promise.resolve(); });
+    expect(router.state.location.search).toBe('?title=1');
+    sheet.remove();
+  });
 });

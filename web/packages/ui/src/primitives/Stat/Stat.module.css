@@ -15,8 +15,9 @@
 .hero .value { font-size: clamp(3.5rem, 2rem + 6vw, 7rem); letter-spacing: -0.07em; }
 
 /* плотная плитка: больше плиток на экране, число меньше */
-.compact { justify-content: flex-start; gap: 6px; padding: 12px 14px; }
+.compact { justify-content: flex-start; gap: 6px; padding: 12px 14px; container-type: inline-size; }
 
-.compact .value { font-size: clamp(1.25rem, 1rem + 0.9vw, 1.6rem); letter-spacing: -0.04em; }
+/* узкой плитке слово вроде «Манхва» не по размеру: шрифт уменьшается вместе с ней */
+.compact .value { font-size: clamp(1rem, 26cqi, clamp(1.25rem, 1rem + 0.9vw, 1.6rem)); letter-spacing: -0.04em; }
 
 .compact .label { font-size: 0.6875rem; letter-spacing: 0.06em; }

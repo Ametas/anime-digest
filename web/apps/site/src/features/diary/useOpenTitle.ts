@@ -1,4 +1,4 @@
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { Media } from '../media/model';
 
 const TITLE = 'title';
@@ -7,6 +7,11 @@ const FRANCHISE = 'franchise';
 const SOURCE = 'src';
 /** Состав франшизы у источника: `?sfr=<источник>:<идентификатор>`. */
 const SOURCE_FRANCHISE = 'sfr';
+
+const SHEETS = [TITLE, FRANCHISE, SOURCE, SOURCE_FRANCHISE];
+
+/** Шторку открыли из другой шторки: прошлая запись истории — она. Пометка лежит в состоянии записи, поэтому переживает перезагрузку. */
+export const cameFromSheet = (state: unknown) => (state as { fromSheet?: boolean } | null)?.fromSheet === true;
 
 export interface SourceRef {
   source: string;
@@ -27,14 +32,19 @@ const parseRef = (raw: string | null): SourceRef | null => {
 /** Какая шторка открыта — хранится в адресе (`?title=`, `?franchise=`, `?src=` или `?sfr=`): шторку можно открыть с любого экрана, «Назад» её закрывает, ссылкой можно поделиться. */
 export function useOpenTitle() {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const open = SHEETS.some((k) => params.has(k));
   const num = (key: string) => { const v = Number(params.get(key)); return Number.isInteger(v) && v > 0 ? v : null; };
   const set = (key: string | null, value?: string) => setParams((prev) => {
     const next = new URLSearchParams(prev);
-    for (const k of [TITLE, FRANCHISE, SOURCE, SOURCE_FRANCHISE]) next.delete(k);
+    for (const k of SHEETS) next.delete(k);
     if (key && value) next.set(key, value);
     return next;
-  });
+  }, { state: key && open ? { fromSheet: true } : null });
   return {
+    /** Вернуться к прошлой шторке; нет её — нет и действия. */
+    back: open && cameFromSheet(state) ? () => void navigate(-1) : undefined,
     titleId: num(TITLE),
     franchiseId: num(FRANCHISE),
     sourceRef: parseRef(params.get(SOURCE)),
