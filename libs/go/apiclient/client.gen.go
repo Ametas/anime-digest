@@ -4297,7 +4297,10 @@ type Profile struct {
 	// ReferralCode Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`.
 	ReferralCode string   `json:"referral_code"`
 	Settings     Settings `json:"settings"`
-	Status       string   `json:"status"`
+
+	// Start Остальное, что нужно первому экрану сайта; есть только при `start=true`.
+	Start  *Start `json:"start,omitempty"`
+	Status string `json:"status"`
 
 	// Timezone Название IANA, например `Europe/Moscow`.
 	Timezone string `json:"timezone"`
@@ -5361,6 +5364,15 @@ type SourceSearchPage struct {
 	// Source Где искали: код источника или `catalog`. С ним запрашивают следующие страницы.
 	Source string       `json:"source"`
 	Status SearchStatus `json:"status"`
+}
+
+// Start То, что сайт спрашивал при каждом открытии отдельными запросами. Каждая часть совпадает с ответом своей ручки.
+type Start struct {
+	Access        *AdminStatus  `json:"access"`
+	Appearance    Appearance    `json:"appearance"`
+	DiarySettings DiarySettings `json:"diary_settings"`
+	Entitlements  Entitlements  `json:"entitlements"`
+	ListView      ListView      `json:"list_view"`
 }
 
 // StartBatch defines model for StartBatch.
@@ -6812,6 +6824,12 @@ type GetSourceTitleParams struct {
 
 // GetSourceTitleParamsMedia defines parameters for GetSourceTitle.
 type GetSourceTitleParamsMedia string
+
+// GetMeParams defines parameters for GetMe.
+type GetMeParams struct {
+	// Start Добавить в ответ всё, что нужно первому экрану сайта (`start`): один запрос вместо шести.
+	Start *bool `form:"start,omitempty" json:"start,omitempty"`
+}
 
 // MyAchievementsParams defines parameters for MyAchievements.
 type MyAchievementsParams struct {
@@ -8613,7 +8631,7 @@ type ClientInterface interface {
 	// GetMe Профиль и общие настройки. Пользователь создаётся при первом обращении.
 	//
 	// Corresponds with GET /v1/me (the `GetMe` operationId).
-	GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PatchMeWithBody Изменить часовой пояс (IANA), язык и имя. Передавать нужно только меняемые поля.
 	//
@@ -9490,6 +9508,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/plans (the `ListPlans` operationId).
 	ListPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicAppearance Внешний вид сайта без входа (то же, что `/v1/site/appearance`): страница входа оформлена так же, как сайт.
+	//
+	// Corresponds with GET /v1/public/appearance (the `GetPublicAppearance` operationId).
+	GetPublicAppearance(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CspReportWithBody Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
 	// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
@@ -12408,8 +12431,8 @@ func (c *Client) TestEvent(ctx context.Context, body TestEventJSONRequestBody, r
 // GetMe Профиль и общие настройки. Пользователь создаётся при первом обращении.
 //
 // Corresponds with GET /v1/me (the `GetMe` operationId).
-func (c *Client) GetMe(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetMeRequest(c.Server)
+func (c *Client) GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMeRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -14656,6 +14679,21 @@ func (c *Client) Ping(ctx context.Context, reqEditors ...RequestEditorFn) (*http
 // Corresponds with GET /v1/plans (the `ListPlans` operationId).
 func (c *Client) ListPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListPlansRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicAppearance Внешний вид сайта без входа (то же, что `/v1/site/appearance`): страница входа оформлена так же, как сайт.
+//
+// Corresponds with GET /v1/public/appearance (the `GetPublicAppearance` operationId).
+func (c *Client) GetPublicAppearance(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicAppearanceRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -20856,7 +20894,7 @@ func NewTestEventRequestWithBody(server string, contentType string, body io.Read
 }
 
 // NewGetMeRequest constructs an http.Request for the GetMe method
-func NewGetMeRequest(server string) (*http.Request, error) {
+func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -20872,6 +20910,33 @@ func NewGetMeRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Start != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "start", *params.Start, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -25468,6 +25533,33 @@ func NewListPlansRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetPublicAppearanceRequest constructs an http.Request for the GetPublicAppearance method
+func NewGetPublicAppearanceRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/appearance"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCspReportRequestWithBody constructs an http.Request for the CspReport method, with any body, and a specified content type
 func NewCspReportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
@@ -27666,7 +27758,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/me (the `GetMe` operationId).
-	GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
+	GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
 
 	// PatchMeWithBodyWithResponse Изменить часовой пояс (IANA), язык и имя. Передавать нужно только меняемые поля.
 	//
@@ -28679,6 +28771,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/plans (the `ListPlans` operationId).
 	ListPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListPlansResponse, error)
+
+	// GetPublicAppearanceWithResponse Внешний вид сайта без входа (то же, что `/v1/site/appearance`): страница входа оформлена так же, как сайт.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/appearance (the `GetPublicAppearance` operationId).
+	GetPublicAppearanceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicAppearanceResponse, error)
 
 	// CspReportWithBodyWithResponse Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
 	// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
@@ -41045,6 +41144,54 @@ func (r ListPlansResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicAppearanceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Appearance
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicAppearanceResponse) GetJSON200() *Appearance {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicAppearanceResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicAppearanceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicAppearanceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicAppearanceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicAppearanceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CspReportResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -44546,8 +44693,8 @@ func (c *ClientWithResponses) TestEventWithResponse(ctx context.Context, body Te
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/me (the `GetMe` operationId).
-func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetMeResponse, error) {
-	rsp, err := c.GetMe(ctx, reqEditors...)
+func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error) {
+	rsp, err := c.GetMe(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -46386,6 +46533,19 @@ func (c *ClientWithResponses) ListPlansWithResponse(ctx context.Context, reqEdit
 		return nil, err
 	}
 	return ParseListPlansResponse(rsp)
+}
+
+// GetPublicAppearanceWithResponse Внешний вид сайта без входа (то же, что `/v1/site/appearance`): страница входа оформлена так же, как сайт.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/appearance (the `GetPublicAppearance` operationId).
+func (c *ClientWithResponses) GetPublicAppearanceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicAppearanceResponse, error) {
+	rsp, err := c.GetPublicAppearance(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicAppearanceResponse(rsp)
 }
 
 // CspReportWithBodyWithResponse Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
@@ -55563,6 +55723,39 @@ func ParseListPlansResponse(rsp *http.Response) (*ListPlansResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicAppearanceResponse parses an HTTP response from a GetPublicAppearanceWithResponse call
+func ParseGetPublicAppearanceResponse(rsp *http.Response) (*GetPublicAppearanceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicAppearanceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Appearance
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

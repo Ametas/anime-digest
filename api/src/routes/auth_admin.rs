@@ -14,12 +14,11 @@ use axum::{
     http::{HeaderMap, Method, StatusCode},
     response::{AppendHeaders, IntoResponse, Response},
 };
-use serde::Serialize;
-use utoipa::ToSchema;
 
 use super::auth::no_content;
 use crate::{
     auth::{
+        AdminStatus,
         session::{ADMIN_ABSOLUTE_TTL_SECS, Session},
         web::{self, ADMIN_COOKIE, SESSION_COOKIE},
     },
@@ -45,21 +44,30 @@ fn moderation_token(state: &AppState) -> Result<&str, ApiError> {
         .ok_or_else(not_found)
 }
 
+fn admin_key(state: &AppState, telegram_id: i64) -> String {
+    format!("{}admin:is:{telegram_id}", state.config.rate.prefix)
+}
+
+/// Недавний ответ «администратор ли человек» из Redis; `None` — его нет, спросить можно только Telegram.
+async fn known_admin(state: &AppState, telegram_id: i64) -> Option<bool> {
+    let cached: Option<String> = redis::cmd("GET")
+        .arg(admin_key(state, telegram_id))
+        .query_async(&mut state.redis.clone())
+        .await
+        .ok()?;
+    cached.map(|v| v == "1")
+}
+
 /// Администратор ли человек: `getChatMember` с кешем в Redis. `fresh` пропускает кеш (при повышении сессии проверка всегда свежая).
 pub(super) async fn is_admin(state: &AppState, telegram_id: i64, fresh: bool) -> bool {
     let Ok(token) = moderation_token(state) else {
         return false;
     };
-    let key = format!("{}admin:is:{telegram_id}", state.config.rate.prefix);
-    let mut redis = state.redis.clone();
-    if !fresh
-        && let Ok(Some(cached)) = redis::cmd("GET")
-            .arg(&key)
-            .query_async::<Option<String>>(&mut redis)
-            .await
-    {
-        return cached == "1";
+    if !fresh && let Some(known) = known_admin(state, telegram_id).await {
+        return known;
     }
+    let key = admin_key(state, telegram_id);
+    let mut redis = state.redis.clone();
     let admin = is_moderation_admin(state, token, telegram_id).await;
     let _ = redis::cmd("SET")
         .arg(&key)
@@ -117,15 +125,6 @@ pub(super) async fn open_admin_session(
         .into_response())
 }
 
-/// Состояние админского доступа у вошедшего на сайт администратора.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct AdminStatus {
-    /// Сколько passkey зарегистрировано: с ключами сайт предлагает второй способ входа (passkey) рядом с подтверждением сессией.
-    pub passkeys: i64,
-    /// Уже есть действующая админская сессия.
-    pub elevated: bool,
-}
-
 /// Что нужно сайту, чтобы показать вход в админку. Не администратору (и не вошедшему) — 404.
 #[utoipa::path(
     get,
@@ -143,16 +142,41 @@ pub async fn status(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     let admin = site_admin(&state, &headers, false).await?;
-    let passkeys = super::passkey::count(&state, admin.telegram_id).await?;
-    let elevated = match web::cookie_value(&headers, ADMIN_COOKIE) {
+    Ok((
+        AppendHeaders([(axum::http::header::CACHE_CONTROL, "no-store")]),
+        Json(admin_state(&state, &headers, admin.telegram_id).await?),
+    )
+        .into_response())
+}
+
+async fn admin_state(
+    state: &AppState,
+    headers: &HeaderMap,
+    telegram_id: i64,
+) -> Result<AdminStatus, ApiError> {
+    let passkeys = super::passkey::count(state, telegram_id).await?;
+    let elevated = match web::cookie_value(headers, ADMIN_COOKIE) {
         Some(token) => state.admin_sessions().peek(token).await?.is_some(),
         None => false,
     };
-    Ok((
-        AppendHeaders([(axum::http::header::CACHE_CONTROL, "no-store")]),
-        Json(AdminStatus { passkeys, elevated }),
-    )
-        .into_response())
+    Ok(AdminStatus { passkeys, elevated })
+}
+
+/// Состояние доступа для первого ответа сайту, без похода в Telegram: он может отвечать секунды, а профиля ждёт весь экран. Внешний `None` — ответа под
+/// рукой нет (сайт спросит `status` отдельно), внутренний — точно не администратор.
+pub(super) async fn status_at_hand(
+    state: &AppState,
+    headers: &HeaderMap,
+    telegram_id: i64,
+) -> Result<Option<Option<AdminStatus>>, ApiError> {
+    if moderation_token(state).is_err() {
+        return Ok(Some(None));
+    }
+    Ok(match known_admin(state, telegram_id).await {
+        None => None,
+        Some(false) => Some(None),
+        Some(true) => Some(Some(admin_state(state, headers, telegram_id).await?)),
+    })
 }
 
 /// Повышение сессии подтверждением сайтовой сессии администратора. Альтернатива входу по passkey: наличие ключей этот способ не закрывает.

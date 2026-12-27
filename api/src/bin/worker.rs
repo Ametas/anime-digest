@@ -6,7 +6,6 @@ use std::{path::Path, time::Duration};
 
 use anime_api::jobs::{self, HEARTBEAT, WorkerConfig};
 use anyhow::{Context, Result};
-use sqlx::postgres::PgPoolOptions;
 use tokio::sync::watch;
 
 #[tokio::main]
@@ -17,12 +16,7 @@ async fn main() -> Result<()> {
 
     anime_api::init_tracing();
     let config = WorkerConfig::from_env()?;
-    let db = PgPoolOptions::new()
-        .max_connections(5)
-        .acquire_timeout(Duration::from_secs(10))
-        .connect(&config.database_url)
-        .await
-        .context("connect to postgres")?;
+    let db = anime_api::db::connect(&config.database_url, 5).await?;
     let redis_client = redis::Client::open(config.redis_url.as_str()).context("parse REDIS_URL")?;
     let redis = redis::aio::ConnectionManager::new(redis_client)
         .await

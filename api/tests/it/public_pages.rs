@@ -166,6 +166,15 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
         "{plans}"
     );
 
+    // вид сайта для страницы входа: тот же выбор администратора
+    let (status, _, body) = get(&app, "/v1/public/appearance", "198.51.100.1").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let look: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(
+        (&look["holiday"], &look["fx"]),
+        (&"auto".into(), &true.into())
+    );
+
     // источники данных: только включённые, с адресом
     let (status, _, body) = get(&app, "/v1/public/sources", "198.51.100.1").await;
     assert_eq!(status, StatusCode::OK, "{body}");

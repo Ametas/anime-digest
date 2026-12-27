@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..');
-const allowed = readFileSync(join(web, '../deploy/Caddyfile'), 'utf8').match(/@public path ([^\n]*)/)[1].trim().split(/\s+/);
+const caddyfile = readFileSync(join(web, '../deploy/Caddyfile'), 'utf8');
+const allowed = caddyfile.match(/@public path ([^\n]*)/)[1].trim().split(/\s+/);
 
 const passes = (path) => allowed.some((rule) => (rule.endsWith('*') ? path.startsWith(rule.slice(0, -1)) : path === rule));
 
@@ -36,4 +37,12 @@ test('каждый адрес API, к которому обращается са
   assert.ok(found.size > 40, `нашлось только ${found.size} адресов: формат вызовов изменился, обновите тест`);
   const lost = [...found].filter(([path]) => !passes(path));
   assert.deepEqual(lost, [], 'добавьте адрес в `@public path` в deploy/Caddyfile');
+});
+
+test('файлы сборки хранятся год, а отсутствующий файл не хранится', () => {
+  // порядок строк важен только внутри `route`: вне его Caddy ставит общий заголовок последним, и он перебивает «хранить год»
+  const block = caddyfile.match(/handle @assets \{\s*route \{([\s\S]*?)\n\t\t\}/)?.[1] ?? '';
+  const [none, year] = [block.indexOf('header Cache-Control "no-store"'), block.indexOf('header @asset_exists Cache-Control "public, max-age=31536000, immutable"')];
+  assert.ok(none >= 0 && year > none, block);
+  assert.doesNotMatch(block, /try_files/, 'вместо отсутствующего скрипта ушла бы оболочка сайта');
 });

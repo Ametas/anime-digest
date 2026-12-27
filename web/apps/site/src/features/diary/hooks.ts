@@ -4,6 +4,7 @@ import { keepPreviousData, type InfiniteData, type QueryClient, type QueryFilter
 import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxProgress, maxVolumes, type Status } from './model';
 import { type Media, mediaQuery } from '../media/model';
 import { haptic } from '../telegram';
+import { START_KEYS } from '../../startKeys';
 
 const KEY = ['diary'] as const;
 
@@ -29,8 +30,8 @@ const PAGE_SIZE = 20;
 /** Вид списка, который помнит API: бот и сайт открывают дневник в том виде, в каком его оставили. */
 export function useListView() {
   return useQuery({
-    queryKey: [...KEY, 'list-view'],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/list-view')).data!,
+    queryKey: START_KEYS.listView,
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/diary/list-view', { signal })).data!,
     staleTime: Infinity,
   });
 }
@@ -42,10 +43,10 @@ export function useSaveListView() {
     mutationKey: [...KEY, 'save-view'],
     scope: { id: 'diary-list-view' },
     mutationFn: async (view: ListView) => (await createSiteClient().PUT('/v1/me/diary/list-view', { body: view })).data!,
-    onMutate: (view) => queryClient.setQueryData([...KEY, 'list-view'], view),
+    onMutate: (view) => queryClient.setQueryData(START_KEYS.listView, view),
     onError: () => {
       if (queryClient.isMutating({ mutationKey: [...KEY, 'save-view'] }) === 1) {
-        return queryClient.invalidateQueries({ queryKey: [...KEY, 'list-view'] });
+        return queryClient.invalidateQueries({ queryKey: START_KEYS.listView });
       }
     },
   });
@@ -137,8 +138,8 @@ export function useOnHold() {
 /** Настройки дневника; сайту нужна «по франшизам». Остальные поля при сохранении уходят как есть. */
 export function useDiarySettings() {
   return useQuery({
-    queryKey: [...KEY, 'settings'],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/diary/settings')).data!,
+    queryKey: START_KEYS.diarySettings,
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/diary/settings', { signal })).data!,
   });
 }
 

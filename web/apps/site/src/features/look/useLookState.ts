@@ -17,9 +17,9 @@ export interface LookState {
 }
 
 /** Итоговый вид: личный выбор с устройства поверх выбора администратора из API и поверх даты. Единственное место, где эти источники сводятся. */
-export function useLookState(now: Date = new Date()): LookState {
+export function useLookState({ guest = false, now = new Date() }: { /** Страница входа: сессии нет. */ guest?: boolean; now?: Date } = {}): LookState {
   const prefs = usePrefs();
-  const admin = useAppearance().data;
+  const admin = useAppearance(guest).data;
   const reducedMotion = prefersReducedMotion();
   return {
     look: prefs.look,

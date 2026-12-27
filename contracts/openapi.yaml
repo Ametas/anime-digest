@@ -4071,6 +4071,13 @@ paths:
       - me
       summary: Профиль и общие настройки. Пользователь создаётся при первом обращении.
       operationId: get_me
+      parameters:
+      - name: start
+        in: query
+        description: 'Добавить в ответ всё, что нужно первому экрану сайта (`start`): один запрос вместо шести.'
+        required: false
+        schema:
+          type: boolean
       responses:
         '200':
           content:
@@ -7592,6 +7599,23 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/public/appearance:
+    get:
+      tags:
+      - public
+      summary: 'Внешний вид сайта без входа (то же, что `/v1/site/appearance`): страница входа оформлена так же, как сайт.'
+      operationId: get_public_appearance
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appearance'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/public/csp-report:
     post:
       tags:
@@ -13971,6 +13995,9 @@ components:
           description: 'Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`.'
         settings:
           $ref: '#/components/schemas/Settings'
+        start:
+          $ref: '#/components/schemas/Start'
+          description: Остальное, что нужно первому экрану сайта; есть только при `start=true`.
         status:
           type: string
         timezone:
@@ -16032,6 +16059,28 @@ components:
           description: 'Где искали: код источника или `catalog`. С ним запрашивают следующие страницы.'
         status:
           $ref: '#/components/schemas/SearchStatus'
+    Start:
+      type: object
+      description: То, что сайт спрашивал при каждом открытии отдельными запросами. Каждая часть совпадает с ответом своей ручки.
+      required:
+      - entitlements
+      - appearance
+      - diary_settings
+      - list_view
+      properties:
+        access:
+          oneOf:
+          - $ref: '#/components/schemas/AdminStatus'
+            description: 'Вход в админку: `null` — не администратор. Поля нет — ответа под рукой не было, его даёт `GET /v1/auth/access/status`.'
+          - type: 'null'
+        appearance:
+          $ref: '#/components/schemas/Appearance'
+        diary_settings:
+          $ref: '#/components/schemas/DiarySettings'
+        entitlements:
+          $ref: '#/components/schemas/Entitlements'
+        list_view:
+          $ref: '#/components/schemas/ListView'
     StartBatch:
       type: object
       required:

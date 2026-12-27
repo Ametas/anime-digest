@@ -5,8 +5,16 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::events::{self, topic};
-use crate::{auth::AuthContext, error::ApiError};
+use super::{
+    diary::{list_view::ListView, settings::DiarySettings},
+    entitlements::Entitlements,
+    events::{self, topic},
+    site::Appearance,
+};
+use crate::{
+    auth::{AdminStatus, AuthContext},
+    error::ApiError,
+};
 
 /// Заблокированному пользователю любой пользовательский запрос отвечает отказом (единственное место правила: боты и сайт).
 pub(crate) fn refuse_blocked(status: &str) -> Result<(), ApiError> {
@@ -74,6 +82,23 @@ pub struct Profile {
     pub created_at: DateTime<Utc>,
     pub settings: Settings,
     pub features: Features,
+    /// Остальное, что нужно первому экрану сайта; есть только при `start=true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub start: Option<Box<Start>>,
+}
+
+/// То, что сайт спрашивал при каждом открытии отдельными запросами. Каждая часть совпадает с ответом своей ручки.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Start {
+    pub entitlements: Entitlements,
+    pub appearance: Appearance,
+    pub diary_settings: DiarySettings,
+    pub list_view: ListView,
+    /// Вход в админку: `null` — не администратор. Поля нет — ответа под рукой не было, его даёт `GET /v1/auth/access/status`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(value_type = Option<AdminStatus>, required = false)]
+    pub access: Option<Option<AdminStatus>>,
 }
 
 pub async fn profile(db: &PgPool, user_id: i64) -> Result<Profile, ApiError> {
@@ -116,6 +141,7 @@ pub async fn profile(db: &PgPool, user_id: i64) -> Result<Profile, ApiError> {
             quiet_to: r.10,
         },
         features: Features::default(),
+        start: None,
     })
 }
 

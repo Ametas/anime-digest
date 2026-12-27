@@ -8,6 +8,9 @@ export const REPORT_MS = 60_000;
 /** Без движения дольше этого человек, скорее всего, отошёл: время не считаем. */
 const IDLE_MS = 60_000;
 
+/** Страница тайтла без слова в адресе (`/anime/7`) сразу меняет его на полный (`/anime/7-steins-gate`): это одно посещение, а не два. */
+const pageOf = (path: string) => path.replace(/^(\/(?:anime|manga)\/\d+)-[^/]*$/, '$1');
+
 /**
  * Считает, сколько страницу действительно смотрят: окно видно и человек что-то делал в последнюю минуту. Отчёт уходит на каждый переход, раз в минуту
  * и при уходе. Не знает ни про React, ни про браузер: время и отправку получает снаружи.
@@ -38,7 +41,10 @@ export function createTracker(send: (events: VisitEvent[]) => void, now: () => n
 
   return {
     open(next: string) {
-      if (next === path) return;
+      if (path !== null && pageOf(next) === pageOf(path)) {
+        path = next;
+        return;
+      }
       const events = time();
       path = next;
       spent = 0;

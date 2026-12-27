@@ -1,6 +1,7 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { getPasskey, isPasskeySupported } from '@anime-hub/shell';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { START_KEYS, WITH_PROFILE } from '../../startKeys';
 
 /** Куда ведёт открытая админская сессия: админка живёт на этом же хосте под своим путём. */
 export const ADMIN_PAGE = '/admin/';
@@ -11,10 +12,10 @@ export const ADMIN_PAGE = '/admin/';
  */
 export function useAccessStatus() {
   return useQuery({
-    queryKey: ['access', 'status'],
-    queryFn: async () => {
+    queryKey: START_KEYS.access,
+    queryFn: async ({ signal }) => {
       try {
-        const { data } = await createSiteClient().GET('/v1/auth/access/status');
+        const { data } = await createSiteClient().GET('/v1/auth/access/status', { signal });
         return data ?? null;
       } catch (error) {
         if (error instanceof ApiError && error.status === 404) return null;
@@ -23,7 +24,7 @@ export function useAccessStatus() {
     },
     staleTime: 5 * 60_000,
     retry: false,
-    refetchOnWindowFocus: false,
+    ...WITH_PROFILE,
   });
 }
 

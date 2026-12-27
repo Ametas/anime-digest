@@ -17,7 +17,7 @@ describe('страница входа сайта', () => {
       const path = new URL((input as Request).url).pathname.replace('/api', '');
       paths.push(path);
       const ok = (b: unknown) => new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });
-      if (path === '/v1/site/appearance') return ok({ holiday: 'auto', season: 'auto', fx: true, updated_at: '2026-12-01T00:00:00Z' });
+      if (path === '/v1/public/appearance') return ok({ holiday: 'auto', season: 'auto', fx: true, updated_at: '2026-12-01T00:00:00Z' });
       return new Response('{}', { status: 401, headers: { 'content-type': 'application/problem+json' } });
     });
     const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
@@ -32,7 +32,7 @@ describe('страница входа сайта', () => {
     expect(screen.getByRole('heading', { level: 3, name: 'Вход через Telegram' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
     expect(container.querySelector('script')).toBeNull();
-    await vi.waitFor(() => expect(paths).toContain('/v1/site/appearance'));
+    await vi.waitFor(() => expect(paths).toContain('/v1/public/appearance'));
     expect(paths).not.toContain('/v1/me/entitlements');
   });
 });

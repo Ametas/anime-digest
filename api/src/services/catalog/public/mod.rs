@@ -223,6 +223,15 @@ pub fn sources_json(state: &AppState) -> Result<Arc<str>, ApiError> {
 }
 
 /// Тарифы витрины для гостя (JSON `[PlanInfo]`): цены и значения фич из базы, как у `/v1/plans`.
+pub async fn appearance_json(state: &AppState) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or("appearance".into(), async {
+            json(&crate::services::site::get(&state.db).await?)
+        })
+        .await
+}
+
 pub async fn plans_json(state: &AppState) -> Result<Arc<str>, ApiError> {
     state
         .public_cache

@@ -182,6 +182,10 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   edge_status() { proxy_status 80 "$1" "${2:-}"; }
   check "/: отдаётся приложение сайта" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/ | grep -q 'id=\"root\"'"
   expect_status "/login.html: страница возврата из Telegram отдаётся" 200 "$(edge_status /login.html)"
+  asset=$(docker compose exec -T proxy sh -c 'cd /srv/site && ls assets/main-*.js | head -1' | tr -d '\r')
+  check "/assets/*: браузер хранит год" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/$asset 2>&1 | grep -i cache-control | grep -q immutable"
+  check "/assets/*: сжаты заранее (Brotli)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null --header 'Accept-Encoding: br' http://127.0.0.1:80/$asset 2>&1 | grep -i content-encoding | grep -q br"
+  expect_status "/assets/*: нет файла — 404, а не оболочка сайта" 404 "$(edge_status /assets/none.js)"
   check "/login.html: политика приложения, без скрипта Telegram" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q \"script-src 'self';\""
   check_not "/login.html: в CSP нет telegram.org (вход редиректом, а не виджетом)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/login.html 2>&1 | grep -i content-security-policy | grep -q telegram.org"
   check "/: COOP same-origin (всплывающих окон нет)" sh -c "docker compose exec -T proxy wget -S -q -O /dev/null http://127.0.0.1:80/ 2>&1 | grep -qi 'cross-origin-opener-policy: same-origin$'"

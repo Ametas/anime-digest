@@ -195,15 +195,33 @@
 			@admin_entry path /admin/embed.js /admin/admin.css
 			header @admin_entry Cache-Control "private, no-cache"
 			root * /srv
-			file_server
+			file_server {
+				precompressed br
+			}
+		}
+	}
+
+	# Файлы сборки: имя меняется вместе с содержимым, поэтому браузер хранит их год и не переспрашивает. `route` держит порядок как написано: раньше
+	# общий `no-cache` применялся последним, и каждое открытие страницы сверяло с сервером все полсотни файлов. Нет файла (вкладка во время
+	# выкладки) — 404 без хранения, а не оболочка сайта: её под именем скрипта браузер запомнил бы на год.
+	@assets path /assets/*
+	handle @assets {
+		route {
+			header Cache-Control "no-store"
+			import app_csp
+			root * /srv/site
+			@asset_exists file {path}
+			header @asset_exists Cache-Control "public, max-age=31536000, immutable"
+			# рядом лежат сжатые заранее `.br` (`web/scripts/precompress.mjs`); нет или браузер не понимает — сжимает `encode`
+			file_server {
+				precompressed br
+			}
 		}
 	}
 
 	# Приложение (SPA): файлы или index.html для клиентских маршрутов.
 	handle {
 		import app_csp
-		@assets path /assets/*
-		header @assets Cache-Control "public, max-age=31536000, immutable"
 		header Cache-Control "no-cache"
 		root * /srv/site
 		try_files {path} /index.html
