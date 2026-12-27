@@ -41,7 +41,7 @@ const MAX_NOTE_CHARS: usize = 500;
 
 /// Следующее состояние очереди по действию модератора.
 ///
-/// `action`: `approve`, `publish`, `reject`, `author`, `rewrite`, `reselect`; у теста решать нечего, можно только сменить кадры (`reframe`).
+/// `action`: `approve`, `publish`, `reject`, `author`, `rewrite`, `reselect`, `reframe`; у теста решать нечего, можно только сменить кадры (`reframe`).
 pub fn decision(
     state: EditorialState,
     action: &str,
@@ -59,11 +59,11 @@ pub fn decision(
         (Waiting, "approve") => Some(Approved),
         (Waiting, "publish") => Some(PublishReady),
         (Waiting, "reject") => Some(Rejected),
-        (Waiting, "author" | "rewrite" | "reselect") => Some(Queued),
+        (Waiting, "author" | "rewrite" | "reselect" | "reframe") => Some(Queued),
         // Одобренный набор: отмена или новая версия аннулируют одобрение, можно опубликовать сразу.
         (Approved, "reject") => Some(Rejected),
         (Approved, "publish") => Some(PublishReady),
-        (Approved, "author" | "rewrite" | "reselect") => Some(Queued),
+        (Approved, "author" | "rewrite" | "reselect" | "reframe") => Some(Queued),
         _ => None,
     }
 }
@@ -147,7 +147,8 @@ mod tests {
         assert_eq!(decision(Tested, "reframe", "", true), Some(Queued));
         assert_eq!(decision(Testing, "reframe", "", true), None);
         assert_eq!(decision(Tested, "publish", "", true), None);
-        assert_eq!(decision(Waiting, "reframe", "", false), None);
+        assert_eq!(decision(Waiting, "reframe", "", false), Some(Queued));
+        assert_eq!(decision(Published, "reframe", "", false), None);
     }
 
     const STATES: [EditorialState; 16] = [

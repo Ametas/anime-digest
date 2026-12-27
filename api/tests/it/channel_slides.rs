@@ -184,7 +184,7 @@ async fn a_weekend_trial_is_a_carousel_and_other_frames_keep_the_text(db: PgPool
 }
 
 #[sqlx::test]
-async fn silent_models_leave_posters_and_the_real_post_has_no_slides(db: PgPool) {
+async fn silent_models_leave_posters(db: PgPool) {
     let s = stand(db).await;
     s.mock
         .on("/v1/chat/completions", vec![Reply::status(400)])
@@ -195,11 +195,76 @@ async fn silent_models_leave_posters_and_the_real_post_has_no_slides(db: PgPool)
     let evidence = post.evidence.unwrap();
     assert!(evidence.contains("4 — постер вместо кадра"), "{evidence}");
     assert!(s.shown().await.is_empty());
-    assert!(send(&s.db, req("testing", post.id, 1, 7)).await);
+}
 
+/// Выпуск идёт с каруселью до самого канала, и с одобрением, и сам: превью есть в обоих случаях. Смена кадров снимает одобрение. «Сразу в канал» —
+/// без превью, поэтому без слайдов.
+#[sqlx::test]
+async fn editions_with_a_preview_carry_slides_to_the_channel(db: PgPool) {
+    let s = stand(db).await;
+    let answer = r#"{"best": [1, 2, 3]}"#;
+    s.mock
+        .on("/v1/chat/completions", vec![openai(answer)])
+        .on("/v1/messages", vec![anthropic(answer)]);
     s.order(false).await;
-    let live = s.prepare().await;
-    assert!(live.slides_base64.is_empty());
-    assert_eq!(live.actions, ["rewrite", "reselect"]);
-    assert!(live.markdown.starts_with("![](tg://photo?id=cover)\n\n**"));
+    let preview = s.prepare().await;
+    assert_eq!(preview.slides_base64.len(), 4);
+    assert_eq!(preview.actions, ["rewrite", "reselect", "reframe"]);
+    let id = preview.id;
+    assert!(send(&s.db, req("reviewing", id, 1, 7)).await);
+    assert!(send(&s.db, req("approve", id, 1, 7)).await);
+    // другие кадры: новая версия снова ждёт решения
+    assert!(send(&s.db, req("reframe", id, 1, 7)).await);
+    assert!(
+        !send(&s.db, req("publish", id, 1, 7)).await,
+        "прежняя версия закрыта"
+    );
+    let again = s.prepare().await;
+    assert_eq!((again.revision, again.markdown), (2, preview.markdown));
+    assert!(send(&s.db, req("reviewing", id, 2, 8)).await);
+    assert!(send(&s.db, req("publish", id, 2, 8)).await);
+    let live = poll(&s.db).await.unwrap();
+    assert_eq!(live.slides_base64, again.slides_base64);
+    assert!(live.markdown.starts_with("<tg-slideshow>") && live.evidence.is_none());
+    assert!(send(&s.db, req("publishing", id, 2, 9)).await);
+    let kept: i64 = sqlx::query_scalar(
+        "select count(*) from hub.editorial_versions where cover is not null or cardinality(slides)>0",
+    )
+    .fetch_one(&s.db)
+    .await
+    .unwrap();
+    assert_eq!(kept, 0, "после отправки картинки не храним");
+    assert!(!send(&s.db, req("reframe", id, 2, 8)).await);
+
+    // выходит сам: слайды те же, но после смены кадров выпуск ждёт человека
+    let again = async |flag: &str| {
+        sqlx::query("truncate hub.editorial_posts cascade")
+            .execute(&s.db)
+            .await
+            .unwrap();
+        s.order(false).await;
+        let mark = format!("update hub.editorial_posts set {flag}=true");
+        sqlx::query(sqlx::AssertSqlSafe(mark))
+            .execute(&s.db)
+            .await
+            .unwrap();
+        s.prepare().await
+    };
+    let auto = again("auto").await;
+    assert!(auto.auto);
+    assert_eq!(auto.slides_base64.len(), 4);
+    assert!(send(&s.db, req("reviewing", auto.id, 1, 10)).await);
+    assert!(send(&s.db, req("reframe", auto.id, 1, 10)).await);
+    let changed = s.prepare().await;
+    assert!(!changed.auto);
+    assert_eq!(changed.slides_base64.len(), 4);
+
+    let forced = again("forced").await;
+    assert!(forced.slides_base64.is_empty());
+    assert!(!forced.actions.contains(&"reframe".to_owned()));
+    assert!(
+        forced
+            .markdown
+            .starts_with("![](tg://photo?id=cover)\n\n**")
+    );
 }

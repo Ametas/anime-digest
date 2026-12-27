@@ -176,7 +176,7 @@ func TestEditorialNoticeGoesToTheRubricTopic(t *testing.T) {
 	}
 }
 
-func TestReselectButtonSurvivesApproval(t *testing.T) {
+func TestExtraButtonsSurviveApproval(t *testing.T) {
 	var edited string
 	d, tg := editorialPair(t, func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -192,14 +192,14 @@ func TestReselectButtonSurvivesApproval(t *testing.T) {
 	for _, reselect := range []bool{true, false} {
 		extra := []string{"rewrite"}
 		if reselect {
-			extra = append(extra, "reselect")
+			extra = append(extra, "reselect", "reframe")
 		}
 		kb := controls(12, 2, false, extra)
 		m := &models.Message{ID: 49, Chat: models.Chat{ID: -7}, From: &models.User{ID: 123, IsBot: true}, ReplyMarkup: &kb}
 		if got := d.moderateEditorial(t.Context(), tg, m, &models.User{ID: 55}, "ed:approve:12:2", ""); got != "Одобрено по расписанию" {
 			t.Fatal(got)
 		}
-		if strings.Contains(edited, "ed:reselect:12:2") != reselect || strings.Contains(edited, "ed:approve") {
+		if strings.Contains(edited, "ed:reselect:12:2") != reselect || strings.Contains(edited, "ed:reframe:12:2") != reselect || strings.Contains(edited, "ed:approve") {
 			t.Errorf("reselect=%v: %s", reselect, edited)
 		}
 	}

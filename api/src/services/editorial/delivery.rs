@@ -299,8 +299,10 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     if r.actor <= 0 || r.message_id <= 0 {
         return Ok(false);
     }
-    let Some((state, by, rubric, test)) = sqlx::query_as::<_, (EditorialState, String, EditorialRubric, bool)>(
-        "select v.state,v.author,p.rubric,p.channel is null
+    let Some((state, by, rubric, test, framed)) = sqlx::query_as::<_, (EditorialState, String, EditorialRubric, bool, bool)>(
+        "select v.state,v.author,p.rubric,p.channel is null,
+        -- у теста слайды стёрты после отправки, но обложка оставлена только ради них
+        v.cover is not null and (p.channel is null or cardinality(v.slides)>0)
         from hub.editorial_versions v join hub.editorial_posts p using(id)
         where v.id=$1 and v.revision=$2 and ((p.channel=$3 and v.preview_id=$4
         and p.day=(now() at time zone 'Europe/Moscow')::date) or (p.channel is null and v.message_id=$4)) for update of v",
@@ -319,6 +321,9 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
             .actions(&snapshot(conn, r.id).await?)
             .contains(&r.action.as_str())
     {
+        return Ok(false);
+    }
+    if r.action == slides::REFRAME && !framed {
         return Ok(false);
     }
     let Some(next) = flow::decision(state, &r.action, &r.note, test) else {
