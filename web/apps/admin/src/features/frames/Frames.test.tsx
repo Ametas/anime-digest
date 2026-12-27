@@ -14,10 +14,12 @@ const result = { model: MODELS[0], done: 20, total: 20, errors: [], picks: 60, g
 
 function api(first: ReturnType<typeof set> | null) {
   let test = first;
+  let pickers: object = { main: MODELS[1], second: MODELS[0], chosen: false };
   return stubApi((c) => {
     if (c.path === '/v1/admin/arena/settings') return { body: { site_model: null, site_guard: null, models: MODELS.map((model) => ({ model, provider: 'cvc', supports_effort: false, effort: null })) } };
     if (c.path === '/v1/admin/arena/frames' && c.method === 'POST') { test = set([frame('11'), frame('12')]); return { status: 201, body: test }; }
-    if (c.path === '/v1/admin/arena/frames') return { body: { test } };
+    if (c.path === '/v1/admin/arena/frames') return { body: { test, pickers } };
+    if (c.path === '/v1/admin/arena/frames/pickers') { pickers = { ...(c.body as object), chosen: true }; return { body: { test, pickers } }; }
     const marked = /marks\/(\w+)$/.exec(c.path)?.[1];
     if (marked) { test = set(test!.titles[0]!.frames.map((f) => (f.id === marked ? { ...f, mark: (c.body as { mark: string | null }).mark } : f))); return { body: test }; }
     if (c.path.endsWith('/ask')) { test = { ...test!, asked: true, models: [result] as never[], titles: [{ title_id: 1, name: 'Врата Штейна', frames: [frame('11', { mark: 'good', picked_by: [MODELS[0]!] }), frame('12', { mark: 'bad', unfit_by: [MODELS[0]!] })] }] }; return { status: 202, body: test }; }
@@ -62,6 +64,19 @@ describe('проверка моделей на кадрах', () => {
     expect(calls.some((c) => c.method === 'POST')).toBe(false);
     await userEvent.click(screen.getByRole('button', { name: 'Точно? Этот набор скроется' }));
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+  });
+
+  it('кто выбирает кадры: сначала по проверке, потом как решил владелец', async () => {
+    const calls = api(set([frame('11')]));
+    await renderApp(<FramesScreen />);
+    const main = await screen.findByRole('combobox', { name: 'Главная модель' });
+    expect(main).toHaveTextContent('Лучшая по проверке: cvc:kimi-k3.2-flash');
+    expect(screen.getByText('Сейчас по итогам проверки')).toBeInTheDocument();
+    await userEvent.click(main);
+    await userEvent.click(await screen.findByRole('option', { name: MODELS[0] }));
+    // вторая не может совпасть с главной
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ main: MODELS[0], second: null }));
+    await vi.waitFor(() => expect(screen.queryByText('Сейчас по итогам проверки')).toBeNull());
   });
 
   it('провайдер не принимает картинки — причина видна', async () => {

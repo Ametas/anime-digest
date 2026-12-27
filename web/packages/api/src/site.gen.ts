@@ -3167,6 +3167,8 @@ export interface components {
             /** Format: int32 */
             revision: number;
             rubric: components["schemas"]["EditorialRubric"];
+            /** @description Слайды карусели после обложки (`slide1`, `slide2`…); пусто — обычный пост. */
+            slides_base64: string[];
             state: components["schemas"]["EditorialState"];
             topic: string;
         };

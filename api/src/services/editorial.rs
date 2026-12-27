@@ -22,6 +22,7 @@ mod research;
 mod rubric;
 mod schedule;
 mod search;
+mod slides;
 mod stories;
 mod thoughts;
 mod titles;

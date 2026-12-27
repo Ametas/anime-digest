@@ -212,6 +212,13 @@ pub(super) fn snapshot(theme: Option<&str>, mut titles: Vec<Title>) -> Option<ru
     })
 }
 
+impl Title {
+    /// Оценка с одним знаком; нуля у источника не бывает, это «оценок нет».
+    pub fn score_text(&self) -> Option<String> {
+        self.score.filter(|s| *s > 0.0).map(|s| format!("{s:.1}"))
+    }
+}
+
 /// Обложка рубрики: заголовок в две строки, постеры тайтлов, подпись под ними и маскот в позе выпуска.
 pub(super) async fn cover(
     bin: &str,

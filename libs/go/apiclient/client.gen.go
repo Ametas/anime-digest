@@ -2738,8 +2738,11 @@ type EditorialTask struct {
 	ReplyTo  *int32          `json:"reply_to"`
 	Revision int32           `json:"revision"`
 	Rubric   EditorialRubric `json:"rubric"`
-	State    EditorialState  `json:"state"`
-	Topic    string          `json:"topic"`
+
+	// SlidesBase64 Слайды карусели после обложки (`slide1`, `slide2`…); пусто — обычный пост.
+	SlidesBase64 []string       `json:"slides_base64"`
+	State        EditorialState `json:"state"`
+	Topic        string         `json:"topic"`
 }
 
 // EditorialTopic defines model for EditorialTopic.
@@ -3124,6 +3127,18 @@ type FrameModelResult struct {
 	Total  int64    `json:"total"`
 }
 
+// FramePickers defines model for FramePickers.
+type FramePickers struct {
+	// Chosen Выбраны владельцем; иначе это лучшие по последней проверке.
+	Chosen bool `json:"chosen"`
+
+	// Main Решает, какой кадр пойдёт на слайд; `null` — выбирать некому, на слайдах будут постеры.
+	Main *string `json:"main"`
+
+	// Second Подтверждает выбор, заменяет главную, если та не ответила, и может снять неподходящий кадр.
+	Second *string `json:"second"`
+}
+
 // FrameTest defines model for FrameTest.
 type FrameTest struct {
 	// Asked Модели уже спрашивали: отметки закрыты.
@@ -3144,7 +3159,9 @@ type FrameTest struct {
 
 // FrameTestState Последний набор кадров.
 type FrameTestState struct {
-	Test *FrameTest `json:"test"`
+	// Pickers Кто выбирает кадры для слайдов канала.
+	Pickers FramePickers `json:"pickers"`
+	Test    *FrameTest   `json:"test"`
 }
 
 // FrameTitle defines model for FrameTitle.
@@ -4603,6 +4620,13 @@ type PutDiarySettings struct {
 // PutFrameMark defines model for PutFrameMark.
 type PutFrameMark struct {
 	Mark *FrameMark `json:"mark"`
+}
+
+// PutFramePickers defines model for PutFramePickers.
+type PutFramePickers struct {
+	// Main `null` возвращает выбор по проверке.
+	Main   *string `json:"main"`
+	Second *string `json:"second"`
 }
 
 // PutFriendSettings defines model for PutFriendSettings.
@@ -7286,6 +7310,9 @@ type LlmConnectionPutJSONRequestBody = PutConnection
 // LlmDigestModelJSONRequestBody defines body for LlmDigestModel for application/json ContentType.
 type LlmDigestModelJSONRequestBody = DigestModel
 
+// PutFramePickersJSONRequestBody defines body for PutFramePickers for application/json ContentType.
+type PutFramePickersJSONRequestBody = PutFramePickers
+
 // AskFrameModelsJSONRequestBody defines body for AskFrameModels for application/json ContentType.
 type AskFrameModelsJSONRequestBody = AskFrameModels
 
@@ -7913,6 +7940,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/admin/arena/frames (the `CreateFrameTest` operationId).
 	CreateFrameTest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFramePickersWithBody Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+	PutFramePickersWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFramePickers Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+	PutFramePickers(ctx context.Context, body PutFramePickersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AskFrameModelsWithBody Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
 	//
@@ -10257,6 +10298,40 @@ func (c *Client) FrameTest(ctx context.Context, reqEditors ...RequestEditorFn) (
 // Corresponds with POST /v1/admin/arena/frames (the `CreateFrameTest` operationId).
 func (c *Client) CreateFrameTest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateFrameTestRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFramePickersWithBody Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+func (c *Client) PutFramePickersWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFramePickersRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFramePickers Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+func (c *Client) PutFramePickers(ctx context.Context, body PutFramePickersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFramePickersRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -16246,6 +16321,46 @@ func NewCreateFrameTestRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewPutFramePickersRequest calls the generic PutFramePickers builder with application/json body
+func NewPutFramePickersRequest(server string, body PutFramePickersJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutFramePickersRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPutFramePickersRequestWithBody constructs an http.Request for the PutFramePickers method, with any body, and a specified content type
+func NewPutFramePickersRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/frames/pickers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -27235,6 +27350,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/arena/frames (the `CreateFrameTest` operationId).
 	CreateFrameTestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateFrameTestResponse, error)
 
+	// PutFramePickersWithBodyWithResponse Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+	PutFramePickersWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFramePickersResponse, error)
+
+	// PutFramePickersWithResponse Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+	PutFramePickersWithResponse(ctx context.Context, body PutFramePickersJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFramePickersResponse, error)
+
 	// AskFrameModelsWithBodyWithResponse Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -30562,6 +30691,61 @@ func (r CreateFrameTestResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateFrameTestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutFramePickersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FrameTestState
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutFramePickersResponse) GetJSON200() *FrameTestState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutFramePickersResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutFramePickersResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r PutFramePickersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutFramePickersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutFramePickersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutFramePickersResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -43593,6 +43777,32 @@ func (c *ClientWithResponses) CreateFrameTestWithResponse(ctx context.Context, r
 	return ParseCreateFrameTestResponse(rsp)
 }
 
+// PutFramePickersWithBodyWithResponse Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+func (c *ClientWithResponses) PutFramePickersWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFramePickersResponse, error) {
+	rsp, err := c.PutFramePickersWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFramePickersResponse(rsp)
+}
+
+// PutFramePickersWithResponse Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/frames/pickers (the `PutFramePickers` operationId).
+func (c *ClientWithResponses) PutFramePickersWithResponse(ctx context.Context, body PutFramePickersJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFramePickersResponse, error) {
+	rsp, err := c.PutFramePickers(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFramePickersResponse(rsp)
+}
+
 // AskFrameModelsWithBodyWithResponse Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -48584,6 +48794,46 @@ func ParseCreateFrameTestResponse(rsp *http.Response) (*CreateFrameTestResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutFramePickersResponse parses an HTTP response from a PutFramePickersWithResponse call
+func ParsePutFramePickersResponse(rsp *http.Response) (*PutFramePickersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutFramePickersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FrameTestState
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

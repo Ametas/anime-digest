@@ -46,7 +46,7 @@ pub async fn edition(
     generate(db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
         .unwrap();
-    assert!(prepare_one(db, &llm, COVER, None).await.unwrap());
+    assert!(prepare_one(db, &llm, COVER, None, None).await.unwrap());
     (poll(db).await.unwrap(), mock)
 }
 

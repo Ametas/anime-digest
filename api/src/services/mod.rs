@@ -51,6 +51,7 @@ pub mod providers;
 pub mod recommend;
 pub mod referrals;
 pub mod schedule;
+mod shots;
 pub mod site;
 pub mod stories;
 pub mod support;

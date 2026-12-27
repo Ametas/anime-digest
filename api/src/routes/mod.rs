@@ -400,6 +400,10 @@ pub fn router(state: AppState) -> Router {
             get(arena_frames::latest).post(arena_frames::create),
         )
         .route(
+            "/admin/arena/frames/pickers",
+            put(arena_frames::put_pickers),
+        )
+        .route(
             "/admin/arena/frames/{id}/marks/{frame}",
             put(arena_frames::mark),
         )

@@ -83,7 +83,7 @@ async fn a_poll_and_its_recap_stay_in_the_manga_channel(db: PgPool) {
         .await
         .unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -131,7 +131,7 @@ async fn a_poll_and_its_recap_stay_in_the_manga_channel(db: PgPool) {
         .await
         .unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -186,7 +186,7 @@ async fn details_read_the_article_about_the_manga(db: PgPool) {
         .await
         .unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, SITE)
+        prepare_one(&db, &llm, crate::common::COVER, SITE, None)
             .await
             .unwrap()
     );
@@ -255,7 +255,7 @@ async fn manga_news_are_collected_apart_from_anime_news(db: PgPool) {
     schedule(&db, "manga_news", "moderated").await;
     refresh(&db, BOTH, at(11)).await.unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, SITE)
+        prepare_one(&db, &llm, crate::common::COVER, SITE, None)
             .await
             .unwrap()
     );

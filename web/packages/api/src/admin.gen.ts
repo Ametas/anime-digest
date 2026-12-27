@@ -245,6 +245,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/frames/pickers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке. */
+        put: operations["put_frame_pickers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/frames/{id}/ask": {
         parameters: {
             query?: never;
@@ -2376,6 +2393,14 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        FramePickers: {
+            /** @description Выбраны владельцем; иначе это лучшие по последней проверке. */
+            chosen: boolean;
+            /** @description Решает, какой кадр пойдёт на слайд; `null` — выбирать некому, на слайдах будут постеры. */
+            main?: string | null;
+            /** @description Подтверждает выбор, заменяет главную, если та не ответила, и может снять неподходящий кадр. */
+            second?: string | null;
+        };
         FrameTest: {
             /** @description Модели уже спрашивали: отметки закрыты. */
             asked: boolean;
@@ -2395,6 +2420,8 @@ export interface components {
         };
         /** @description Последний набор кадров. */
         FrameTestState: {
+            /** @description Кто выбирает кадры для слайдов канала. */
+            pickers: components["schemas"]["FramePickers"];
             test?: components["schemas"]["FrameTest"] | null;
         };
         FrameTitle: {
@@ -3055,6 +3082,11 @@ export interface components {
         };
         PutFrameMark: {
             mark?: components["schemas"]["FrameMark"] | null;
+        };
+        PutFramePickers: {
+            /** @description `null` возвращает выбор по проверке. */
+            main?: string | null;
+            second?: string | null;
         };
         PutRule: {
             /** @description Условие (1..200 символов): видно после получения. */
@@ -4570,6 +4602,47 @@ export interface operations {
             };
             /** @description Источник кадров недоступен или выключен */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_frame_pickers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutFramePickers"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameTestState"];
+                };
+            };
+            /** @description Обе модели одинаковы */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Модель не подключена */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

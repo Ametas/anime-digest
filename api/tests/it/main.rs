@@ -15,6 +15,7 @@ mod channel_poses;
 mod channel_posts;
 mod channel_reactions;
 mod channel_schedule;
+mod channel_slides;
 mod chapters;
 mod common;
 mod csp_reports;

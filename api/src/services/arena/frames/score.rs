@@ -102,12 +102,12 @@ fn of_model(titles: &[StoredTitle], marks: &Marks, answers: &[Answer]) -> FrameM
 
 #[cfg(test)]
 mod tests {
-    use super::super::StoredFrame;
     use super::*;
+    use crate::services::shots::Shot;
 
     #[test]
     fn picks_are_compared_with_the_marks_and_with_each_other() {
-        let frame = |id: &str| StoredFrame {
+        let frame = |id: &str| Shot {
             id: id.into(),
             url: String::new(),
             preview: String::new(),

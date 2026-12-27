@@ -6,6 +6,7 @@ use crate::services::{
     channel_reaction,
     channel_runtime::{self, Kit},
     channel_voice::{self, Ask, Memory},
+    providers::Registry,
 };
 use chrono::Timelike;
 
@@ -25,12 +26,14 @@ pub async fn run(
 ) {
     // Запас тем пополняется отдельно: модель и Википедия отвечают минутами, а выпуск, который ждёт человек, стоять за ними не должен.
     let mut stock = Kit::new(None);
+    let mut editions = Kit::new(site);
+    editions.sources = Some(research.sources().clone());
     stock.research = Some(research);
     tokio::join!(
         channel_runtime::run(
             db.clone(),
             llm.clone(),
-            Kit::new(site),
+            editions,
             channels,
             QUEUE,
             refresh,
@@ -49,7 +52,7 @@ pub async fn run(
 }
 
 async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
-    prepare_one(db, llm, kit.bin, kit.site.as_deref()).await
+    prepare_one(db, llm, kit.bin, kit.site.as_deref(), kit.sources.as_ref()).await
 }
 
 async fn restock(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
@@ -215,6 +218,10 @@ pub(super) struct Job {
     pub reader: Option<String>,
     pub prompt: String,
     pub day: NaiveDate,
+    /// Тест: в канал не выходит.
+    test: bool,
+    /// Текст уже готов, собрать надо только слайды («Другие кадры»).
+    written: bool,
     /// Пост коллеги, на который автор может ответить.
     #[sqlx(skip)]
     pub echo: Option<Echo>,
@@ -330,11 +337,31 @@ impl Job {
     }
 }
 
+/// Слайды, если они рубрике нужны; сбой оставляет пост с одной обложкой.
+async fn slides_of(
+    db: &PgPool,
+    llm: &Llm,
+    bin: &str,
+    sources: Option<&Registry>,
+    job: &Job,
+) -> slides::Slides {
+    let Some(sources) = sources.filter(|_| slides::wanted(job.rubric, job.test)) else {
+        return slides::Slides::default();
+    };
+    slides::make(db, llm, bin, sources, job)
+        .await
+        .unwrap_or_else(|err| {
+            tracing::error!(id=job.id,error=%err,"channel slides failed");
+            slides::Slides::default()
+        })
+}
+
 pub async fn prepare_one(
     db: &PgPool,
     llm: &Llm,
     bin: &str,
     site: Option<&str>,
+    sources: Option<&Registry>,
 ) -> anyhow::Result<bool> {
     let codes = EditorialRubric::codes();
     let selected = sqlx::query_as::<_, Job>(
@@ -344,7 +371,7 @@ pub async fn prepare_one(
         and (state='queued'
         or (state='preparing' and started_at<now()-interval '8 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
-        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,
+        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,p.channel is null as test,v.markdown<>'' as written,
         (select r.reader from hub.editorial_rubrics r where r.code=p.rubric) as reader,
         (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous,
         (select c.caption from hub.editorial_versions c join hub.editorial_posts cp using(id)
@@ -357,6 +384,26 @@ pub async fn prepare_one(
     let Some(mut job) = selected else {
         return Ok(false);
     };
+    if job.written {
+        let slides = slides_of(db, llm, bin, sources, &job).await;
+        let mut tx = db.begin().await?;
+        let updated = sqlx::query(
+            "update hub.editorial_versions set state='ready',slides=$4,slides_note=$5
+            where id=$1 and revision=$2 and started_at=$3 and state='preparing'",
+        )
+        .bind(job.id)
+        .bind(job.revision)
+        .bind(job.started_at)
+        .bind(slides.images)
+        .bind(slides.note)
+        .execute(&mut *tx)
+        .await?;
+        if updated.rows_affected() == 1 {
+            delivery::ready(&mut tx, job.id, job.revision).await?;
+        }
+        tx.commit().await?;
+        return Ok(true);
+    }
     let app = bots::hub_app(db).await?;
     if job.rubric.talkative()
         && let Ok(author) = job.mascot()
@@ -374,17 +421,18 @@ pub async fn prepare_one(
     }
     let mut loss = Loss::Preparation;
     let started = std::time::Instant::now();
-    let edition = job
-        .rubric
-        .prepare(db, llm, bin, (site, app.as_deref()), &job)
-        .await
-        .unwrap_or_else(|err| {
-            tracing::error!(id=job.id,error=%err,"editorial preparation failed");
-            if err.is::<thoughts::NoVoice>() {
-                loss = Loss::Voice;
-            }
-            Edition::default()
-        });
+    let (edition, slides) = tokio::join!(
+        job.rubric
+            .prepare(db, llm, bin, (site, app.as_deref()), &job),
+        slides_of(db, llm, bin, sources, &job)
+    );
+    let edition = edition.unwrap_or_else(|err| {
+        tracing::error!(id=job.id,error=%err,"editorial preparation failed");
+        if err.is::<thoughts::NoVoice>() {
+            loss = Loss::Voice;
+        }
+        Edition::default()
+    });
     let ready = edition.cover.is_some();
     let ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
     tracing::info!(
@@ -417,7 +465,8 @@ pub async fn prepare_one(
     let updated = sqlx::query(
         "update hub.editorial_versions
         set state=(select case when p.forced then 'publish_ready' else 'ready' end from hub.editorial_posts p where p.id=$1),
-        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8,echo=$9,reaction=$10,reaction_verdict=$11
+        cover=$4,caption=$5,markdown=$6,remark=$7,generated=$8,echo=$9,reaction=$10,reaction_verdict=$11,
+        slides=$12,slides_note=$13
         where id=$1 and revision=$2 and started_at=$3 and state='preparing'",
     )
     .bind(job.id)
@@ -431,6 +480,8 @@ pub async fn prepare_one(
     .bind(echo.map(sqlx::types::Json))
     .bind(response.reaction.map(sqlx::types::Json))
     .bind(response.verdict.map(sqlx::types::Json))
+    .bind(slides.images)
+    .bind(slides.note)
     .execute(&mut *tx)
     .await?;
     if updated.rows_affected() == 1 {

@@ -69,7 +69,7 @@ pub async fn create(db: &PgPool, test: bool) {
     .await
     .unwrap();
     assert!(
-        prepare_one(db, &client(), crate::common::COVER, None)
+        prepare_one(db, &client(), crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -147,7 +147,7 @@ async fn editorial_single_claim_and_revision_bound_approval(db: PgPool) {
     assert!(send(&db, req("author", id, 1, 7)).await);
     assert!(!send(&db, req("approve", id, 1, 7)).await);
     assert!(
-        prepare_one(&db, &client(), crate::common::COVER, None)
+        prepare_one(&db, &client(), crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -207,7 +207,7 @@ async fn editorial_automatic_batch_waits_for_moderation_and_deadline(db: PgPool)
     run(now).await.unwrap();
     run(now).await.unwrap();
     assert!(
-        prepare_one(&db, &client(), crate::common::COVER, None)
+        prepare_one(&db, &client(), crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -331,7 +331,7 @@ async fn editorial_rewrite_uses_selected_model_and_keeps_facts(db: PgPool) {
     r.note = "Про чай".into();
     assert!(send(&db, r).await);
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -383,7 +383,7 @@ async fn unrelated_rubric_is_not_prepared_or_scheduled(db: PgPool) {
         insert into hub.editorial_versions(id,revision,author,prompt) select id,1,'Ая','' from post")
         .bind(CHANNEL).execute(&db).await.unwrap();
     assert!(
-        !prepare_one(&db, &client(), crate::common::COVER, None)
+        !prepare_one(&db, &client(), crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -424,7 +424,7 @@ async fn broken_snapshot_does_not_block_next_job(db: PgPool) {
     sqlx::query("update hub.editorial_posts set facts='[]' where id=(select min(id) from hub.editorial_posts)").execute(&db).await.unwrap();
     for _ in 0..2 {
         assert!(
-            prepare_one(&db, &client(), crate::common::COVER, None)
+            prepare_one(&db, &client(), crate::common::COVER, None, None)
                 .await
                 .unwrap()
         );
@@ -498,7 +498,8 @@ pub async fn prepare(db: &PgPool) {
             db,
             &client(),
             crate::common::COVER,
-            Some("https://site.example")
+            Some("https://site.example"),
+            None
         )
         .await
         .unwrap()
@@ -687,7 +688,7 @@ async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tri
     set(vec![iso % 7 + 1]).await.unwrap();
     refresh(&db, CHANNELS, at(0)).await.unwrap();
     assert!(
-        !prepare_one(&db, &client(), "missing-cover", None)
+        !prepare_one(&db, &client(), "missing-cover", None, None)
             .await
             .unwrap()
     );
@@ -696,7 +697,7 @@ async fn automatic_editions_come_only_on_chosen_days_and_give_up_after_three_tri
         refresh(&db, CHANNELS, at(attempt * 16)).await.unwrap();
         // обложка не собирается: выпуск закрывается, следующая проверка пробует снова
         assert_eq!(
-            prepare_one(&db, &client(), "missing-cover", None)
+            prepare_one(&db, &client(), "missing-cover", None, None)
                 .await
                 .unwrap(),
             attempt < 3

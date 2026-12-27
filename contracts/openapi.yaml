@@ -606,6 +606,38 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/frames/pickers:
+    put:
+      tags:
+      - admin
+      summary: 'Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.'
+      operationId: put_frame_pickers
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutFramePickers'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrameTestState'
+        '400':
+          description: Обе модели одинаковы
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Модель не подключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/arena/frames/{id}/ask:
     post:
       tags:
@@ -11076,6 +11108,7 @@ components:
       - auto
       - markdown
       - cover_base64
+      - slides_base64
       properties:
         actions:
           type: array
@@ -11113,6 +11146,11 @@ components:
           format: int32
         rubric:
           $ref: '#/components/schemas/EditorialRubric'
+        slides_base64:
+          type: array
+          items:
+            type: string
+          description: Слайды карусели после обложки (`slide1`, `slide2`…); пусто — обычный пост.
         state:
           $ref: '#/components/schemas/EditorialState'
         topic:
@@ -11882,6 +11920,24 @@ components:
         total:
           type: integer
           format: int64
+    FramePickers:
+      type: object
+      required:
+      - chosen
+      properties:
+        chosen:
+          type: boolean
+          description: Выбраны владельцем; иначе это лучшие по последней проверке.
+        main:
+          type:
+          - string
+          - 'null'
+          description: Решает, какой кадр пойдёт на слайд; `null` — выбирать некому, на слайдах будут постеры.
+        second:
+          type:
+          - string
+          - 'null'
+          description: Подтверждает выбор, заменяет главную, если та не ответила, и может снять неподходящий кадр.
     FrameTest:
       type: object
       required:
@@ -11920,7 +11976,12 @@ components:
     FrameTestState:
       type: object
       description: Последний набор кадров.
+      required:
+      - pickers
       properties:
+        pickers:
+          $ref: '#/components/schemas/FramePickers'
+          description: Кто выбирает кадры для слайдов канала.
         test:
           oneOf:
           - $ref: '#/components/schemas/FrameTest'
@@ -14711,6 +14772,19 @@ components:
           - $ref: '#/components/schemas/FrameMark'
             description: '`null` снимает отметку.'
           - type: 'null'
+      additionalProperties: false
+    PutFramePickers:
+      type: object
+      properties:
+        main:
+          type:
+          - string
+          - 'null'
+          description: '`null` возвращает выбор по проверке.'
+        second:
+          type:
+          - string
+          - 'null'
       additionalProperties: false
     PutFriendSettings:
       type: object

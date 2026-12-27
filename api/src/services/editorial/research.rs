@@ -35,6 +35,10 @@ impl Research {
     pub fn new(wiki: Wikipedia, sources: Registry) -> Self {
         Self { wiki, sources }
     }
+
+    pub(super) fn sources(&self) -> &Registry {
+        &self.sources
+    }
 }
 
 const DETAILS: &str = "Нужны факты о том, как это аниме создавали: замысел, решения режиссёра и сценаристов, дизайн, анимация, музыка, озвучка, трудности и сроки. \

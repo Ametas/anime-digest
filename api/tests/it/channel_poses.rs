@@ -32,7 +32,7 @@ async fn neighbouring_covers_differ_and_a_rewrite_keeps_its_pose(db: PgPool) {
         .unwrap();
     let silent = Llm::new(LlmConfig::from_vars(&|_| None).unwrap());
     assert!(
-        prepare_one(&db, &silent, crate::common::COVER, None)
+        prepare_one(&db, &silent, crate::common::COVER, None, None)
             .await
             .unwrap()
     );

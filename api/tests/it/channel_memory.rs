@@ -64,7 +64,7 @@ pub async fn think(db: &PgPool, text: &str) -> (EditorialTask, String) {
     generate(db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
         .unwrap();
-    assert!(prepare_one(db, &llm, COVER, None).await.unwrap());
+    assert!(prepare_one(db, &llm, COVER, None, None).await.unwrap());
     let body = mock.seen().last().unwrap().body.clone();
     let task = poll(db)
         .await
@@ -142,7 +142,7 @@ async fn a_made_up_colleague_is_refused(db: PgPool) {
     generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
         .unwrap();
-    assert!(prepare_one(&db, &llm, COVER, None).await.unwrap());
+    assert!(prepare_one(&db, &llm, COVER, None, None).await.unwrap());
     // Кай ничего не писал: две попытки, и выпуск не собирается
     assert_eq!(mock.seen().len(), 2);
     assert!(poll(&db).await.is_none());
@@ -171,7 +171,7 @@ async fn a_live_answer_is_published_as_a_reply(db: PgPool) {
     generate(&db, EditorialRubric::Thoughts, "admin", body, Some(CHANNEL))
         .await
         .unwrap();
-    assert!(prepare_one(&db, &llm, COVER, None).await.unwrap());
+    assert!(prepare_one(&db, &llm, COVER, None, None).await.unwrap());
     let t = poll(&db).await.unwrap();
     assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
     assert!(send(&db, req("publish", t.id, 1, 7)).await);

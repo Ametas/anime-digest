@@ -2,33 +2,20 @@
 
 use sqlx::types::Json;
 
-use super::{SOURCE, StoredFrame, StoredTitle};
+use super::StoredTitle;
 use crate::{
     error::ApiError,
     services::{
         catalog::source_search::provider_error,
-        providers::{Call, Screenshot},
+        providers::Call,
+        shots::{self, FRAMES, SOURCE},
     },
     state::AppState,
 };
 
 const TITLES: usize = 10;
-const FRAMES: usize = 12;
 /// Кандидатов берём с запасом: у части тайтлов кадров мало.
 const SPARE: i64 = 12;
-
-/// Кадры через равные промежутки: подряд идущие часто из одной сцены.
-fn spread(shots: Vec<Screenshot>) -> Vec<StoredFrame> {
-    let n = shots.len();
-    (0..FRAMES)
-        .map(|i| &shots[i * n / FRAMES])
-        .map(|s| StoredFrame {
-            id: s.id.clone(),
-            url: s.url.clone(),
-            preview: s.preview.clone(),
-        })
-        .collect()
-}
 
 /// Собирает набор и возвращает его id. Половина тайтлов — известные, половина — из середины каталога; тайтлы прошлых наборов не повторяются.
 pub async fn create(state: &AppState, admin: i64) -> Result<i64, ApiError> {
@@ -55,19 +42,19 @@ pub async fn create(state: &AppState, admin: i64) -> Result<i64, ApiError> {
         .get(SOURCE)
         .ok_or_else(|| ApiError::SourceUnavailable("shikimori is switched off".into()))?;
     let ids: Vec<String> = found.iter().map(|t| t.2.clone()).collect();
-    let mut shots = provider
+    let mut found_shots = provider
         .screenshots(Call::api(), &ids)
         .await
         .map_err(|e| provider_error(&e))?;
     let (mut known, mut other) = (Vec::new(), Vec::new());
     for (title_id, name, external, is_known) in found {
-        let Some(list) = shots.remove(&external).filter(|s| s.len() >= FRAMES) else {
+        let Some(list) = found_shots.remove(&external).filter(|s| s.len() >= FRAMES) else {
             continue;
         };
         let title = StoredTitle {
             title_id,
             name,
-            frames: spread(list),
+            frames: shots::spread(&list),
         };
         if is_known { &mut known } else { &mut other }.push(title);
     }
@@ -87,31 +74,4 @@ pub async fn create(state: &AppState, admin: i64) -> Result<i64, ApiError> {
     .bind(Json(titles))
     .fetch_one(&state.db)
     .await?)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn frames_are_spread_over_the_whole_list_without_repeats() {
-        let shots = |n: usize| {
-            (0..n)
-                .map(|i| Screenshot {
-                    id: i.to_string(),
-                    url: String::new(),
-                    preview: String::new(),
-                })
-                .collect::<Vec<_>>()
-        };
-        for n in [12, 13, 40, 75] {
-            let ids: Vec<usize> = spread(shots(n))
-                .iter()
-                .map(|f| f.id.parse().unwrap())
-                .collect();
-            assert_eq!(ids.len(), FRAMES);
-            assert!(ids.windows(2).all(|w| w[0] < w[1]), "{n}: {ids:?}");
-            assert!(ids[FRAMES - 1] >= n * 10 / 12, "{n}: {ids:?}");
-        }
-    }
 }

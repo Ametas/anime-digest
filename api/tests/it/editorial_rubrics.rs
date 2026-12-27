@@ -249,7 +249,7 @@ async fn the_mascot_retells_notes_and_an_invented_number_is_refused(db: PgPool) 
         .unwrap();
     for (revision, retold) in [(1, true), (2, false)] {
         assert!(
-            prepare_one(&db, &llm, crate::common::COVER, None)
+            prepare_one(&db, &llm, crate::common::COVER, None, None)
                 .await
                 .unwrap()
         );
@@ -413,7 +413,7 @@ async fn an_opinion_is_split_into_parts_and_solid_text_is_asked_again(db: PgPool
             .await
             .unwrap();
         assert!(
-            prepare_one(&db, &llm, crate::common::COVER, None)
+            prepare_one(&db, &llm, crate::common::COVER, None, None)
                 .await
                 .unwrap()
         );
@@ -448,7 +448,7 @@ async fn publish_thought(db: &PgPool, poll_id: Option<i32>) -> i64 {
     schedule(db, "thoughts", "auto").await;
     refresh(db, CHANNELS, at(12)).await.unwrap();
     assert!(
-        prepare_one(db, &llm, crate::common::COVER, None)
+        prepare_one(db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -520,7 +520,7 @@ async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db:
     .await
     .unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -535,7 +535,7 @@ async fn an_approved_topic_publishes_itself_and_a_colleague_sums_up_the_poll(db:
     schedule(&db, "recap", "moderated").await;
     refresh(&db, CHANNELS, at(12)).await.unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -578,7 +578,7 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
     assert!(decide_topic(&db, "5", id, true).await.unwrap());
     refresh(&db, CHANNELS, at(14)).await.unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -586,7 +586,7 @@ async fn a_moderator_stops_the_automatic_edition_by_editing_it(db: PgPool) {
     assert!(send(&db, req("reviewing", t.id, 1, 7)).await);
     assert!(send(&db, req("author", t.id, 1, 7)).await);
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -749,7 +749,8 @@ async fn details_are_built_on_quotes_found_in_the_article(db: PgPool) {
             &db,
             &llm,
             crate::common::COVER,
-            Some("https://site.example")
+            Some("https://site.example"),
+            None
         )
         .await
         .unwrap()
@@ -849,7 +850,7 @@ async fn microscope_topics_reach_the_owner_only_with_facts(db: PgPool) {
     .await
     .unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );
@@ -921,6 +922,7 @@ async fn news_are_collected_ranked_and_limited_to_two_a_week(db: PgPool) {
             &llm,
             crate::common::COVER,
             Some("https://site.example"),
+            None,
         )
         .await
         .unwrap();
@@ -1024,7 +1026,7 @@ async fn the_author_describes_titles_in_character(db: PgPool) {
         .unwrap();
     let run = || async {
         assert!(
-            prepare_one(&db, &llm, crate::common::COVER, None)
+            prepare_one(&db, &llm, crate::common::COVER, None, None)
                 .await
                 .unwrap()
         )
@@ -1105,7 +1107,7 @@ async fn blurbs_that_sound_like_a_machine_are_edited_together(db: PgPool) {
         .await
         .unwrap();
     assert!(
-        prepare_one(&db, &llm, crate::common::COVER, None)
+        prepare_one(&db, &llm, crate::common::COVER, None, None)
             .await
             .unwrap()
     );

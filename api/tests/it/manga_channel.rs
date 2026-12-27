@@ -76,7 +76,7 @@ async fn order(db: &PgPool, rubric: EditorialRubric, test: bool) -> Result<(), S
 async fn prepare(db: &PgPool) {
     let site = Some("https://site.example");
     assert!(
-        prepare_one(db, &client(), crate::common::COVER, site)
+        prepare_one(db, &client(), crate::common::COVER, site, None)
             .await
             .unwrap()
     );

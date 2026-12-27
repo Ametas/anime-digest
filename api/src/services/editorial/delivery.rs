@@ -43,6 +43,8 @@ pub struct EditorialTask {
     pub reply_to: Option<i32>,
     pub markdown: String,
     pub cover_base64: String,
+    /// Слайды карусели после обложки (`slide1`, `slide2`…); пусто — обычный пост.
+    pub slides_base64: Vec<String>,
 }
 #[derive(Serialize, ToSchema)]
 pub struct EditorialReply {
@@ -112,11 +114,14 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             bool,
             Option<sqlx::types::Json<ReactionVerdict>>,
             bool,
+            Vec<String>,
+            Option<String>,
         );
-        let (markdown, cover_base64, auto, echo, model, remarked, verdict, reacted): Sent = sqlx::query_as(
+        let (markdown, cover_base64, auto, echo, model, remarked, verdict, reacted, slides_base64, cast): Sent = sqlx::query_as(
             "update hub.editorial_versions v set state=$3,started_at=now() from hub.editorial_posts p
             where p.id=v.id and v.id=$1 and v.revision=$2 returning v.markdown,encode(v.cover,'base64'),p.auto,v.echo,
-            v.model,v.remark is not null,v.reaction_verdict,v.reaction is not null",
+            v.model,v.remark is not null,v.reaction_verdict,v.reaction is not null,
+            array(select encode(s,'base64') from unnest(v.slides) with ordinality u(s,n) order by n),v.slides_note",
         )
         .bind(id)
         .bind(revision)
@@ -130,21 +135,28 @@ async fn claim(conn: &mut PgConnection, channel: i64) -> Result<Option<Editorial
             state: next,
             rubric,
             topic: rubric.topic().into(),
-            actions: rubric.actions(&facts).iter().map(|a| (*a).into()).collect(),
+            actions: rubric
+                .actions(&facts)
+                .iter()
+                .copied()
+                .chain((!slides_base64.is_empty()).then_some(slides::REFRAME))
+                .map(Into::into)
+                .collect(),
             auto,
             poll: thoughts::poll(rubric, &facts),
             evidence: (!publishing)
                 .then(|| {
                     let reaction = verdict.map(|v| v.note(reacted));
                     let written = listing::written(rubric, &facts, model.as_deref(), remarked);
-                    moderator_note(rubric, &facts, echo.as_ref(), written, reaction)
+                    moderator_note(rubric, &facts, echo.as_ref(), written, reaction, cast)
                 })
                 .flatten(),
             reply_to: publishing
                 .then(|| thoughts::reply_to(rubric, &facts).or(echo.as_ref().map(|e| e.message_id)))
                 .flatten(),
-            markdown,
+            markdown: slides::carousel(&markdown, slides_base64.len()),
             cover_base64,
+            slides_base64,
         }));
     }
 }
@@ -156,10 +168,12 @@ fn moderator_note(
     echo: Option<&sqlx::types::Json<Echo>>,
     written: Option<String>,
     reaction: Option<String>,
+    slides: Option<String>,
 ) -> Option<String> {
     let parts: Vec<_> = [
         stories::evidence(rubric, facts),
         echo.map(|e| e.note()),
+        slides,
         written,
         reaction,
     ]
@@ -208,7 +222,7 @@ async fn revise(
     note: &str,
 ) -> Result<(), sqlx::Error> {
     let by: String = sqlx::query_scalar(
-        "update hub.editorial_versions set state='superseded',cover=null
+        "update hub.editorial_versions set state='superseded',cover=null,slides='{}'
         where id=$1 and revision=$2 returning author",
     )
     .bind(id)
@@ -285,11 +299,11 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     if r.actor <= 0 || r.message_id <= 0 {
         return Ok(false);
     }
-    let Some((state, by, rubric)) = sqlx::query_as::<_, (EditorialState, String, EditorialRubric)>(
-        "select v.state,v.author,p.rubric
+    let Some((state, by, rubric, test)) = sqlx::query_as::<_, (EditorialState, String, EditorialRubric, bool)>(
+        "select v.state,v.author,p.rubric,p.channel is null
         from hub.editorial_versions v join hub.editorial_posts p using(id)
-        where v.id=$1 and v.revision=$2 and p.channel=$3 and v.preview_id=$4
-        and p.day=(now() at time zone 'Europe/Moscow')::date for update of v",
+        where v.id=$1 and v.revision=$2 and ((p.channel=$3 and v.preview_id=$4
+        and p.day=(now() at time zone 'Europe/Moscow')::date) or (p.channel is null and v.message_id=$4)) for update of v",
     )
     .bind(r.id)
     .bind(r.revision)
@@ -307,13 +321,15 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
     {
         return Ok(false);
     }
-    let Some(next) = flow::decision(state, &r.action, &r.note, false) else {
+    let Some(next) = flow::decision(state, &r.action, &r.note, test) else {
         return Ok(false);
     };
     if r.action == "reselect" && !reselect(conn, r, rubric).await? {
         return Ok(false);
     }
-    if next == EditorialState::Queued {
+    if r.action == slides::REFRAME {
+        slides::reframe(conn, r.id, r.revision).await?;
+    } else if next == EditorialState::Queued {
         let author = if r.action == "author" {
             let now = Mascot::from_name(&by).ok_or_else(|| ApiError::invalid("invalid author"))?;
             Some(thoughts::following(now).name())
@@ -328,7 +344,8 @@ async fn moderate(conn: &mut PgConnection, r: &EditorialRequest) -> Result<bool,
         revise(conn, r.id, r.revision, rubric, author, r.note.trim()).await?;
     } else {
         sqlx::query(
-            "update hub.editorial_versions set state=$3,cover=case when $3<>'rejected' then cover end
+            "update hub.editorial_versions set state=$3,cover=case when $3<>'rejected' then cover end,
+            slides=case when $3<>'rejected' then slides else '{}' end
             where id=$1 and revision=$2",
         )
         .bind(r.id)

@@ -41,15 +41,18 @@ const MAX_NOTE_CHARS: usize = 500;
 
 /// Следующее состояние очереди по действию модератора.
 ///
-/// `action`: `approve`, `publish`, `reject`, `author`, `rewrite`, `reselect`.
+/// `action`: `approve`, `publish`, `reject`, `author`, `rewrite`, `reselect`; у теста решать нечего, можно только сменить кадры (`reframe`).
 pub fn decision(
     state: EditorialState,
     action: &str,
     note: &str,
     test: bool,
 ) -> Option<EditorialState> {
-    if test || !valid_note(action, note) {
+    if !valid_note(action, note) {
         return None;
+    }
+    if test {
+        return (state == Tested && action == "reframe").then_some(Queued);
     }
     match (state, action) {
         // Новый набор из очереди: подтверждение идёт по расписанию, публикация — сразу.
@@ -138,6 +141,14 @@ fn valid_note_char(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sent_test_can_only_change_its_frames() {
+        assert_eq!(decision(Tested, "reframe", "", true), Some(Queued));
+        assert_eq!(decision(Testing, "reframe", "", true), None);
+        assert_eq!(decision(Tested, "publish", "", true), None);
+        assert_eq!(decision(Waiting, "reframe", "", false), None);
+    }
 
     const STATES: [EditorialState; 16] = [
         Queued,
