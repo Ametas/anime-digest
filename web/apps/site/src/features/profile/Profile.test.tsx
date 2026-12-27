@@ -103,7 +103,23 @@ describe('профиль', () => {
     const manga = await screen.findByRole('radio', { name: 'Манга' });
     expect(name.compareDocumentPosition(manga) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await userEvent.click(manga);
+    expect(screen.queryByLabelText('Загружаю профиль…')).toBeNull();
+    expect(manga).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Сейчас читает' })).toBeInTheDocument();
+  });
+
+  it('пока грузится другой раздел, прежний остаётся на месте со своими словами', async () => {
+    const friend = { ...own, is_self: false, pro: null, access: 'history' };
+    stub({ 'GET /v1/me/friends/5/profile': { status: 200, body: friend }, 'GET /v1/catalog/sources': mangaOn });
+    await mount(<FriendProfile linkId={5} />);
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: RequestInfo | URL) => (new URL((input as Request).url).searchParams.get('media') === 'manga' ? new Promise(() => {}) : before(input)));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
+    expect(screen.getByRole('radio', { name: 'Манга' })).toBeChecked();
+    expect(screen.getByRole('heading', { level: 1, name: 'Аня' })).toBeInTheDocument();
+    expect(screen.getByText('Серий')).toBeInTheDocument();
+    expect(screen.queryByText('Глав')).toBeNull();
+    expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
   });
 
   it('пропавшая связь у друга: блока нет, страницу объясняет дневник', async () => {

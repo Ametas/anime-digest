@@ -25,10 +25,12 @@ interface Props {
   actions?: ReactNode;
   slots?: ProfileSlots;
   preview?: boolean;
+  /** На экране ещё прежний раздел, новый загружается. */
+  busy?: boolean;
 }
 
 /** Профиль друга уже отфильтрован API. Предпросмотр у владельца лишь убирает выключенные им блоки. */
-export function ProfileView({ profile: p, media, hidden, actions, slots, preview }: Props) {
+export function ProfileView({ profile: p, media, hidden, actions, slots, preview, busy }: Props) {
   const { t } = useTranslation('site');
   const [selected, select] = useState('overview');
   const listId = useId();
@@ -49,7 +51,7 @@ export function ProfileView({ profile: p, media, hidden, actions, slots, preview
   const awards = (onMore?: () => void) => shelf && slots?.achievements?.(shelf, p.is_self && !preview, onMore);
   return (
     <div className={styles.root}>
-      <div className={styles.page}>
+      <div className={styles.page} aria-busy={busy || undefined}>
         <ProfileHero profile={p} media={media} actions={actions} preview={preview}
           statsHidden={!preview && hidden?.has('stats')} pinned={p.achievements && !preview && slots?.pinned?.(p.achievements, p.is_self)} />
         {preview && <p className={styles.note}>{t('profile.previewHint')}</p>}

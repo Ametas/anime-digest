@@ -1,5 +1,5 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Media, mediaQuery } from '../media/model';
 
 export type ProfileSettings = components['schemas']['ProfileSettings'];
@@ -8,12 +8,18 @@ export type Profile = components['schemas']['PersonProfile'];
 
 const KEY = ['profile'] as const;
 
+/** Профиль вместе с разделом, о котором он: пока грузится другой раздел, на экране остаётся прежний, со своими словами. */
+export interface Shown {
+  profile: Profile;
+  media: Media;
+}
+
 /** Мой профиль в разделе: целиком, с признаком тарифа. Права и состав решает API. */
 export function useMyProfile(media: Media) {
   return useQuery({
     queryKey: [...KEY, 'me', media],
-    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/profile', { params: { query: { media: mediaQuery(media) } }, signal })).data!,
-    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }): Promise<Shown> => ({ media, profile: (await createSiteClient().GET('/v1/me/profile', { params: { query: { media: mediaQuery(media) } }, signal })).data! }),
+    placeholderData: (previous) => previous,
   });
 }
 
@@ -21,8 +27,12 @@ export function useMyProfile(media: Media) {
 export function useFriendProfile(linkId: number, media: Media) {
   return useQuery({
     queryKey: [...KEY, 'friend', linkId, media],
-    queryFn: async ({ signal }) =>
-      (await createSiteClient().GET('/v1/me/friends/{link_id}/profile', { params: { path: { link_id: linkId }, query: { media: mediaQuery(media) } }, signal })).data!,
+    queryFn: async ({ signal }): Promise<Shown> => ({
+      media,
+      profile: (await createSiteClient().GET('/v1/me/friends/{link_id}/profile', { params: { path: { link_id: linkId }, query: { media: mediaQuery(media) } }, signal })).data!,
+    }),
+    // прежний раздел оставляем только у того же друга
+    placeholderData: (previous, query) => (query?.queryKey[2] === linkId ? previous : undefined),
     staleTime: 0,
     retry: false,
   });
