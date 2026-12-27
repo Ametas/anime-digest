@@ -24,7 +24,9 @@ use axum::{
     middleware::Next,
     response::Response,
 };
+use serde::Serialize;
 use subtle::ConstantTimeEq;
+use utoipa::ToSchema;
 
 pub use context::{AuthContext, Origin};
 
@@ -157,6 +159,15 @@ pub const WEB_PRINCIPAL: &str = "web";
 #[derive(Debug, Clone, Copy)]
 pub struct AdminUser {
     pub telegram_id: i64,
+}
+
+/// Состояние админского доступа у вошедшего на сайт администратора.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AdminStatus {
+    /// Сколько passkey зарегистрировано: с ключами сайт предлагает второй способ входа (passkey) рядом с подтверждением сессией.
+    pub passkeys: i64,
+    /// Уже есть действующая админская сессия.
+    pub elevated: bool,
 }
 
 /// Имя принципала админской сессии: `admin:tg<id>` (так же имена админских токенов, что видно в аудите).

@@ -51,6 +51,15 @@ describe('время на странице', () => {
     expect(seconds).toBe(10 + 5 + 60 + 3);
   });
 
+  it('полный адрес того же тайтла — не новое посещение, другой тайтл — новое', () => {
+    const { tracker, sent } = setup();
+    tracker.open('/anime/7');
+    tracker.open('/anime/7-steins-gate');
+    tracker.open('/anime/70-other');
+    tracker.open('/manga/70-other');
+    expect(sent.flat().filter((e) => e.kind === 'view').map((e) => e.path)).toEqual(['/anime/7', '/anime/70-other', '/manga/70-other']);
+  });
+
   it('пустых отчётов нет', () => {
     const { tracker, sent } = setup();
     tracker.report();

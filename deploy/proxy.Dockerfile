@@ -24,6 +24,8 @@ COPY libs/go/mascots/poses/*.webp /repo/libs/go/mascots/poses/
 RUN pnpm --filter @anime-hub/site build && node scripts/bundle-guard.mjs apps/site/dist && node scripts/lazy-guard.mjs apps/site/dist
 # Админка: собирается с базой /admin/, поэтому её ресурсы лежат под этим путём.
 RUN pnpm --filter @anime-hub/admin build && node scripts/dist-guard.mjs apps/site/dist apps/admin/dist
+# Brotli заранее (`precompressed` в Caddyfile): меньше трафика, и сервер не сжимает одни и те же файлы на каждый запрос.
+RUN node scripts/precompress.mjs apps/site/dist apps/admin/dist
 
 FROM caddy:2-alpine
 COPY --from=web /repo/web/apps/site/dist /srv/site

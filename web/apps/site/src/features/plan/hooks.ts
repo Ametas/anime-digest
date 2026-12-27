@@ -1,12 +1,14 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { useQuery } from '@tanstack/react-query';
+import { START_KEYS, WITH_PROFILE } from '../../startKeys';
 
 /** Мой тариф и фичи с остатками (`enabled: false` — на странице входа, где сессии ещё нет): кеша на стороне API нет, значит и здесь данные не считаем устаревшими дольше минуты. */
 export function useEntitlements({ enabled = true }: { enabled?: boolean } = {}) {
   return useQuery({
-    queryKey: ['plan', 'entitlements'],
-    queryFn: async () => (await createSiteClient().GET('/v1/me/entitlements')).data!,
+    queryKey: START_KEYS.entitlements,
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/entitlements', { signal })).data!,
     staleTime: 60_000,
+    ...WITH_PROFILE,
     enabled,
   });
 }

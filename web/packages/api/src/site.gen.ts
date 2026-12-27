@@ -2046,6 +2046,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/appearance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Внешний вид сайта без входа (то же, что `/v1/site/appearance`): страница входа оформлена так же, как сайт. */
+        get: operations["get_public_appearance"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/csp-report": {
         parameters: {
             query?: never;
@@ -4211,6 +4228,8 @@ export interface components {
             /** @description Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`. */
             referral_code: string;
             settings: components["schemas"]["Settings"];
+            /** @description Остальное, что нужно первому экрану сайта; есть только при `start=true`. */
+            start?: components["schemas"]["Start"];
             status: string;
             /** @description Название IANA, например `Europe/Moscow`. */
             timezone: string;
@@ -4791,6 +4810,14 @@ export interface components {
             /** @description Где искали: код источника или `catalog`. С ним запрашивают следующие страницы. */
             source: string;
             status: components["schemas"]["SearchStatus"];
+        };
+        /** @description То, что сайт спрашивал при каждом открытии отдельными запросами. Каждая часть совпадает с ответом своей ручки. */
+        Start: {
+            access?: components["schemas"]["AdminStatus"] | null;
+            appearance: components["schemas"]["Appearance"];
+            diary_settings: components["schemas"]["DiarySettings"];
+            entitlements: components["schemas"]["Entitlements"];
+            list_view: components["schemas"]["ListView"];
         };
         StartImport: {
             /** @description Какой список переносить: `anime` (по умолчанию) или `manga` (умеет Shikimori). */
@@ -6530,7 +6557,10 @@ export interface operations {
     };
     get_me: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Добавить в ответ всё, что нужно первому экрану сайта (`start`): один запрос вместо шести. */
+                start?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10372,6 +10402,33 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_appearance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Appearance"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

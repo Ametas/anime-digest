@@ -11,22 +11,10 @@ use serde::Serialize;
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
-use anime_core::vocab::VOCAB_VERSION;
-
 use super::{
-    co_watch::{self, CoWatch, Signal, key_of},
-    diversity::diversify,
-    mood::{self, Mood},
-    order::{
-        Candidate, MatchedTag, Weights, dismissed_penalty, features_of, matched_genres,
-        matched_tags, rank_with,
-    },
-    originals::Originals,
-    pool::{Popularity, candidates, dismissed, untagged_hidden},
-    rules::{self, Decision, HideReason, Label, Options, Verdict},
-    similar::{self, Item, Model, Space},
+    order::MatchedTag,
+    ranking::{Ranked, Ranking},
     tag_filters::{self, TagBadge},
-    taste::{self, TasteProfile},
 };
 use crate::{
     error::ApiError,
@@ -35,22 +23,16 @@ use crate::{
             brief::{TitleBrief, TitleBriefRow},
             personal,
         },
-        providers::{MediaType, ProvidersConfig},
+        providers::ProvidersConfig,
     },
 };
 
 /// Сколько кандидатов берём из каталога по фильтрам (лучшие по оценке); больше — выдача помечается `truncated`.
 pub use super::filters::{Filters, MAX_CANDIDATES};
-/// Сколько кандидатов проверяем правилами за один запрос к БД.
-const EVAL_CHUNK: usize = 500;
 pub const DEFAULT_LIMIT: i64 = 20;
 pub const MAX_LIMIT: i64 = 50;
 pub const MAX_OFFSET: i64 = 500;
 
-/// Бонус продолжения в итоговом порядке (веса вкуса и качества — в `order`).
-const SEQUEL_BONUS: f64 = 0.5;
-/// С какого нормированного сигнала «с этим смотрят» (0…1) карточка объясняется им: слабый сигнал почти не двигает порядок.
-const EXPLAIN_CO_WATCH: f64 = 0.25;
 /// Длина краткого сюжета, знаков.
 const SYNOPSIS_CHARS: usize = 240;
 
@@ -136,227 +118,50 @@ pub fn synopsis(text: &str) -> Option<String> {
     ))
 }
 
-fn tag_of(label: Label) -> (Tag, Option<i64>, bool) {
-    match label {
-        Label::Fresh => (Tag::Fresh, None, false),
-        Label::Planned => (Tag::InPlans, None, false),
-        Label::Sequel { after, in_progress } => (Tag::Sequel, Some(after), in_progress),
-        Label::Prequel => (Tag::Prequel, None, false),
-        Label::SideStory => (Tag::SideStory, None, false),
-    }
-}
-
-/// Одна карточка выдачи до загрузки карточек тайтлов.
-struct Pick {
-    id: i64,
-    rank: f64,
-    tag: Tag,
-    after: Option<i64>,
-    in_progress: bool,
-    approximate: bool,
-    similar_to: Vec<String>,
-    watched_with: Option<String>,
-    original_of: Option<String>,
-    franchise: Option<i64>,
-    item: Item,
-}
-
 #[derive(FromRow)]
 struct PageRow {
     #[sqlx(flatten)]
     title: TitleBriefRow,
     description: Option<String>,
+    visible: bool,
 }
 
-/// Подбор: страница выдачи и размер пула. `limit` 1..=[`MAX_LIMIT`], `offset` 0..=[`MAX_OFFSET`].
-pub async fn recommend(
-    db: &PgPool,
-    cfg: &ProvidersConfig,
-    user_id: i64,
-    filters: &Filters,
-    opts: &Options,
-    limit: i64,
-    offset: i64,
-) -> Result<Recommendations, ApiError> {
+/// Проверка запроса до расчёта: фильтры, `limit` 1..=[`MAX_LIMIT`], `offset` 0..=[`MAX_OFFSET`].
+pub fn validate(filters: &Filters, limit: i64, offset: i64) -> Result<(), ApiError> {
     filters.validate()?;
     if !(1..=MAX_LIMIT).contains(&limit) || !(0..=MAX_OFFSET).contains(&offset) {
         return Err(ApiError::invalid(format!(
             "limit must be 1..{MAX_LIMIT} and offset 0..{MAX_OFFSET}"
         )));
     }
-    let media = filters.media;
-    let weights = Weights::of(media);
-    let profile: TasteProfile = taste::load_of(db, user_id, &[media], VOCAB_VERSION).await?;
-    let originals = match media {
-        MediaType::Anime => Originals::default(),
-        MediaType::Manga => Originals::load(db, &taste::load(db, user_id).await?.titles).await?,
-    };
-    let hidden = if filters.tags.is_empty() {
-        None
-    } else {
-        Some(untagged_hidden(db, user_id, filters).await?)
-    };
-    let mut space: Space = similar::load_space(db, media).await?;
-    let known = weights.taste(&profile.titles);
-    let model = Model::build(&mut space, known);
-    let rejected: Vec<Item> = dismissed(db, user_id, media)
-        .await?
-        .iter()
-        .map(|c| space.candidate(features_of(c)))
-        .collect();
-    let mut cands = candidates(db, user_id, filters).await?;
-    Popularity::load(db, media).await?.apply(&mut cands);
-    let truncated = cands.len() as i64 > MAX_CANDIDATES;
-    cands.truncate(MAX_CANDIDATES as usize);
-    let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();
-
-    let history: Vec<_> = profile
-        .titles
-        .iter()
-        .chain(&originals.history)
-        .cloned()
-        .collect();
-    let ids: Vec<i64> = history.iter().map(|t| t.title_id).collect();
-    let co_watch = CoWatch::load(db, &ids).await?.signals(&history);
-    let taste = Taste {
-        model: &model,
-        rejected: &rejected,
-        co_watch: &co_watch,
-        originals: &originals,
-        weights,
-        moods: &filters.moods,
-    };
-    let picks = score(db, user_id, opts, &cands, &mut space, &taste).await?;
-    let picks = diversify(
-        picks,
-        |p| p.rank,
-        // одна запись на франшизу — только среди нового; продолжения, приквелы и побочные истории франшиз дневника показываются как есть
-        |p| {
-            matches!(p.tag, Tag::Fresh | Tag::InPlans)
-                .then_some(p.franchise)
-                .flatten()
-        },
-        |p| p.id,
-        |a, b| Space::similarity(&a.item, &b.item),
-    );
-    let pool = picks.len() as i64;
-    let page: Vec<Pick> = picks
-        .into_iter()
-        .skip(offset as usize)
-        .take(limit as usize)
-        .collect();
-    if page.is_empty() {
-        return Ok(Recommendations {
-            items: Vec::new(),
-            pool,
-            offset,
-            truncated,
-            profile_ready: !known.is_empty() && !profile.genres.is_empty(),
-            untagged_hidden: hidden,
-        });
-    }
-    let items = page_items(db, cfg, user_id, page, &by_id, &model).await?;
-    Ok(Recommendations {
-        items,
-        pool,
-        offset,
-        truncated,
-        profile_ready: !known.is_empty() && !profile.genres.is_empty(),
-        untagged_hidden: hidden,
-    })
+    Ok(())
 }
 
-/// Вкус пользователя для порядка: модель по истории, скрытое кнопкой «Не интересно», сигналы «с этим смотрят» по ключам франшиз и выбранное настроение.
-struct Taste<'a> {
-    model: &'a Model,
-    rejected: &'a [Item],
-    co_watch: &'a HashMap<i64, Signal>,
-    originals: &'a Originals,
-    weights: Weights,
-    moods: &'a [Mood],
-}
-
-/// Кандидаты, которых правила дневника пускают в выдачу, с порядком по вкусу (плюс «с этим смотрят» и настроение, минус отторжение от скрытого, плюс бонус продолжения).
-async fn score(
+/// Страница рейтинга с карточками. Второе значение — все ли её тайтлы по-прежнему видимы: рейтинг мог быть посчитан до того, как тайтл скрыли.
+pub async fn page(
     db: &PgPool,
+    cfg: &ProvidersConfig,
     user_id: i64,
-    opts: &Options,
-    cands: &[Candidate],
-    space: &mut Space,
-    taste: &Taste<'_>,
-) -> Result<Vec<Pick>, ApiError> {
-    let by_id: HashMap<i64, &Candidate> = cands.iter().map(|c| (c.id, c)).collect();
-    let keys: Vec<i64> = cands.iter().map(|c| key_of(c.franchise, c.id)).collect();
-    let co: HashMap<i64, f64> = cands
-        .iter()
-        .map(|c| c.id)
-        .zip(co_watch::normalized(taste.co_watch, &keys))
-        .collect();
-    let mut picks: Vec<Pick> = Vec::new();
-    for chunk in cands.chunks(EVAL_CHUNK) {
-        let ids: Vec<i64> = chunk.iter().map(|c| c.id).collect();
-        for (
-            id,
-            Decision {
-                verdict,
-                approximate,
-            },
-        ) in rules::evaluate(db, user_id, &ids, opts).await?
-        {
-            let Verdict::Show(label) = verdict else {
-                // скрытые правилами в выдачу не идут; причины нужны только тестам и будущей статистике
-                let _: Option<HideReason> = match verdict {
-                    Verdict::Hide(r) => Some(r),
-                    Verdict::Show(_) => None,
-                };
-                continue;
-            };
-            let (tag, after, in_progress) = tag_of(label);
-            let Some(c) = by_id.get(&id) else {
-                continue;
-            };
-            let item = space.candidate(features_of(c));
-            let a = taste.model.assess(&item, None);
-            let signal = co.get(&id).copied().unwrap_or(0.0);
-            let original = taste.originals.of(c.franchise);
-            picks.push(Pick {
-                id,
-                rank: rank_with(&a, c, taste.weights.popularity)
-                    + co_watch::bonus(signal, a.below_niche, taste.weights.co_watch)
-                    + if original.is_some() {
-                        taste.weights.original
-                    } else {
-                        0.0
-                    }
-                    + mood::bonus(c, taste.moods)
-                    - dismissed_penalty(
-                        taste
-                            .rejected
-                            .iter()
-                            .map(|r| Space::similarity(&item, r))
-                            .fold(0.0, f64::max),
-                    )
-                    + if tag == Tag::Sequel {
-                        SEQUEL_BONUS
-                    } else {
-                        0.0
-                    },
-                tag,
-                after,
-                in_progress,
-                approximate,
-                similar_to: a.similar_to,
-                watched_with: (signal >= EXPLAIN_CO_WATCH)
-                    .then(|| taste.co_watch.get(&key_of(c.franchise, c.id)))
-                    .flatten()
-                    .map(|s| s.from.clone()),
-                original_of: original.map(str::to_string),
-                franchise: c.franchise,
-                item,
-            });
-        }
-    }
-    Ok(picks)
+    ranking: &Ranking,
+    limit: i64,
+    offset: i64,
+) -> Result<(Recommendations, bool), ApiError> {
+    let places = ranking.places.iter().skip(offset as usize);
+    let places: Vec<&Ranked> = places.take(limit as usize).collect();
+    let (items, visible) = if places.is_empty() {
+        (Vec::new(), true)
+    } else {
+        page_items(db, cfg, user_id, places).await?
+    };
+    let page = Recommendations {
+        items,
+        pool: ranking.pool,
+        offset,
+        truncated: ranking.truncated,
+        profile_ready: ranking.profile_ready,
+        untagged_hidden: ranking.untagged_hidden,
+    };
+    Ok((page, visible))
 }
 
 /// Карточки страницы: краткие карточки тайтлов (и того, что продолжают), жанры, теги, объяснение, личные данные пользователя.
@@ -364,10 +169,8 @@ async fn page_items(
     db: &PgPool,
     cfg: &ProvidersConfig,
     user_id: i64,
-    page: Vec<Pick>,
-    by_id: &HashMap<i64, &Candidate>,
-    model: &Model,
-) -> Result<Vec<Recommendation>, ApiError> {
+    page: Vec<&Ranked>,
+) -> Result<(Vec<Recommendation>, bool), ApiError> {
     let mut ids: Vec<i64> = page
         .iter()
         .flat_map(|p| std::iter::once(p.id).chain(p.after))
@@ -377,11 +180,14 @@ async fn page_items(
     let rows: Vec<PageRow> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
-        ", t.description from catalog.titles t where t.id = any($1)"
+        ", t.description, ",
+        visible_any!("t"),
+        " as visible from catalog.titles t where t.id = any($1)"
     ))
     .bind(&ids)
     .fetch_all(db)
     .await?;
+    let visible = rows.len() == ids.len() && rows.iter().all(|r| r.visible);
     let mut loaded: HashMap<i64, (TitleBrief, Option<String>)> = rows
         .into_iter()
         .map(|r| (r.title.t_id, (r.title.into(), r.description)))
@@ -394,23 +200,18 @@ async fn page_items(
         let Some((title, description)) = loaded.remove(&p.id) else {
             continue;
         };
-        let (genres, matched) = by_id.get(&p.id).map_or((Vec::new(), Vec::new()), |c| {
-            (c.genre_names.clone(), matched_genres(model, c))
-        });
         items.push(Recommendation {
             title,
             tag: p.tag,
             after,
             in_progress: p.in_progress,
-            genres,
-            matched_genres: matched,
-            similar_to: p.similar_to,
+            genres: p.genres.clone(),
+            matched_genres: p.matched_genres.clone(),
+            similar_to: p.similar_to.clone(),
             tags: tags.remove(&p.id).unwrap_or_default(),
-            matched_tags: by_id
-                .get(&p.id)
-                .map_or_else(Vec::new, |c| matched_tags(model, c)),
-            watched_with: p.watched_with,
-            original_of: p.original_of,
+            matched_tags: p.matched_tags.clone(),
+            watched_with: p.watched_with.clone(),
+            original_of: p.original_of.clone(),
             synopsis: description.as_deref().and_then(synopsis),
             approximate: p.approximate,
         });
@@ -423,7 +224,7 @@ async fn page_items(
         }
     }
     personal::decorate_briefs(db, cfg, user_id, briefs).await?;
-    Ok(items)
+    Ok((items, visible))
 }
 
 #[cfg(test)]

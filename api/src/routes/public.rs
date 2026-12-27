@@ -23,6 +23,7 @@ use crate::{
         },
         diary::groups::FranchiseView,
         providers::MediaType,
+        site::Appearance,
     },
     state::AppState,
 };
@@ -244,6 +245,28 @@ pub async fn plans(
     limit(&state, &headers).await?;
     Ok(respond(
         public::plans_json(&state).await?,
+        "application/json",
+    ))
+}
+
+/// Внешний вид сайта без входа (то же, что `/v1/site/appearance`): страница входа оформлена так же, как сайт.
+#[utoipa::path(
+    get,
+    path = "/v1/public/appearance",
+    operation_id = "get_public_appearance",
+    tag = "public",
+    responses(
+        (status = 200, body = Appearance),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn appearance(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::appearance_json(&state).await?,
         "application/json",
     ))
 }

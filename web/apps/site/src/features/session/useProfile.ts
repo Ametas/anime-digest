@@ -1,16 +1,20 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { useQuery } from '@tanstack/react-query';
+import { seedStart } from './start';
 
 export const PROFILE_KEY = ['me'] as const;
 
-/** Профиль по сессии (`GET /v1/me`). 401 — сессии нет: повторять бессмысленно, шлюз ведёт на страницу входа. */
+/** Профиль по сессии (`GET /v1/me`), а с ним и всё, что нужно первому экрану (`seedStart`). 401 — сессии нет: повторять бессмысленно, шлюз ведёт на страницу входа. */
 export function useProfile() {
   return useQuery({
     queryKey: PROFILE_KEY,
-    queryFn: async ({ signal }) => {
-      const { data } = await createSiteClient().GET('/v1/me', { signal });
+    queryFn: async ({ signal, client }) => {
+      const askedAt = Date.now();
+      const { data } = await createSiteClient().GET('/v1/me', { params: { query: { start: true } }, signal });
       if (!data) throw new Error('profile is empty');
-      return data;
+      const { start, ...profile } = data;
+      if (start) seedStart(client, start, askedAt);
+      return profile;
     },
     retry: (count, error) => !(error instanceof ApiError && error.status === 401) && count < 2,
     // экран внутри шлюза (открытая страница тайтла у гостя) тоже читает профиль: повтор при его монтировании сбросил бы 401 в «загрузку»,

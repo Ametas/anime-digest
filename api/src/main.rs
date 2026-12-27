@@ -10,7 +10,6 @@ use anime_api::{
     state::AppState,
 };
 use anyhow::{Context, Result};
-use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
 
 #[tokio::main]
@@ -23,12 +22,7 @@ async fn main() -> Result<()> {
     anime_api::init_tracing();
     let config = Config::from_env()?;
 
-    let db = PgPoolOptions::new()
-        .max_connections(10)
-        .acquire_timeout(Duration::from_secs(10))
-        .connect(&config.database_url)
-        .await
-        .context("connect to postgres")?;
+    let db = anime_api::db::connect(&config.database_url, 10).await?;
     MIGRATOR.run(&db).await.context("run migrations")?;
     tracing::info!("migrations applied");
 

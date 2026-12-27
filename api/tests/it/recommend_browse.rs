@@ -434,10 +434,10 @@ async fn tag_filters_pick_by_flags_exclusions_and_level_ranges_and_say_how_many_
 
     // более свежий боевой прогон заменяет теги
     tagged(&app, a, "batch", &[("harem", None)]).await;
-    // правки каталога готовая страница увидит через час, поэтому здесь другой размер страницы
-    assert_eq!(sorted_ids(&app, "tags=isekai&limit=49").await.0, [b]);
+    // правки каталога готовый рейтинг увидит через час, поэтому здесь другие рамки (год, который ничего не отсекает)
+    assert_eq!(sorted_ids(&app, "tags=isekai&year_from=1950").await.0, [b]);
     assert_eq!(
-        sorted_ids(&app, "tags=harem&limit=49").await.0,
+        sorted_ids(&app, "tags=harem&year_from=1950").await.0,
         sorted(vec![a, b])
     );
 
@@ -846,8 +846,10 @@ async fn titles_watched_with_your_favourite_rise_and_say_so(pool: PgPool) {
     .execute(&app.pool)
     .await
     .unwrap();
-    // список обновился в каталоге: другой размер страницы, чтобы ответ был не из кеша
-    let after = app.get(&format!("{PATH}?limit=49"), TOK_DIARY, USER).await;
+    // список обновился в каталоге: другие рамки (год ничего не отсекает), чтобы рейтинг был не из кеша
+    let after = app
+        .get(&format!("{PATH}?year_from=1950"), TOK_DIARY, USER)
+        .await;
     assert_eq!(after.status, StatusCode::OK, "{:?}", after.body);
     assert!(
         position(&after.body, co) < position(&after.body, plain),
@@ -1049,4 +1051,35 @@ async fn the_same_page_is_cached_until_the_diary_changes(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(get(USER).await, both);
+}
+
+/// Главная, страница подбора и «ещё» просят разные куски одного рейтинга: считается он один раз, порядок у кусков общий.
+#[sqlx::test]
+async fn pages_of_any_size_are_cut_from_one_ranking(pool: PgPool) {
+    let app = TestApp::with_vars(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    app.user_id(USER).await;
+    for n in 0..5 {
+        let f = show(20 + n, &format!("Title {n}"), &[DRAMA]);
+        seed(&app, f, "tv", "2019-04-01").await;
+    }
+    let get = async |query: &str| {
+        let r = app.get(&format!("{PATH}?{query}"), TOK_DIARY, USER).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        assert_eq!(r.body["pool"], 5, "{query}");
+        ids(&r.body)
+    };
+    let (home, again) = tokio::join!(get("limit=2"), get("limit=2"));
+    assert_eq!(home, again);
+    // тайтла, появившегося после расчёта, нет и на странице другого размера: она из того же рейтинга
+    seed(&app, show(40, "Late", &[DRAMA]), "tv", "2020-04-01").await;
+    let all = get("limit=20").await;
+    assert_eq!(all.len(), 5);
+    assert_eq!(all[..2], home);
+    assert_eq!(get("limit=2&offset=2").await, all[2..4]);
+    assert_eq!(get("limit=2&offset=5").await, Vec::<i64>::new());
+    // глубоких страниц в верхушке рейтинга нет: для них он считается отдельно и видит новый тайтл
+    let deep = app
+        .get(&format!("{PATH}?limit=50&offset=20"), TOK_DIARY, USER)
+        .await;
+    assert_eq!(deep.body["pool"], 6);
 }

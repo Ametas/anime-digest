@@ -13,7 +13,7 @@ import { useLookState } from './useLookState';
  * рисует маскота на фоне, сезонные эффекты и гирлянду. Выбор администратора берётся из API, личный — с устройства. Смена темы идёт плавным переходом (0.6 с).
  */
 export function LookEffects({ guest = false }: { /** Страница входа: сессии нет, тариф не запрашиваем. */ guest?: boolean }) {
-  const state = useLookState();
+  const state = useLookState({ guest });
   const prefs = usePrefs();
   const stage = useStageGuest();
   useAmbient();

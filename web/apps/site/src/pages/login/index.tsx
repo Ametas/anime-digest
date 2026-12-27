@@ -7,7 +7,7 @@ import { Festive, LogoDeco, LookEffects, useLookState } from '../../features/loo
 /** Страница входа: вид и анимации приложения (тема, сезонные эффекты, праздничное оформление) без сессии, карточка с виджетом Telegram. */
 export function LoginPage() {
   const { t } = useTranslation('site');
-  const { fest } = useLookState();
+  const { fest } = useLookState({ guest: true });
   const phrases = ['one', 'two', 'three', 'four'].map((k) => t(`login.phrase.${k}`));
   return (
     <>

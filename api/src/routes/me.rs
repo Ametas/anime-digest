@@ -1,21 +1,27 @@
 //! Пользовательские эндпоинты: бот действует от имени пользователя (`X-On-Behalf-Of`).
 
-use axum::{Json, body::Bytes, extract::State};
+use axum::{Extension, Json, body::Bytes, extract::State, http::HeaderMap};
+use serde::Deserialize;
+use utoipa::IntoParams;
 
 use crate::{
-    auth::AuthContext,
+    auth::{AuthContext, WebUser},
     error::{ApiError, Problem},
-    http::extract::{ApiJson, ApiPath},
+    http::extract::{ApiJson, ApiPath, ApiQuery},
     services::{
         diary,
         entitlements::{self, Entitlements, FeatureState, UsageRequest, UsageResult},
         referrals::{self, ReferralInfo},
+        site,
         users::{
-            self, BotState, BotStateRequest, Features, PatchProfile, Profile, PutSettings, Settings,
+            self, BotState, BotStateRequest, Features, PatchProfile, Profile, PutSettings,
+            Settings, Start,
         },
     },
     state::AppState,
 };
+
+use super::auth_admin;
 
 /// Профиль с включёнными функциями: их знает приложение, а не база.
 fn with_features(state: &AppState, mut profile: Profile) -> Json<Profile> {
@@ -27,12 +33,21 @@ fn with_features(state: &AppState, mut profile: Profile) -> Json<Profile> {
     Json(profile)
 }
 
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct MeParams {
+    /// Добавить в ответ всё, что нужно первому экрану сайта (`start`): один запрос вместо шести.
+    #[serde(default)]
+    pub start: bool,
+}
+
 /// Профиль и общие настройки. Пользователь создаётся при первом обращении.
 #[utoipa::path(
     get,
     path = "/v1/me",
     tag = "me",
     security(("service_token" = [], "on_behalf_of" = [])),
+    params(MeParams),
     responses(
         (status = 200, body = Profile),
         (status = 400, body = Problem, content_type = "application/problem+json"),
@@ -43,8 +58,36 @@ fn with_features(state: &AppState, mut profile: Profile) -> Json<Profile> {
 pub async fn get_me(
     State(state): State<AppState>,
     ctx: AuthContext,
+    web: Option<Extension<WebUser>>,
+    headers: HeaderMap,
+    ApiQuery(params): ApiQuery<MeParams>,
 ) -> Result<Json<Profile>, ApiError> {
-    let profile = users::profile(&state.db, ctx.user_id).await?;
+    let mut profile = users::profile(&state.db, ctx.user_id).await?;
+    if !params.start {
+        return Ok(with_features(&state, profile));
+    }
+    let access = async {
+        match web {
+            Some(Extension(user)) => {
+                auth_admin::status_at_hand(&state, &headers, user.telegram_id).await
+            }
+            None => Ok(None),
+        }
+    };
+    let (entitlements, appearance, diary_settings, list_view, access) = tokio::try_join!(
+        entitlements_of(&state, ctx.user_id),
+        site::get(&state.db),
+        diary::settings::get(&state.db, ctx.user_id),
+        diary::list_view::get(&state.db, ctx.user_id),
+        access,
+    )?;
+    profile.start = Some(Box::new(Start {
+        entitlements,
+        appearance,
+        diary_settings,
+        list_view,
+        access,
+    }));
     Ok(with_features(&state, profile))
 }
 
@@ -134,10 +177,14 @@ pub async fn get_entitlements(
     State(state): State<AppState>,
     ctx: AuthContext,
 ) -> Result<Json<Entitlements>, ApiError> {
-    let mut all = entitlements::entitlements(&state.db, ctx.user_id).await?;
+    Ok(Json(entitlements_of(&state, ctx.user_id).await?))
+}
+
+async fn entitlements_of(state: &AppState, user_id: i64) -> Result<Entitlements, ApiError> {
+    let mut all = entitlements::entitlements(&state.db, user_id).await?;
     let hidden = diary::hidden_features(state.providers.config());
     all.features.retain(|f| !hidden.contains(&f.key.as_str()));
-    Ok(Json(all))
+    Ok(all)
 }
 
 /// Состояние одной фичи по ключу (например `diary.max_entries`).

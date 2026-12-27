@@ -104,7 +104,7 @@ func (h *Hub) Ping(ctx context.Context) (*Pong, error) {
 }
 
 func (h *Hub) Me(ctx context.Context) (*Profile, error) {
-	r, err := h.c.GetMeWithResponse(ctx)
+	r, err := h.c.GetMeWithResponse(ctx, nil)
 	if err != nil {
 		return nil, err
 	}
