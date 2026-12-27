@@ -20,9 +20,10 @@ export function ProfileScreen({ slots }: { slots?: ProfileSlots }) {
   if (q.isError) return <EmptyState title={t('profile.error')} />;
   // блоки, которые друзья не увидят: на своей странице они остаются, но с пометкой
   const hidden = new Set<ProfileBlock>(settings.data ? BLOCKS.filter((b) => !settings.data[`show_${b}`]) : []);
+  const { profile, media: shown } = q.data;
   return (
     <>
-      <ProfileView profile={preview ? previewProfile(q.data, hidden) : q.data} media={media} hidden={hidden} slots={slots} preview={preview} actions={
+      <ProfileView profile={preview ? previewProfile(profile, hidden) : profile} media={shown} busy={q.isPlaceholderData} hidden={hidden} slots={slots} preview={preview} actions={
         preview ? <Button variant="onFill" size="sm" onClick={() => setPreview(false)}>{t('profile.back')}</Button> :
           <Button variant="onFill" size="icon" aria-label={t('profile.settings.open')} title={t('profile.settings.open')} onClick={() => setOpen(true)}><SettingsIcon /></Button>
       } />
@@ -35,7 +36,7 @@ export function ProfileScreen({ slots }: { slots?: ProfileSlots }) {
 export function FriendProfile({ linkId, slots }: { linkId: number; slots?: ProfileSlots }) {
   const { media } = useMedia();
   const q = useFriendProfile(linkId, media);
-  if (q.isPending) return <ProfileSkeleton compact />;
+  if (q.isPending) return <ProfileSkeleton />;
   if (q.isError) return null;
-  return <ProfileView profile={q.data} media={media} slots={slots} />;
+  return <ProfileView profile={q.data.profile} media={q.data.media} busy={q.isPlaceholderData} slots={slots} />;
 }

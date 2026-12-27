@@ -3,8 +3,8 @@ import { Skeleton, SkeletonCards, SkeletonGroup } from '@anime-hub/ui';
 import hero from './ProfileHero.module.css';
 import styles from './Profile.module.css';
 
-/** Заглушка профиля в его раскладке: шапка с аватаром и именем, итоги, ряд обложек «Смотрит». `compact` — без итогов и обложек (профиль друга над дневником). */
-export function ProfileSkeleton({ compact = false }: { compact?: boolean }) {
+/** Заглушка профиля в его раскладке: шапка с аватаром, именем и итогами, строка вкладок, ряд обложек «Смотрит». */
+export function ProfileSkeleton() {
   const { t } = useTranslation('site');
   return (
     <SkeletonGroup className={styles.root} aria-label={t('profile.loading')}>
@@ -17,9 +17,10 @@ export function ProfileSkeleton({ compact = false }: { compact?: boolean }) {
               <Skeleton width="80%" height="12px" />
             </div>
           </div>
-          {!compact && <Skeleton width="50%" height="50px" />}
+          <Skeleton width="50%" height="50px" />
         </div>
-        {!compact && <SkeletonCards count={4} rail />}
+        <div className={styles.toolbar}><Skeleton width="min(18rem, 60%)" height="44px" /></div>
+        <SkeletonCards count={4} rail />
       </div>
     </SkeletonGroup>
   );

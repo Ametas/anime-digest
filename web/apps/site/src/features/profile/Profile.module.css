@@ -1,5 +1,10 @@
 .root { container: profile / inline-size; }
 .page { max-inline-size: 88rem; margin-inline: auto; }
+.page [role='tabpanel'] { transition: opacity var(--dur-fast); }
+
+/* грузится другой раздел: прежний остаётся на месте и чуть бледнеет, чтобы страница не прыгала */
+.page[aria-busy='true'] [role='tabpanel'] { opacity: 0.5; }
+
 .closed, .note, .error { color: var(--muted); font-size: 0.8125rem; }
 .error { color: var(--bad); }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin: 14px 0 24px; border-bottom: 1px solid var(--line); }
