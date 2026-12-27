@@ -3,6 +3,10 @@ import type { components } from '@anime-hub/api/site';
 export type Schedule = components['schemas']['Schedule'];
 export type ScheduleItem = components['schemas']['ScheduleItem'];
 
+/** Чьё расписание на экране: свои тайтлы («Смотрю» и подписки) или весь каталог. */
+export const SCOPES = ['mine', 'catalog'] as const;
+export type Scope = (typeof SCOPES)[number];
+
 /** Календарный день `YYYY-MM-DD` как строка: даты расписания приходят днями пользователя, и пояс браузера в них не участвует. */
 export type IsoDay = string;
 

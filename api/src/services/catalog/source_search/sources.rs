@@ -1,7 +1,7 @@
 use super::*;
 use crate::services::catalog::chapters;
 
-pub(in super::super) fn official_name(code: &str) -> &'static str {
+pub(in crate::services) fn official_name(code: &str) -> &'static str {
     match code {
         "shikimori" => "Shikimori",
         "anilist" => "AniList",

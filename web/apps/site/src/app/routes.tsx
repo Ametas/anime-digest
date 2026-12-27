@@ -25,6 +25,7 @@ export const routes: RouteObject[] = [
       { path: '/admin/*', lazy: async () => ({ Component: (await import('../pages/admin')).AdminPage }) },
       { path: '/pro', lazy: pages['/pro'] },
       { path: '/privacy', lazy: pages['/privacy'] },
+      { path: '/sources', lazy: pages['/sources'] },
       { path: '*', element: <Navigate to="/" replace /> },
     ],
   },

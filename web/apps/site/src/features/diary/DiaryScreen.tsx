@@ -1,6 +1,7 @@
 import { Skeleton, SkeletonGroup } from '@anime-hub/ui';
 import { useTranslation } from '@anime-hub/i18n';
 import { useState } from 'react';
+import { useStored } from '../../useStored';
 import { MediaSwitch, useMedia } from '../media';
 import { TodaySlab } from '../schedule';
 import { ContinuationsBlock } from './ContinuationsBlock';
@@ -9,15 +10,14 @@ import { DiaryList, ListSkeleton } from './DiaryList';
 import { Filters } from './Filters';
 import { useDiarySettings, useListView, useSaveDiarySettings, useSaveListView } from './hooks';
 import { QuotaStrip } from './QuotaStrip';
-import type { ListView } from './model';
+import { type ListView, MODE_KEY, MODES, type ViewMode } from './model';
 import { StatusTabs } from './StatusTabs';
-import { useStoredMode } from './useStoredMode';
 import { ViewTools } from './ViewTools';
 import styles from './DiaryScreen.module.css';
 import tabs from './StatusTabs.module.css';
 
 /** Заглушка экрана дневника в его раскладке: «Продолжить» и «Сегодня выходит», ряд вкладок, обложки списка. */
-function DiarySkeleton({ mode }: { mode: ReturnType<typeof useStoredMode>[0] }) {
+function DiarySkeleton({ mode }: { mode: ViewMode }) {
   const { t } = useTranslation('site');
   return (
     <SkeletonGroup aria-label={t('diary.loading')}>
@@ -38,7 +38,7 @@ const MANGA_VIEW: ListView = { status: null, sort: 'recent', genre_id: null, rat
 /** Раздел манги: те же вкладки и список, но без расписания, продолжений, франшиз и уведомлений — их у манги нет. Вид списка живёт, пока открыт экран. */
 function MangaDiary() {
   const [view, setView] = useState(MANGA_VIEW);
-  const [mode, setMode] = useStoredMode();
+  const [mode, setMode] = useStored(MODE_KEY, MODES);
   return (
     <>
       <QuotaStrip media="manga" />
@@ -72,7 +72,7 @@ function AnimeDiary() {
   const save = useSaveListView();
   const settings = useDiarySettings();
   const saveSettings = useSaveDiarySettings();
-  const [mode, setMode] = useStoredMode();
+  const [mode, setMode] = useStored(MODE_KEY, MODES);
   if (listView.isPending) return <DiarySkeleton mode={mode} />;
   if (listView.isError) return <p role="alert">{t('diary.error')}</p>;
   const view = listView.data;

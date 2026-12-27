@@ -1,13 +1,14 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Button, DayTabs, DayTabsSkeleton, EmptyState, SkeletonGroup, SkeletonList } from '@anime-hub/ui';
+import { Button, DayTabs, DayTabsSkeleton, EmptyState, Segmented, SkeletonGroup, SkeletonList } from '@anime-hub/ui';
 import { useState } from 'react';
+import { useStored } from '../../useStored';
 import { useGestureHint } from '../gestures';
 import { useSchedule, useToday } from './hooks';
-import { addDays, type IsoDay, isOut, type ScheduleItem, weekDays, weekStart } from './model';
+import { addDays, type IsoDay, isOut, type ScheduleItem, SCOPES, weekDays, weekStart } from './model';
 import { Slot } from './Slot';
 import styles from './ScheduleScreen.module.css';
 
-/** Экран расписания: неделя карточками-днями со счётчиками серий и лента выбранного дня с линией «сейчас». Если расписанию нельзя доверять, экран об этом говорит. */
+/** Экран расписания: свои тайтлы или весь каталог, неделя карточками-днями со счётчиками серий и лента выбранного дня с линией «сейчас». Если расписанию нельзя доверять, экран об этом говорит. */
 export function ScheduleScreen() {
   const now = useToday();
   const { t } = useTranslation('site');
@@ -28,7 +29,8 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
   const [from, setFrom] = useState(weekStart(today));
   const [chosen, setChosen] = useState<IsoDay | null>(null);
   const days = weekDays(from);
-  const schedule = useSchedule(from, addDays(from, 6));
+  const [scope, setScope] = useStored('schedule-scope', SCOPES);
+  const schedule = useSchedule(from, addDays(from, 6), scope);
   const day = chosen && days.includes(chosen) ? chosen : days.includes(today) ? today : from;
   const move = (weeks: number) => { setFrom(addDays(from, weeks * 7)); setChosen(null); };
   // листнули за воскресенье или понедельник: соседняя неделя с ближайшего дня
@@ -47,6 +49,7 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
   return (
     <div>
       <div className={styles.nav}>
+        <Segmented size="sm" className={styles.scope} aria-label={t('schedule.scope.label')} value={scope} onValueChange={setScope} options={SCOPES.map((s) => ({ value: s, label: t(`schedule.scope.${s}`) }))} />
         <Button size="sm" aria-label={t('schedule.prevWeek')} onClick={() => move(-1)}>←</Button>
         <Button size="sm" aria-label={t('schedule.nextWeek')} onClick={() => move(1)}>→</Button>
         <Button size="sm" variant="ghost" disabled={from === weekStart(today) && day === today} onClick={() => { setFrom(weekStart(today)); setChosen(today); }}>{t('schedule.today')}</Button>
@@ -69,7 +72,7 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
         }))}
       >
         {schedule.isPending ? <SkeletonList rows={4} thumb="cover" trailing aria-label={t('schedule.loading')} /> : items.length === 0 ? (
-          <EmptyState title={t('schedule.empty.title')}>{t('schedule.empty.hint')}</EmptyState>
+          <EmptyState title={t('schedule.empty.title')}>{t(scope === 'catalog' && day > today ? 'schedule.empty.ahead' : 'schedule.empty.hint')}</EmptyState>
         ) : (
           <ul className={styles.list}>
             {items.flatMap((item, i) => [

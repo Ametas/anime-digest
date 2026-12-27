@@ -19,7 +19,7 @@ use crate::{
         billing::PlanInfo,
         catalog::{
             TitleCard, public, public::popular::PopularTitles, public::search::FoundTitles,
-            similar::SimilarTitles,
+            public::sources::PublicSource, similar::SimilarTitles,
         },
         diary::groups::FranchiseView,
         providers::MediaType,
@@ -246,6 +246,25 @@ pub async fn plans(
         public::plans_json(&state).await?,
         "application/json",
     ))
+}
+
+/// Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
+#[utoipa::path(
+    get,
+    path = "/v1/public/sources",
+    operation_id = "get_public_sources",
+    tag = "public",
+    responses(
+        (status = 200, body = Vec<PublicSource>),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn sources(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(public::sources_json(&state)?, "application/json"))
 }
 
 /// Адрес сайта из заголовка `Host` (его передаёт Caddy): только буквы, цифры, точка, дефис и порт — иначе в карту не пустим.

@@ -166,6 +166,22 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
         "{plans}"
     );
 
+    // источники данных: только включённые, с адресом
+    let (status, _, body) = get(&app, "/v1/public/sources", "198.51.100.1").await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let sources: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let codes: Vec<&str> = sources
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["code"].as_str().unwrap())
+        .collect();
+    assert!(
+        codes.contains(&"shikimori") && !codes.contains(&"mangaupdates"),
+        "{sources}"
+    );
+    assert_eq!(sources[0]["url"], "https://shikimori.io", "{sources}");
+
     // поиск без входа: по базе, со slug для ссылки на страницу, хентая нет; слишком короткий запрос — 400
     let (status, _, body) = get(
         &app,

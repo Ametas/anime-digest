@@ -561,6 +561,7 @@ pub fn router(state: AppState) -> Router {
         .route("/public/titles/popular", get(public::popular))
         .route("/public/titles/search", get(public::search))
         .route("/public/plans", get(public::plans))
+        .route("/public/sources", get(public::sources))
         .route("/public/titles/{id}", get(public::title))
         .route("/public/titles/{id}/similar", get(public::similar))
         .route("/public/franchises/{id}", get(public::franchise))

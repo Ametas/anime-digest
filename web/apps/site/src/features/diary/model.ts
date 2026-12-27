@@ -59,7 +59,9 @@ export function rowKey(item: GroupedItem): string {
 }
 
 export type ViewMode = 'covers' | 'list';
-export const MODES: readonly ViewMode[] = ['covers', 'list'];
+export const MODES = ['covers', 'list'] as const satisfies readonly ViewMode[];
+/** Ключ, под которым вид помнит устройство. */
+export const MODE_KEY = 'diary-mode';
 
 /** Доля просмотренного, 0..100: у завершённой записи всегда 100, у записи без известного числа серий — 0. */
 export function percent(entry: Entry): number {

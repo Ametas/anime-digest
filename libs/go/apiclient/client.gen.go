@@ -1343,6 +1343,24 @@ func (e GetRecommendationFacetsParamsMedia) Valid() bool {
 	}
 }
 
+// Defines values for GetScheduleParamsScope.
+const (
+	Catalog GetScheduleParamsScope = "catalog"
+	Mine    GetScheduleParamsScope = "mine"
+)
+
+// Valid indicates whether the value is a known member of the GetScheduleParamsScope enum.
+func (e GetScheduleParamsScope) Valid() bool {
+	switch e {
+	case Catalog:
+		return true
+	case Mine:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetPublicTitlePageParamsMedia.
 const (
 	GetPublicTitlePageParamsMediaAnime GetPublicTitlePageParamsMedia = "anime"
@@ -4415,6 +4433,15 @@ type ProvidersHealth struct {
 	Providers []ProviderStatus `json:"providers"`
 }
 
+// PublicSource defines model for PublicSource.
+type PublicSource struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+
+	// Url Главная страница источника; пусто — адреса не знаем.
+	Url *string `json:"url"`
+}
+
 // PurgeBody defines model for PurgeBody.
 type PurgeBody struct {
 	// Confirm Должен совпасть с кодом провайдера в пути: защита от случайного вызова.
@@ -7074,7 +7101,13 @@ type GetScheduleParams struct {
 
 	// Kind Только один вид события: `air_jp` (эфир в Японии) или `dub_ru` (русская озвучка).
 	Kind *ScheduleKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// Scope `mine` (по умолчанию) — «Смотрю» и подписки, `catalog` — всё расписание каталога.
+	Scope *GetScheduleParamsScope `form:"scope,omitempty" json:"scope,omitempty"`
 }
+
+// GetScheduleParamsScope defines parameters for GetSchedule.
+type GetScheduleParamsScope string
 
 // GetPublicFranchiseParams defines parameters for GetPublicFranchise.
 type GetPublicFranchiseParams struct {
@@ -9313,7 +9346,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/referrals (the `GetReferrals` operationId).
 	GetReferrals(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetSchedule Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+	// GetSchedule Расписание выхода серий по дням часового пояса пользователя: по тайтлам, которые он смотрит («Смотрю») или на которые подписан, либо по всему каталогу.
 	// Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
 	// 18+ и скрытые тайтлы не возвращаются.
 	//
@@ -9487,6 +9520,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicSources Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
+	//
+	// Corresponds with GET /v1/public/sources (the `GetPublicSources` operationId).
+	GetPublicSources(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicPopular Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
 	//
@@ -14273,7 +14311,7 @@ func (c *Client) GetReferrals(ctx context.Context, reqEditors ...RequestEditorFn
 	return c.Client.Do(req)
 }
 
-// GetSchedule Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+// GetSchedule Расписание выхода серий по дням часового пояса пользователя: по тайтлам, которые он смотрит («Смотрю») или на которые подписан, либо по всему каталогу.
 // Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
 // 18+ и скрытые тайтлы не возвращаются.
 //
@@ -14698,6 +14736,21 @@ func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditor
 // Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 func (c *Client) GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicSitemapRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicSources Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
+//
+// Corresponds with GET /v1/public/sources (the `GetPublicSources` operationId).
+func (c *Client) GetPublicSources(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicSourcesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -24940,6 +24993,18 @@ func NewGetScheduleRequest(server string, params *GetScheduleParams) (*http.Requ
 
 		}
 
+		if params.Scope != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "scope", *params.Scope, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -25571,6 +25636,33 @@ func NewGetPublicSitemapRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/v1/public/sitemap.xml"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicSourcesRequest constructs an http.Request for the GetPublicSources method
+func NewGetPublicSourcesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/sources"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -28433,7 +28525,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/me/referrals (the `GetReferrals` operationId).
 	GetReferralsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetReferralsResponse, error)
 
-	// GetScheduleWithResponse Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+	// GetScheduleWithResponse Расписание выхода серий по дням часового пояса пользователя: по тайтлам, которые он смотрит («Смотрю») или на которые подписан, либо по всему каталогу.
 	// Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
 	// 18+ и скрытые тайтлы не возвращаются.
 	//
@@ -28625,6 +28717,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemapWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSitemapResponse, error)
+
+	// GetPublicSourcesWithResponse Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/sources (the `GetPublicSources` operationId).
+	GetPublicSourcesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSourcesResponse, error)
 
 	// GetPublicPopularWithResponse Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
 	//
@@ -41179,6 +41278,54 @@ func (r GetPublicSitemapResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicSourcesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]PublicSource
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicSourcesResponse) GetJSON200() *[]PublicSource {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicSourcesResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicSourcesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicSourcesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicSourcesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicSourcesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicPopularResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -45960,7 +46107,7 @@ func (c *ClientWithResponses) GetReferralsWithResponse(ctx context.Context, reqE
 	return ParseGetReferralsResponse(rsp)
 }
 
-// GetScheduleWithResponse Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+// GetScheduleWithResponse Расписание выхода серий по дням часового пояса пользователя: по тайтлам, которые он смотрит («Смотрю») или на которые подписан, либо по всему каталогу.
 // Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
 // 18+ и скрытые тайтлы не возвращаются.
 //
@@ -46307,6 +46454,19 @@ func (c *ClientWithResponses) GetPublicSitemapWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetPublicSitemapResponse(rsp)
+}
+
+// GetPublicSourcesWithResponse Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/sources (the `GetPublicSources` operationId).
+func (c *ClientWithResponses) GetPublicSourcesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSourcesResponse, error) {
+	rsp, err := c.GetPublicSources(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicSourcesResponse(rsp)
 }
 
 // GetPublicPopularWithResponse Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
@@ -55557,6 +55717,39 @@ func ParseGetPublicSitemapResponse(rsp *http.Response) (*GetPublicSitemapRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicSourcesResponse parses an HTTP response from a GetPublicSourcesWithResponse call
+func ParseGetPublicSourcesResponse(rsp *http.Response) (*GetPublicSourcesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicSourcesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []PublicSource
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem
