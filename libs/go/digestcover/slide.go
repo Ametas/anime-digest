@@ -14,11 +14,11 @@ import (
 
 // Slide — слайд карусели: один тайтл на весь холст. Размер тот же, что у обложки: высота у слайдов общая, и чужой размер Telegram обрезал бы.
 type Slide struct {
-	// Author — чей цвет у года и оценки.
+	// Author — чей цвет у оценки.
 	Author string
 	Title  string
-	// Year и Score — уже готовые подписи; пустая не рисуется.
-	Year, Score string
+	// Label (год или событие с датой) и Score — уже готовые подписи; пустая не рисуется.
+	Label, Score string
 	// Picture — кадр 16:9 или, если Poster, вертикальный постер.
 	Picture []byte
 	Poster  bool
@@ -72,7 +72,7 @@ func RenderSlide(s Slide) ([]byte, error) {
 		return nil, err
 	}
 	step := int(1.12 * size)
-	// последняя строка — год и оценка, название стоит над ней; у постера всё это по центру
+	// последняя строка — подпись и оценка, название стоит над ней; у постера всё это по центру
 	meta := height - slideMargin
 	if s.Poster {
 		meta = height/2 + (step*len(rows)+slideMetaSize)/2
@@ -83,7 +83,7 @@ func RenderSlide(s Slide) ([]byte, error) {
 			return nil, err
 		}
 	}
-	if err := slideMeta(canvas, medium, s, x, meta, p.accent, white); err != nil {
+	if err := slideMeta(canvas, medium, s, image.Pt(x, meta), room, p.accent, white); err != nil {
 		return nil, err
 	}
 	var out bytes.Buffer
@@ -130,18 +130,32 @@ func slideTitle(face *opentype.Font, title string, room int) (float64, []string,
 	}
 }
 
-// slideMeta — строка «год, звезда, оценка». Звезду рисуем: в урезанном шрифте её нет.
-func slideMeta(dst *image.RGBA, face *opentype.Font, s Slide, x, y int, accent, ink color.RGBA) error {
+// labelSize — размер подписи: длинная («Премьера в воскресенье, 28 сентября») рядом с постером уменьшается, чтобы не выйти за край.
+func labelSize(face *opentype.Font, label string, room int) (size float64, wide int, err error) {
 	f, err := opentype.NewFace(face, &opentype.FaceOptions{Size: slideMetaSize, DPI: 72})
 	if err != nil {
-		return err
+		return 0, 0, err
 	}
 	defer f.Close()
-	if s.Year != "" {
-		if err := write(dst, face, s.Year, slideMetaSize, x, y, ink); err != nil {
+	wide = font.MeasureString(f, label).Ceil()
+	if wide <= room {
+		return slideMetaSize, wide, nil
+	}
+	return slideMetaSize * float64(room) / float64(wide), room, nil
+}
+
+// slideMeta — строка «подпись, звезда, оценка». Звезду рисуем: в урезанном шрифте её нет.
+func slideMeta(dst *image.RGBA, face *opentype.Font, s Slide, at image.Point, room int, accent, ink color.RGBA) error {
+	x, y := at.X, at.Y
+	if s.Label != "" {
+		size, wide, err := labelSize(face, s.Label, room)
+		if err != nil {
 			return err
 		}
-		x += font.MeasureString(f, s.Year).Ceil() + 32
+		if err := write(dst, face, s.Label, size, x, y, ink); err != nil {
+			return err
+		}
+		x += wide + 32
 	}
 	if s.Score == "" {
 		return nil

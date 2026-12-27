@@ -25,7 +25,7 @@ func picture(t *testing.T, w, h int) []byte {
 }
 
 func TestSlideKeepsTheFrameAndDarkensOnlyTheBottom(t *testing.T) {
-	data, err := RenderSlide(Slide{Author: "Ая", Title: "Врата Штейна", Year: "2011", Score: "9.1", Picture: picture(t, 1920, 1080)})
+	data, err := RenderSlide(Slide{Author: "Ая", Title: "Врата Штейна", Label: "2011", Score: "9.1", Picture: picture(t, 1920, 1080)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,6 +59,17 @@ func TestSlideTitleFitsTwoLines(t *testing.T) {
 	size, rows, err = slideTitle(face, strings.Repeat("Очень длинное название ", 12), 640)
 	if err != nil || size != slideTitleMin || len(rows) != 2 || !strings.HasSuffix(rows[1], "…") {
 		t.Fatal(size, rows, err)
+	}
+}
+
+func TestLongLabelShrinksToTheRoom(t *testing.T) {
+	face := parsed(t, manrope600)
+	if size, wide, err := labelSize(face, "2011", 672); err != nil || size != slideMetaSize || wide > 200 {
+		t.Fatal(size, wide, err)
+	}
+	size, wide, err := labelSize(face, "Премьера в воскресенье, 28 сентября", 400)
+	if err != nil || size >= slideMetaSize || wide != 400 {
+		t.Fatal(size, wide, err)
 	}
 }
 

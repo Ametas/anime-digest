@@ -19,7 +19,7 @@ func main() {
 	var cover digestcover.Cover
 	switch {
 	case arg(0) == "--slide" && len(args) == 6:
-		slide := digestcover.Slide{Poster: arg(1) == "poster", Author: arg(2), Title: arg(3), Year: arg(4), Score: arg(5)}
+		slide := digestcover.Slide{Poster: arg(1) == "poster", Author: arg(2), Title: arg(3), Label: arg(4), Score: arg(5)}
 		if pictures := digestcover.ReadPosters(os.Stdin); len(pictures) > 0 {
 			slide.Picture = pictures[0]
 		}
@@ -31,7 +31,7 @@ func main() {
 	case len(args) == 2 || len(args) == 3:
 		cover = digestcover.Digest(arg(0), arg(1), arg(2))
 	default:
-		log.Fatal("expected author date [pose] or --rubric author line line caption [pose] or --slide frame|poster author title year score")
+		log.Fatal("expected author date [pose] or --rubric author line line caption [pose] or --slide frame|poster author title label score")
 	}
 	emit(digestcover.Render(cover))
 }
