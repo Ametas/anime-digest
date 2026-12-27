@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, ExternalLink, Panel, SettingRow, Switch } from '@anime-hub/ui';
+import { Panel, SettingRow, Switch } from '@anime-hub/ui';
 import styles from './PrivacyScreen.module.css';
+import { SupportRow } from './SupportRow';
 import { useChoice, useChoose } from './useChoice';
 
 interface Block {
@@ -27,11 +28,7 @@ export function PrivacyScreen() {
           <ul className={styles.list}>{block.items.map((item) => <li key={item}>{item}</li>)}</ul>
         </Panel>
       ))}
-      {choice.data?.support_url && (
-        <SettingRow title={t('visits.privacy.support')} hint={t('visits.privacy.supportHint')}>
-          <Button asChild size="sm"><ExternalLink href={choice.data.support_url}>{t('visits.privacy.supportOpen')}</ExternalLink></Button>
-        </SettingRow>
-      )}
+      <SupportRow hint={t('visits.privacy.supportHint')} />
     </div>
   );
 }

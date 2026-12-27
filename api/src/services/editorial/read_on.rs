@@ -132,7 +132,7 @@ pub(super) async fn prepare(
         task: &job.rubric.channel().task(TASK),
         summary: format!("Историй {n}; жанры: {}.", titles::genres(&snapshot.titles)),
         with_year: true,
-        note: "Номера глав по данным MangaUpdates.",
+        note: "",
         snapshot,
     }
     .edition(db, llm, bin, site, job)

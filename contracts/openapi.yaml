@@ -7114,7 +7114,7 @@ paths:
       tags:
       - schedule
       summary: |-
-        Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+        Расписание выхода серий по дням часового пояса пользователя: по тайтлам, которые он смотрит («Смотрю») или на которые подписан, либо по всему каталогу.
         Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
         18+ и скрытые тайтлы не возвращаются.
       operationId: get_schedule
@@ -7139,6 +7139,16 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/ScheduleKind'
+      - name: scope
+        in: query
+        description: '`mine` (по умолчанию) — «Смотрю» и подписки, `catalog` — всё расписание каталога.'
+        required: false
+        schema:
+          type: string
+          description: Чьи серии показывать.
+          enum:
+          - mine
+          - catalog
       responses:
         '200':
           content:
@@ -7713,6 +7723,25 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/sources:
+    get:
+      tags:
+      - public
+      summary: 'Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».'
+      operationId: get_public_sources
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PublicSource'
         '429':
           content:
             application/problem+json:
@@ -14189,6 +14218,21 @@ components:
           items:
             $ref: '#/components/schemas/ProviderStatus'
           description: 'Все известные провайдеры: включённые — с возможностями и состоянием (выключатель, 429, счётчики), выключенные — только признак.'
+    PublicSource:
+      type: object
+      required:
+      - code
+      - name
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        url:
+          type:
+          - string
+          - 'null'
+          description: Главная страница источника; пусто — адреса не знаем.
     PurgeBody:
       type: object
       required:
@@ -15339,6 +15383,12 @@ components:
           items:
             $ref: '#/components/schemas/RubricPlan'
       additionalProperties: false
+    ScheduleScope:
+      type: string
+      description: Чьи серии показывать.
+      enum:
+      - mine
+      - catalog
     SearchItem:
       type: object
       required:

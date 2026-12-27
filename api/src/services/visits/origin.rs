@@ -117,7 +117,7 @@ pub fn origin(referrer: Option<&str>, tag: Option<&str>, own: Option<&str>) -> O
     }
 }
 
-const PAGES: [&str; 12] = [
+const PAGES: [&str; 13] = [
     "/",
     "/diary",
     "/schedule",
@@ -129,6 +129,7 @@ const PAGES: [&str; 12] = [
     "/friends",
     "/pro",
     "/privacy",
+    "/sources",
     "/login",
 ];
 

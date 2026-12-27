@@ -1,8 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Accordion, AccordionItem, Appear, Badge, Panel } from '@anime-hub/ui';
-import { Link } from 'react-router';
 import { PlanCards } from '../plan';
-import { PRIVACY_PAGE } from '../visits';
 import { LoginButton } from './LoginButton';
 import styles from './Landing.module.css';
 
@@ -67,23 +65,16 @@ export function FaqBlock() {
   );
 }
 
-/** Последний призыв и подвал. */
+/** Последний призыв; подвал — общий у всех страниц. */
 export function FinalBlock() {
   const { t } = useTranslation('site');
   return (
-    <>
-      <section className={`${styles.section} ${styles.final}`} aria-labelledby="landing-final">
-        <Appear className={styles.finalBody}>
-          <h2 id="landing-final" className={styles.h2}>{t('landing.final.title')}</h2>
-          <p className={styles.lead}>{t('landing.final.lead')}</p>
-          <LoginButton />
-        </Appear>
-      </section>
-      <footer className={styles.footer}>
-        <span>{t('landing.footer.brand')}</span>
-        <Link to={PRIVACY_PAGE}>{t('visits.privacy.title')}</Link>
-        <span>{t('landing.footer.data')}</span>
-      </footer>
-    </>
+    <section className={`${styles.section} ${styles.final}`} aria-labelledby="landing-final">
+      <Appear className={styles.finalBody}>
+        <h2 id="landing-final" className={styles.h2}>{t('landing.final.title')}</h2>
+        <p className={styles.lead}>{t('landing.final.lead')}</p>
+        <LoginButton />
+      </Appear>
+    </section>
   );
 }

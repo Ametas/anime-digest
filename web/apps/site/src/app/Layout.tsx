@@ -2,6 +2,7 @@ import { resetRise, useEnterAnimation } from '@anime-hub/ui';
 import { useState } from 'react';
 import { matchPath, Outlet, useLocation } from 'react-router';
 import { TitleSheetHost } from '../features/diary';
+import { SiteFooter, SOURCES_PAGE } from '../features/docs';
 import { LookEffects } from '../features/look';
 import { SessionGate } from '../features/session';
 import { ShortcutOffer, useBackButton } from '../features/telegram';
@@ -14,7 +15,7 @@ import { Rail } from './Rail';
 import { SettingsHost } from './SettingsHost';
 
 /** Экраны, открытые без входа: гость видит их в упрощённом каркасе (`GuestLayout`), а не уходит на страницу входа. На `/` гостю — лендинг. */
-const OPEN_PATHS = ['/', '/anime/:ref', '/manga/:ref', PRIVACY_PAGE];
+const OPEN_PATHS = ['/', '/anime/:ref', '/manga/:ref', PRIVACY_PAGE, SOURCES_PAGE];
 
 /** Каркас всех экранов за сессией: капсула навигации и экран. Выход и имя — в настройках. Открытые экраны гость видит без них. */
 export function Layout() {
@@ -42,6 +43,7 @@ export function Layout() {
         <div className={styles.main}>
           <div className={styles.wrap}>
             <Outlet />
+            <SiteFooter />
           </div>
         </div>
       </SessionGate>

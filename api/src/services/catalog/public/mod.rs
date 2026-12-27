@@ -13,6 +13,7 @@ pub mod page;
 pub mod popular;
 pub mod search;
 pub mod sitemap;
+pub mod sources;
 
 use std::{future::Future, sync::Arc, time::Duration};
 
@@ -212,6 +213,13 @@ pub async fn search_json(state: &AppState, norm: &str) -> Result<Arc<str>, ApiEr
             json(&search::search(&state.db, state.providers.config(), norm).await?)
         })
         .await
+}
+
+/// Включённые источники данных.
+pub fn sources_json(state: &AppState) -> Result<Arc<str>, ApiError> {
+    serde_json::to_string(&sources::sources(&state.config, state.providers.config()))
+        .map(Into::into)
+        .map_err(|e| ApiError::internal(anyhow::Error::from(e)))
 }
 
 /// Тарифы витрины для гостя (JSON `[PlanInfo]`): цены и значения фич из базы, как у `/v1/plans`.

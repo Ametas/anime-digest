@@ -449,3 +449,45 @@ async fn a_batch_with_a_repeated_episode_is_stored_once_instead_of_failing(pool:
         .unwrap();
     assert_eq!(again, 0, "повторный приём ничего не меняет");
 }
+
+#[sqlx::test]
+async fn the_whole_schedule_shows_everything_visible_and_keeps_my_marks(pool: PgPool) {
+    let mock = MockShiki::start().await;
+    let app = app(pool, &mock).await;
+    let (mine, other, adult) = (
+        airing(&app, &mock, 41, 2).await,
+        airing(&app, &mock, 42, 3).await,
+        airing(&app, &mock, 43, 4).await,
+    );
+    watch(&app, USER, mine, "watching").await;
+    sqlx::query("update catalog.titles set is_adult = true where id = $1")
+        .bind(adult)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let ids = |body: &serde_json::Value| -> Vec<i64> {
+        items(body)
+            .iter()
+            .map(|i| i["title"]["id"].as_i64().unwrap())
+            .collect()
+    };
+    assert_eq!(ids(&schedule(&app, USER, "").await.body), [mine]);
+    let all = schedule(&app, USER, "?scope=catalog").await.body;
+    assert_eq!(ids(&all), [mine, other]);
+    assert_eq!(items(&all)[0]["status"], "watching");
+    assert!(items(&all)[1]["status"].is_null());
+    // календарь ещё ни разу не собирали — экран должен это сказать
+    assert_eq!(all["approximate"], true);
+    for (hours, stale) in [(1, false), (40, true)] {
+        sqlx::query("insert into catalog.sync_state(key,value,updated_at) values('shikimori:calendar','{\"done\":true}',now()-make_interval(hours=>$1))
+                     on conflict(key) do update set value=excluded.value,updated_at=excluded.updated_at")
+            .bind(hours)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+        let all = schedule(&app, USER, "?scope=catalog").await.body;
+        assert_eq!(all["approximate"], stale, "{hours}");
+    }
+    let bad = schedule(&app, USER, "?scope=everyone").await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
+}

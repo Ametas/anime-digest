@@ -51,7 +51,7 @@ export function AiChat({ active }: { active: boolean }) {
   if (!s) {
     // чат на своём месте: портрет с приветствием, маскоты, поле ввода
     return (
-      <SkeletonGroup className={styles.chat} aria-label={t('recommendations.loading')}>
+      <SkeletonGroup data-fill-height className={styles.chat} aria-label={t('recommendations.loading')}>
         <div className={styles.wait}>
           <Skeleton width="88px" height="88px" />
           <Skeleton width="min(28rem, 90%)" height="3.5rem" />
@@ -78,7 +78,7 @@ export function AiChat({ active }: { active: boolean }) {
   const name = (p: Persona) => t(`mascots.${p}.name`, { ns: 'common' });
 
   return (
-    <section className={styles.chat} aria-label={t('recommendations.ai.label')}>
+    <section data-fill-height className={styles.chat} aria-label={t('recommendations.ai.label')}>
       {started && (
         <>
           <header className={styles.head}>

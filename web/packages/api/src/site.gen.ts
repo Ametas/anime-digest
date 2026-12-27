@@ -1820,7 +1820,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+         * Расписание выхода серий по дням часового пояса пользователя: по тайтлам, которые он смотрит («Смотрю») или на которые подписан, либо по всему каталогу.
          *     Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
          *     18+ и скрытые тайтлы не возвращаются.
          */
@@ -2130,6 +2130,23 @@ export interface paths {
         };
         /** Карта сайта: страницы всех видимых тайтлов. */
         get: operations["get_public_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных». */
+        get: operations["get_public_sources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4255,6 +4272,12 @@ export interface components {
             /** Format: int32 */
             progress: number;
             title: components["schemas"]["TitleBrief"];
+        };
+        PublicSource: {
+            code: string;
+            name: string;
+            /** @description Главная страница источника; пусто — адреса не знаем. */
+            url?: string | null;
         };
         PutDiarySettings: {
             /** @description Отсутствует — не меняется. */
@@ -9784,6 +9807,8 @@ export interface operations {
                 to?: string;
                 /** @description Только один вид события: `air_jp` (эфир в Японии) или `dub_ru` (русская озвучка). */
                 kind?: components["schemas"]["ScheduleKind"];
+                /** @description `mine` (по умолчанию) — «Смотрю» и подписки, `catalog` — всё расписание каталога. */
+                scope?: "mine" | "catalog";
             };
             header?: never;
             path?: never;
@@ -10512,6 +10537,33 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicSource"][];
                 };
             };
             429: {

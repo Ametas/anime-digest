@@ -9,7 +9,7 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::ApiQuery,
-    services::schedule::{self, Schedule, ScheduleKind},
+    services::schedule::{self, Schedule, ScheduleKind, ScheduleScope, Window},
     state::AppState,
 };
 
@@ -22,9 +22,13 @@ pub struct ScheduleParams {
     pub to: Option<NaiveDate>,
     /// Только один вид события: `air_jp` (эфир в Японии) или `dub_ru` (русская озвучка).
     pub kind: Option<ScheduleKind>,
+    /// `mine` (по умолчанию) — «Смотрю» и подписки, `catalog` — всё расписание каталога.
+    #[serde(default)]
+    #[param(inline)]
+    pub scope: ScheduleScope,
 }
 
-/// Расписание выхода серий по тайтлам, которые пользователь смотрит («Смотрю») или на которые подписан, по дням его часового пояса.
+/// Расписание выхода серий по дням часового пояса пользователя: по тайтлам, которые он смотрит («Смотрю») или на которые подписан, либо по всему каталогу.
 /// Читается из собранного воркером, источники не опрашиваются; `approximate = true`, если расписание могло устареть или не собрано.
 /// 18+ и скрытые тайтлы не возвращаются.
 #[utoipa::path(
@@ -46,9 +50,12 @@ pub async fn get(
             &state.db,
             state.providers.config(),
             ctx.user_id,
-            p.from,
-            p.to,
-            p.kind,
+            Window {
+                from: p.from,
+                to: p.to,
+                kind: p.kind,
+                scope: p.scope,
+            },
         )
         .await?,
     ))

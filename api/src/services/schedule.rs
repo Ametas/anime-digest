@@ -3,6 +3,8 @@
 //! Набор тайтлов тот же, что собирает воркер ([`tracked_titles!`]: «Смотрю» + активные подписки), только по пользователю: экран читает
 //! собранное из своей БД и не зависит от того, отвечает ли источник сейчас. Если собранному нельзя доверять (тайтл ни разу не проверен
 //! или данные старше [`STALE_AFTER_HOURS`]), ответ помечается `approximate`, и экран говорит об этом, а не рисует неполную неделю как полную.
+//! По просьбе (`ScheduleScope::Catalog`) отдаётся всё расписание каталога: его раз в сутки собирает воркер. Календарь источника знает только следующую серию
+//! тайтла, поэтому прошлые недели полные, а будущие, дальше ближайшей, почти пустые.
 //! Тайтлы 18+ и скрытые не показываются (`visible!`). «Только основная история» здесь не применяется: это фильтр состава франшизы,
 //! а в расписании — записи, которые человек сам добавил.
 
@@ -43,6 +45,26 @@ impl ScheduleKind {
             ScheduleKind::DubRu => "dub_ru",
         }
     }
+}
+
+/// Чьи серии показывать.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ScheduleScope {
+    /// Тайтлы пользователя: «Смотрю» и подписки.
+    #[default]
+    Mine,
+    /// Всё, что воркер собрал по каталогу.
+    Catalog,
+}
+
+/// Окно запроса: дни по часовому поясу пользователя, вид события и чьи серии.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Window {
+    pub from: Option<NaiveDate>,
+    pub to: Option<NaiveDate>,
+    pub kind: Option<ScheduleKind>,
+    pub scope: ScheduleScope,
 }
 
 /// Событие расписания: серия тайтла и когда она выходит.
@@ -94,14 +116,48 @@ struct Row {
     entry_progress: Option<i32>,
 }
 
+/// События окна; `$filter` — чьи тайтлы. Одна серия у двух источников — одна строка, точное время важнее.
+macro_rules! window_sql {
+    ($filter:literal) => {
+        concat!(
+            "with ",
+            tracked_titles!("$1"),
+            "
+             select ",
+            title_brief_cols!("t"),
+            ", ev.kind, ev.episode::float8 as episode, ev.at, ev.precision,
+               (ev.at at time zone $4)::date as local_date,
+               en.status as entry_status, en.progress as entry_progress
+             from (
+                select distinct on (e.title_id, e.kind, e.episode) e.title_id, e.kind, e.episode, e.at, e.precision
+                from catalog.schedule_events e
+                where ",
+            $filter,
+            " and e.kind in ('air_jp', 'dub_ru') and ($5::text is null or e.kind = $5)
+                  and e.at >= $2::timestamp at time zone $4
+                  and e.at < ($3::date + 1)::timestamp at time zone $4
+                order by e.title_id, e.kind, e.episode, (e.precision = 'exact') desc, e.at
+             ) ev
+             join catalog.titles t on t.id = ev.title_id and ",
+            visible!("t"),
+            "
+             left join diary.entries en on en.user_id = $1 and en.title_id = t.id
+             order by ev.at, t.id, ev.episode"
+        )
+    };
+}
+
 /// Окно по умолчанию — неделя с сегодняшнего дня пользователя. `from` > `to` и окно длиннее [`MAX_DAYS`] — `400`.
 pub async fn get(
     db: &PgPool,
     cfg: &ProvidersConfig,
     user_id: i64,
-    from: Option<NaiveDate>,
-    to: Option<NaiveDate>,
-    kind: Option<ScheduleKind>,
+    Window {
+        from,
+        to,
+        kind,
+        scope,
+    }: Window,
 ) -> Result<Schedule, ApiError> {
     let (timezone, today): (String, NaiveDate) = sqlx::query_as(
         "select timezone, (now() at time zone timezone)::date from hub.users where id = $1",
@@ -125,39 +181,23 @@ pub async fn get(
         )));
     }
 
-    let rows: Vec<Row> = sqlx::query_as(concat!(
-        "with ",
-        tracked_titles!("$1"),
-        "
-         select ",
-        title_brief_cols!("t"),
-        ", ev.kind, ev.episode::float8 as episode, ev.at, ev.precision,
-           (ev.at at time zone $4)::date as local_date,
-           en.status as entry_status, en.progress as entry_progress
-         from (
-            select distinct on (e.title_id, e.kind, e.episode) e.title_id, e.kind, e.episode, e.at, e.precision
-            from catalog.schedule_events e
-            where e.title_id in (select title_id from tracked)
-              and e.kind in ('air_jp', 'dub_ru') and ($5::text is null or e.kind = $5)
-              and e.at >= $2::timestamp at time zone $4
-              and e.at < ($3::date + 1)::timestamp at time zone $4
-            order by e.title_id, e.kind, e.episode, (e.precision = 'exact') desc, e.at
-         ) ev
-         join catalog.titles t on t.id = ev.title_id and ",
-        visible!("t"),
-        "
-         left join diary.entries en on en.user_id = $1 and en.title_id = t.id
-         order by ev.at, t.id, ev.episode"
-    ))
-    .bind(user_id)
-    .bind(from)
-    .bind(to)
-    .bind(&timezone)
-    .bind(kind.map(ScheduleKind::as_str))
-    .fetch_all(db)
-    .await?;
+    let sql = match scope {
+        ScheduleScope::Mine => window_sql!("e.title_id in (select title_id from tracked)"),
+        ScheduleScope::Catalog => window_sql!("true"),
+    };
+    let rows: Vec<Row> = sqlx::query_as(sql)
+        .bind(user_id)
+        .bind(from)
+        .bind(to)
+        .bind(&timezone)
+        .bind(kind.map(ScheduleKind::as_str))
+        .fetch_all(db)
+        .await?;
 
-    let approximate = is_approximate(db, user_id).await?;
+    let approximate = match scope {
+        ScheduleScope::Mine => is_approximate(db, user_id).await?,
+        ScheduleScope::Catalog => calendar_is_stale(db).await?,
+    };
     let mut items: Vec<(NaiveDate, ScheduleItem)> = rows
         .into_iter()
         .map(|r| {
@@ -220,6 +260,17 @@ async fn is_approximate(db: &PgPool, user_id: i64) -> Result<bool, ApiError> {
             where c.title_id is null or c.checked_at < now() - make_interval(hours => $2))"
     ))
     .bind(user_id)
+    .bind(STALE_AFTER_HOURS)
+    .fetch_one(db)
+    .await?)
+}
+
+/// Общий календарь не обновлялся дольше [`STALE_AFTER_HOURS`] или последний сбор не удался.
+async fn calendar_is_stale(db: &PgPool) -> Result<bool, ApiError> {
+    Ok(sqlx::query_scalar(
+        "select not exists (select 1 from catalog.sync_state
+            where key = 'shikimori:calendar' and value ? 'done' and updated_at > now() - make_interval(hours => $1))",
+    )
     .bind(STALE_AFTER_HOURS)
     .fetch_one(db)
     .await?)

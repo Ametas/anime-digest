@@ -71,6 +71,21 @@ async function renderUi(api: ReturnType<typeof fakeApi>, ui: React.ReactNode) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('экран расписания', () => {
+  it('переключается на расписание всего каталога и помнит выбор', async () => {
+    const api = fakeApi();
+    const { unmount } = await renderUi(api, <ScheduleScreen />);
+    const asked = () => api.calls.filter((c) => c.path === '/v1/me/schedule').map((c) => c.query.get('scope'));
+    expect(await screen.findByRole('radio', { name: 'Моё' })).toBeChecked();
+    await vi.waitFor(() => expect(asked()).toEqual(['mine']));
+    await userEvent.click(screen.getByRole('radio', { name: 'Всё' }));
+    await vi.waitFor(() => expect(asked()).toEqual(['mine', 'catalog']));
+    unmount();
+    const again = fakeApi();
+    await renderUi(again, <ScheduleScreen />);
+    expect(await screen.findByRole('radio', { name: 'Всё' })).toBeChecked();
+    localStorage.clear();
+  });
+
   it('открывается на неделе с сегодняшним днём: вкладки со счётчиками, строки дня', async () => {
     await renderUi(fakeApi(), <ScheduleScreen />);
     const tab = await screen.findByRole('tab', { selected: true });

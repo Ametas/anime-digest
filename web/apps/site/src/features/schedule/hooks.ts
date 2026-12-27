@@ -1,13 +1,13 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfile } from '../session';
-import { type IsoDay, todayIn } from './model';
+import { type IsoDay, type Scope, todayIn } from './model';
 
-/** Расписание за окно дней (включительно); дни режет API по часовому поясу пользователя. */
-export function useSchedule(from: IsoDay, to: IsoDay) {
+/** Расписание за окно дней (включительно): свои тайтлы или весь каталог; дни режет API по часовому поясу пользователя. */
+export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine') {
   return useQuery({
-    queryKey: ['schedule', from, to],
-    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/schedule', { params: { query: { from, to } }, signal })).data!,
+    queryKey: ['schedule', scope, from, to],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/schedule', { params: { query: { from, to, scope } }, signal })).data!,
     staleTime: 60_000,
   });
 }
