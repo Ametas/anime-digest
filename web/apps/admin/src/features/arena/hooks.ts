@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { adminApi } from '../../api';
+import { adminApi, ok } from '../../api';
 import type { components } from '@anime-hub/api/admin';
 
 /** Маскот, чьим голосом отвечает ИИ-подбор (общий список маскотов сервиса). */
@@ -46,17 +46,6 @@ function useRefresh() {
     void qc.invalidateQueries({ queryKey: [...KEY, 'battles'] });
     void qc.invalidateQueries({ queryKey: [...KEY, 'stats'] });
   };
-}
-
-/** Ошибка API с текстом `detail` для показа. */
-export class ArenaError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-
-async function ok<T>(res: { data?: T; error?: unknown; response: Response }): Promise<T> {
-  if (res.data !== undefined) return res.data;
-  const detail = (res.error as { detail?: string } | undefined)?.detail;
-  throw new ArenaError(res.response.status, detail ?? String(res.response.status));
 }
 
 export function useStartBattle() {

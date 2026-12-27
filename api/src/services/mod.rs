@@ -42,6 +42,7 @@ pub mod entitlements;
 pub mod events;
 pub mod friends;
 pub mod identify;
+mod images;
 pub mod llm;
 pub mod mascot_picks;
 pub mod notify;

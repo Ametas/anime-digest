@@ -2,6 +2,8 @@
 //! пользователей (ник → id, `anime_rates`). Условия использования не опубликованы; репозиторий проекта архивирован (docs/providers-research.md).
 
 use super::{ScheduleEvent, ScheduleKind, TimePrecision};
+use std::collections::HashMap;
+
 use async_trait::async_trait;
 use chrono::{DateTime, NaiveDate, Utc};
 use serde_json::{Value, json};
@@ -9,7 +11,7 @@ use serde_json::{Value, json};
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
     ListEntry, ListStatus, MangaCatalog, MediaType, NameEntry, NameKind, NewsItem, Page, Provider,
-    ProviderError, ProviderSettings, ReleaseStatus, SourceTitle, read_json, story,
+    ProviderError, ProviderSettings, ReleaseStatus, Screenshot, SourceTitle, read_json, story,
     text::clean_description,
     types::{MANGA_KINDS, canonical_kind},
 };
@@ -578,6 +580,23 @@ impl Provider for ShikimoriProvider {
         parse_similar(&json).map_err(ProviderError::BadResponse)
     }
 
+    async fn screenshots(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<HashMap<String, Vec<Screenshot>>, ProviderError> {
+        let Some(args) = ids_args(ids) else {
+            return Ok(HashMap::new());
+        };
+        let json = self
+            .query(
+                call,
+                &format!("{{ animes({args}) {{ id screenshots {{ id originalUrl x332Url }} }} }}"),
+            )
+            .await?;
+        Ok(parse_screenshots(graphql_list(MediaType::Anime, &json)?))
+    }
+
     async fn get_many(
         &self,
         call: Call,
@@ -719,11 +738,8 @@ pub fn parse_page(json: &Value, base: &str) -> Result<Page<SourceTitle>, Provide
     parse_page_of(MediaType::Anime, json, base)
 }
 
-pub fn parse_page_of(
-    media: MediaType,
-    json: &Value,
-    base: &str,
-) -> Result<Page<SourceTitle>, ProviderError> {
+/// Список тайтлов из ответа GraphQL; ошибки запроса и пустое тело — отказ источника.
+fn graphql_list(media: MediaType, json: &Value) -> Result<&Vec<Value>, ProviderError> {
     if let Some(errors) = json
         .get("errors")
         .and_then(Value::as_array)
@@ -736,12 +752,39 @@ pub fn parse_page_of(
             .join("; ");
         return Err(ProviderError::Unavailable(format!("graphql: {msg}")));
     }
-    let list = json
-        .pointer(&format!("/data/{}", root(media)))
+    json.pointer(&format!("/data/{}", root(media)))
         .and_then(Value::as_array)
-        .ok_or_else(|| ProviderError::Unavailable("graphql: empty data".into()))?;
+        .ok_or_else(|| ProviderError::Unavailable("graphql: empty data".into()))
+}
+
+fn parse_screenshots(list: &[Value]) -> HashMap<String, Vec<Screenshot>> {
+    let text = |v: &Value, key: &str| v[key].as_str().map(str::to_owned);
+    list.iter()
+        .filter_map(|title| {
+            let shots = title["screenshots"]
+                .as_array()?
+                .iter()
+                .filter_map(|s| {
+                    let url = text(s, "originalUrl")?;
+                    Some(Screenshot {
+                        id: text(s, "id")?,
+                        preview: text(s, "x332Url").unwrap_or_else(|| url.clone()),
+                        url,
+                    })
+                })
+                .collect();
+            Some((text(title, "id")?, shots))
+        })
+        .collect()
+}
+
+pub fn parse_page_of(
+    media: MediaType,
+    json: &Value,
+    base: &str,
+) -> Result<Page<SourceTitle>, ProviderError> {
     let mut page = Page::default();
-    for el in list {
+    for el in graphql_list(media, json)? {
         match parse_title_of(media, el, base) {
             Ok(t) => page.items.push(t),
             Err(error) => page.bad.push(BadRecord {

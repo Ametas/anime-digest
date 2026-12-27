@@ -1,10 +1,11 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, DataTable, EmptyState, Field, Panel, Select, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
+import type { AdminError } from '../../api';
 import { BattlePanel } from './BattlePanel';
 import { SettingsPanel } from './SettingsPanel';
 import { useArenaFormat } from './format';
-import { type ArenaError, type Persona, useArenaSettings, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
+import { type Persona, useArenaSettings, useArenaStats, useArenaStatus, useBattles, useStartBattle } from './hooks';
 import styles from './Arena.module.css';
 
 /** Новый диалог: характер маскота, из каких моделей выбирать (не выбрано — из всех; одна — одиночный режим с ней), запрос. */
@@ -15,7 +16,7 @@ function StartPanel({ onStarted, turnsLeft, solo, personas }: { onStarted: (id: 
   const [chosen, setChosen] = useState<string[]>([]);
   const models = useArenaSettings().data?.models ?? [];
   const start = useStartBattle();
-  const error = start.error as ArenaError | null;
+  const error = start.error as AdminError | null;
   // одиночный диалог: выбрана одна модель или подключена всего одна
   const single = chosen.length === 1 || (chosen.length === 0 && solo);
   const toggle = (id: string) => setChosen((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]));

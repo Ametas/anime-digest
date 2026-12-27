@@ -274,6 +274,7 @@ fn request_for(t: &prompt::TitleInput, effort: &Option<String>, vocab: &str) -> 
     BatchRequest {
         custom_id: format!("t{}", t.id),
         req: ChatRequest {
+            pictures: Vec::new(),
             system: prompt::system_blocks_compact_in(vocab, t.media_type),
             turns: vec![Turn {
                 role: Role::User,

@@ -30,7 +30,7 @@ pub mod text;
 pub mod types;
 pub mod yummyanime;
 
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::Result;
 use async_trait::async_trait;
@@ -42,7 +42,7 @@ pub use limiter::{Busy, Class, ProviderLimiter, Rates};
 pub use types::{
     BadRecord, Capabilities, CrossId, Franchise, FranchiseMember, GenreEntry, ListEntry,
     ListStatus, MediaType, NameEntry, NameKind, NewsItem, Page, ReleaseStatus, ScheduleEvent,
-    ScheduleKind, SourceTitle, TimePrecision,
+    ScheduleKind, Screenshot, SourceTitle, TimePrecision,
 };
 
 #[derive(Debug, thiserror::Error)]
@@ -250,6 +250,15 @@ pub trait Provider: Send + Sync {
     /// Состав франшизы, к которой принадлежит тайтл `external_id` (только если `Capabilities::franchises`).
     async fn franchise(&self, _call: Call, _external_id: &str) -> Result<Franchise, ProviderError> {
         Err(ProviderError::Unsupported("franchises"))
+    }
+
+    /// Кадры из тайтлов: внешний id → кадры в порядке источника. Тайтла нет в ответе — источник его не знает.
+    async fn screenshots(
+        &self,
+        _call: Call,
+        _ids: &[String],
+    ) -> Result<HashMap<String, Vec<Screenshot>>, ProviderError> {
+        Err(ProviderError::Unsupported("screenshots"))
     }
 
     /// «С этим смотрят»: внешние id тайтлов, похожих на `external_id`, в порядке источника (самые похожие первыми). Пустой список — похожих нет.

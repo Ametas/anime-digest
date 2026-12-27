@@ -76,6 +76,7 @@ async fn portion(
         return Ok(());
     };
     let req = ChatRequest {
+        pictures: Vec::new(),
         system: prompt::portion_system(vocab, media),
         turns: vec![Turn {
             role: Role::User,

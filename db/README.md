@@ -84,6 +84,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0100_manga_channel` | рубрики канала манги в `hub.editorial_rubrics` (`manga_*`); «Свой пост» обоих каналов не ограничен одним в день. Подробнее — [docs/manga/channel.md](../docs/manga/channel.md) |
 | `0101_manga_channel_rubrics` | остальные рубрики канала манги (`manga_details`, `manga_thoughts`, `manga_microscope`, `manga_recap`, `manga_news`) с моделями одноимённых рубрик аниме; `hub.editorial_news.media_type` — о чём новость |
 | `0102_manga_seasons` | `catalog.anime_coverage.status` — состояние манги у MangaUpdates дословно: по нему главы, посчитанные внутри сезонов манхвы, переводятся в общий счёт |
+| `0103_frame_tests` | проверка моделей на кадрах: `arena.frame_tests` (набор кадров снимком, отметки владельца, когда спросили модели) и `arena.frame_answers` (ответ модели по тайтлу, два показа в разном порядке) |
 
 ## Запуск и проверка
 

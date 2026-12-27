@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 use crate::vocab::{self, Kind};
+use anime_llm::json_object;
 use anime_providers::MediaType;
 
 /// Сколько знаков описания отдаём модели.
@@ -249,23 +250,6 @@ fn general_word(raw: &str, names: &[&str]) -> Option<String> {
         return None;
     }
     Some(lower)
-}
-
-/// Достаёт первый JSON-объект из ответа: модель может обернуть его текстом или кодовым блоком, а после него дописать пояснение или второй объект.
-/// Берём ровно один объект с первой `{`, всё после него игнорируем (раньше текст резался до последней `}`, и любой хвост ломал разбор).
-fn json_object(text: &str) -> Result<Value, String> {
-    let Some(start) = text.find('{') else {
-        return Err("no JSON object in the answer".into());
-    };
-    match serde_json::Deserializer::from_str(&text[start..])
-        .into_iter::<Value>()
-        .next()
-    {
-        Some(Ok(v)) if v.is_object() => Ok(v),
-        Some(Ok(_)) => Err("the answer is not an object".into()),
-        Some(Err(e)) => Err(format!("bad JSON: {e}")),
-        None => Err("no JSON object in the answer".into()),
-    }
 }
 
 /// Разбирает ответ модели. `names` — названия тайтла (русское и оригинальное): слова из них в свободных словах бесполезны. Ошибка — если JSON не нашёлся

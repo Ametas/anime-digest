@@ -127,6 +127,7 @@ impl Ask<'_> {
             channel_role::line_cue(self.author)
         ));
         ChatRequest {
+            pictures: Vec::new(),
             system,
             turns: vec![Turn {
                 role: Role::User,
@@ -279,6 +280,7 @@ pub(super) async fn ask_within(
     text: String,
 ) -> Result<String, Silent> {
     let request = ChatRequest {
+        pictures: Vec::new(),
         system: system
             .into_iter()
             .filter(|s| !s.trim().is_empty())

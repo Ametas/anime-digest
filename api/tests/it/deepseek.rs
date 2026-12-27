@@ -30,6 +30,7 @@ fn llm(mock: &Mock) -> (Llm, anime_api::services::llm::ModelSpec) {
 
 fn request() -> ChatRequest {
     ChatRequest {
+        pictures: Vec::new(),
         system: vec!["Ты друг-знаток аниме.".into()],
         turns: vec![Turn {
             role: Role::User,

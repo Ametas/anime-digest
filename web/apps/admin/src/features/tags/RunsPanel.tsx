@@ -3,9 +3,10 @@ import { Badge, Button, DataTable, EmptyState, Field, Panel, Select, SkeletonRow
 import { useState } from 'react';
 import { useMoney } from '../../shared/format';
 import { EFFORTS } from '../arena/SettingsPanel';
+import type { AdminError } from '../../api';
 import { BatchForm } from './BatchForm';
 import { ManualPilot } from './ManualPilot';
-import { type TagsError, useStartRun, useTagRuns, useTagsOverview } from './hooks';
+import { useStartRun, useTagRuns, useTagsOverview } from './hooks';
 import styles from './Tags.module.css';
 
 const DEFAULT = 'default';
@@ -20,7 +21,7 @@ function StartForm() {
   const [random, setRandom] = useState('30');
   const models = overview.data?.models ?? [];
   const chosen = model || models[0] || '';
-  const error = start.error as TagsError | null;
+  const error = start.error as AdminError | null;
   const effortOptions = [{ value: DEFAULT, label: t('arena.settings.default') }, ...EFFORTS.map((e) => ({ value: e, label: t(`arena.settings.effort.${e}`) }))];
   return (
     <form

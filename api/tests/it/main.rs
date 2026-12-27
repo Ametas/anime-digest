@@ -7,6 +7,7 @@ mod admin_access;
 mod admin_panel;
 mod anime_manga;
 mod arena;
+mod arena_frames;
 mod catalog;
 mod catalog_admin;
 mod channel_memory;

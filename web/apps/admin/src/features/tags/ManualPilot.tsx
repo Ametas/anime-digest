@@ -1,7 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Field } from '@anime-hub/ui';
 import { useState } from 'react';
-import { type TagsError, useManualImport, useManualInstructions, useManualNext } from './hooks';
+import type { AdminError } from '../../api';
+import { useManualImport, useManualInstructions, useManualNext } from './hooks';
 import styles from './Tags.module.css';
 
 /** Кнопка «скопировать» с запасом: если буфер недоступен, поле остаётся выделяемым вручную. */
@@ -33,7 +34,7 @@ export function ManualPilot() {
   const [answer, setAnswer] = useState('');
   const [label, setLabel] = useState('gpt');
   const num = (v: string, fallback: number) => Math.max(1, Math.floor(Number(v)) || fallback);
-  const error = (instructions.error ?? next.error ?? imp.error) as TagsError | null;
+  const error = (instructions.error ?? next.error ?? imp.error) as AdminError | null;
   const r = imp.data;
   return (
     <section className={styles.batch} aria-label={t('tags.manual.title')}>

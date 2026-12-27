@@ -3,12 +3,14 @@
 //!
 //! Кэш у DeepSeek неявный (по общему префиксу): попадания приходят в `prompt_cache_hit_tokens` (или `prompt_tokens_details.cached_tokens`
 //! у сервисов-посредников) и учитываются как чтение кэша. Размышления входят в `completion_tokens` и оплачиваются как выход, текст
-//! размышлений (`reasoning_content`) пользователю не показываем. Усилия у модели нет, картинок она не принимает: только текст.
+//! размышлений (`reasoning_content`) пользователю не показываем. Усилия у модели нет. Картинки уходят в теле запроса
+//! (`data:`): ссылки на чужие адреса принимают не все модели за этими шлюзами.
 
 use serde_json::{Value, json};
 
 use super::{
     ChatRequest, LlmConfig, LlmError, ModelSpec, Protocol, Reply, Role, Usage, anthropic, clip,
+    content_parts,
 };
 
 const NAME: &str = "deepseek";
@@ -19,10 +21,13 @@ pub fn body(cfg: &LlmConfig, model: &ModelSpec, req: &ChatRequest) -> Value {
     if !req.system.is_empty() {
         messages.push(json!({ "role": "system", "content": req.system.join("\n\n") }));
     }
-    messages.extend(req.turns.iter().map(|t| {
+    messages.extend(req.illustrated().map(|(t, pictures)| {
         json!({
             "role": match t.role { Role::User => "user", Role::Assistant => "assistant" },
-            "content": t.text,
+            "content": content_parts(t, pictures, |p| json!({
+                "type": "image_url",
+                "image_url": { "url": format!("data:{};base64,{}", p.mime, p.data) },
+            })),
         })
     }));
     let mut body = json!({ "model": model.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false });
@@ -250,6 +255,7 @@ mod tests {
             &config(&[]),
             &spec(),
             &ChatRequest {
+                pictures: Vec::new(),
                 system: vec!["роль".into(), "профиль".into()],
                 turns: vec![
                     Turn {
@@ -287,6 +293,7 @@ mod tests {
     #[test]
     fn thinking_settings_from_the_env_go_into_the_body() {
         let req = ChatRequest {
+            pictures: Vec::new(),
             system: vec![],
             turns: vec![Turn {
                 role: Role::User,

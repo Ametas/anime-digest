@@ -476,6 +476,27 @@ func (e EditorialState) Valid() bool {
 	}
 }
 
+// Defines values for FrameMark.
+const (
+	FrameMarkBad   FrameMark = "bad"
+	FrameMarkGood  FrameMark = "good"
+	FrameMarkNever FrameMark = "never"
+)
+
+// Valid indicates whether the value is a known member of the FrameMark enum.
+func (e FrameMark) Valid() bool {
+	switch e {
+	case FrameMarkBad:
+		return true
+	case FrameMarkGood:
+		return true
+	case FrameMarkNever:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InviteAnswer.
 const (
 	InviteAnswerContinue InviteAnswer = "continue"
@@ -709,19 +730,19 @@ func (e ProviderUnavailable) Valid() bool {
 
 // Defines values for Reactions.
 const (
-	Always Reactions = "always"
-	Apt    Reactions = "apt"
-	Never  Reactions = "never"
+	ReactionsAlways Reactions = "always"
+	ReactionsApt    Reactions = "apt"
+	ReactionsNever  Reactions = "never"
 )
 
 // Valid indicates whether the value is a known member of the Reactions enum.
 func (e Reactions) Valid() bool {
 	switch e {
-	case Always:
+	case ReactionsAlways:
 		return true
-	case Apt:
+	case ReactionsApt:
 		return true
-	case Never:
+	case ReactionsNever:
 		return true
 	default:
 		return false
@@ -1872,6 +1893,12 @@ type ArenaTurn struct {
 type ArenaVoteBody struct {
 	// Vote Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.
 	Vote string `json:"vote"`
+}
+
+// AskFrameModels defines model for AskFrameModels.
+type AskFrameModels struct {
+	// Models Подключённые модели (id из настроек арены), от одной до четырёх.
+	Models []string `json:"models"`
 }
 
 // Attribution Атрибуция, обязательная по условиям источника: данные для слоя отображения.
@@ -3051,6 +3078,80 @@ type FeedItem struct {
 // FoundTitles defines model for FoundTitles.
 type FoundTitles struct {
 	Items []TitleBrief `json:"items"`
+}
+
+// Frame defines model for Frame.
+type Frame struct {
+	Id   string     `json:"id"`
+	Mark *FrameMark `json:"mark"`
+
+	// PickedBy Какие модели выбрали кадр хотя бы в одном из двух показов; пусто, пока моделей не спрашивали.
+	PickedBy []string `json:"picked_by"`
+
+	// UnfitBy Какие модели сочли, что показывать его нельзя.
+	UnfitBy []string `json:"unfit_by"`
+}
+
+// FrameMark Отметка владельца.
+type FrameMark string
+
+// FrameModelResult Итог одной модели. Выбор считается по обоим показам: кадр, выбранный дважды, считается дважды.
+type FrameModelResult struct {
+	AvgLatencyMs *int64 `json:"avg_latency_ms"`
+	Bad          int64  `json:"bad"`
+
+	// Done Сколько ответов получено и сколько ждём.
+	Done int64 `json:"done"`
+
+	// Errors Что пошло не так, без повторов: например, провайдер не принимает картинки.
+	Errors []string `json:"errors"`
+	Good   int64    `json:"good"`
+
+	// GoodRejected Сколько удачных кадров она зря назвала неподходящими.
+	GoodRejected int64  `json:"good_rejected"`
+	Model        string `json:"model"`
+	Never        int64  `json:"never"`
+	NeverCaught  int64  `json:"never_caught"`
+
+	// NeverShown Сколько запретных кадров было в показах с ответом и сколько из них модель назвала неподходящими.
+	NeverShown int64 `json:"never_shown"`
+
+	// Picks Сколько раз модель выбирала кадр и чем он был для владельца; остальные — без отметки.
+	Picks int64 `json:"picks"`
+
+	// Steady Доля выбора, совпавшая между двумя показами, 0…1; `null` — двух ответов по одному тайтлу ещё нет.
+	Steady *float64 `json:"steady"`
+	Total  int64    `json:"total"`
+}
+
+// FrameTest defines model for FrameTest.
+type FrameTest struct {
+	// Asked Модели уже спрашивали: отметки закрыты.
+	Asked bool `json:"asked"`
+
+	// Chance Доля удачных среди всех кадров, 0…1: столько угадала бы случайность.
+	Chance float64            `json:"chance"`
+	Id     int64              `json:"id"`
+	Models []FrameModelResult `json:"models"`
+
+	// Ready Можно ли спрашивать: отмечен хотя бы один удачный и хотя бы один неудачный или запретный кадр.
+	Ready bool `json:"ready"`
+
+	// Running Модели отвечают прямо сейчас.
+	Running bool         `json:"running"`
+	Titles  []FrameTitle `json:"titles"`
+}
+
+// FrameTestState Последний набор кадров.
+type FrameTestState struct {
+	Test *FrameTest `json:"test"`
+}
+
+// FrameTitle defines model for FrameTitle.
+type FrameTitle struct {
+	Frames  []Frame `json:"frames"`
+	Name    string  `json:"name"`
+	TitleId int64   `json:"title_id"`
 }
 
 // FrameView Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80.
@@ -4497,6 +4598,11 @@ type PutDiarySettings struct {
 
 	// PreferredSource Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется.
 	PreferredSource *string `json:"preferred_source"`
+}
+
+// PutFrameMark defines model for PutFrameMark.
+type PutFrameMark struct {
+	Mark *FrameMark `json:"mark"`
 }
 
 // PutFriendSettings defines model for PutFriendSettings.
@@ -7180,6 +7286,12 @@ type LlmConnectionPutJSONRequestBody = PutConnection
 // LlmDigestModelJSONRequestBody defines body for LlmDigestModel for application/json ContentType.
 type LlmDigestModelJSONRequestBody = DigestModel
 
+// AskFrameModelsJSONRequestBody defines body for AskFrameModels for application/json ContentType.
+type AskFrameModelsJSONRequestBody = AskFrameModels
+
+// PutFrameMarkJSONRequestBody defines body for PutFrameMark for application/json ContentType.
+type PutFrameMarkJSONRequestBody = PutFrameMark
+
 // ArenaPutSettingJSONRequestBody defines body for ArenaPutSetting for application/json ContentType.
 type ArenaPutSettingJSONRequestBody = PutArenaSetting
 
@@ -7791,6 +7903,49 @@ type ClientInterface interface {
 	// LlmDigestModel performs a PUT /v1/admin/arena/digest-model (the `LlmDigestModel` operationId) request.
 	// Takes a body of the `application/json` content type.
 	LlmDigestModel(ctx context.Context, body LlmDigestModelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FrameTest Последний набор: кадры, отметки владельца, а после опроса ещё и выбор моделей с итогами.
+	//
+	// Corresponds with GET /v1/admin/arena/frames (the `FrameTest` operationId).
+	FrameTest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateFrameTest Собрать новый набор: десять тайтлов по двенадцать кадров. Прошлый набор остаётся в базе, но больше не показывается.
+	//
+	// Corresponds with POST /v1/admin/arena/frames (the `CreateFrameTest` operationId).
+	CreateFrameTest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AskFrameModelsWithBody Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+	AskFrameModelsWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AskFrameModels Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+	AskFrameModels(ctx context.Context, id int64, body AskFrameModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFrameMarkWithBody Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+	PutFrameMarkWithBody(ctx context.Context, id int64, frame string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutFrameMark Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+	PutFrameMark(ctx context.Context, id int64, frame string, body PutFrameMarkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FramePicture Уменьшенный кадр (JPEG). Кадр набора не меняется, поэтому браузер хранит его сутки.
+	//
+	// Corresponds with GET /v1/admin/arena/frames/{id}/pictures/{frame} (the `FramePicture` operationId).
+	FramePicture(ctx context.Context, id int64, frame string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ArenaSettings Настройки арены: усилие Claude по моделям.
 	//
@@ -10072,6 +10227,119 @@ func (c *Client) LlmDigestModelWithBody(ctx context.Context, contentType string,
 // Takes a body of the `application/json` content type.
 func (c *Client) LlmDigestModel(ctx context.Context, body LlmDigestModelJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewLlmDigestModelRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FrameTest Последний набор: кадры, отметки владельца, а после опроса ещё и выбор моделей с итогами.
+//
+// Corresponds with GET /v1/admin/arena/frames (the `FrameTest` operationId).
+func (c *Client) FrameTest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFrameTestRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateFrameTest Собрать новый набор: десять тайтлов по двенадцать кадров. Прошлый набор остаётся в базе, но больше не показывается.
+//
+// Corresponds with POST /v1/admin/arena/frames (the `CreateFrameTest` operationId).
+func (c *Client) CreateFrameTest(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateFrameTestRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AskFrameModelsWithBody Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+func (c *Client) AskFrameModelsWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAskFrameModelsRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AskFrameModels Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+func (c *Client) AskFrameModels(ctx context.Context, id int64, body AskFrameModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAskFrameModelsRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFrameMarkWithBody Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+func (c *Client) PutFrameMarkWithBody(ctx context.Context, id int64, frame string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFrameMarkRequestWithBody(c.Server, id, frame, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutFrameMark Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+func (c *Client) PutFrameMark(ctx context.Context, id int64, frame string, body PutFrameMarkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutFrameMarkRequest(c.Server, id, frame, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FramePicture Уменьшенный кадр (JPEG). Кадр набора не меняется, поэтому браузер хранит его сутки.
+//
+// Corresponds with GET /v1/admin/arena/frames/{id}/pictures/{frame} (the `FramePicture` operationId).
+func (c *Client) FramePicture(ctx context.Context, id int64, frame string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFramePictureRequest(c.Server, id, frame)
 	if err != nil {
 		return nil, err
 	}
@@ -15924,6 +16192,202 @@ func NewLlmDigestModelRequestWithBody(server string, contentType string, body io
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFrameTestRequest constructs an http.Request for the FrameTest method
+func NewFrameTestRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/frames"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateFrameTestRequest constructs an http.Request for the CreateFrameTest method
+func NewCreateFrameTestRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/frames"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAskFrameModelsRequest calls the generic AskFrameModels builder with application/json body
+func NewAskFrameModelsRequest(server string, id int64, body AskFrameModelsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAskFrameModelsRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewAskFrameModelsRequestWithBody constructs an http.Request for the AskFrameModels method, with any body, and a specified content type
+func NewAskFrameModelsRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/frames/" + pathParam0 + "/ask"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPutFrameMarkRequest calls the generic PutFrameMark builder with application/json body
+func NewPutFrameMarkRequest(server string, id int64, frame string, body PutFrameMarkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutFrameMarkRequestWithBody(server, id, frame, "application/json", bodyReader)
+}
+
+// NewPutFrameMarkRequestWithBody constructs an http.Request for the PutFrameMark method, with any body, and a specified content type
+func NewPutFrameMarkRequestWithBody(server string, id int64, frame string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "frame", frame, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/frames/" + pathParam0 + "/marks/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFramePictureRequest constructs an http.Request for the FramePicture method
+func NewFramePictureRequest(server string, id int64, frame string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "frame", frame, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/arena/frames/" + pathParam0 + "/pictures/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -26757,6 +27221,55 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	LlmDigestModelWithResponse(ctx context.Context, body LlmDigestModelJSONRequestBody, reqEditors ...RequestEditorFn) (*LlmDigestModelResponse, error)
 
+	// FrameTestWithResponse Последний набор: кадры, отметки владельца, а после опроса ещё и выбор моделей с итогами.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/arena/frames (the `FrameTest` operationId).
+	FrameTestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*FrameTestResponse, error)
+
+	// CreateFrameTestWithResponse Собрать новый набор: десять тайтлов по двенадцать кадров. Прошлый набор остаётся в базе, но больше не показывается.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/frames (the `CreateFrameTest` operationId).
+	CreateFrameTestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateFrameTestResponse, error)
+
+	// AskFrameModelsWithBodyWithResponse Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+	AskFrameModelsWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskFrameModelsResponse, error)
+
+	// AskFrameModelsWithResponse Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+	AskFrameModelsWithResponse(ctx context.Context, id int64, body AskFrameModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*AskFrameModelsResponse, error)
+
+	// PutFrameMarkWithBodyWithResponse Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+	PutFrameMarkWithBodyWithResponse(ctx context.Context, id int64, frame string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFrameMarkResponse, error)
+
+	// PutFrameMarkWithResponse Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+	PutFrameMarkWithResponse(ctx context.Context, id int64, frame string, body PutFrameMarkJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFrameMarkResponse, error)
+
+	// FramePictureWithResponse Уменьшенный кадр (JPEG). Кадр набора не меняется, поэтому браузер хранит его сутки.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/arena/frames/{id}/pictures/{frame} (the `FramePicture` operationId).
+	FramePictureWithResponse(ctx context.Context, id int64, frame string, reqEditors ...RequestEditorFn) (*FramePictureResponse, error)
+
 	// ArenaSettingsWithResponse Настройки арены: усилие Claude по моделям.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -29939,6 +30452,274 @@ func (r LlmDigestModelResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r LlmDigestModelResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FrameTestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FrameTestState
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FrameTestResponse) GetJSON200() *FrameTestState {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r FrameTestResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r FrameTestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FrameTestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FrameTestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FrameTestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateFrameTestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *FrameTest
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateFrameTestResponse) GetJSON201() *FrameTest {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r CreateFrameTestResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r CreateFrameTestResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r CreateFrameTestResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateFrameTestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateFrameTestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateFrameTestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateFrameTestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AskFrameModelsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *FrameTest
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r AskFrameModelsResponse) GetJSON202() *FrameTest {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AskFrameModelsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r AskFrameModelsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r AskFrameModelsResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r AskFrameModelsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AskFrameModelsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AskFrameModelsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AskFrameModelsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutFrameMarkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *FrameTest
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutFrameMarkResponse) GetJSON200() *FrameTest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutFrameMarkResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PutFrameMarkResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r PutFrameMarkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutFrameMarkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutFrameMarkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutFrameMarkResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FramePictureResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r FramePictureResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r FramePictureResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FramePictureResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FramePictureResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FramePictureResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -42786,6 +43567,97 @@ func (c *ClientWithResponses) LlmDigestModelWithResponse(ctx context.Context, bo
 	return ParseLlmDigestModelResponse(rsp)
 }
 
+// FrameTestWithResponse Последний набор: кадры, отметки владельца, а после опроса ещё и выбор моделей с итогами.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/arena/frames (the `FrameTest` operationId).
+func (c *ClientWithResponses) FrameTestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*FrameTestResponse, error) {
+	rsp, err := c.FrameTest(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFrameTestResponse(rsp)
+}
+
+// CreateFrameTestWithResponse Собрать новый набор: десять тайтлов по двенадцать кадров. Прошлый набор остаётся в базе, но больше не показывается.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/frames (the `CreateFrameTest` operationId).
+func (c *ClientWithResponses) CreateFrameTestWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*CreateFrameTestResponse, error) {
+	rsp, err := c.CreateFrameTest(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateFrameTestResponse(rsp)
+}
+
+// AskFrameModelsWithBodyWithResponse Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+func (c *ClientWithResponses) AskFrameModelsWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskFrameModelsResponse, error) {
+	rsp, err := c.AskFrameModelsWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAskFrameModelsResponse(rsp)
+}
+
+// AskFrameModelsWithResponse Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/arena/frames/{id}/ask (the `AskFrameModels` operationId).
+func (c *ClientWithResponses) AskFrameModelsWithResponse(ctx context.Context, id int64, body AskFrameModelsJSONRequestBody, reqEditors ...RequestEditorFn) (*AskFrameModelsResponse, error) {
+	rsp, err := c.AskFrameModels(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAskFrameModelsResponse(rsp)
+}
+
+// PutFrameMarkWithBodyWithResponse Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+func (c *ClientWithResponses) PutFrameMarkWithBodyWithResponse(ctx context.Context, id int64, frame string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutFrameMarkResponse, error) {
+	rsp, err := c.PutFrameMarkWithBody(ctx, id, frame, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFrameMarkResponse(rsp)
+}
+
+// PutFrameMarkWithResponse Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/arena/frames/{id}/marks/{frame} (the `PutFrameMark` operationId).
+func (c *ClientWithResponses) PutFrameMarkWithResponse(ctx context.Context, id int64, frame string, body PutFrameMarkJSONRequestBody, reqEditors ...RequestEditorFn) (*PutFrameMarkResponse, error) {
+	rsp, err := c.PutFrameMark(ctx, id, frame, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutFrameMarkResponse(rsp)
+}
+
+// FramePictureWithResponse Уменьшенный кадр (JPEG). Кадр набора не меняется, поэтому браузер хранит его сутки.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/arena/frames/{id}/pictures/{frame} (the `FramePicture` operationId).
+func (c *ClientWithResponses) FramePictureWithResponse(ctx context.Context, id int64, frame string, reqEditors ...RequestEditorFn) (*FramePictureResponse, error) {
+	rsp, err := c.FramePicture(ctx, id, frame, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFramePictureResponse(rsp)
+}
+
 // ArenaSettingsWithResponse Настройки арены: усилие Claude по моделям.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -47632,6 +48504,199 @@ func ParseLlmDigestModelResponse(rsp *http.Response) (*LlmDigestModelResponse, e
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFrameTestResponse parses an HTTP response from a FrameTestWithResponse call
+func ParseFrameTestResponse(rsp *http.Response) (*FrameTestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FrameTestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FrameTestState
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateFrameTestResponse parses an HTTP response from a CreateFrameTestWithResponse call
+func ParseCreateFrameTestResponse(rsp *http.Response) (*CreateFrameTestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateFrameTestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest FrameTest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAskFrameModelsResponse parses an HTTP response from a AskFrameModelsWithResponse call
+func ParseAskFrameModelsResponse(rsp *http.Response) (*AskFrameModelsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AskFrameModelsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest FrameTest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePutFrameMarkResponse parses an HTTP response from a PutFrameMarkWithResponse call
+func ParsePutFrameMarkResponse(rsp *http.Response) (*PutFrameMarkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutFrameMarkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest FrameTest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFramePictureResponse parses an HTTP response from a FramePictureWithResponse call
+func ParseFramePictureResponse(rsp *http.Response) (*FramePictureResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FramePictureResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

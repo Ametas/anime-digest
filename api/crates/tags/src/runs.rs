@@ -217,6 +217,7 @@ async fn execute(
         jobs.spawn(async move {
             let Ok(_permit) = gate.acquire_owned().await else { return };
             let req = ChatRequest {
+pictures: Vec::new(),
                 system: prompt::system_blocks(),
                 turns: vec![anime_llm::Turn { role: anime_llm::Role::User, text: prompt::user_text(&title) }],
                 max_tokens: MAX_TOKENS,

@@ -4,6 +4,7 @@ pub mod achievements;
 pub mod admin;
 pub mod admin_panel;
 pub mod arena;
+pub mod arena_frames;
 pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
@@ -394,6 +395,19 @@ pub fn router(state: AppState) -> Router {
             get(arena::settings).put(arena::put_setting),
         )
         .route("/admin/arena/battles", get(arena::list).post(arena::start))
+        .route(
+            "/admin/arena/frames",
+            get(arena_frames::latest).post(arena_frames::create),
+        )
+        .route(
+            "/admin/arena/frames/{id}/marks/{frame}",
+            put(arena_frames::mark),
+        )
+        .route("/admin/arena/frames/{id}/ask", post(arena_frames::ask))
+        .route(
+            "/admin/arena/frames/{id}/pictures/{frame}",
+            get(arena_frames::picture),
+        )
         .route("/admin/arena/battles/{id}", get(arena::get))
         .route("/admin/arena/battles/{id}/turns", post(arena::turn))
         .route("/admin/arena/battles/{id}/vote", post(arena::vote))

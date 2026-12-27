@@ -227,6 +227,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/arena/frames": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Последний набор: кадры, отметки владельца, а после опроса ещё и выбор моделей с итогами. */
+        get: operations["frame_test"];
+        put?: never;
+        /** Собрать новый набор: десять тайтлов по двенадцать кадров. Прошлый набор остаётся в базе, но больше не показывается. */
+        post: operations["create_frame_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/arena/frames/{id}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет. */
+        post: operations["ask_frame_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/arena/frames/{id}/marks/{frame}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку. */
+        put: operations["put_frame_mark"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/arena/frames/{id}/pictures/{frame}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Уменьшенный кадр (JPEG). Кадр набора не меняется, поэтому браузер хранит его сутки. */
+        get: operations["frame_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/arena/settings": {
         parameters: {
             query?: never;
@@ -1697,6 +1766,10 @@ export interface components {
             /** @description Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`. */
             vote: string;
         };
+        AskFrameModels: {
+            /** @description Подключённые модели (id из настроек арены), от одной до четырёх. */
+            models: string[];
+        };
         BatchPreview: {
             /**
              * Format: double
@@ -2246,6 +2319,89 @@ export interface components {
         /** @description Переключаемые функции (замена флагов `.env`). */
         FeaturesList: {
             items: components["schemas"]["FeatureStatus"][];
+        };
+        Frame: {
+            id: string;
+            mark?: components["schemas"]["FrameMark"] | null;
+            /** @description Какие модели выбрали кадр хотя бы в одном из двух показов; пусто, пока моделей не спрашивали. */
+            picked_by: string[];
+            /** @description Какие модели сочли, что показывать его нельзя. */
+            unfit_by: string[];
+        };
+        /**
+         * @description Отметка владельца.
+         * @enum {string}
+         */
+        FrameMark: "good" | "bad" | "never";
+        /** @description Итог одной модели. Выбор считается по обоим показам: кадр, выбранный дважды, считается дважды. */
+        FrameModelResult: {
+            /** Format: int64 */
+            avg_latency_ms?: number | null;
+            /** Format: int64 */
+            bad: number;
+            /**
+             * Format: int64
+             * @description Сколько ответов получено и сколько ждём.
+             */
+            done: number;
+            /** @description Что пошло не так, без повторов: например, провайдер не принимает картинки. */
+            errors: string[];
+            /** Format: int64 */
+            good: number;
+            /**
+             * Format: int64
+             * @description Сколько удачных кадров она зря назвала неподходящими.
+             */
+            good_rejected: number;
+            model: string;
+            /** Format: int64 */
+            never: number;
+            /** Format: int64 */
+            never_caught: number;
+            /**
+             * Format: int64
+             * @description Сколько запретных кадров было в показах с ответом и сколько из них модель назвала неподходящими.
+             */
+            never_shown: number;
+            /**
+             * Format: int64
+             * @description Сколько раз модель выбирала кадр и чем он был для владельца; остальные — без отметки.
+             */
+            picks: number;
+            /**
+             * Format: double
+             * @description Доля выбора, совпавшая между двумя показами, 0…1; `null` — двух ответов по одному тайтлу ещё нет.
+             */
+            steady?: number | null;
+            /** Format: int64 */
+            total: number;
+        };
+        FrameTest: {
+            /** @description Модели уже спрашивали: отметки закрыты. */
+            asked: boolean;
+            /**
+             * Format: double
+             * @description Доля удачных среди всех кадров, 0…1: столько угадала бы случайность.
+             */
+            chance: number;
+            /** Format: int64 */
+            id: number;
+            models: components["schemas"]["FrameModelResult"][];
+            /** @description Можно ли спрашивать: отмечен хотя бы один удачный и хотя бы один неудачный или запретный кадр. */
+            ready: boolean;
+            /** @description Модели отвечают прямо сейчас. */
+            running: boolean;
+            titles: components["schemas"]["FrameTitle"][];
+        };
+        /** @description Последний набор кадров. */
+        FrameTestState: {
+            test?: components["schemas"]["FrameTest"] | null;
+        };
+        FrameTitle: {
+            frames: components["schemas"]["Frame"][];
+            name: string;
+            /** Format: int64 */
+            title_id: number;
         };
         /** @description Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80. */
         FrameView: {
@@ -2896,6 +3052,9 @@ export interface components {
             };
             protocol: string;
             remove?: boolean;
+        };
+        PutFrameMark: {
+            mark?: components["schemas"]["FrameMark"] | null;
         };
         PutRule: {
             /** @description Условие (1..200 символов): видно после получения. */
@@ -4344,6 +4503,207 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    frame_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameTestState"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_frame_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameTest"];
+                };
+            };
+            /** @description В каталоге нет новых тайтлов, у которых хватает кадров */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник кадров недоступен или выключен */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ask_frame_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Идентификатор набора */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskFrameModels"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameTest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Мало отметок или опрос уже идёт */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_frame_mark: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Идентификатор набора */
+                id: number;
+                /** @description Идентификатор кадра */
+                frame: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutFrameMark"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameTest"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Моделей уже спросили */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    frame_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Идентификатор набора */
+                id: number;
+                /** @description Идентификатор кадра */
+                frame: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Картинка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

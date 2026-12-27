@@ -20,7 +20,7 @@ pub(in super::super) fn map_error(err: &ProviderError) -> (SearchStatus, bool, O
     }
 }
 
-pub(super) fn provider_error(err: &ProviderError) -> ApiError {
+pub(crate) fn provider_error(err: &ProviderError) -> ApiError {
     match err {
         ProviderError::NotFound => ApiError::NotFound("title not found at the source".into()),
         ProviderError::RateLimited(d) => ApiError::RateLimited {

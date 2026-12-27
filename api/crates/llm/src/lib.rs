@@ -16,6 +16,7 @@ use std::{
 };
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 use utoipa::ToSchema;
 
 pub use config::{EFFORTS, Gateway, LlmConfig, ModelSpec, Price, Protocol, Provider};
@@ -33,6 +34,17 @@ pub enum Role {
     Assistant,
 }
 
+/// Картинка к запросу. Умеет ли её модель, заранее не знаем: не умеет — поставщик ответит ошибкой.
+#[derive(Debug, Clone)]
+pub struct Picture {
+    /// Подпись перед картинкой («Кадр 1»): по ней модель ссылается на картинку в ответе.
+    pub label: String,
+    /// `image/jpeg`, `image/png` или `image/webp`.
+    pub mime: &'static str,
+    /// Содержимое в base64: одна картинка уходит нескольким моделям, поэтому не копируем.
+    pub data: Arc<str>,
+}
+
 /// Запрос к модели.
 #[derive(Debug, Clone)]
 pub struct ChatRequest {
@@ -40,9 +52,57 @@ pub struct ChatRequest {
     pub system: Vec<String>,
     /// Диалог: начинается и заканчивается репликой пользователя.
     pub turns: Vec<Turn>,
+    /// Картинки к последней реплике пользователя, идут перед её текстом.
+    pub pictures: Vec<Picture>,
     pub max_tokens: u32,
     /// Усилие Claude (`low`…`max`); `None` — умолчание модели. У других поставщиков не используется.
     pub effort: Option<String>,
+}
+
+impl ChatRequest {
+    /// Реплики с картинками: они есть только у последней.
+    pub(crate) fn illustrated(&self) -> impl Iterator<Item = (&Turn, &[Picture])> {
+        let last = self.turns.len().saturating_sub(1);
+        self.turns.iter().enumerate().map(move |(i, turn)| {
+            let pictures: &[Picture] = if i == last { &self.pictures } else { &[] };
+            (turn, pictures)
+        })
+    }
+}
+
+/// Содержимое реплики для протоколов OpenAI и Messages: без картинок — строка, как раньше; с картинками — список частей (подпись, картинка, …, текст).
+pub(crate) fn content_parts(
+    turn: &Turn,
+    pictures: &[Picture],
+    image: impl Fn(&Picture) -> Value,
+) -> Value {
+    if pictures.is_empty() {
+        return json!(turn.text);
+    }
+    let text = |text: &str| json!({ "type": "text", "text": text });
+    let mut parts: Vec<Value> = pictures
+        .iter()
+        .flat_map(|p| [text(&p.label), image(p)])
+        .collect();
+    parts.push(text(&turn.text));
+    Value::Array(parts)
+}
+
+/// Достаёт первый JSON-объект из ответа: модель может обернуть его текстом или кодовым блоком, а после него дописать пояснение или второй объект.
+/// Берём ровно один объект с первой `{`, всё после него игнорируем (раньше текст резался до последней `}`, и любой хвост ломал разбор).
+pub fn json_object(text: &str) -> Result<Value, String> {
+    let Some(start) = text.find('{') else {
+        return Err("no JSON object in the answer".into());
+    };
+    match serde_json::Deserializer::from_str(&text[start..])
+        .into_iter::<Value>()
+        .next()
+    {
+        Some(Ok(v)) if v.is_object() => Ok(v),
+        Some(Ok(_)) => Err("the answer is not an object".into()),
+        Some(Err(e)) => Err(format!("bad JSON: {e}")),
+        None => Err("no JSON object in the answer".into()),
+    }
 }
 
 /// Расход токенов одного ответа.
@@ -306,6 +366,71 @@ mod tests {
                 cache_write: a.cache_write + b.cache_write,
             });
         assert_eq!(sum, usage);
+    }
+
+    /// Картинки уходят только с последней репликой, каждая после своей подписи; запрос без картинок остаётся прежней строкой.
+    #[test]
+    fn pictures_go_with_the_last_turn_in_every_protocol() {
+        let model = |provider| ModelSpec {
+            id: "x:m".into(),
+            provider,
+            model: "m".into(),
+            price: None,
+        };
+        let turn = |role, text: &str| Turn {
+            role,
+            text: text.into(),
+        };
+        let req = ChatRequest {
+            system: vec![],
+            turns: vec![
+                turn(Role::User, "раньше"),
+                turn(Role::Assistant, "ответ"),
+                turn(Role::User, "какой лучше?"),
+            ],
+            pictures: vec![Picture {
+                label: "Кадр 1".into(),
+                mime: "image/jpeg",
+                data: "QUJD".into(),
+            }],
+            max_tokens: 10,
+            effort: None,
+        };
+        let text = |t: &str| json!({ "type": "text", "text": t });
+        let cfg = LlmConfig::from_vars(&|_: &str| None).unwrap();
+        let open = deepseek::body(&cfg, &model(Provider::Deepseek), &req);
+        assert_eq!(open["messages"][0]["content"], "раньше");
+        assert_eq!(
+            open["messages"][2]["content"],
+            json!([
+                text("Кадр 1"),
+                { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,QUJD" } },
+                text("какой лучше?")
+            ])
+        );
+        let claude = anthropic::body(&model(Provider::Anthropic), &req);
+        assert_eq!(claude["messages"][0]["content"], "раньше");
+        assert_eq!(
+            claude["messages"][2]["content"],
+            json!([
+                text("Кадр 1"),
+                { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": "QUJD" } },
+                text("какой лучше?")
+            ])
+        );
+        let gemini = gemini::body(&req);
+        assert_eq!(
+            gemini["contents"][0]["parts"],
+            json!([{ "text": "раньше" }])
+        );
+        assert_eq!(
+            gemini["contents"][2]["parts"],
+            json!([
+                { "text": "Кадр 1" },
+                { "inlineData": { "mimeType": "image/jpeg", "data": "QUJD" } },
+                { "text": "какой лучше?" }
+            ])
+        );
     }
 
     #[test]

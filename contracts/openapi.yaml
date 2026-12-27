@@ -557,6 +557,176 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/arena/frames:
+    get:
+      tags:
+      - admin
+      summary: 'Последний набор: кадры, отметки владельца, а после опроса ещё и выбор моделей с итогами.'
+      operationId: frame_test
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrameTestState'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      summary: 'Собрать новый набор: десять тайтлов по двенадцать кадров. Прошлый набор остаётся в базе, но больше не показывается.'
+      operationId: create_frame_test
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrameTest'
+        '409':
+          description: В каталоге нет новых тайтлов, у которых хватает кадров
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Источник кадров недоступен или выключен
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/frames/{id}/ask:
+    post:
+      tags:
+      - admin
+      summary: Спросить модели. Отвечают в фоне, ход виден в наборе; повторный запуск спрашивает только то, на что ответа нет.
+      operationId: ask_frame_models
+      parameters:
+      - name: id
+        in: path
+        description: Идентификатор набора
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AskFrameModels'
+        required: true
+      responses:
+        '202':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrameTest'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Мало отметок или опрос уже идёт
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/frames/{id}/marks/{frame}:
+    put:
+      tags:
+      - admin
+      summary: 'Отметить кадр. После опроса моделей отметки закрыты: иначе их ответы повлияли бы на оценку.'
+      operationId: put_frame_mark
+      parameters:
+      - name: id
+        in: path
+        description: Идентификатор набора
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: frame
+        in: path
+        description: Идентификатор кадра
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutFrameMark'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FrameTest'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Моделей уже спросили
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/arena/frames/{id}/pictures/{frame}:
+    get:
+      tags:
+      - admin
+      summary: Уменьшенный кадр (JPEG). Кадр набора не меняется, поэтому браузер хранит его сутки.
+      operationId: frame_picture
+      parameters:
+      - name: id
+        in: path
+        description: Идентификатор набора
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: frame
+        in: path
+        description: Идентификатор кадра
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Картинка
+          content:
+            image/jpeg: {}
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/arena/settings:
     get:
       tags:
@@ -9286,6 +9456,17 @@ components:
           type: string
           description: 'Сравнение: `a`, `b`, `tie` (одинаково хороши) или `bad` (обе плохие); одиночный диалог: `good` или `bad`.'
       additionalProperties: false
+    AskFrameModels:
+      type: object
+      required:
+      - models
+      properties:
+        models:
+          type: array
+          items:
+            type: string
+          description: Подключённые модели (id из настроек арены), от одной до четырёх.
+      additionalProperties: false
     Attribution:
       type: object
       description: 'Атрибуция, обязательная по условиям источника: данные для слоя отображения.'
@@ -11606,6 +11787,161 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TitleBrief'
+    Frame:
+      type: object
+      required:
+      - id
+      - picked_by
+      - unfit_by
+      properties:
+        id:
+          type: string
+        mark:
+          oneOf:
+          - $ref: '#/components/schemas/FrameMark'
+          - type: 'null'
+        picked_by:
+          type: array
+          items:
+            type: string
+          description: Какие модели выбрали кадр хотя бы в одном из двух показов; пусто, пока моделей не спрашивали.
+        unfit_by:
+          type: array
+          items:
+            type: string
+          description: Какие модели сочли, что показывать его нельзя.
+    FrameMark:
+      type: string
+      description: Отметка владельца.
+      enum:
+      - good
+      - bad
+      - never
+    FrameModelResult:
+      type: object
+      description: 'Итог одной модели. Выбор считается по обоим показам: кадр, выбранный дважды, считается дважды.'
+      required:
+      - model
+      - done
+      - total
+      - errors
+      - picks
+      - good
+      - bad
+      - never
+      - never_shown
+      - never_caught
+      - good_rejected
+      properties:
+        avg_latency_ms:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        bad:
+          type: integer
+          format: int64
+        done:
+          type: integer
+          format: int64
+          description: Сколько ответов получено и сколько ждём.
+        errors:
+          type: array
+          items:
+            type: string
+          description: 'Что пошло не так, без повторов: например, провайдер не принимает картинки.'
+        good:
+          type: integer
+          format: int64
+        good_rejected:
+          type: integer
+          format: int64
+          description: Сколько удачных кадров она зря назвала неподходящими.
+        model:
+          type: string
+        never:
+          type: integer
+          format: int64
+        never_caught:
+          type: integer
+          format: int64
+        never_shown:
+          type: integer
+          format: int64
+          description: Сколько запретных кадров было в показах с ответом и сколько из них модель назвала неподходящими.
+        picks:
+          type: integer
+          format: int64
+          description: Сколько раз модель выбирала кадр и чем он был для владельца; остальные — без отметки.
+        steady:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Доля выбора, совпавшая между двумя показами, 0…1; `null` — двух ответов по одному тайтлу ещё нет.
+        total:
+          type: integer
+          format: int64
+    FrameTest:
+      type: object
+      required:
+      - id
+      - titles
+      - asked
+      - running
+      - ready
+      - chance
+      - models
+      properties:
+        asked:
+          type: boolean
+          description: 'Модели уже спрашивали: отметки закрыты.'
+        chance:
+          type: number
+          format: double
+          description: 'Доля удачных среди всех кадров, 0…1: столько угадала бы случайность.'
+        id:
+          type: integer
+          format: int64
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/FrameModelResult'
+        ready:
+          type: boolean
+          description: 'Можно ли спрашивать: отмечен хотя бы один удачный и хотя бы один неудачный или запретный кадр.'
+        running:
+          type: boolean
+          description: Модели отвечают прямо сейчас.
+        titles:
+          type: array
+          items:
+            $ref: '#/components/schemas/FrameTitle'
+    FrameTestState:
+      type: object
+      description: Последний набор кадров.
+      properties:
+        test:
+          oneOf:
+          - $ref: '#/components/schemas/FrameTest'
+            description: '`null` — ни одного набора ещё не собирали.'
+          - type: 'null'
+    FrameTitle:
+      type: object
+      required:
+      - title_id
+      - name
+      - frames
+      properties:
+        frames:
+          type: array
+          items:
+            $ref: '#/components/schemas/Frame'
+        name:
+          type: string
+        title_id:
+          type: integer
+          format: int64
     FrameView:
       type: object
       description: 'Пустые рамки всех редкостей (SVG в base64 без префикса): подложка предпросмотра в редакторе иконки. Круг иконки — радиус 52 из 80.'
@@ -14366,6 +14702,15 @@ components:
           - string
           - 'null'
           description: Код источника из `GET /v1/catalog/sources` (допущенный политикой). Пустая строка сбрасывает на общий приоритет; отсутствует — не меняется.
+      additionalProperties: false
+    PutFrameMark:
+      type: object
+      properties:
+        mark:
+          oneOf:
+          - $ref: '#/components/schemas/FrameMark'
+            description: '`null` снимает отметку.'
+          - type: 'null'
       additionalProperties: false
     PutFriendSettings:
       type: object
