@@ -41,6 +41,9 @@ export function TabsTrigger({ className, count, children, ...rest }: TabsTrigger
 
 export const TabsContent = RadixTabs.Content;
 
+/** Корень вкладок: в нём и ряд, и содержимое. */
+const rootOf = (page: HTMLElement | null) => page?.closest<HTMLElement>('[data-orientation]:not([role="tabpanel"])');
+
 export interface TabsPagesProps {
   /** Все вкладки по порядку: по ним листает свайп. */
   values: readonly string[];
@@ -55,13 +58,15 @@ export interface TabsPagesProps {
   children: ReactNode;
 }
 
-/** Содержимое вкладок, которое на сенсорном экране листается свайпом вбок. Одно на все вкладки: меняется вместе с `value`. */
+/** Содержимое вкладок, которое листается свайпом вбок: пальцем по экрану или двумя по тачпаду. Одно на все вкладки: меняется вместе с `value`. */
 export function TabsPages({ values, value, onValueChange, onEdge, onSwipe, hint, children }: TabsPagesProps) {
   const page = useRef<HTMLDivElement>(null);
   useSlideIn(page, value, values);
   const beside = (step: 1 | -1) => values[values.indexOf(value) + step];
   const swipe = useSwipe({
     direction: 'sideways', distance: 64, pull: 0.35,
+    // тачпад листает и над самим рядом вкладок
+    wheel: (el) => rootOf(el) ?? el,
     can: (step) => beside(step) !== undefined || onEdge !== undefined,
     onSwipe: (step) => {
       const next = beside(step);
@@ -69,7 +74,7 @@ export function TabsPages({ values, value, onValueChange, onEdge, onSwipe, hint,
       else onValueChange(next);
       onSwipe?.();
       // листали из середины длинного списка: показываем начало новой вкладки и сам ряд, чтобы было видно, где мы
-      const list = page.current?.closest('[data-orientation]:not([role="tabpanel"])')?.querySelector('[role="tablist"]');
+      const list = rootOf(page.current)?.querySelector('[role="tablist"]');
       if (list && list.getBoundingClientRect().top < 0) list.scrollIntoView?.({ block: 'start', behavior: 'instant' });
     },
   });

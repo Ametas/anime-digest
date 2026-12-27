@@ -38,7 +38,6 @@ interface HeroProps {
 export function ProfileHero({ profile: p, media, actions, pinned, statsHidden, preview }: HeroProps) {
   const { t, i18n } = useTranslation('site');
   const since = new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric' }).format(new Date(p.member_since));
-  const Heading = p.is_self ? 'h1' : 'h2';
   return (
     <section className={styles.hero} aria-label={t('profile.hero')}>
       <div className={styles.identity}>
@@ -47,7 +46,7 @@ export function ProfileHero({ profile: p, media, actions, pinned, statsHidden, p
         </div>
         <div className={styles.text}>
           <div className={styles.title}>
-            <Heading className={styles.name}>{p.name}</Heading>
+            <h1 className={styles.name}>{p.name}</h1>
             {p.pro && <Badge tone="pro">{t('profile.pro')}</Badge>}
           </div>
           <div className={styles.since}><ScheduleIcon />{t('profile.since', { date: since })}</div>
