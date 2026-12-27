@@ -89,21 +89,14 @@ func fit(face *opentype.Font, lines []string) (float64, error) {
 }
 
 // Постер 2:3 с обрезкой по центру и скруглёнными углами.
-func drawPoster(dst *image.RGBA, poster image.Image, x, width int) {
-	src := poster.Bounds()
-	w, h := src.Dx(), src.Dy()
-	if w*3 > h*2 {
-		w = h * 2 / 3
-	} else {
-		h = w * 3 / 2
-	}
-	if w <= 0 || h <= 0 {
+func drawPoster(dst *image.RGBA, poster image.Image, at image.Point, width int) {
+	part := centered(poster.Bounds(), 2, 3)
+	if part.Empty() {
 		return
 	}
-	dx, dy := (src.Dx()-w)/2, (src.Dy()-h)/2
 	card := image.NewRGBA(image.Rect(0, 0, width, width*3/2))
-	draw.CatmullRom.Scale(card, card.Rect, poster, image.Rect(dx, dy, dx+w, dy+h).Add(src.Min), draw.Src, nil)
-	draw.DrawMask(dst, card.Rect.Add(image.Pt(x, posterTop)), card, image.Point{}, rounded(card.Rect.Dx(), card.Rect.Dy()), image.Point{}, draw.Over)
+	draw.CatmullRom.Scale(card, card.Rect, poster, part, draw.Src, nil)
+	draw.DrawMask(dst, card.Rect.Add(at), card, image.Point{}, rounded(card.Rect.Dx(), card.Rect.Dy()), image.Point{}, draw.Over)
 }
 
 // rounded — маска прямоугольника со сглаженными углами радиуса posterRadius.

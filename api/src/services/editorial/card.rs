@@ -106,7 +106,7 @@ impl Title {
 
     /// Объём, время просмотра и оценка — только то, что известно.
     fn cells(&self) -> Vec<String> {
-        let score = self.score.filter(|s| *s > 0.0).map(|s| format!("★ {s:.1}"));
+        let score = self.score_text().map(|s| format!("★ {s}"));
         if self.manga {
             let count = |n: Option<i32>, one, few, many| {
                 n.filter(|n| *n > 0)

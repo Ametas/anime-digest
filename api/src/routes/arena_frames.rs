@@ -14,7 +14,7 @@ use crate::{
     auth::AdminUser,
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath},
-    services::arena::frames::{self, FrameMark, FrameTest},
+    services::arena::frames::{self, FrameMark, FramePickers, FrameTest, PutFramePickers},
     state::AppState,
 };
 
@@ -23,6 +23,8 @@ use crate::{
 pub struct FrameTestState {
     /// `null` — ни одного набора ещё не собирали.
     pub test: Option<FrameTest>,
+    /// Кто выбирает кадры для слайдов канала.
+    pub pickers: FramePickers,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -47,9 +49,33 @@ pub async fn latest(
     admin: Option<Extension<AdminUser>>,
 ) -> Result<Json<FrameTestState>, ApiError> {
     owner(&state, admin).await?;
-    Ok(Json(FrameTestState {
+    Ok(Json(current(&state).await?))
+}
+
+async fn current(state: &AppState) -> Result<FrameTestState, ApiError> {
+    let llm = state.models().await?;
+    Ok(FrameTestState {
         test: frames::latest(&state.db).await?,
-    }))
+        pickers: frames::pickers(&state.db, &llm).await?,
+    })
+}
+
+/// Кто выбирает кадры для постов канала. `main: null` — снова лучшие по последней проверке.
+#[utoipa::path(put, path = "/v1/admin/arena/frames/pickers", operation_id = "put_frame_pickers", tag = "admin", security(("service_token" = [])), request_body = PutFramePickers,
+    responses(
+        (status = 200, body = FrameTestState),
+        (status = 400, description = "Обе модели одинаковы", body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Модель не подключена", body = Problem, content_type = "application/problem+json"),
+    ))]
+pub async fn put_pickers(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiJson(body): ApiJson<PutFramePickers>,
+) -> Result<Json<FrameTestState>, ApiError> {
+    let owner = owner(&state, admin).await?;
+    let llm = state.models().await?;
+    frames::put_pickers(&state.db, &llm, owner, body).await?;
+    Ok(Json(current(&state).await?))
 }
 
 /// Собрать новый набор: десять тайтлов по двенадцать кадров. Прошлый набор остаётся в базе, но больше не показывается.

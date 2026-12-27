@@ -11,21 +11,23 @@ const MARK = [...KEY, 'mark'] as const;
 /** Пока модели отвечают, смотрим, что прибавилось. */
 const POLL_MS = 3000;
 
-type State = { test: FrameTest | null };
+export type FramePickers = components['schemas']['FramePickers'];
+type State = { test: FrameTest | null; pickers: FramePickers };
+const state = (data: components['schemas']['FrameTestState']): State => ({ test: data.test ?? null, pickers: data.pickers });
 type Marking = { frame: string; mark: FrameMark | null };
 
 /** Последний набор кадров; `test: null` — ещё не собирали. */
 export function useFrameTest() {
   return useQuery({
     queryKey: KEY,
-    queryFn: async ({ signal }): Promise<State> => ({ test: (await adminApi.GET('/v1/admin/arena/frames', { signal })).data!.test ?? null }),
+    queryFn: async ({ signal }) => state((await adminApi.GET('/v1/admin/arena/frames', { signal })).data!),
     refetchInterval: (q) => (q.state.data?.test?.running ? POLL_MS : false),
   });
 }
 
 function useStore() {
   const client = useQueryClient();
-  return (test: FrameTest) => client.setQueryData<State>(KEY, { test });
+  return (test: FrameTest) => client.setQueryData<State>(KEY, (old) => old && { ...old, test });
 }
 
 export function useCreateFrameTest() {
@@ -55,5 +57,14 @@ export function useAskFrames(id: number) {
   return useMutation({
     mutationFn: async (models: string[]) => ok(await adminApi.POST('/v1/admin/arena/frames/{id}/ask', { params: { path: { id } }, body: { models } })),
     onSuccess: store,
+  });
+}
+
+/** Кто выбирает кадры для слайдов канала; `main: null` — снова лучшие по последней проверке. */
+export function useSetPickers() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { main: string | null; second: string | null }) => ok(await adminApi.PUT('/v1/admin/arena/frames/pickers', { body })),
+    onSuccess: (data) => client.setQueryData<State>(KEY, state(data)),
   });
 }

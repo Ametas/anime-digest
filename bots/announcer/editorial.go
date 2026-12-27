@@ -98,11 +98,13 @@ func (d digestTransport) drainRubrics(ctx context.Context, tg *bot.Bot) error {
 	return ctx.Err()
 }
 
+func decisionButton(title, action string, id int64, rev int32) models.InlineKeyboardButton {
+	return models.InlineKeyboardButton{Text: title, CallbackData: fmt.Sprintf("ed:%s:%d:%d", action, id, rev)}
+}
+
 // Кнопки превью. extra — необязательные действия рубрики, их присылает API.
 func controls(id int64, rev int32, approved bool, extra []string) models.InlineKeyboardMarkup {
-	btn := func(title, action string) models.InlineKeyboardButton {
-		return models.InlineKeyboardButton{Text: title, CallbackData: fmt.Sprintf("ed:%s:%d:%d", action, id, rev)}
-	}
+	btn := func(title, action string) models.InlineKeyboardButton { return decisionButton(title, action, id, rev) }
 	top := []models.InlineKeyboardButton{btn("Опубликовать сейчас", "publish")}
 	if !approved {
 		top = append(top, btn("По расписанию", "approve"))
@@ -170,7 +172,13 @@ func (d digestTransport) editorialParams(ctx context.Context, tg *bot.Bot, t api
 	if err != nil || len(data) == 0 || t.Markdown == "" {
 		return nil, "", errors.New("invalid editorial content")
 	}
-	params := &bot.SendRichMessageParams{RichMessage: richPost(t.Markdown, data)}
+	slides := make([][]byte, len(t.SlidesBase64))
+	for i, s := range t.SlidesBase64 {
+		if slides[i], err = base64.StdEncoding.DecodeString(s); err != nil {
+			return nil, "", errors.New("invalid editorial slide")
+		}
+	}
+	params := &bot.SendRichMessageParams{RichMessage: richPost(t.Markdown, data, slides...)}
 	switch t.State {
 	case apiclient.EditorialStatePublishing:
 		if d.channel >= 0 || d.channel == d.chat {
@@ -193,6 +201,9 @@ func (d digestTransport) editorialParams(ctx context.Context, tg *bot.Bot, t api
 		params.MessageThreadID = thread
 		if t.State == apiclient.EditorialStateReviewing {
 			params.ReplyMarkup = controls(t.Id, t.Revision, t.Auto, t.Actions)
+		} else if slices.Contains(t.Actions, "reframe") {
+			// у теста решать нечего, но кадры карусели сменить можно
+			params.ReplyMarkup = models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{{decisionButton("Другие кадры", "reframe", t.Id, t.Revision)}}}
 		}
 		return params, key, nil
 	default:
@@ -231,7 +242,7 @@ func parseEditorial(data string) (apiclient.EditorialRequest, bool) {
 		return r, false
 	}
 	switch parts[1] {
-	case "approve", "publish", "rewrite", "author", "reselect", "reject":
+	case "approve", "publish", "rewrite", "author", "reselect", "reframe", "reject":
 		r.Action = parts[1]
 	default:
 		return r, false
@@ -304,7 +315,7 @@ func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *
 	if _, waiting := hasAction(m.ReplyMarkup, "approve"); !waiting && slices.Contains([]string{"rewrite", "author", "reselect"}, r.Action) {
 		return "Готовим новую версию. Одобрение снято: новую нужно одобрить заново"
 	}
-	return map[string]string{"approve": "Одобрено по расписанию", "publish": "Поставлено на отправку", "reject": "Отклонено", "rewrite": "Готовим новую версию", "author": "Меняем автора", "reselect": "Подбираем другие тайтлы"}[r.Action]
+	return map[string]string{"approve": "Одобрено по расписанию", "publish": "Поставлено на отправку", "reject": "Отклонено", "rewrite": "Готовим новую версию", "author": "Меняем автора", "reselect": "Подбираем другие тайтлы", "reframe": "Подбираем другие кадры, это займёт до пары минут"}[r.Action]
 }
 
 func (d digestTransport) editorialButton(ctx context.Context, tg *bot.Bot, u *models.Update) {

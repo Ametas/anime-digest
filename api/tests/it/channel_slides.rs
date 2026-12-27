@@ -1,0 +1,205 @@
+//! Слайды канала: кадры выбирают две модели, пост уходит в чат модерации каруселью, «Другие кадры» меняют только картинки.
+//! Источник кадров и модели — сервер-заглушка. Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
+use super::editorial::{CHANNEL, poll, req, send};
+use super::editorial_rubrics::shelf;
+use crate::common::COVER;
+use crate::common::mock::{Mock, Reply};
+use anime_api::services::editorial::*;
+use anime_api::services::llm::{Llm, LlmConfig};
+use anime_api::services::providers::Registry;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+
+const MAIN: &str = "deepseek:test";
+const SECOND: &str = "claude-test";
+
+struct Stand {
+    db: PgPool,
+    mock: Mock,
+    llm: Llm,
+    sources: Registry,
+}
+
+fn openai(text: &str) -> Reply {
+    let message = json!({"choices": [{"message": {"content": text}, "finish_reason": "stop"}]});
+    Reply::json(&message.to_string())
+}
+
+fn anthropic(text: &str) -> Reply {
+    Reply::json(
+        &json!({"content": [{"type": "text", "text": text}], "stop_reason": "end_turn"})
+            .to_string(),
+    )
+}
+
+/// Четыре тайтла темы, у каждого двадцать кадров; главная модель и вторая подключены и выбраны.
+async fn stand(db: PgPool) -> Stand {
+    let mock = Mock::start().await;
+    // слабые тайтлы нужны только для сравнения популярности: в отбор не проходят по оценке
+    shelf(&db, "drama", 100..108, 6.0, 1).await;
+    let titles = shelf(&db, "drama", 300..304, 8.0, 9000).await;
+    sqlx::query(
+        "insert into catalog.title_external_ids(title_id,provider,external_id)
+         select id,'shikimori',shikimori_id::text from catalog.titles where id=any($1) on conflict do nothing",
+    )
+    .bind(&titles)
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query("update catalog.titles set poster_url=$1")
+        .bind(format!("{}/system/poster.jpg", mock.url))
+        .execute(&db)
+        .await
+        .unwrap();
+    let list: Vec<Value> = (300..304)
+        .map(|title| {
+            let shots: Vec<Value> = (0..20)
+                .map(|i| json!({"id": format!("{title}{i:02}"), "originalUrl": format!("{}/system/{title}{i:02}.jpg", mock.url)}))
+                .collect();
+            json!({"id": title.to_string(), "screenshots": shots})
+        })
+        .collect();
+    let list = json!({"data": {"animes": list}}).to_string();
+    mock.on("/api/graphql", vec![Reply::json(&list)]);
+    let mut jpeg = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::new_rgb8(320, 180)
+        .write_to(&mut jpeg, image::ImageFormat::Jpeg)
+        .unwrap();
+    mock.on("/system/", vec![Reply::jpeg(jpeg.into_inner())]);
+    let vars = [
+        ("DEEPSEEK_API_KEY", "test".to_owned()),
+        ("DEEPSEEK_MODEL", "test".to_owned()),
+        ("DEEPSEEK_BASE_URL", format!("{}/v1", mock.url)),
+        ("ANTHROPIC_API_KEY", "test".to_owned()),
+        ("ANTHROPIC_BASE_URL", mock.url.clone()),
+        ("ARENA_ANTHROPIC_MODELS", SECOND.to_owned()),
+    ];
+    let get = |k: &str| vars.iter().find(|(n, _)| *n == k).map(|(_, v)| v.clone());
+    sqlx::query("insert into arena.frame_pickers(main,second) values($1,$2)")
+        .bind(MAIN)
+        .bind(SECOND)
+        .execute(&db)
+        .await
+        .unwrap();
+    let prefix = format!("slides-{}:", uuid::Uuid::new_v4());
+    Stand {
+        sources: super::providers::registry(&mock, "shikimori", &[], &prefix).await,
+        llm: Llm::new(LlmConfig::from_vars(&get).unwrap()),
+        db,
+        mock,
+    }
+}
+
+impl Stand {
+    async fn order(&self, test: bool) {
+        let body = EditorialGenerate {
+            test,
+            // с датой отбор как у боевого выпуска; без неё тест берёт и случайные примеры
+            day: test.then(|| (chrono::Utc::now() + chrono::Duration::hours(3)).date_naive()),
+            now: false,
+        };
+        generate(
+            &self.db,
+            EditorialRubric::Weekend,
+            "admin",
+            body,
+            Some(CHANNEL),
+        )
+        .await
+        .unwrap();
+    }
+
+    async fn prepare(&self) -> EditorialTask {
+        let made = prepare_one(&self.db, &self.llm, COVER, None, Some(&self.sources)).await;
+        assert!(made.unwrap());
+        poll(&self.db).await.unwrap()
+    }
+
+    async fn shown(&self) -> Vec<String> {
+        let sqlx::types::Json(all): sqlx::types::Json<
+            std::collections::HashMap<String, Vec<String>>,
+        > = sqlx::query_scalar("select shown_frames from hub.editorial_posts")
+            .fetch_one(&self.db)
+            .await
+            .unwrap();
+        all.into_values().flatten().collect()
+    }
+}
+
+#[sqlx::test]
+async fn a_weekend_trial_is_a_carousel_and_other_frames_keep_the_text(db: PgPool) {
+    let s = stand(db).await;
+    s.mock
+        .on(
+            "/v1/chat/completions",
+            vec![openai(r#"{"best": [1, 2, 3]}"#)],
+        )
+        .on(
+            "/v1/messages",
+            vec![anthropic(r#"{"best": [4], "unfit": []}"#)],
+        );
+    s.order(true).await;
+    let post = s.prepare().await;
+    assert_eq!(post.slides_base64.len(), 4);
+    assert_eq!(post.actions, ["rewrite", "reselect", "reframe"]);
+    assert!(
+        post.markdown
+            .starts_with("<tg-slideshow>\n\n![](tg://photo?id=cover)\n![](tg://photo?id=slide1)\n"),
+        "{}",
+        post.markdown
+    );
+    assert!(
+        post.markdown
+            .contains("![](tg://photo?id=slide4)\n\n</tg-slideshow>\n\n**Что посмотреть")
+    );
+    let evidence = post.evidence.clone().unwrap();
+    assert!(
+        evidence.contains("🎞 Слайды: ") && !evidence.contains("постер"),
+        "{evidence}"
+    );
+    let first = s.shown().await;
+    assert_eq!(first.len(), 4);
+
+    // сообщение ушло: слайды больше не нужны, обложка остаётся для «Других кадров»
+    assert!(send(&s.db, req("testing", post.id, 1, 7)).await);
+    // чужое сообщение и другие решения у теста не проходят
+    assert!(!send(&s.db, req("reframe", post.id, 1, 8)).await);
+    assert!(!send(&s.db, req("publish", post.id, 1, 7)).await);
+    let asked = s.mock.count("/v1/chat/completions");
+    assert!(send(&s.db, req("reframe", post.id, 1, 7)).await);
+    let again = s.prepare().await;
+    assert_eq!((again.id, again.revision), (post.id, 2));
+    assert_eq!(again.markdown, post.markdown);
+    assert_eq!(again.cover_base64, post.cover_base64);
+    assert_eq!(again.slides_base64.len(), 4);
+    // спрашивали только про кадры, текст не переписывали; показанные кадры не повторились
+    assert_eq!(s.mock.count("/v1/chat/completions"), asked + 4);
+    let all = s.shown().await;
+    assert_eq!(
+        all.iter().collect::<std::collections::HashSet<_>>().len(),
+        8,
+        "{all:?}"
+    );
+    assert!(first.iter().all(|id| all.contains(id)));
+}
+
+#[sqlx::test]
+async fn silent_models_leave_posters_and_the_real_post_has_no_slides(db: PgPool) {
+    let s = stand(db).await;
+    s.mock
+        .on("/v1/chat/completions", vec![Reply::status(400)])
+        .on("/v1/messages", vec![Reply::status(400)]);
+    s.order(true).await;
+    let post = s.prepare().await;
+    assert_eq!(post.slides_base64.len(), 4);
+    let evidence = post.evidence.unwrap();
+    assert!(evidence.contains("4 — постер вместо кадра"), "{evidence}");
+    assert!(s.shown().await.is_empty());
+    assert!(send(&s.db, req("testing", post.id, 1, 7)).await);
+
+    s.order(false).await;
+    let live = s.prepare().await;
+    assert!(live.slides_base64.is_empty());
+    assert_eq!(live.actions, ["rewrite", "reselect"]);
+    assert!(live.markdown.starts_with("![](tg://photo?id=cover)\n\n**"));
+}

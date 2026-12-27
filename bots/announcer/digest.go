@@ -117,14 +117,20 @@ func digestImage(t apiclient.DigestTask) ([]byte, error) {
 	return base64.StdEncoding.DecodeString(*t.CoverBase64)
 }
 
-func richPost(markdown string, data []byte) models.InputRichMessage {
-	return models.InputRichMessage{
-		Markdown: markdown, SkipEntityDetection: true,
-		Media: []models.InputRichMessageMedia{{
-			ID:    "cover",
-			Media: &models.InputMediaPhoto{Media: "attach://cover.jpg", MediaAttachment: bytes.NewReader(data)},
-		}},
+// Пост с обложкой (`cover` в тексте) и слайдами карусели, если они есть (`slide1`, `slide2`…).
+func richPost(markdown string, cover []byte, slides ...[]byte) models.InputRichMessage {
+	post := models.InputRichMessage{Markdown: markdown, SkipEntityDetection: true}
+	attach := func(id string, data []byte) {
+		post.Media = append(post.Media, models.InputRichMessageMedia{
+			ID:    id,
+			Media: &models.InputMediaPhoto{Media: "attach://" + id + ".jpg", MediaAttachment: bytes.NewReader(data)},
+		})
 	}
+	attach("cover", cover)
+	for i, data := range slides {
+		attach(fmt.Sprintf("slide%d", i+1), data)
+	}
+	return post
 }
 
 // Один ключ на чат и формат. При ошибке никогда не отправляем в общую тему.

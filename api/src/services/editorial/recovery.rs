@@ -164,7 +164,7 @@ pub(super) async fn fail(
     loss: Loss,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "update hub.editorial_versions set state='failed',cover=null,reason=$3
+        "update hub.editorial_versions set state='failed',cover=null,slides='{}',reason=$3
         where id=$1 and revision=$2",
     )
     .bind(id)
@@ -201,7 +201,7 @@ pub async fn withdraw(
         return Err(ApiError::Conflict("edition is not in the queue".into()));
     }
     sqlx::query(
-        "update hub.editorial_versions set state='rejected',cover=null,reason=$3
+        "update hub.editorial_versions set state='rejected',cover=null,slides='{}',reason=$3
         where id=$1 and revision=$2",
     )
     .bind(id)
@@ -244,7 +244,9 @@ pub(super) async fn settle(
             "update hub.editorial_versions set state=$3,attempts=0,
             preview_id=case when $4 then $5 else preview_id end,
             message_id=case when $4 then message_id else $5 end,
-            cover=case when $4 then cover end,
+            -- у теста со слайдами обложка нужна «Другим кадрам»
+            cover=case when $4 or ($3='tested' and cardinality(slides)>0) then cover end,
+            slides=case when $4 then slides else '{}' end,
             reason=case when $3='uncertain' then $6 end
             where id=$1 and revision=$2",
         )
@@ -341,7 +343,7 @@ pub(super) async fn overdue(
 /// Вчерашние выпуски, которые не успели одобрить или отправить.
 pub(super) async fn expire(conn: &mut PgConnection, day: NaiveDate) -> Result<(), sqlx::Error> {
     let rows: Vec<(i64, i32)> = sqlx::query_as(
-        "update hub.editorial_versions v set state='expired',cover=null,reason=$2
+        "update hub.editorial_versions v set state='expired',cover=null,slides='{}',reason=$2
         from hub.editorial_posts p where v.id=p.id and p.channel is not null and p.day<$1
         and v.state in ('queued','preparing','ready','waiting','approved','publish_ready')
         returning v.id,v.revision",

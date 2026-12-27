@@ -110,12 +110,12 @@ func drawCaption(canvas *image.RGBA, face *opentype.Font, c Cover, top int, ink 
 	x, center, limit := left, 421, 5
 	switch {
 	case n == 1:
-		drawPoster(canvas, posters[0], x, 156)
+		drawPoster(canvas, posters[0], image.Pt(x, posterTop), 156)
 		x, center = x+156+28, 438
 	case n > 1:
 		w := min(135, (textWidth-posterGap*(n-1))/n)
 		for i, p := range posters {
-			drawPoster(canvas, p, left+i*(w+posterGap), w)
+			drawPoster(canvas, p, image.Pt(left+i*(w+posterGap), posterTop), w)
 		}
 		center, limit = posterTop+w*3/2+50, 1
 	}

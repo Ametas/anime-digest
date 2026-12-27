@@ -5,10 +5,13 @@
 
 mod ask;
 mod create;
+mod pickers;
 mod score;
 
-pub use ask::{BEST, ask};
+pub use ask::ask;
 pub use create::create;
+pub(crate) use pickers::picker_models;
+pub use pickers::{FramePickers, PutFramePickers, pickers, put_pickers};
 pub use score::FrameModelResult;
 
 use std::{collections::HashMap, time::Duration};
@@ -17,10 +20,15 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool, types::Json};
 use utoipa::ToSchema;
 
-use crate::{error::ApiError, services::images, state::AppState};
+use crate::{
+    error::ApiError,
+    services::{
+        images,
+        shots::{self, Shot},
+    },
+    state::AppState,
+};
 
-/// Источник кадров.
-const SOURCE: &str = "shikimori";
 /// Опрос без признаков жизни дольше этого считаем оборванным (перезапуск API): его можно продолжить.
 const STALE_SECS: f64 = 420.0;
 
@@ -37,17 +45,10 @@ pub enum FrameMark {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct StoredFrame {
-    id: String,
-    url: String,
-    preview: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
 struct StoredTitle {
     title_id: i64,
     name: String,
-    frames: Vec<StoredFrame>,
+    frames: Vec<Shot>,
 }
 
 type Marks = HashMap<String, FrameMark>;
@@ -217,12 +218,6 @@ pub async fn mark(
     Ok(())
 }
 
-/// Адрес API источника из настроек: картинкам с него доверяем.
-fn source_base(state: &AppState) -> Option<String> {
-    let config = state.providers.config();
-    config.settings(SOURCE).map(|s| s.base_url.clone())
-}
-
 /// Уменьшенный кадр для сетки. Идёт через нас: браузеру не нужен доступ к чужому хосту, и список `IMG_HOSTS` для этого не меняем.
 pub async fn picture(state: &AppState, id: i64, frame: &str) -> Result<Vec<u8>, ApiError> {
     let missing = || ApiError::NotFound("picture not found".into());
@@ -235,9 +230,13 @@ pub async fn picture(state: &AppState, id: i64, frame: &str) -> Result<Vec<u8>, 
         .map(|f| f.preview.clone())
         .ok_or_else(missing)?;
     let client = images::client(Duration::from_secs(10)).map_err(ApiError::internal)?;
-    let data = images::fetch_from(client, src, source_base(state).as_deref())
-        .await
-        .ok_or_else(missing)?;
+    let data = images::fetch_from(
+        client,
+        src,
+        shots::base(state.providers.config()).as_deref(),
+    )
+    .await
+    .ok_or_else(missing)?;
     // тип ответа ставим сами, поэтому и содержимое должно быть именно им
     if image::guess_format(&data).ok() == Some(image::ImageFormat::Jpeg) {
         Ok(data)

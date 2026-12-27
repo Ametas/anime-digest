@@ -68,7 +68,11 @@ async fn finished(rig: &Rig) -> Value {
 #[sqlx::test]
 async fn the_owner_marks_first_and_only_then_the_models_choose(pool: PgPool) {
     let (rig, source) = stand(pool).await;
-    assert_eq!(rig.get(PATH).await.body, json!({"test": null}));
+    let empty = json!({"main": null, "second": null, "chosen": false});
+    assert_eq!(
+        rig.get(PATH).await.body,
+        json!({"test": null, "pickers": &empty})
+    );
     let made = rig.post(PATH, json!({})).await;
     assert_eq!(made.status, StatusCode::CREATED, "{:?}", made.body);
     let test = made.body;
@@ -155,6 +159,21 @@ async fn the_owner_marks_first_and_only_then_the_models_choose(pool: PgPool) {
         (&retried["picks"], &retried["errors"]),
         (&json!(18), &json!([]))
     );
+
+    // заглушки выбирают наугад, и угадали ровно столько, сколько дал бы случай: сами они кадры для канала не получат
+    let pickers = async || rig.get(PATH).await.body["pickers"].clone();
+    let auto = pickers().await;
+    assert_eq!(auto, empty);
+    let put = async |body: Value| rig.put(&format!("{PATH}/pickers"), body).await;
+    let own = put(json!({"main": GEMINI, "second": SONNET})).await;
+    let want = json!({"main": GEMINI, "second": SONNET, "chosen": true});
+    assert_eq!(own.body["pickers"], want, "{:?}", own.body);
+    let same = put(json!({"main": GEMINI, "second": GEMINI})).await;
+    assert_eq!(same.status, StatusCode::BAD_REQUEST);
+    let unknown = put(json!({"main": "no:such", "second": null})).await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    put(json!({"main": null, "second": null})).await;
+    assert_eq!(pickers().await, auto);
 
     // эти тайтлы уже были, новых с кадрами нет
     let again = rig.post(PATH, json!({})).await;

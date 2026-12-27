@@ -22,8 +22,12 @@ pub(super) async fn frames<'a>(sources: impl Iterator<Item = Option<&'a str>>) -
         let Ok(Some(image)) = task.await else {
             continue;
         };
-        out.extend_from_slice(&(image.len() as u32).to_be_bytes());
-        out.extend(image);
+        out.extend(framed(&image));
     }
     out
+}
+
+/// Одна картинка в том же виде: длина и содержимое.
+pub(super) fn framed(image: &[u8]) -> Vec<u8> {
+    [&(image.len() as u32).to_be_bytes(), image].concat()
 }

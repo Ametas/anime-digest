@@ -7,6 +7,7 @@ import { SureButton } from '../../shared/SureButton';
 import { useArenaSettings } from '../arena';
 import { FrameGrid } from './FrameGrid';
 import { type FrameTest, useAskFrames, useCreateFrameTest, useFrameTest } from './hooks';
+import { PickersPanel } from './PickersPanel';
 import { ResultsPanel } from './ResultsPanel';
 import styles from './Frames.module.css';
 
@@ -55,11 +56,12 @@ export function FramesScreen() {
   const q = useFrameTest();
   if (q.isPending) return <Panel title={t('frames.title')}><SkeletonRows rows={3} aria-label={t('common.loading')} /></Panel>;
   if (q.isError) return <Panel title={t('frames.title')}><p role="alert">{t('frames.loadFailed')}</p></Panel>;
-  if (!q.data.test) return <FirstTest />;
+  if (!q.data.test) return <><FirstTest /><PickersPanel pickers={q.data.pickers} /></>;
   return (
     <>
       <AskPanel test={q.data.test} />
       <ResultsPanel test={q.data.test} />
+      <PickersPanel pickers={q.data.pickers} />
       <FrameGrid test={q.data.test} />
     </>
   );
