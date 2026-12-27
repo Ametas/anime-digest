@@ -316,11 +316,7 @@ impl EditorialRubric {
         (site, app): (Option<&str>, Option<&str>),
         job: &Job,
     ) -> anyhow::Result<Edition> {
-        let site = site.map(|base| Site {
-            base,
-            app,
-            rubric: self.code(),
-        });
+        let site = Site::new(site, app, self.code());
         match self {
             Self::Binge => binge::prepare(db, llm, bin, site, job).await,
             Self::Focus => focus::prepare(db, llm, bin, site, job).await,

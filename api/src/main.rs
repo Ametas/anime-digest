@@ -69,13 +69,14 @@ async fn main() -> Result<()> {
         db.clone(),
         llm.clone(),
         anime_api::services::editorial::channels(&config),
-        site,
+        site.clone(),
         anime_api::services::editorial::Research::new(wiki, providers.clone()),
     ));
     tokio::spawn(anime_api::services::channel_digest::run(
         db.clone(),
         llm.clone(),
         config.digest_channel_id,
+        site,
     ));
     let state = AppState {
         db,

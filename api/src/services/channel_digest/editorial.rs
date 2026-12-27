@@ -5,12 +5,14 @@ use super::Episode;
 use crate::{
     error::ApiError,
     services::{
-        catalog::public::page::esc,
+        catalog::{excerpt, public::page::esc},
         channel_memory::Echo,
         channel_reaction::Reaction,
-        channel_table::{END, Wide},
+        channel_site::{self, Site},
+        channel_table::{self, END, Table},
         channel_voice::{self, Ask, Memory, escape},
         llm::{Llm, ModelSpec, Provider, registry},
+        providers::MediaType,
     },
 };
 use anime_mascots::{Mascot, character::Character};
@@ -32,24 +34,30 @@ pub(super) struct Edition {
     pub markdown: String,
 }
 
-/// Какая таблица у группы: с озвучкой номер серии стоит справа, у эфира слева время, а серия рядом с названием.
-fn layout(dub: bool) -> (Wide, [&'static str; 2]) {
+/// Какая таблица у группы: у озвучки название и серия, у эфира ещё и время.
+fn layout(dub: bool) -> (Table, &'static [&'static str]) {
     if dub {
-        (Wide::First, ["Тайтл", "Серия"])
+        (Table::Pair, &["Тайтл", "Серия"])
     } else {
-        (Wide::Last, ["МСК", "Тайтл и серия"])
+        (Table::Triple, &["МСК", "Тайтл", "Серия"])
     }
 }
 
-fn table_row(r: &Episode, name: &str, tag: &str) -> String {
-    let (name, n) = (esc(name), r.episode);
-    let (wide, _) = layout(r.dub);
+fn table_row(r: &Episode, name: &str, tag: &str, site: Option<Site<'_>>) -> String {
+    let link =
+        |text: &str| channel_site::link(site, MediaType::Anime, r.title_id, &r.orig, &esc(text));
+    let name = excerpt::cut(name, 140);
+    let episode = format!("{}{tag}", r.episode);
+    let (table, _) = layout(r.dub);
     if r.dub {
-        wide.row([&name, &format!("{n}{tag}")])
-    } else {
-        let time = r.air.as_deref().unwrap_or("—");
-        wide.row([time, &format!("{name} · серия {n}{tag}")])
+        return table.row(&[&link(&name), &episode]);
     }
+    let name: Vec<String> = channel_table::lines(&name)
+        .iter()
+        .map(|line| link(line))
+        .collect();
+    let time = r.air.as_deref().unwrap_or("—");
+    table.row(&[time, &name.join("<br>"), &episode])
 }
 
 pub(super) fn render(
@@ -58,6 +66,7 @@ pub(super) fn render(
     rows: &[Episode],
     remark: Option<&str>,
     reaction: Option<&Reaction>,
+    site: Option<Site<'_>>,
 ) -> Edition {
     let m = mascot(by);
     let v = m.character();
@@ -103,16 +112,16 @@ pub(super) fn render(
             };
             let time = r.air.as_deref().unwrap_or("—");
             let label = if r.dub { "•" } else { time };
-            let row = table_row(r, &name, tag);
-            if row.chars().count() > 1000 {
+            let row = table_row(r, &name, tag, site);
+            if row.chars().count() > 2000 {
                 continue;
             }
             if first {
                 if shown > 0 {
                     markdown.push_str("\n\n---")
                 }
-                let (wide, labels) = layout(r.dub);
-                markdown.push_str(&format!("\n\n**{title}**\n\n{}", wide.head(labels)));
+                let (table, labels) = layout(r.dub);
+                markdown.push_str(&format!("\n\n**{title}**\n\n{}", table.head(labels)));
                 plain.push_str(&format!("\n\n{title}"));
                 first = false;
             }
@@ -238,6 +247,7 @@ mod tests {
         let day = "2026-12-19".parse().unwrap();
         let episode = |dub, aired, time: &str| Episode {
             title_id: 1,
+            orig: "Steins Gate".into(),
             at: None,
             name: "Тайтл | *ссылка*\n# <тест>".into(),
             episode: 5.,
@@ -254,7 +264,7 @@ mod tests {
         ];
         for m in Mascot::ALL {
             let v = m.character();
-            let md = render(day, m.name(), &rows, Some("Тестовая реплика"), None).markdown;
+            let md = render(day, m.name(), &rows, Some("Тестовая реплика"), None, None).markdown;
             // под обложкой приветствие и реплика абзацами, черта, расписание; подпись маскота — последней, только шапка таблицы
             let head = format!(
                 "![](tg://photo?id=cover)\n\n{}\n\nТестовая реплика\n\n---\n\n**",
@@ -271,9 +281,9 @@ mod tests {
                 1
             );
             assert!(!md.lines().any(|line| line.starts_with('#')));
-            // длинное название занимает два столбца из трёх, номер серии эфира стоит рядом с ним
+            // у озвучки название на два столбца, у эфира время, название по строкам и серия стоят отдельно
             assert!(md.contains(r#"<tr><td colspan="2" align="left">Тайтл | *ссылка* # &lt;тест&gt;</td><td align="right">5</td></tr></table>"#), "{md}");
-            assert!(md.contains(r#"<tr><td align="left">17:25</td><td colspan="2" align="left">Тайтл | *ссылка* # &lt;тест&gt; · серия 5</td></tr>"#), "{md}");
+            assert!(md.contains(r#"<tr><td align="left">17:25</td><td align="left">Тайтл | *ссылка* # &lt;тест&gt;</td><td align="right">5</td></tr>"#), "{md}");
             assert_eq!(md.matches("<table").count(), md.matches("</table>").count());
             assert!(md.find("17:25").unwrap() < md.find("18:55").unwrap());
             assert_eq!(md.matches("Тайтл |").count(), 4);
@@ -281,10 +291,42 @@ mod tests {
     }
 
     #[test]
+    fn every_line_of_a_name_links_to_the_title_page() {
+        let mut r = Episode {
+            title_id: 7,
+            orig: "Steins Gate".into(),
+            at: None,
+            name: String::new(),
+            episode: 13.,
+            dub: false,
+            aired: false,
+            air: Some("15:30".into()),
+            finale: true,
+        };
+        let name = "Я очнулся будучи пилотом сильнейшего корабля";
+        let site = Site::new(Some("https://site.example"), None, "digest");
+        let url = "https://site.example/anime/7-steins-gate?from=channel-digest";
+        assert_eq!(
+            table_row(&r, name, " 🏁", site),
+            format!(
+                "<tr><td align=\"left\">15:30</td><td align=\"left\"><a href=\"{url}\">Я очнулся будучи пилотом</a><br><a href=\"{url}\">сильнейшего корабля</a></td><td align=\"right\">13 🏁</td></tr>"
+            )
+        );
+        r.dub = true;
+        assert_eq!(
+            table_row(&r, name, "", site),
+            format!(
+                "<tr><td colspan=\"2\" align=\"left\"><a href=\"{url}\">{name}</a></td><td align=\"right\">13</td></tr>"
+            )
+        );
+    }
+
+    #[test]
     fn the_day_summary_has_counts_and_the_greeting_but_no_titles() {
         let day: NaiveDate = "2026-12-19".parse().unwrap();
         let ep = |dub, aired, finale, episode| Episode {
             title_id: 1,
+            orig: String::new(),
             at: None,
             name: "Секретный тайтл".into(),
             episode,

@@ -234,7 +234,11 @@ async fn the_digest_keeps_its_reaction_when_the_schedule_changes(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    assert!(channel_digest::prepare_one(&db, &llm, COVER).await.unwrap());
+    assert!(
+        channel_digest::prepare_one(&db, &llm, COVER, None)
+            .await
+            .unwrap()
+    );
     let markdown = || async {
         sqlx::query_scalar::<_, String>("select markdown from hub.channel_digest where id=$1")
             .bind(id)
@@ -260,13 +264,24 @@ async fn the_digest_keeps_its_reaction_when_the_schedule_changes(db: PgPool) {
     .await
     .unwrap();
     let body = channel_digest::DigestUpdate { rewrite: false };
-    channel_digest::update(&db, "admin", body, Some(CHANNEL))
-        .await
-        .unwrap();
+    channel_digest::update(
+        &db,
+        "admin",
+        body,
+        Some(CHANNEL),
+        Some("https://site.example"),
+    )
+    .await
+    .unwrap();
     let task = digest(&db, "poll", 0, 0, false, "21:00").await.1.unwrap();
     let text = task.markdown.unwrap();
     assert!(
         text.contains("Show") && text.contains("Я бы не спешила."),
+        "{text}"
+    );
+    // вышедший без ссылок пост получает их вместе с правкой расписания
+    assert!(
+        text.contains("-show?from=channel-digest\">Show</a></td><td align=\"right\">1 ✨</td>"),
         "{text}"
     );
 }

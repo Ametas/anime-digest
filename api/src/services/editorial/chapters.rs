@@ -8,7 +8,7 @@ use super::{
     *,
 };
 use crate::services::{
-    channel_table::{END, Wide},
+    channel_table::{END, Table},
     channel_voice::{escape, signature},
 };
 
@@ -116,12 +116,12 @@ fn render(facts: &Facts, remark: &str, author: Mascot, site: Option<Site<'_>>) -
     let mut rich = format!(
         "![](tg://photo?id=cover)\n\n**{headline}**\n\n{}{DIVIDER}{}",
         escape(remark),
-        Wide::First.head(["Тайтл", "Глава"])
+        Table::Pair.head(&["Тайтл", "Глава"])
     );
     for t in facts.titles.iter().take(SHOWN) {
         let mark = t.mark.as_deref().unwrap_or("—");
         plain.push_str(&format!("\n{} — {mark}", t.name));
-        rich.push_str(&Wide::First.row([&t.link(site), mark]));
+        rich.push_str(&Table::Pair.row(&[&t.link(site), mark]));
     }
     rich.push_str(END);
     let more = facts.titles.len().saturating_sub(SHOWN);
@@ -129,8 +129,8 @@ fn render(facts: &Facts, remark: &str, author: Mascot, site: Option<Site<'_>>) -
     if more > 0 {
         note = format!("И ещё {}. ", count(more));
     }
-    // источник называем: этого просят условия MangaUpdates. Ссылка стоит на странице тайтла
-    note.push_str("Главы вышли официально на английском, данные MangaUpdates.");
+    // источник в посте не пишем (решение владельца от 27.12.2026): он со ссылкой стоит на странице тайтла, куда ведёт каждое название
+    note.push_str("Главы вышли официально на английском.");
     let (sign, table) = signature(author);
     plain.push_str(&format!("\n\n{note}\n\n{sign}"));
     rich.push_str(&format!("\n\n{}\n\n{table}", escape(&note)));
@@ -142,7 +142,7 @@ mod tests {
     use super::{super::titles::tests::title, *};
 
     #[test]
-    fn a_long_day_is_cut_and_the_source_is_named() {
+    fn a_long_day_is_cut_and_the_source_stays_on_the_title_page() {
         let titles = (0..SHOWN + 2)
             .map(|i| Title {
                 manga: true,
@@ -164,6 +164,7 @@ mod tests {
             rich.contains("И ещё 2 тайтла\\. Главы") || rich.contains("И ещё 2 тайтла. Главы"),
             "{rich}"
         );
-        assert!(plain.contains("MangaUpdates"));
+        assert!(plain.contains("Главы вышли официально на английском.\n"));
+        assert!(!plain.contains("MangaUpdates") && !rich.contains("MangaUpdates"));
     }
 }

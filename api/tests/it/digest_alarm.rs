@@ -17,7 +17,7 @@ fn at(time: &str) -> DateTime<Utc> {
     format!("2020-03-02T{time}:00+03:00").parse().unwrap()
 }
 async fn next(db: &PgPool, time: &str) -> String {
-    let next = refresh(db, Some(CHANNEL), at(time)).await.unwrap();
+    let next = refresh(db, Some(CHANNEL), at(time), None).await.unwrap();
     (next + Duration::hours(3)).format("%H:%M").to_string()
 }
 async fn run(db: &PgPool, sql: &'static str) {
@@ -96,7 +96,7 @@ async fn a_lost_operation_and_a_stuck_preparation_are_picked_up(db: PgPool) {
     };
     enqueue(&db, "test", test).await.unwrap();
     // тест не привязан ни к каналу, ни к включённому расписанию
-    let wait = async || refresh(&db, None, Utc::now()).await.unwrap() - Utc::now();
+    let wait = async || refresh(&db, None, Utc::now(), None).await.unwrap() - Utc::now();
     assert!(wait().await <= Duration::minutes(5));
     run(&db, "update hub.channel_digest set state='preparing', started_at=now()-interval '7 minutes', revision=1").await;
     assert!(wait().await <= Duration::minutes(5));
@@ -180,7 +180,7 @@ async fn the_loop_wakes_up_by_itself_when_the_time_comes(db: PgPool) {
             .unwrap()
     };
     let llm = Llm::new(LlmConfig::from_vars(&|_| None).unwrap());
-    let task = tokio::spawn(channel_digest::run(db.clone(), llm, None));
+    let task = tokio::spawn(channel_digest::run(db.clone(), llm, None, None));
     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
     assert_eq!(sent().await, 0, "срок повтора ещё не наступил");
     tokio::time::sleep(std::time::Duration::from_secs(4)).await;

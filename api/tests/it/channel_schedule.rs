@@ -137,7 +137,7 @@ async fn the_digest_follows_its_own_time_and_mode(db: PgPool) {
     assert_eq!(notices(&db).await, ["digest_auto"]);
     assert!(digest(&db, "poll", 0, 0, false, "10:59").await.1.is_none());
     // закрывается через час после выхода, а не в десять
-    channel_digest::refresh(&db, Some(CHANNEL), clock("11:59"))
+    channel_digest::refresh(&db, Some(CHANNEL), clock("11:59"), None)
         .await
         .unwrap();
     assert_eq!(state(&db, id).await, "approved");
