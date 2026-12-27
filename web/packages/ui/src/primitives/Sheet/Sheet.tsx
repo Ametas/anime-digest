@@ -3,8 +3,9 @@ import clsx from 'clsx';
 import { ChevronLeft, X } from 'lucide-react';
 import { memo, type ReactNode, useCallback, useRef } from 'react';
 import { useDecorHold } from '../../hooks/decor';
-import { useSwipe } from '../../hooks/useSwipe';
+import { type ReverseSwipe, useSwipe } from '../../hooks/useSwipe';
 import { SheetClosing } from './closing';
+import { SheetExpand } from './expand';
 import styles from './Sheet.module.css';
 
 export interface SheetProps {
@@ -48,7 +49,8 @@ function lower(el: HTMLElement, shift: number | null) {
 
 /**
  * Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. Закрывается свайпом вправо: пальцем
- * по ней самой или двумя по тачпаду над любым местом экрана (панель `dock` — пальцем вниз).
+ * по ней самой или двумя по тачпаду над любым местом экрана (панель `dock` — пальцем вниз). Обратный свайп по тачпаду раскрывает её в страницу, если
+ * содержимое это умеет (`useSheetExpand`).
  */
 export function Sheet({ open, onOpenChange, title, description, closeLabel, onBack, backLabel, variant = 'plain', size = 'default', footer, hint, onSwipe, children }: SheetProps) {
   useDecorHold(open);
@@ -60,12 +62,18 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
   );
   const opener = useRef<HTMLElement | null>(null);
   const content = useRef<HTMLDivElement>(null);
+  const expand = useRef<ReverseSwipe | null>(null);
+  const setExpand = useCallback((next: ReverseSwipe | null) => {
+    expand.current = next;
+    content.current?.toggleAttribute('data-expandable', next !== null);
+  }, []);
   const swipe = useSwipe({
     direction: dock ? 'down' : 'right',
     ...(dock ? { distance: 48, follow: lower } : {}),
     when: () => !popup,
     // тачпадом боковая шторка закрывается из любого места экрана
     wheel: () => document.body,
+    reverse: () => expand.current,
     onSwipe: () => { onSwipe?.(); onOpenChange(false); },
   });
   const attach = useCallback((el: HTMLDivElement | null) => {
@@ -110,7 +118,9 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
             <Dialog.Close className={styles.closeFloat} aria-label={closeLabel}><X aria-hidden="true" size={18} /></Dialog.Close>
           </div>
         )}
-        {dock ? <div className={styles.inner}>{hint && <p className={styles.hint} aria-hidden="true">{hint}</p>}{children}</div> : children}
+        <SheetExpand value={setExpand}>
+          {dock ? <div className={styles.inner}>{hint && <p className={styles.hint} aria-hidden="true">{hint}</p>}{children}</div> : children}
+        </SheetExpand>
       </div>
       {footer && !dock && <footer className={styles.foot}>{footer}</footer>}
       {dock && (

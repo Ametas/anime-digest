@@ -2,6 +2,13 @@ import { type RefCallback, useCallback, useLayoutEffect, useRef } from 'react';
 import { reducedMotion } from './useReducedMotion';
 import { attachWheel } from './wheelSwipe';
 
+/** Движение тачпадом навстречу жесту. */
+export interface ReverseSwipe {
+  /** Жест начался: самое время подгрузить то, что он откроет. */
+  prepare?: () => void;
+  go: () => void;
+}
+
 export interface SwipeOptions {
   /** `sideways` — в обе стороны: листание вкладок. */
   direction: 'right' | 'down' | 'up' | 'sideways';
@@ -19,6 +26,8 @@ export interface SwipeOptions {
   follow?: (el: HTMLElement, shift: number | null) => void;
   /** Жест вбок — ещё и двумя пальцами по тачпаду. Возвращает область, над которой он работает (может быть шире самого элемента). */
   wheel?: (el: HTMLElement) => HTMLElement;
+  /** У `right`: что делает тачпад в обратную сторону, справа налево. Элемент подаётся навстречу вполсилы; `null` — ничего. */
+  reverse?: () => ReverseSwipe | null;
   /** Можно ли начать жест сейчас. */
   when?: () => boolean;
 }
@@ -30,6 +39,8 @@ const FLICK = 0.5;
 const FLICK_MIN = 24;
 /** Сколько ждём, что шторка начнёт закрываться; не начала (закрытие отменили) — возвращаем её на место. */
 const CLOSE_WAIT_MS = 250;
+/** С какой силой элемент подаётся навстречу обратному жесту. */
+const REVERSE_PULL = 0.5;
 /** Здесь палец занят своим делом. */
 const BUSY = 'input, textarea, select, video, iframe, [contenteditable]';
 
@@ -151,11 +162,29 @@ function attach(el: HTMLElement, read: () => SwipeOptions): () => void {
 
   const events = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]] as const;
   events.forEach(([name, listener]) => el.addEventListener(name, listener));
+  const against = (sign: 1 | -1) => (SIGN[read().direction] || sign) !== sign;
   const area = horizontal() ? read().wheel?.(el) : undefined;
   const unwheel = area && attachWheel(area, {
-    start: (sign) => (SIGN[read().direction] || sign) === sign && isTop(el) && read().when?.() !== false && read().can?.(stepOf(sign)) !== false,
-    move: (shift, sign) => place({ sign, shift }),
-    end: (done, sign, shift) => { if (done) commit({ sign, shift }); else settle(); },
+    start: (sign) => {
+      if (!isTop(el) || read().when?.() === false) return false;
+      if (against(sign)) {
+        const reverse = read().reverse?.();
+        reverse?.prepare?.();
+        return Boolean(reverse);
+      }
+      return read().can?.(stepOf(sign)) !== false;
+    },
+    move: (shift, sign) => {
+      if (against(sign)) el.style.transform = `translateX(${-shift * REVERSE_PULL}px)`;
+      else place({ sign, shift });
+    },
+    end: (done, sign, shift) => {
+      if (!done) settle();
+      else if (against(sign)) {
+        read().reverse?.()?.go();
+        timer = window.setTimeout(settle, CLOSE_WAIT_MS);
+      } else commit({ sign, shift });
+    },
   });
   return () => {
     window.clearTimeout(timer);
