@@ -28,7 +28,7 @@ export interface DayTabsProps extends Pick<TabsPagesProps, 'onEdge' | 'onSwipe' 
   children: ReactNode;
 }
 
-/** Неделя карточками-днями (вкладки): день недели, число, подпись. Выбранный день залит акцентом. Содержимое одно, под рядом; на сенсорном экране дни листаются свайпом. */
+/** Неделя карточками-днями (вкладки): день недели, число, подпись. Выбранный день залит акцентом. Содержимое одно, под рядом; дни листаются свайпом по экрану и по тачпаду. */
 export function DayTabs({ days, value, onValueChange, onEdge, onSwipe, hint, children, ...rest }: DayTabsProps) {
   const week = useRef<HTMLDivElement>(null);
   // неделя сменилась (стрелкой, «Сегодня» или свайпом за край): ряд дней въезжает вместе с содержимым

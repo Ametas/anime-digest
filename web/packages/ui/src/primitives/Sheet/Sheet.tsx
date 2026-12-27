@@ -47,8 +47,8 @@ function lower(el: HTMLElement, shift: number | null) {
 }
 
 /**
- * Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. На сенсорном экране закрывается
- * свайпом вправо (панель `dock` — вниз).
+ * Боковая шторка для карточки тайтла и подобного: фокус-ловушку, Esc и блокировку прокрутки даёт Radix Dialog. Закрывается свайпом вправо: пальцем
+ * по ней самой или двумя по тачпаду над любым местом экрана (панель `dock` — пальцем вниз).
  */
 export function Sheet({ open, onOpenChange, title, description, closeLabel, onBack, backLabel, variant = 'plain', size = 'default', footer, hint, onSwipe, children }: SheetProps) {
   useDecorHold(open);
@@ -64,6 +64,8 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
     direction: dock ? 'down' : 'right',
     ...(dock ? { distance: 48, follow: lower } : {}),
     when: () => !popup,
+    // тачпадом боковая шторка закрывается из любого места экрана
+    wheel: () => document.body,
     onSwipe: () => { onSwipe?.(); onOpenChange(false); },
   });
   const attach = useCallback((el: HTMLDivElement | null) => {

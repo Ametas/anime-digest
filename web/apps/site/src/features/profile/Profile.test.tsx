@@ -55,6 +55,8 @@ async function mount(ui: React.ReactElement) {
 
 afterEach(() => vi.unstubAllGlobals());
 
+const mangaOn = { status: 200, body: { manga: true, default_source: 'shikimori', sources: [] } };
+
 describe('профиль', () => {
   it('свой профиль: имя, тариф, итоги, строки тайтлов и жанры', async () => {
     stub({ 'GET /v1/me/profile': { status: 200, body: own } });
@@ -83,20 +85,32 @@ describe('профиль', () => {
   });
 
   it('профиль друга с закрытым дневником: имя и общие друзья, без итогов', async () => {
-    stub({ 'GET /v1/me/friends/5/profile': { status: 200, body: closedFriend } });
+    stub({ 'GET /v1/me/friends/5/profile': { status: 200, body: closedFriend }, 'GET /v1/catalog/sources': mangaOn });
     await mount(<FriendProfile linkId={5} />);
     expect(await screen.findByRole('heading', { name: 'Боря' })).toBeInTheDocument();
     expect(screen.getByText('2 общих друга')).toBeInTheDocument();
     expect(screen.getByText(/ещё не открыл|пока не открыл/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Итоги дневника')).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: 'Манга' })).toBeNull();
     expect(screen.queryByText('PRO')).not.toBeInTheDocument();
+  });
+
+  it('страница друга начинается с его имени, а раздел переключается в строке вкладок', async () => {
+    const friend = { ...own, is_self: false, pro: null, access: 'history' };
+    stub({ 'GET /v1/me/friends/5/profile': { status: 200, body: friend }, 'GET /v1/me/friends/5/profile?media=manga': { status: 200, body: { ...reader, is_self: false, pro: null, access: 'history' } }, 'GET /v1/catalog/sources': mangaOn });
+    await mount(<FriendProfile linkId={5} />);
+    const name = await screen.findByRole('heading', { level: 1, name: 'Аня' });
+    const manga = await screen.findByRole('radio', { name: 'Манга' });
+    expect(name.compareDocumentPosition(manga) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(manga);
+    expect(await screen.findByRole('heading', { name: 'Сейчас читает' })).toBeInTheDocument();
   });
 
   it('пропавшая связь у друга: блока нет, страницу объясняет дневник', async () => {
     stub({});
-    const { container } = await mount(<FriendProfile linkId={9} />);
+    await mount(<FriendProfile linkId={9} />);
     await vi.waitFor(() => expect(screen.queryByLabelText('Загружаю профиль…')).not.toBeInTheDocument());
-    expect(container.querySelector('h2')).toBeNull();
+    expect(screen.queryByRole('heading')).toBeNull();
   });
 
   it('шторка настроек: выключатель блока уходит в API частичным телом, скрытый от друзей блок помечен', async () => {

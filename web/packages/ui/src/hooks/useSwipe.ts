@@ -1,5 +1,6 @@
 import { type RefCallback, useCallback, useLayoutEffect, useRef } from 'react';
 import { reducedMotion } from './useReducedMotion';
+import { attachWheel } from './wheelSwipe';
 
 export interface SwipeOptions {
   /** `sideways` — в обе стороны: листание вкладок. */
@@ -16,6 +17,8 @@ export interface SwipeOptions {
   eager?: boolean;
   /** Показать ход пальца по-своему, а не сдвигом элемента; `null` — вернуть как было. */
   follow?: (el: HTMLElement, shift: number | null) => void;
+  /** Жест вбок — ещё и двумя пальцами по тачпаду. Возвращает область, над которой он работает (может быть шире самого элемента). */
+  wheel?: (el: HTMLElement) => HTMLElement;
   /** Можно ли начать жест сейчас. */
   when?: () => boolean;
 }
@@ -32,10 +35,16 @@ const BUSY = 'input, textarea, select, video, iframe, [contenteditable]';
 
 const SIGN = { right: 1, down: 1, up: -1, sideways: 0 } as const;
 
-interface Drag { id: number; x: number; y: number; sign: 1 | -1; active: boolean; shift: number; speed: number; last: number; at: number }
+/** Диалог ловит тачпад над всем экраном, поэтому отзывается только верхний из открытых; закрывающийся — уже нет. Не диалог — всегда. */
+function isTop(el: HTMLElement): boolean {
+  return el.getAttribute('role') !== 'dialog' || Array.from(document.querySelectorAll('[role="dialog"][data-state="open"]')).at(-1) === el;
+}
+
+interface Pull { sign: 1 | -1; shift: number }
+interface Drag extends Pull { id: number; x: number; y: number; active: boolean; speed: number; last: number; at: number }
 
 /**
- * Жест пальцем: элемент идёт за ним, а отпущенный раньше времени пружинит обратно. Мышь не трогаем: ею выделяют текст. Чтобы браузер отдал движение
+ * Жест пальцем (а с `wheel` и двумя пальцами по тачпаду): элемент идёт за ним, а отпущенный раньше времени пружинит обратно. Мышь не трогаем: ею выделяют текст. Чтобы браузер отдал движение
  * нам, у элемента и его прокручиваемой области должен стоять `touch-action` без этого направления; вложенные карусели прокручиваются как обычно.
  *
  * У диалога (`data-state`) сдвиг в момент броска остаётся в `--swipe`, и с него начинается анимация закрытия (`[data-swiped]`). Подложка перед ним
@@ -53,9 +62,9 @@ function attach(el: HTMLElement, read: () => SwipeOptions): () => void {
   const horizontal = () => ['right', 'sideways'].includes(read().direction);
   const size = () => (horizontal() ? el.offsetWidth : el.offsetHeight) || 1;
   const backdrop = () => (el.previousElementSibling instanceof HTMLElement && 'backdrop' in el.previousElementSibling.dataset ? el.previousElementSibling : null);
-  const offset = (d: Drag) => d.shift * d.sign * (read().pull ?? 1);
+  const offset = (d: Pull) => d.shift * d.sign * (read().pull ?? 1);
 
-  const place = (d: Drag) => {
+  const place = (d: Pull) => {
     const { follow } = read();
     if (follow) follow(el, offset(d));
     else el.style.transform = horizontal() ? `translateX(${offset(d)}px)` : `translateY(${offset(d)}px)`;
@@ -73,10 +82,17 @@ function attach(el: HTMLElement, read: () => SwipeOptions): () => void {
     const easing = getComputedStyle(el).getPropertyValue('--spring').trim() || 'ease-out';
     el.animate([{ transform: from }, { transform: 'none' }], { duration: 450, easing });
   };
+  /** Палец вправо — назад. */
+  const stepOf = (sign: 1 | -1) => (sign === 1 ? -1 : 1);
   const finish = (d: Drag) => {
-    const { onSwipe, direction, distance = size() / 3 } = read();
+    const { distance = size() / 3 } = read();
     if (d.shift < distance && !(d.speed > FLICK && d.shift > FLICK_MIN)) return settle();
-    const step = d.sign === 1 ? -1 : 1;
+    commit(d);
+  };
+  /** Жест состоялся. */
+  const commit = (d: Pull) => {
+    const { onSwipe, direction } = read();
+    const step = stepOf(d.sign);
     if (direction === 'sideways') { el.style.transform = ''; onSwipe(step); return; } // новое содержимое въезжает само (`useSlideIn`)
     const dialog = el.dataset.state === 'open';
     if (dialog) {
@@ -103,7 +119,7 @@ function attach(el: HTMLElement, read: () => SwipeOptions): () => void {
     if (!drag.active) {
       if (across > SLOP || along < -SLOP) drag = null;
       if (!drag || along <= SLOP || along <= across) return;
-      if (read().direction === 'sideways' && read().can?.(drag.sign === 1 ? -1 : 1) === false) { drag = null; return; }
+      if (read().direction === 'sideways' && read().can?.(stepOf(drag.sign)) === false) { drag = null; return; }
       drag.active = true;
       el.setPointerCapture?.(e.pointerId);
     }
@@ -135,8 +151,15 @@ function attach(el: HTMLElement, read: () => SwipeOptions): () => void {
 
   const events = [['pointerdown', down], ['pointermove', move], ['pointerup', up], ['pointercancel', up]] as const;
   events.forEach(([name, listener]) => el.addEventListener(name, listener));
+  const area = horizontal() ? read().wheel?.(el) : undefined;
+  const unwheel = area && attachWheel(area, {
+    start: (sign) => (SIGN[read().direction] || sign) === sign && isTop(el) && read().when?.() !== false && read().can?.(stepOf(sign)) !== false,
+    move: (shift, sign) => place({ sign, shift }),
+    end: (done, sign, shift) => { if (done) commit({ sign, shift }); else settle(); },
+  });
   return () => {
     window.clearTimeout(timer);
+    unwheel?.();
     events.forEach(([name, listener]) => el.removeEventListener(name, listener));
   };
 }

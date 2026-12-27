@@ -55,12 +55,12 @@ export function ProfileView({ profile: p, media, hidden, actions, slots, preview
         {preview && <p className={styles.note}>{t('profile.previewHint')}</p>}
         {p.access === 'none' && <p className={styles.closed}>{t('profile.closed')}</p>}
         <Tabs value={value} onValueChange={select}>
-          {(tabs.length > 1 || p.is_self) && (
+          {p.access !== 'none' && (
             <div className={styles.toolbar}>
               <TabsList id={listId} className={styles.tabs} bare aria-label={t('profile.sections')}>
                 {tabs.map((tab) => <TabsTrigger key={tab} data-tab={tab} value={tab}>{t(`profile.tabs.${tab}`)}</TabsTrigger>)}
               </TabsList>
-              {p.is_self && <MediaSwitch inline />}
+              <MediaSwitch inline />
             </div>
           )}
           <TabsContent value="overview" className={styles.cols}>
