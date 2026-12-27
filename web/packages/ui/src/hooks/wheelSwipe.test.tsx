@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Sheet } from '../primitives/Sheet';
+import { Sheet, useSheetExpand } from '../primitives/Sheet';
 import { Tabs, TabsList, TabsPages, TabsTrigger } from '../primitives/Tabs';
 
 const change = vi.fn();
@@ -107,6 +107,28 @@ describe('шторка', () => {
     pause(200);
     wheel(screen.getByRole('tabpanel'), right);
     expect(close).toHaveBeenCalledExactlyOnceWith(false);
+  });
+
+  it('свайпом справа налево раскрывается, если содержимое это умеет', () => {
+    const [close, prepare, go] = [vi.fn(), vi.fn(), vi.fn()];
+    function Card() { useSheetExpand({ prepare, go }); return <>карточка</>; }
+    const { rerender } = render(<Sheet open title="Карточка" closeLabel="Закрыть" onOpenChange={close}><Card /></Sheet>);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toHaveAttribute('data-expandable');
+    wheel(document.body, [30, 20]);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(dialog.style.transform).toBe('translateX(-25px)');
+    pause(200);
+    expect(dialog.style.transform).toBe('');
+    expect(go).not.toHaveBeenCalled();
+    wheel(document.body, left);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+    rerender(<Sheet open title="Карточка" closeLabel="Закрыть" onOpenChange={close}>другое</Sheet>);
+    expect(dialog).not.toHaveAttribute('data-expandable');
+    pause(400);
+    wheel(document.body, left);
+    expect(go).toHaveBeenCalledTimes(1);
   });
 
   it('из двух открытых отзывается верхняя, окно popup не закрывается', () => {

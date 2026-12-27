@@ -203,3 +203,15 @@
 @media (prefers-reduced-motion: reduce) {
   .overlay, .content, .dock, .inner, .hinted { animation: none; }
 }
+
+/* Раскрытие в страницу (View Transitions): страница, на которую ведёт шторка, носит то же имя `sheet-page`, и браузер растягивает одно в другое. Сама
+   шторка при этом не «уезжает»: иначе она осталась бы на снимке новой страницы. Браузер не умеет — обычный переход с обычным закрытием. */
+.content[data-expandable] { view-transition-name: sheet-page; }
+
+:global(html:active-view-transition) .content[data-state='closed'], :global(html:active-view-transition) .overlay[data-state='closed'] { animation: none; }
+
+::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0.42s; animation-timing-function: var(--out); }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none; }
+}
