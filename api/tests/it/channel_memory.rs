@@ -289,7 +289,7 @@ async fn an_unconfirmed_morning_publication_is_not_repeated(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    channel_digest::refresh(&db, Some(CHANNEL), clock("09:08"))
+    channel_digest::refresh(&db, Some(CHANNEL), clock("09:08"), None)
         .await
         .unwrap();
     assert_eq!(state(&db, id).await, "uncertain");
@@ -302,12 +302,12 @@ async fn an_unapproved_morning_digest_expires_with_a_notice(db: PgPool) {
     let id = morning(&db).await;
     digest(&db, "poll", 0, 0, false, "08:45").await;
     assert!(digest(&db, "reviewing", id, 7, false, "08:45").await.0);
-    channel_digest::refresh(&db, Some(CHANNEL), clock("09:59"))
+    channel_digest::refresh(&db, Some(CHANNEL), clock("09:59"), None)
         .await
         .unwrap();
     assert_eq!(state(&db, id).await, "waiting");
     for _ in 0..2 {
-        channel_digest::refresh(&db, Some(CHANNEL), clock("10:00"))
+        channel_digest::refresh(&db, Some(CHANNEL), clock("10:00"), None)
             .await
             .unwrap();
     }
@@ -336,17 +336,25 @@ async fn the_morning_digest_answers_yesterdays_author(db: PgPool) {
     let llm = model(&db, &mock, "news").await;
     // обложка не собралась: выпуск возвращается в очередь, а не пропадает
     assert!(
-        channel_digest::prepare_one(&db, &llm, "missing-cover")
+        channel_digest::prepare_one(&db, &llm, "missing-cover", None)
             .await
             .unwrap()
     );
     assert_eq!(state(&db, id).await, "queued");
-    assert!(!channel_digest::prepare_one(&db, &llm, COVER).await.unwrap());
+    assert!(
+        !channel_digest::prepare_one(&db, &llm, COVER, None)
+            .await
+            .unwrap()
+    );
     sqlx::query("update hub.channel_digest set retry_at=now()")
         .execute(&db)
         .await
         .unwrap();
-    assert!(channel_digest::prepare_one(&db, &llm, COVER).await.unwrap());
+    assert!(
+        channel_digest::prepare_one(&db, &llm, COVER, None)
+            .await
+            .unwrap()
+    );
     assert!(mock.seen().last().unwrap().body.contains("Вчера Кай писал"));
     digest(&db, "poll", 0, 0, false, "08:45").await;
     assert!(digest(&db, "reviewing", id, 7, false, "08:45").await.0);
@@ -391,7 +399,7 @@ async fn the_morning_digest_can_be_published_off_schedule(db: PgPool) {
         .await
         .unwrap();
     publish().await.unwrap();
-    channel_digest::refresh(&db, Some(CHANNEL), clock("21:00"))
+    channel_digest::refresh(&db, Some(CHANNEL), clock("21:00"), None)
         .await
         .unwrap();
     crate::common::prepare_digest(&db).await;
@@ -409,7 +417,7 @@ async fn the_morning_digest_can_be_published_off_schedule(db: PgPool) {
         let db = &db;
         async move {
             let body = channel_digest::DigestUpdate { rewrite };
-            channel_digest::update(db, "admin", body, Some(CHANNEL))
+            channel_digest::update(db, "admin", body, Some(CHANNEL), None)
                 .await
                 .map_err(|e| e.code().to_owned())
         }

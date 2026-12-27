@@ -6,41 +6,13 @@ use super::{
     blurbs,
     titles::{Title, duration, plural},
 };
-use crate::services::catalog::{
-    excerpt,
-    public::page::{self, esc},
-    slug::slug,
+pub(super) use crate::services::channel_site::Site;
+use crate::services::{
+    catalog::{excerpt, public::page::esc},
+    channel_site,
+    channel_voice::escape,
+    providers::MediaType,
 };
-use crate::services::{channel_voice::escape, providers::MediaType};
-
-/// Наш сайт, миниапп хаба (если включён) и метка рубрики: по ней аналитика узнаёт, какой пост привёл человека (Telegram этого не сообщает).
-#[derive(Clone, Copy)]
-pub(super) struct Site<'a> {
-    pub base: &'a str,
-    pub app: Option<&'a str>,
-    pub rubric: &'a str,
-}
-
-impl Site<'_> {
-    /// Страница тайтла. Канал читают в Telegram, поэтому при включённом миниаппе ссылка открывает его: там человек сразу вошёл.
-    /// Что открыть, разбирает сайт (`features/telegram/start.ts`).
-    pub(super) fn title(&self, media: MediaType, id: i64, orig: &str) -> String {
-        match self.app {
-            Some(app) => format!("{app}={}-{id}_channel-{}", media.as_str(), self.tag()),
-            None => format!(
-                "{}{}?from=channel-{}",
-                self.base,
-                page::path(media, id, &slug(orig)),
-                self.tag()
-            ),
-        }
-    }
-
-    /// Метка для аналитики: в параметре запуска `_` разделяет части.
-    fn tag(&self) -> String {
-        self.rubric.replace('_', "-")
-    }
-}
 
 /// Разделитель между карточками.
 pub(super) const DIVIDER: &str = "\n\n---\n\n";
@@ -54,13 +26,7 @@ impl Title {
         } else {
             MediaType::Anime
         };
-        match site {
-            Some(site) => format!(
-                "<a href=\"{}\">{name}</a>",
-                esc(&site.title(media, self.id, &self.orig))
-            ),
-            None => name,
-        }
+        channel_site::link(site, media, self.id, &self.orig, &name)
     }
 
     /// Простой текст для истории и таблица для Telegram.

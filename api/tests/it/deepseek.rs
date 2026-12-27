@@ -170,7 +170,7 @@ async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
         message_id: 0,
         refused: false,
     };
-    let work = prepare_one(&pool, &client, common::COVER);
+    let work = prepare_one(&pool, &client, common::COVER, None);
     let probe = async {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         assert_eq!(
@@ -178,7 +178,11 @@ async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
             Some("preparing")
         );
         assert!(exchange(&pool, poll()).await.unwrap().task.is_none());
-        assert!(!prepare_one(&pool, &client, common::COVER).await.unwrap());
+        assert!(
+            !prepare_one(&pool, &client, common::COVER, None)
+                .await
+                .unwrap()
+        );
     };
     let (done, ()) = tokio::join!(work, probe);
     assert!(done.unwrap());

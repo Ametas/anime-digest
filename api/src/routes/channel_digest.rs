@@ -50,7 +50,8 @@ pub async fn update(
     ApiJson(body): ApiJson<DigestUpdate>,
 ) -> Result<Json<DigestStatus>, ApiError> {
     let channel = crate::services::editorial::channel(&s.config);
-    digest::update(&s.db, &p.name, body, channel).await?;
+    let site = s.config.web.site_url.as_deref();
+    digest::update(&s.db, &p.name, body, channel, site).await?;
     get(State(s)).await
 }
 #[utoipa::path(post,path="/v1/channel/digest",operation_id="digest_exchange",tag="bots",security(("service_token"=[])),request_body=DigestRequest,responses((status=200,body=DigestReply),(status=400,body=Problem),(status=403,body=Problem)))]

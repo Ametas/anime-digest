@@ -1979,6 +1979,7 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
             &pool,
             Some(-123),
             format!("2020-03-02T{clock}:00+03:00").parse().unwrap(),
+            None,
         )
     };
     refresh("08:40").await.unwrap();

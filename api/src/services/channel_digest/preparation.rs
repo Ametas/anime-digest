@@ -1,22 +1,33 @@
 //! NOTIFY ускоряет запуск. Источник истины — очередь в Postgres, в том числе после рестарта.
-use super::{Published, Window, alarm, editorial, events, recovery, render, schedule};
+use super::{Published, RUBRIC, Window, alarm, editorial, events, recovery, render, schedule};
 use crate::services::{
-    channel_memory,
+    bots, channel_memory,
     channel_pose::{self, Issue},
     channel_reaction::{self, Reaction},
     channel_runtime::{self, Kit},
+    channel_site::Site,
     llm::Llm,
 };
 use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Timelike, Utc};
 use sqlx::{PgConnection, PgPool};
-pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>) {
-    let kit = Kit::new(None);
-    channel_runtime::run(db, llm, kit, channel, "channel_digest", refresh, prepare).await
+/// `site` — публичный адрес сайта для ссылок на тайтлы; без него дайджест выходит без ссылок.
+pub async fn run(db: PgPool, llm: Llm, channel: Option<i64>, site: Option<String>) {
+    let kit = Kit::new(site.clone());
+    let place = (channel, site.as_deref());
+    channel_runtime::run(db, llm, kit, place, "channel_digest", check, prepare).await
+}
+
+async fn check(
+    db: &PgPool,
+    (channel, site): (Option<i64>, Option<&str>),
+    now: DateTime<Utc>,
+) -> anyhow::Result<DateTime<Utc>> {
+    refresh(db, channel, now, site).await
 }
 
 async fn prepare(db: &PgPool, llm: &Llm, kit: &Kit) -> anyhow::Result<bool> {
-    prepare_one(db, llm, kit.bin).await
+    prepare_one(db, llm, kit.bin, kit.site.as_deref()).await
 }
 
 pub(super) async fn ready(
@@ -39,7 +50,10 @@ pub async fn refresh(
     db: &PgPool,
     channel: Option<i64>,
     now: DateTime<Utc>,
+    site: Option<&str>,
 ) -> anyhow::Result<DateTime<Utc>> {
+    let app = bots::hub_app(db).await?;
+    let site = Site::new(site, app.as_deref(), RUBRIC);
     let local = now + chrono::Duration::hours(3);
     let day = local.date_naive();
     let minute = local.hour() * 60 + local.minute();
@@ -76,7 +90,7 @@ pub async fn refresh(
             match d.state.as_str() {
                 _ if !open && !d.forced => {}
                 "published" if open => {
-                    d.post.reschedule(&mut tx).await?;
+                    d.post.reschedule(&mut tx, site).await?;
                 }
                 "pin" | "unpin" | "edit_ready" => ready(&mut tx, id, revision).await?,
                 "approved" if d.forced || window.publishing(minute) => {
@@ -109,7 +123,12 @@ async fn cover(bin: &str, by: &str, day: NaiveDate, pose: &str) -> anyhow::Resul
 
 /// Версия захвата защищает результат от опоздавшего исполнителя. Во время генерации
 /// нет ни открытой транзакции, ни занятого соединения с БД.
-pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bool> {
+pub async fn prepare_one(
+    db: &PgPool,
+    llm: &Llm,
+    bin: &str,
+    site: Option<&str>,
+) -> anyhow::Result<bool> {
     #[derive(sqlx::FromRow)]
     struct Job {
         id: i64,
@@ -189,7 +208,7 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
     let mut reaction = kept.map(|r| r.0);
     let mut verdict = None;
     if let Some((llm, model)) = model.as_ref().filter(|_| written) {
-        let text = render(day, &by, &rows, remark.as_deref(), None).plain;
+        let text = render(day, &by, &rows, remark.as_deref(), None, None).plain;
         let post = channel_reaction::Post {
             author,
             topic: "Утренний дайджест",
@@ -203,7 +222,15 @@ pub async fn prepare_one(db: &PgPool, llm: &Llm, bin: &str) -> anyhow::Result<bo
         reaction = response.reaction;
         verdict = response.verdict;
     }
-    let edition = render(day, &by, &rows, remark.as_deref(), reaction.as_ref());
+    let app = bots::hub_app(db).await?;
+    let edition = render(
+        day,
+        &by,
+        &rows,
+        remark.as_deref(),
+        reaction.as_ref(),
+        Site::new(site, app.as_deref(), RUBRIC),
+    );
     let mut tx = db.begin().await?;
     if sqlx::query(
         "update hub.channel_digest set state=case when message_id is not null then 'edit_ready' when forced then 'approved' else 'ready' end,finished_at=now(),checked_at=now(),

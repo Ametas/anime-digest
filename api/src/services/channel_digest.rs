@@ -6,7 +6,9 @@ mod preparation;
 mod recovery;
 use crate::{
     error::ApiError,
-    services::{channel_reaction::Reaction, editorial_flow::Outcome, events},
+    services::{
+        bots, channel_reaction::Reaction, channel_site::Site, editorial_flow::Outcome, events,
+    },
 };
 use anime_mascots::Mascot;
 use chrono::{DateTime, NaiveDate, Utc};
@@ -18,6 +20,9 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 pub(super) use alarm::{schedule_changed, wake};
+
+/// Метка дайджеста в ссылках: по ней аналитика узнаёт, откуда пришли.
+const RUBRIC: &str = "digest";
 
 /// Окно утреннего выпуска в минутах от полуночи по Москве: за двадцать минут до выхода превью, час на одобрение и отправку.
 struct Window {
@@ -138,6 +143,9 @@ pub(super) struct Episode {
     /// Нет у строк, отложенных до появления поля.
     #[serde(default)]
     pub(super) title_id: i64,
+    /// Оригинальное название: из него часть адреса страницы.
+    #[serde(default)]
+    orig: String,
     name: String,
     pub(super) episode: f64,
     pub(super) dub: bool,
@@ -161,7 +169,7 @@ pub(super) async fn schedule(
  and e.at >= $1::date::timestamp at time zone 'Europe/Moscow'
  and e.at < ($1::date+1)::timestamp at time zone 'Europe/Moscow'
  group by e.title_id,e.episode)
- select t.id as title_id,d.air_at as at,coalesce(nullif(t.name_ru,''),t.name_orig) as name,d.episode::float8 episode,
+ select t.id as title_id,d.air_at as at,coalesce(nullif(t.name_ru,''),t.name_orig) as name,t.name_orig as orig,d.episode::float8 episode,
  (d.dub or exists(select 1 from catalog.schedule_events s where s.title_id=d.title_id and s.episode=d.episode and s.kind='dub_ru' and s.at<=now() and s.at<($1::date+1)::timestamp at time zone 'Europe/Moscow')) dub,
  coalesce(d.air_at<=now(),false) aired,
  to_char(d.air_at at time zone 'Europe/Moscow','HH24:MI') air,
@@ -278,7 +286,10 @@ pub async fn update(
     actor: &str,
     body: DigestUpdate,
     channel: Option<i64>,
+    site: Option<&str>,
 ) -> Result<(), ApiError> {
+    let app = bots::hub_app(db).await?;
+    let site = Site::new(site, app.as_deref(), RUBRIC);
     let mut tx = db.begin().await?;
     let post: Option<Published> = sqlx::query_as(
         "select id,day,revision,author,markdown,remark,reaction from hub.channel_digest
@@ -295,7 +306,7 @@ pub async fn update(
             .bind(post.id)
             .execute(&mut *tx)
             .await?;
-    } else if !post.reschedule(&mut tx).await? {
+    } else if !post.reschedule(&mut tx, site).await? {
         return Err(ApiError::Conflict("schedule has not changed".into()));
     }
     // правка уйдёт и ночью, и при выключенном расписании
@@ -334,7 +345,11 @@ struct Published {
 
 impl Published {
     /// Ставит правку в очередь, если расписание изменилось. Реплика прежняя.
-    async fn reschedule(&self, conn: &mut PgConnection) -> Result<bool, ApiError> {
+    async fn reschedule(
+        &self,
+        conn: &mut PgConnection,
+        site: Option<Site<'_>>,
+    ) -> Result<bool, ApiError> {
         let rows = schedule(conn, self.day).await?;
         let edition = render(
             self.day,
@@ -342,6 +357,7 @@ impl Published {
             &rows,
             self.remark.as_deref(),
             self.reaction.as_ref(),
+            site,
         );
         if rows.is_empty()
             || self.markdown.is_none()

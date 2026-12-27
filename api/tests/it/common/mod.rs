@@ -415,5 +415,5 @@ pub async fn prepare_digest(pool: &sqlx::PgPool) {
         llm::{Llm, LlmConfig},
     };
     let client = Llm::new(LlmConfig::from_vars(&|_| None).unwrap());
-    assert!(prepare_one(pool, &client, COVER).await.unwrap());
+    assert!(prepare_one(pool, &client, COVER, None).await.unwrap());
 }

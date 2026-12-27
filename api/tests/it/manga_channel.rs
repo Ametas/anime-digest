@@ -120,7 +120,7 @@ async fn yesterdays_chapters_go_to_the_manga_channel_only(db: PgPool) {
         "{}",
         t.markdown
     );
-    assert!(!t.markdown.contains("Manga 102") && t.markdown.contains("MangaUpdates"));
+    assert!(!t.markdown.contains("Manga 102") && !t.markdown.contains("MangaUpdates"));
 
     // решение по выпуску принимается только от имени его канала
     let act = |action: &str, channel| EditorialRequest {
