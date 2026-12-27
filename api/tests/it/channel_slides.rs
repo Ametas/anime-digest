@@ -92,21 +92,19 @@ async fn stand(db: PgPool) -> Stand {
 
 impl Stand {
     async fn order(&self, test: bool) {
+        self.order_of(EditorialRubric::Weekend, test).await;
+    }
+
+    async fn order_of(&self, rubric: EditorialRubric, test: bool) {
         let body = EditorialGenerate {
             test,
             // с датой отбор как у боевого выпуска; без неё тест берёт и случайные примеры
             day: test.then(|| (chrono::Utc::now() + chrono::Duration::hours(3)).date_naive()),
             now: false,
         };
-        generate(
-            &self.db,
-            EditorialRubric::Weekend,
-            "admin",
-            body,
-            Some(CHANNEL),
-        )
-        .await
-        .unwrap();
+        generate(&self.db, rubric, "admin", body, Some(CHANNEL))
+            .await
+            .unwrap();
     }
 
     async fn prepare(&self) -> EditorialTask {
@@ -267,4 +265,38 @@ async fn editions_with_a_preview_carry_slides_to_the_channel(db: PgPool) {
             .markdown
             .starts_with("![](tg://photo?id=cover)\n\n**")
     );
+}
+
+/// «В фокусе недели»: слайд на каждое событие. Премьеру перенесли — пост пересобирается вместе с каруселью.
+#[sqlx::test]
+async fn the_weekly_focus_rebuilds_its_slides_with_the_list(db: PgPool) {
+    let s = stand(db).await;
+    let answer = r#"{"best": [1, 2, 3]}"#;
+    s.mock
+        .on("/v1/chat/completions", vec![openai(answer)])
+        .on("/v1/messages", vec![anthropic(answer)]);
+    sqlx::query(
+        "insert into catalog.schedule_events(title_id,provider,kind,episode,at)
+         select id,'shikimori','air_jp',case shikimori_id when 300 then 1 else 12 end,
+             now()+(shikimori_id-298)*interval '1 day'
+         from catalog.titles where shikimori_id in (300,301)",
+    )
+    .execute(&s.db)
+    .await
+    .unwrap();
+    s.order_of(EditorialRubric::Focus, false).await;
+    let post = s.prepare().await;
+    assert_eq!(post.slides_base64.len(), 2);
+    assert_eq!(post.actions, ["rewrite", "reframe"]);
+    assert!(post.markdown.starts_with("<tg-slideshow>"));
+    assert!(send(&s.db, req("reviewing", post.id, 1, 7)).await);
+    assert!(send(&s.db, req("publish", post.id, 1, 7)).await);
+    sqlx::query("update catalog.schedule_events set at=at+interval '1 day' where episode=1")
+        .execute(&s.db)
+        .await
+        .unwrap();
+    assert!(poll(&s.db).await.is_none(), "список изменился");
+    let next = s.prepare().await;
+    assert_eq!((next.revision, next.slides_base64.len()), (2, 1));
+    assert_eq!(next.state, EditorialState::Reviewing);
 }

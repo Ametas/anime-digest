@@ -1,7 +1,7 @@
 //! Карусель поста: после обложки — слайд на каждый тайтл с кадром, названием, годом и оценкой. Кадр выбирают две модели (`services::shots`), не выбрали
 //! или кадров нет — на слайде постер. Без слайдов пост остаётся прежним, поэтому сбой здесь выпуск не задерживает.
 //!
-//! Слайды есть у рубрики «Что посмотреть на выходных» и только у постов с превью: спойлер модель не узнает, а отсев неприличного не
+//! Слайды есть у рубрик аниме со списком тайтлов и только у постов с превью: спойлер модель не узнает, а отсев неприличного не
 //! проверен, поэтому кадры до канала должен увидеть человек. «Сразу в канал» выходит без превью и с одной обложкой.
 use std::collections::HashMap;
 
@@ -24,7 +24,13 @@ use crate::services::{
 pub(super) const REFRAME: &str = "reframe";
 
 pub(super) fn wanted(job: &Job) -> bool {
-    job.reviewed && job.rubric.is(EditorialRubric::Weekend)
+    job.reviewed && illustrated(job.rubric)
+}
+
+/// Рубрики со списком тайтлов аниме. У манги кадров нет, карусель из одних постеров ей не нужна.
+fn illustrated(rubric: EditorialRubric) -> bool {
+    use EditorialRubric::{Binge, Focus, Hidden, Weekend};
+    matches!(rubric, Binge | Focus | Hidden | Weekend)
 }
 
 #[derive(Default)]
@@ -118,6 +124,15 @@ async fn screenshots(
         .collect())
 }
 
+/// Подпись под названием и оценка. У премьеры и финала важна дата, а не год с оценкой.
+fn caption(title: &Title) -> (String, String) {
+    if let Some(event) = title.event.label() {
+        return (event, String::new());
+    }
+    let year = title.year.map(|y| y.to_string()).unwrap_or_default();
+    (year, title.score_text().unwrap_or_default())
+}
+
 /// Слайд с кадром или постером; `None` — картинка не открылась.
 async fn render(
     bin: &str,
@@ -126,15 +141,8 @@ async fn render(
     kind: &str,
     data: Option<Vec<u8>>,
 ) -> Option<Vec<u8>> {
-    let year = title.year.map(|y| y.to_string()).unwrap_or_default();
-    let args = [
-        "--slide",
-        kind,
-        author,
-        &title.name,
-        &year,
-        &title.score_text().unwrap_or_default(),
-    ];
+    let (label, score) = caption(title);
+    let args = ["--slide", kind, author, &title.name, &label, &score];
     channel_runtime::cover(bin, &args, &framed(&data?))
         .await
         .ok()
@@ -274,7 +282,34 @@ pub(super) async fn reframe(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{
+        super::titles::{Event, tests::title},
+        *,
+    };
+
+    #[test]
+    fn only_anime_lists_are_illustrated() {
+        let with: Vec<_> = EditorialRubric::ALL
+            .iter()
+            .filter(|r| illustrated(**r))
+            .map(|r| r.code())
+            .collect();
+        assert_eq!(with, ["binge", "focus", "hidden", "weekend"]);
+    }
+
+    #[test]
+    fn a_dated_event_replaces_the_year_and_the_score() {
+        let mut t = title("Тайна");
+        (t.year, t.score) = (Some(2011), Some(9.07));
+        assert_eq!(caption(&t), ("2011".to_owned(), "9.1".to_owned()));
+        t.event = Event {
+            day: chrono::NaiveDate::from_ymd_opt(2026, 12, 31),
+            premiere: true,
+        };
+        let (label, score) = caption(&t);
+        assert_eq!(label, "Премьера в четверг, 31 декабря");
+        assert_eq!(score, "");
+    }
 
     #[test]
     fn the_cover_becomes_the_first_slide() {
