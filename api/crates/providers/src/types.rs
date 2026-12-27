@@ -116,6 +116,17 @@ impl NameKind {
     }
 }
 
+/// Кадр из тайтла.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Screenshot {
+    /// Идентификатор кадра у источника.
+    pub id: String,
+    /// Полный размер.
+    pub url: String,
+    /// Уменьшенный, для сетки.
+    pub preview: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NameEntry {
     pub name: String,

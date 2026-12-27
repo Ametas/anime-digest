@@ -2,8 +2,9 @@ import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Field, Panel, SkeletonRows } from '@anime-hub/ui';
 import type { components } from '@anime-hub/api/admin';
 import { useState } from 'react';
+import type { AdminError } from '../../api';
 import { useArenaFormat } from './format';
-import { type ArenaError, useBattle, useBattleTurn, useBattleVote } from './hooks';
+import { useBattle, useBattleTurn, useBattleVote } from './hooks';
 import styles from './Arena.module.css';
 
 type Battle = components['schemas']['ArenaBattle'];
@@ -49,7 +50,7 @@ function Composer({ id, remaining }: { id: number; remaining: number }) {
   const { t } = useTranslation('admin');
   const [text, setText] = useState('');
   const turn = useBattleTurn(id);
-  const error = turn.error as ArenaError | null;
+  const error = turn.error as AdminError | null;
   return (
     <form
       className={styles.composer}

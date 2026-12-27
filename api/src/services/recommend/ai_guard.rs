@@ -162,6 +162,7 @@ pub async fn check(
     cfg.deepseek_reasoning_effort = None;
     let llm = llm.with_config(cfg).tagged("guard").within(PATIENCE);
     let request = ChatRequest {
+        pictures: Vec::new(),
         system: vec![
             RULES.to_string(),
             format!(

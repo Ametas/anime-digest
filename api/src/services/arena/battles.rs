@@ -249,6 +249,7 @@ async fn run_side(
 ) -> Result<Reply, String> {
     let turns = turns?;
     let req = ChatRequest {
+        pictures: Vec::new(),
         system: system.to_vec(),
         turns,
         max_tokens: llm.config().max_output_tokens,

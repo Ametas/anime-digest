@@ -1,16 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { adminApi } from '../../api';
+import { adminApi, ok } from '../../api';
 
 const KEY = ['admin', 'tags'] as const;
-
-export class TagsError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-
-async function ok<T>(res: { data?: T; error?: unknown; response: Response }): Promise<T> {
-  if (res.data !== undefined) return res.data;
-  throw new TagsError(res.response.status, (res.error as { detail?: string } | undefined)?.detail ?? String(res.response.status));
-}
 
 /** Состояние разметки: версия словаря, модели, суточный остаток, названия тегов. */
 export function useTagsOverview() {

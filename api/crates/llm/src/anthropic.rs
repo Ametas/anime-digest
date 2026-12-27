@@ -6,19 +6,21 @@
 
 use serde_json::{Value, json};
 
-use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, clip};
+use super::{ChatRequest, LlmConfig, LlmError, ModelSpec, Reply, Role, Usage, clip, content_parts};
 
 const VERSION: &str = "2023-06-01";
 const NAME: &str = "anthropic";
 
 fn message_body(model: &ModelSpec, req: &ChatRequest) -> Value {
     let messages: Vec<Value> = req
-        .turns
-        .iter()
-        .map(|t| {
+        .illustrated()
+        .map(|(t, pictures)| {
             json!({
                 "role": match t.role { Role::User => "user", Role::Assistant => "assistant" },
-                "content": t.text,
+                "content": content_parts(t, pictures, |p| json!({
+                    "type": "image",
+                    "source": { "type": "base64", "media_type": p.mime, "data": &*p.data },
+                })),
             })
         })
         .collect();
@@ -180,6 +182,7 @@ mod tests {
     #[test]
     fn only_the_last_system_block_is_a_cache_breakpoint_and_no_sampling_params_are_sent() {
         let req = ChatRequest {
+            pictures: Vec::new(),
             system: vec!["роль".into(), "профиль".into()],
             turns: vec![
                 Turn {
@@ -203,6 +206,7 @@ mod tests {
         let low = body(
             &spec(),
             &ChatRequest {
+                pictures: Vec::new(),
                 effort: Some("low".into()),
                 ..req.clone()
             },

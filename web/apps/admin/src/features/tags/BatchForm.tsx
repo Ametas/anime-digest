@@ -3,7 +3,8 @@ import { Button, Field, Select } from '@anime-hub/ui';
 import { useState } from 'react';
 import { useMoney } from '../../shared/format';
 import { EFFORTS } from '../arena/SettingsPanel';
-import { type BatchScope, type TagsError, useBatchPreview, useStartBatch, useTagsOverview } from './hooks';
+import type { AdminError } from '../../api';
+import { type BatchScope, useBatchPreview, useStartBatch, useTagsOverview } from './hooks';
 import styles from './Tags.module.css';
 
 const DEFAULT = 'default';
@@ -32,7 +33,7 @@ export function BatchForm() {
   const scope: BatchScope = { media, vocab, sampleHeads };
   const key = `${chosen}|${effort}|${count ?? ''}|${media}|${vocab}|${sampleHeads ?? ''}`;
   const preview = useBatchPreview(chosen, count, scope, asked === key);
-  const error = (start.error ?? (asked === key ? preview.error : null)) as TagsError | null;
+  const error = (start.error ?? (asked === key ? preview.error : null)) as AdminError | null;
   const effortOptions = [{ value: DEFAULT, label: t('arena.settings.default') }, ...EFFORTS.map((e) => ({ value: e, label: t(`arena.settings.effort.${e}`) }))];
   const p = asked === key ? preview.data : undefined;
   return (

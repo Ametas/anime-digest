@@ -210,6 +210,7 @@ pub async fn ask(
         text: text.clone(),
     });
     let chat = ChatRequest {
+        pictures: Vec::new(),
         system,
         turns,
         max_tokens: llm.config().max_output_tokens,

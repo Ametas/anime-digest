@@ -20,7 +20,7 @@ use axum::{
 #[derive(Clone)]
 pub struct Reply {
     pub status: u16,
-    pub body: String,
+    pub body: Vec<u8>,
     pub content_type: &'static str,
     pub retry_after: Option<u32>,
     pub delay: Duration,
@@ -34,6 +34,13 @@ impl Reply {
             content_type: "application/json",
             retry_after: None,
             delay: Duration::ZERO,
+        }
+    }
+    pub fn jpeg(body: Vec<u8>) -> Self {
+        Self {
+            body,
+            content_type: "image/jpeg",
+            ..Self::status(200)
         }
     }
     pub fn status(status: u16) -> Self {

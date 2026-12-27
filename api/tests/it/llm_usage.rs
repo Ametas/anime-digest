@@ -265,6 +265,7 @@ async fn every_request_of_the_client_reaches_the_counter(db: PgPool) {
         .tagged("site");
     let model = llm.config().models[0].clone();
     let ask = ChatRequest {
+        pictures: Vec::new(),
         system: vec![],
         turns: vec![Turn {
             role: Role::User,

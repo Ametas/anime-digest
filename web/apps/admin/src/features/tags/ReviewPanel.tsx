@@ -1,7 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Chip, EmptyState, Field, Panel, SkeletonRows } from '@anime-hub/ui';
 import { useState } from 'react';
-import { type TagsError, useNextToReview, useSaveReview } from './hooks';
+import type { AdminError } from '../../api';
+import { useNextToReview, useSaveReview } from './hooks';
 import styles from './Tags.module.css';
 
 type Item = NonNullable<ReturnType<typeof useNextToReview>['data']>['items'][number];
@@ -12,7 +13,7 @@ function Card({ runId, item }: { runId: number; item: Item }) {
   const save = useSaveReview(runId);
   const [wrong, setWrong] = useState<string[]>([]);
   const [missing, setMissing] = useState('');
-  const error = save.error as TagsError | null;
+  const error = save.error as AdminError | null;
   const toggle = (tag: string) => setWrong((w) => (w.includes(tag) ? w.filter((x) => x !== tag) : [...w, tag]));
   const label = (tag: Item['tags'][number]) => (tag.level == null ? tag.ru : `${tag.ru}: ${tag.level}`);
   return (

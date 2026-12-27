@@ -5,6 +5,7 @@
 
 mod battles;
 pub mod context;
+pub mod frames;
 pub mod settings;
 mod stats;
 

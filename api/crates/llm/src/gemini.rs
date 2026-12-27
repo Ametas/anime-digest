@@ -9,12 +9,21 @@ const NAME: &str = "gemini";
 
 pub fn body(req: &ChatRequest) -> Value {
     let contents: Vec<Value> = req
-        .turns
-        .iter()
-        .map(|t| {
+        .illustrated()
+        .map(|(t, pictures)| {
+            let mut parts: Vec<Value> = pictures
+                .iter()
+                .flat_map(|p| {
+                    [
+                        json!({ "text": p.label }),
+                        json!({ "inlineData": { "mimeType": p.mime, "data": &*p.data } }),
+                    ]
+                })
+                .collect();
+            parts.push(json!({ "text": t.text }));
             json!({
                 "role": match t.role { Role::User => "user", Role::Assistant => "model" },
-                "parts": [{ "text": t.text }],
+                "parts": parts,
             })
         })
         .collect();
@@ -122,6 +131,7 @@ mod tests {
     #[test]
     fn the_body_maps_roles_and_puts_the_system_part_aside() {
         let b = body(&ChatRequest {
+            pictures: Vec::new(),
             system: vec!["роль".into()],
             turns: vec![
                 Turn {
