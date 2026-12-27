@@ -117,7 +117,11 @@ func controls(id int64, rev int32, approved bool, extra []string) models.InlineK
 	if slices.Contains(extra, "reselect") {
 		last = append([]models.InlineKeyboardButton{btn("Другие тайтлы", "reselect")}, last...)
 	}
-	return models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{top, middle, last}}
+	rows := [][]models.InlineKeyboardButton{top, middle}
+	if slices.Contains(extra, "reframe") {
+		rows = append(rows, []models.InlineKeyboardButton{btn("Другие кадры", "reframe")})
+	}
+	return models.InlineKeyboardMarkup{InlineKeyboard: append(rows, last)}
 }
 
 // Есть ли в клавиатуре сообщения кнопка действия.
@@ -303,7 +307,7 @@ func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *
 	edit := &bot.EditMessageReplyMarkupParams{ChatID: d.chat, MessageID: m.ID}
 	if r.Action == "approve" {
 		var extra []string
-		for _, action := range []string{"rewrite", "reselect"} {
+		for _, action := range []string{"rewrite", "reselect", "reframe"} {
 			if _, ok := hasAction(m.ReplyMarkup, action); ok {
 				extra = append(extra, action)
 			}
@@ -312,7 +316,7 @@ func (d digestTransport) moderateEditorial(ctx context.Context, tg *bot.Bot, m *
 	}
 	_, _ = tg.EditMessageReplyMarkup(ctx, edit)
 	// у одобренного превью кнопки «По расписанию» уже нет
-	if _, waiting := hasAction(m.ReplyMarkup, "approve"); !waiting && slices.Contains([]string{"rewrite", "author", "reselect"}, r.Action) {
+	if _, waiting := hasAction(m.ReplyMarkup, "approve"); !waiting && slices.Contains([]string{"rewrite", "author", "reselect", "reframe"}, r.Action) {
 		return "Готовим новую версию. Одобрение снято: новую нужно одобрить заново"
 	}
 	return map[string]string{"approve": "Одобрено по расписанию", "publish": "Поставлено на отправку", "reject": "Отклонено", "rewrite": "Готовим новую версию", "author": "Меняем автора", "reselect": "Подбираем другие тайтлы", "reframe": "Подбираем другие кадры, это займёт до пары минут"}[r.Action]

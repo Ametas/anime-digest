@@ -218,8 +218,8 @@ pub(super) struct Job {
     pub reader: Option<String>,
     pub prompt: String,
     pub day: NaiveDate,
-    /// Тест: в канал не выходит.
-    test: bool,
+    /// До канала придёт превью: это всё, кроме «Сразу в канал».
+    pub reviewed: bool,
     /// Текст уже готов, собрать надо только слайды («Другие кадры»).
     written: bool,
     /// Пост коллеги, на который автор может ответить.
@@ -345,7 +345,7 @@ async fn slides_of(
     sources: Option<&Registry>,
     job: &Job,
 ) -> slides::Slides {
-    let Some(sources) = sources.filter(|_| slides::wanted(job.rubric, job.test)) else {
+    let Some(sources) = sources.filter(|_| slides::wanted(job)) else {
         return slides::Slides::default();
     };
     slides::make(db, llm, bin, sources, job)
@@ -371,7 +371,7 @@ pub async fn prepare_one(
         and (state='queued'
         or (state='preparing' and started_at<now()-interval '8 minutes'))
         order by created_at,q.id limit 1 for update of q skip locked)
-        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,p.channel is null as test,v.markdown<>'' as written,
+        returning v.id,v.revision,v.started_at,v.author,p.rubric,p.facts,v.note,v.model,v.prompt,p.day,not p.forced as reviewed,v.markdown<>'' as written,
         (select r.reader from hub.editorial_rubrics r where r.code=p.rubric) as reader,
         (select old.remark from hub.editorial_versions old where old.id=v.id and old.revision=v.revision-1) as previous,
         (select c.caption from hub.editorial_versions c join hub.editorial_posts cp using(id)

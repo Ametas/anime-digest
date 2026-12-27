@@ -1,7 +1,8 @@
 //! Карусель поста: после обложки — слайд на каждый тайтл с кадром, названием, годом и оценкой. Кадр выбирают две модели (`services::shots`), не выбрали
 //! или кадров нет — на слайде постер. Без слайдов пост остаётся прежним, поэтому сбой здесь выпуск не задерживает.
 //!
-//! Пока это проба: слайды есть только у тестов рубрики «Что посмотреть на выходных», в канал они не выходят.
+//! Слайды есть у рубрики «Что посмотреть на выходных» и только у постов с превью: спойлер модель не узнает, а отсев неприличного не
+//! проверен, поэтому кадры до канала должен увидеть человек. «Сразу в канал» выходит без превью и с одной обложкой.
 use std::collections::HashMap;
 
 use tokio::task::JoinSet;
@@ -22,8 +23,8 @@ use crate::services::{
 /// Действие модератора: оставить пост и заменить кадры.
 pub(super) const REFRAME: &str = "reframe";
 
-pub(super) fn wanted(rubric: EditorialRubric, test: bool) -> bool {
-    test && rubric.is(EditorialRubric::Weekend)
+pub(super) fn wanted(job: &Job) -> bool {
+    job.reviewed && job.rubric.is(EditorialRubric::Weekend)
 }
 
 #[derive(Default)]
@@ -251,9 +252,12 @@ pub(super) async fn reframe(
     id: i64,
     revision: i32,
 ) -> Result<(), sqlx::Error> {
+    recovery::pin(conn, id, revision, false).await?;
     // порядок важен: незаменённая версия у выпуска одна, а обложку копируем из прежней
     for query in [
         "update hub.editorial_versions set state='superseded' where id=$1 and revision=$2",
+        // человек вмешался: новую версию сам пост без него уже не выпустит
+        "update hub.editorial_posts set auto=false where id=$1 and $2>0",
         "insert into hub.editorial_versions(id,revision,author,model,prompt,note,cover,caption,markdown,remark,generated,echo,reaction,reaction_verdict,pose)
          select id,revision+1,author,model,prompt,note,cover,caption,markdown,remark,generated,echo,reaction,reaction_verdict,pose
          from hub.editorial_versions where id=$1 and revision=$2",
