@@ -35,7 +35,7 @@ async fn redis() -> ConnectionManager {
         .unwrap()
 }
 
-fn prefix() -> String {
+pub fn prefix() -> String {
     format!("provtest:{}:", Uuid::new_v4().simple())
 }
 
@@ -50,6 +50,7 @@ fn config(mock: &Mock, enabled: &str, extra: &[(&str, &str)]) -> ProvidersConfig
         ("ANILIBRIA_BASE_URL".into(), mock.url.clone()),
         ("MAL_CLIENT_ID".into(), "test-client-id".into()),
         ("ANNICT_BASE_URL".into(), mock.url.clone()),
+        ("KITSU_BASE_URL".into(), mock.url.clone()),
         ("ANNICT_TOKEN".into(), "test-annict-token".into()),
         ("ANNICT_RPS".into(), "5".into()),
         ("ANNICT_RPM_WORKER".into(), "600".into()),

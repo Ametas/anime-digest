@@ -322,6 +322,12 @@ pub async fn run(
             || j.with_sources(catalog::sync_dub_history(db, registry))
         ),
         j.every(
+            "title_texts",
+            cfg.title_texts_interval,
+            &stats.catalog,
+            || j.with_sources(catalog::sync_title_texts(db, registry))
+        ),
+        j.every(
             "editorial_news",
             Duration::from_secs(1800),
             uncounted,

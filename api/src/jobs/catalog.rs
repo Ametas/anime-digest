@@ -13,8 +13,10 @@
 
 mod dub_history;
 mod news;
+mod title_texts;
 pub use dub_history::sync_dub_history;
 pub use news::sync_news;
+pub use title_texts::sync_title_texts;
 
 use anyhow::Result;
 use sqlx::PgPool;
