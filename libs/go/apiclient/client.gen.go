@@ -5415,7 +5415,8 @@ type ShelfTitle struct {
 	Genres []string `json:"genres"`
 
 	// Side Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`.
-	Side bool `json:"side"`
+	Side   bool    `json:"side"`
+	Status *Status `json:"status"`
 
 	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 	Title TitleBrief `json:"title"`
@@ -7028,6 +7029,20 @@ type SearchCatalogParams struct {
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 
 	// Offset Смещение, 0..1000.
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// GetCatalogSelectionParams defines parameters for GetCatalogSelection.
+type GetCatalogSelectionParams struct {
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
+
+	// Genres Слова жанров через запятую (`fantasy,romance`), до шести; тайтл подходит, если есть все.
+	Genres *string `form:"genres,omitempty" json:"genres,omitempty"`
+
+	// Period Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами.
+	Period *string `form:"period,omitempty" json:"period,omitempty"`
+
+	// Offset С какого места продолжить список.
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
@@ -8898,6 +8913,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 	SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCatalogSelection Каталог вошедшего: подборка по жанрам и периоду выхода со статусами дневника. Порядок и условия — как у `/v1/public/selection`.
+	//
+	// Corresponds with GET /v1/catalog/selection (the `GetCatalogSelection` operationId).
+	GetCatalogSelection(ctx context.Context, params *GetCatalogSelectionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSourceFranchise Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
 	// Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
@@ -12691,6 +12711,21 @@ func (c *Client) RegisterSelf(ctx context.Context, body RegisterSelfJSONRequestB
 // Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 func (c *Client) SearchCatalog(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSearchCatalogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCatalogSelection Каталог вошедшего: подборка по жанрам и периоду выхода со статусами дневника. Порядок и условия — как у `/v1/public/selection`.
+//
+// Corresponds with GET /v1/catalog/selection (the `GetCatalogSelection` operationId).
+func (c *Client) GetCatalogSelection(ctx context.Context, params *GetCatalogSelectionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCatalogSelectionRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -21175,6 +21210,96 @@ func NewSearchCatalogRequest(server string, params *SearchCatalogParams) (*http.
 	return req, nil
 }
 
+// NewGetCatalogSelectionRequest constructs an http.Request for the GetCatalogSelection method
+func NewGetCatalogSelectionRequest(server string, params *GetCatalogSelectionParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/catalog/selection"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Genres != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genres", *params.Genres, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Period != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "period", *params.Period, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetSourceFranchiseRequest constructs an http.Request for the GetSourceFranchise method
 func NewGetSourceFranchiseRequest(server string, params *GetSourceFranchiseParams) (*http.Request, error) {
 	var err error
@@ -28949,6 +29074,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/catalog/search (the `SearchCatalog` operationId).
 	SearchCatalogWithResponse(ctx context.Context, params *SearchCatalogParams, reqEditors ...RequestEditorFn) (*SearchCatalogResponse, error)
+
+	// GetCatalogSelectionWithResponse Каталог вошедшего: подборка по жанрам и периоду выхода со статусами дневника. Порядок и условия — как у `/v1/public/selection`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/catalog/selection (the `GetCatalogSelection` operationId).
+	GetCatalogSelectionWithResponse(ctx context.Context, params *GetCatalogSelectionParams, reqEditors ...RequestEditorFn) (*GetCatalogSelectionResponse, error)
 
 	// GetSourceFranchiseWithResponse Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
 	// Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
@@ -36757,6 +36889,75 @@ func (r SearchCatalogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SearchCatalogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCatalogSelectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CatalogShelf
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCatalogSelectionResponse) GetJSON200() *CatalogShelf {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetCatalogSelectionResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetCatalogSelectionResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetCatalogSelectionResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetCatalogSelectionResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCatalogSelectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCatalogSelectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCatalogSelectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCatalogSelectionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -46616,6 +46817,19 @@ func (c *ClientWithResponses) SearchCatalogWithResponse(ctx context.Context, par
 	return ParseSearchCatalogResponse(rsp)
 }
 
+// GetCatalogSelectionWithResponse Каталог вошедшего: подборка по жанрам и периоду выхода со статусами дневника. Порядок и условия — как у `/v1/public/selection`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/catalog/selection (the `GetCatalogSelection` operationId).
+func (c *ClientWithResponses) GetCatalogSelectionWithResponse(ctx context.Context, params *GetCatalogSelectionParams, reqEditors ...RequestEditorFn) (*GetCatalogSelectionResponse, error) {
+	rsp, err := c.GetCatalogSelection(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCatalogSelectionResponse(rsp)
+}
+
 // GetSourceFranchiseWithResponse Состав франшизы тайтла источника: сезоны, фильмы и спешлы в порядке выхода, в формате результатов поиска. Как и поиск, ничего не пишет в БД.
 // Ответ `200` приходит и при сбое источника: итог в `status`. `404` — источник не допущен или не отдаёт франшизы; `400` — плохой запрос. 18+ не возвращается никогда.
 //
@@ -53845,6 +54059,60 @@ func ParseSearchCatalogResponse(rsp *http.Response) (*SearchCatalogResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCatalogSelectionResponse parses an HTTP response from a GetCatalogSelectionWithResponse call
+func ParseGetCatalogSelectionResponse(rsp *http.Response) (*GetCatalogSelectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCatalogSelectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CatalogShelf
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

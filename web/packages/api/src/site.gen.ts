@@ -275,6 +275,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalog/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Каталог вошедшего: подборка по жанрам и периоду выхода со статусами дневника. Порядок и условия — как у `/v1/public/selection`. */
+        get: operations["get_catalog_selection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalog/source-franchise": {
         parameters: {
             query?: never;
@@ -4836,6 +4853,7 @@ export interface components {
             genres: string[];
             /** @description Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`. */
             side: boolean;
+            status?: components["schemas"]["Status"] | null;
             title: components["schemas"]["TitleBrief"];
         };
         /** @description Все полки раздела. */
@@ -6254,6 +6272,65 @@ export interface operations {
                 };
             };
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_catalog_selection: {
+        parameters: {
+            query?: {
+                media?: components["schemas"]["MediaType"];
+                /** @description Слова жанров через запятую (`fantasy,romance`), до шести; тайтл подходит, если есть все. */
+                genres?: string;
+                /** @description Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами. */
+                period?: string;
+                /** @description С какого места продолжить список. */
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogShelf"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

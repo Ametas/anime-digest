@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { haptic } from '../telegram';
+import { hasTouch } from './touch';
 
 const KEY = 'gesture-hints';
 /** Сколько раз напоминаем о жесте, если им так и не воспользовались. */
@@ -23,11 +24,8 @@ function write(name: string, times: number): void {
   }
 }
 
-/** Жест возможен только пальцем: с мышью подсказка сбивала бы с толку. */
-const hasTouch = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
-
 /**
- * Показывать ли подсказку о жесте, пока открыто то, к чему она относится (`active`). Всего пару раз; как только человек сделал жест (`learned`) — больше
+ * Показывать ли подсказку о жесте (только на сенсорном экране: с мышью она сбивала бы с толку), пока открыто то, к чему она относится (`active`). Всего пару раз; как только человек сделал жест (`learned`) — больше
  * никогда.
  */
 export function useGestureHint(name: string, active: boolean): { shown: boolean; learned: () => void } {

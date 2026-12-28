@@ -1,17 +1,23 @@
 //! Подборка каталога по условиям гостя: жанры вместе и период выхода (`/anime?genres=fantasy,romance&period=2020-01..2022-12`). Один жанр и один сезон
 //! — это полки со своими адресами (`shelf`), сюда сайт ходит за остальным.
 
+use std::collections::HashMap;
+
 use sqlx::PgPool;
 
 use super::{
+    VIEWER,
     period::Span,
-    shelf::{CatalogShelf, PAGE, ShelfKind, Shelves},
+    shelf::{CatalogShelf, PAGE, ShelfKind, ShelfTitle, Shelves},
     shelf_rows::{self as rows, Part},
     shelf_words,
 };
 use crate::{
     error::ApiError,
-    services::providers::{MediaType, ProvidersConfig},
+    services::{
+        diary::Status,
+        providers::{MediaType, ProvidersConfig},
+    },
 };
 
 /// Больше жанров разом почти никогда не встречается у одного тайтла.
@@ -83,11 +89,29 @@ impl Choice {
     }
 }
 
-/// Страница списка с места `offset`. Порядок — как у полок, чтобы список продолжался ровно с того места, где полка кончилась: одни жанры — лучшие по
+/// Статусы тайтлов, которые уже в дневнике.
+async fn mark_diary(db: &PgPool, viewer: i64, items: &mut [ShelfTitle]) -> Result<(), sqlx::Error> {
+    let ids: Vec<i64> = items.iter().map(|i| i.title.id).collect();
+    let known: Vec<(i64, Status)> = sqlx::query_as(
+        "select title_id, status from diary.entries where user_id = $1 and title_id = any($2)",
+    )
+    .bind(viewer)
+    .bind(&ids)
+    .fetch_all(db)
+    .await?;
+    let known: HashMap<i64, Status> = known.into_iter().collect();
+    for i in items {
+        i.status = known.get(&i.title.id).copied();
+    }
+    Ok(())
+}
+
+/// Страница списка с места `offset`; `viewer` — для кого (гостю — [`VIEWER`]). Порядок — как у полок, чтобы список продолжался ровно с того места, где полка кончилась: одни жанры — лучшие по
 /// оценке, с периодом или совсем без условий — самые отслеживаемые.
 pub async fn selection(
     db: &PgPool,
     cfg: &ProvidersConfig,
+    viewer: i64,
     choice: &Choice,
 ) -> Result<CatalogShelf, ApiError> {
     let Choice {
@@ -105,7 +129,10 @@ pub async fn selection(
     } else {
         rows::best(db, *media, genres, part).await?
     };
-    let (items, total) = rows::finish(db, cfg, rows).await?;
+    let (mut items, total) = rows::finish(db, cfg, viewer, rows).await?;
+    if viewer != VIEWER {
+        mark_diary(db, viewer, &mut items).await?;
+    }
     let title = shelf_words::root(*media);
     Ok(CatalogShelf {
         kind: None,

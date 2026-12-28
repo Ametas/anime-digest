@@ -10,14 +10,17 @@ use utoipa::ToSchema;
 
 use super::{
     super::{brief::TitleBrief, season::Season},
-    franchise,
+    VIEWER, franchise,
     genre_group::GenreGroup,
     shelf_rows::{self as rows, Part, not_a_clip},
     shelf_words::Words,
 };
 use crate::{
     error::ApiError,
-    services::providers::{MediaType, ProvidersConfig},
+    services::{
+        diary::Status,
+        providers::{MediaType, ProvidersConfig},
+    },
 };
 
 /// Полка короче — ещё не страница: сравнивать нечего.
@@ -166,6 +169,9 @@ pub struct ShelfTitle {
     pub genres: Vec<String>,
     /// Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`.
     pub side: bool,
+    /// Статус в дневнике. Есть только в подборке для вошедшего; тайтла в дневнике нет — поля тоже нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<Status>,
 }
 
 /// Полка каталога; у страницы раздела нет ни `kind`, ни `slug`.
@@ -308,7 +314,7 @@ pub async fn shelf(
             (rows, Some(entry))
         }
     };
-    let (items, total) = rows::finish(db, cfg, rows).await?;
+    let (items, total) = rows::finish(db, cfg, VIEWER, rows).await?;
     let kind = address.shelf.as_ref().map(|s| s.0);
     let words = Words::of(address, entry, known, &items, total, now);
     Ok(Some(CatalogShelf {

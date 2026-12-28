@@ -88,9 +88,9 @@ describe('карточка «Ваш вечер»', () => {
     expect(await screen.findByText('в дневнике: в планах')).toBeInTheDocument();
   });
 
-  it('без подбора ведёт в поиск', async () => {
+  it('без подбора ведёт в каталог', async () => {
     await show({ '/v1/me/schedule': schedule([]), '/v1/me/diary/entries': { items: [] } });
-    expect(await screen.findByRole('link', { name: 'Открыть поиск' })).toHaveAttribute('href', '/search');
+    expect(await screen.findByRole('link', { name: 'Открыть каталог' })).toHaveAttribute('href', '/search');
   });
 
   it('расписание не ответило: недосмотренное показывает, но предупреждает', async () => {

@@ -115,6 +115,7 @@ pub async fn shelf(
         .into_iter()
         .map(|r| ShelfTitle {
             side: is_side(r.side_story, r.title.t_kind.as_deref()),
+            status: None,
             title: r.title.into(),
             aired_on: r.aired_on,
             genres: r.genres,

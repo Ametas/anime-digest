@@ -32,11 +32,6 @@ it('подвал ведёт к документам сайта и не повт�
   expect(within(nav).getAllByRole('link')).toHaveLength(2);
 });
 
-it('у вошедшего каталога в меню нет, поэтому ссылка на него — в подвале', async () => {
-  await show(<SiteFooter catalog />);
-  expect(screen.getByRole('link', { name: 'Каталог' })).toHaveAttribute('href', '/anime');
-});
-
 it('источники: ссылка и что берём; новый источник без описания остаётся названием', async () => {
   await show(<SourcesScreen />, {
     '/v1/public/sources': [

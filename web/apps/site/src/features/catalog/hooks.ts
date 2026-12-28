@@ -56,6 +56,9 @@ export function useSelection(media: Media, choice: Choice, enabled: boolean) {
   });
 }
 
+/** Откуда продолжать список; показано всё — `null`. */
+const nextOffset = (last: { items: unknown[]; total: number }, _: unknown, offset: number) => (last.items.length > 0 && offset + last.items.length < last.total ? offset + last.items.length : null);
+
 /**
  * Продолжение списка с места `start`: запрашивается только кнопкой. Догруженное остаётся в кеше, поэтому возврат со страницы тайтла показывает его снова.
  */
@@ -66,7 +69,20 @@ export function useMore(media: Media, choice: Choice, start: number) {
     staleTime: STALE,
     initialPageParam: start,
     queryFn: ({ signal, pageParam }) => fetchSelection(media, choice, pageParam, signal),
-    getNextPageParam: (last, _, offset) => (last.items.length > 0 && offset + last.items.length < last.total ? offset + last.items.length : null),
+    getNextPageParam: nextOffset,
+  });
+}
+
+/** Каталог вошедшего: страницы той же подборки со статусами дневника. Ключ — среди поиска: добавление в дневник обновляет его вместе с результатами. */
+export function useOwnSelection(media: Media, choice: Choice, enabled: boolean) {
+  return useInfiniteQuery({
+    queryKey: ['search', 'selection', media, selectionQuery(choice)],
+    enabled,
+    staleTime: STALE,
+    initialPageParam: 0,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal, pageParam }) => (await createSiteClient().GET('/v1/catalog/selection', { signal, params: { query: { media, offset: pageParam, ...selectionQuery(choice) } } })).data!,
+    getNextPageParam: nextOffset,
   });
 }
 

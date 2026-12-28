@@ -83,6 +83,9 @@
 
 .cardMeta { margin: 0; color: var(--muted); font-size: 0.75rem; }
 
+/* выше растянутой кнопки карточки; у соседей по ряду стоит на одной линии */
+.cardAction { position: relative; z-index: 1; display: flex; align-items: center; min-height: 48px; margin-top: auto; }
+
 @media (max-width: 52rem) {
   .top { grid-template-columns: minmax(0, 1fr); }
   .poster { max-width: 15rem; }

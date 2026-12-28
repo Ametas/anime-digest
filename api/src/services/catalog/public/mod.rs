@@ -242,9 +242,23 @@ pub async fn selection_json(
     state
         .public_cache
         .get_or(format!("selection:{}", choice.key()), async {
-            json(&selection::selection(&state.db, state.providers.config(), &choice).await?)
+            json(&selection::selection(&state.db, state.providers.config(), VIEWER, &choice).await?)
         })
         .await
+}
+
+/// Та же подборка для вошедшего: названия и оценки — из источника, который он выбрал, и статусы его дневника. Личный ответ в общий кеш не кладём.
+pub async fn selection_of(
+    state: &AppState,
+    viewer: i64,
+    media: MediaType,
+    genres: &str,
+    period: &str,
+    offset: i64,
+) -> Result<shelf::CatalogShelf, ApiError> {
+    let known = shelves(state, media).await?;
+    let choice = selection::Choice::parse(media, genres, period, offset, &known)?;
+    selection::selection(&state.db, state.providers.config(), viewer, &choice).await
 }
 
 async fn public_week(

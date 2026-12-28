@@ -1,16 +1,17 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, SearchField, toast, useDebounce } from '@anime-hub/ui';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAddFranchise } from '../diary/hooks';
 import { useOpenTitle } from '../diary/useOpenTitle';
+import { hasTouch } from '../gestures';
 import { MediaSwitch, useMedia, withMedia, wordsFor } from '../media';
 import { ANYWHERE, useAddSourceFranchise, useAddToDiary, useSearch, useSources } from './hooks';
 import { CATALOG, type Group, type Hit, MAX_QUERY, MIN_QUERY } from './model';
 import { Results } from './Results';
 import { SearchSkeleton } from './SearchSkeleton';
-import { Suggestions } from './Suggestions';
+import { Recent } from './Recent';
 import { useRecent } from './useRecent';
 import styles from './SearchScreen.module.css';
 
@@ -27,10 +28,9 @@ function addErrorText(t: (key: string) => string, e: unknown) {
 }
 
 /**
- * Экран поиска: строка (запрос уходит после паузы в наборе или по Enter), чипы источников и режим «по франшизам», подсказки, результаты,
- * добавление в дневник и открытие тайтла или франшизы в боковой шторке. Лимиты и допуск источников решает API.
+ * Поиск каталога: строка (запрос уходит после паузы в наборе или по Enter), чипы источников и режим «по франшизам», результаты, добавление в дневник и открытие тайтла или франшизы в боковой шторке. Лимиты и допуск источников решает API.
  */
-export function SearchScreen() {
+export function SearchScreen({ children }: { /** Каталог: виден, пока строка пуста. */ children?: ReactNode }) {
   const { t } = useTranslation('site');
   const navigate = useNavigate();
   const { openTitle, openFranchise, openSource, openSourceFranchise } = useOpenTitle();
@@ -105,20 +105,25 @@ export function SearchScreen() {
   return (
     <div>
       <MediaSwitch />
-      {/* экран поиска открывают, чтобы искать: курсор сразу в строке */}
+      {/* курсор сразу в строке; на сенсорном экране клавиатура закрыла бы каталог */}
       <SearchField
-        focusOnMount
+        focusOnMount={!hasTouch()}
         label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')}
         onKeyDown={(e) => { if (e.key === 'Enter' && trimmed.length >= MIN_QUERY) setForced(trimmed); }}
       />
-      {(list.length > 0 || canGroup) && (
+      {trimmed !== '' && (list.length > 0 || canGroup) && (
         <div className={styles.chips} role="group" aria-label={t('search.sources')}>
           {list.length > 0 && <Chip pressed={source === CATALOG} onPressedChange={() => setChosen(CATALOG)}>{t('search.catalog')}</Chip>}
           {list.map((s) => <Chip key={s.code} pressed={s.code === source} onPressedChange={() => setChosen(s.code)}>{s.name}</Chip>)}
           {canGroup && <Chip pressed={grouped} onPressedChange={setGrouped}>{t('search.grouped')}</Chip>}
         </div>
       )}
-      {!ready && !typing && <Suggestions media={media} recent={recent} onPick={(value) => { setText(value); setForced(value); }} />}
+      {trimmed === '' && (
+        <>
+          <Recent recent={recent} onPick={(value) => { setText(value); setForced(value); }} />
+          {children}
+        </>
+      )}
       {(ready && search.isPending) || (typing && pages.length === 0) ? <SearchSkeleton /> : null}
       {ready && !search.isPending && (
         <Results
