@@ -1,5 +1,5 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import type { Media } from '../media';
@@ -23,11 +23,10 @@ export function useShelves(media: Media) {
   });
 }
 
-/** Полка по адресу страницы (`anime/genre/fantasy`). */
-export function useShelf(address: string, enabled = true) {
-  return useQuery({
+/** Запрос полки по адресу страницы (`anime/genre/fantasy`): им же раздел загружается заранее, когда на его ссылку навелись. */
+export function shelfQuery(address: string) {
+  return queryOptions({
     queryKey: ['shelf', address],
-    enabled,
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
     staleTime: STALE,
     queryFn: async ({ signal }) => {
@@ -37,6 +36,8 @@ export function useShelf(address: string, enabled = true) {
     },
   });
 }
+
+export const useShelf = (address: string, enabled = true) => useQuery({ ...shelfQuery(address), enabled });
 
 async function fetchSelection(media: Media, choice: Choice, offset: number, signal: AbortSignal) {
   const { data, error } = await createSiteClient().GET('/v1/public/selection', { signal, params: { query: { media, offset, ...selectionQuery(choice) } } });

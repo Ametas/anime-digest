@@ -13,7 +13,7 @@
 .wrap { flex: 1; display: flex; flex-direction: column; gap: 56px; width: 100%; }
 
 /* у гостя экран и подвал идут по краям шапки; потолок задаёт только главная */
-.guest .wrap { max-width: var(--guest-max, none); margin-inline: auto; }
+.guest .wrap { view-transition-name: guest-page; max-width: var(--guest-max, 100%); margin-inline: auto; }
 
 /* экран во всю высоту (переписка с маскотом) занимает низ сам */
 .wrap:has([data-fill-height]) > footer { display: none; }
@@ -28,13 +28,18 @@
 /* открытый экран у гостя: без капсулы навигации, поэтому без отступа под неё */
 .guest { position: relative; z-index: 1; display: flex; flex-direction: column; min-height: 100dvh; min-width: 0; padding-block: 16px 72px; padding-inline: max(var(--gutter), var(--safe-left)) max(var(--gutter), var(--safe-right)); }
 
-.guestHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: var(--guest-max, none); margin: 0 auto 20px; }
+.guestHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: var(--guest-max, 100%); margin: 0 auto 20px; transition: max-width var(--dur-slow) var(--out); }
 
-.guestNav { display: flex; gap: clamp(16px, 2vw, 28px); margin-right: auto; margin-left: 12px; }
+.guestNav { position: relative; display: flex; gap: clamp(16px, 2vw, 28px); margin-right: auto; margin-left: 12px; }
 
-.guestNav a { padding-block: 6px; border-bottom: 2px solid transparent; color: var(--soft); font-size: 0.875rem; font-weight: 700; text-decoration: none; }
+.guestNav a { padding-block: 6px 8px; color: var(--soft); font-size: 0.875rem; font-weight: 700; text-decoration: none; }
 
-.guestNav a[aria-current='page'] { border-color: var(--accent); color: var(--fg); }
+.guestNav a[aria-current='page'] { color: var(--fg); }
+
+/* отметка раздела: перетекает между ссылками (`useSlider`) */
+.mark { position: absolute; top: 0; left: 0; width: var(--sl-w, 0); height: 2px; background: var(--accent); opacity: var(--sl-o, 0); translate: var(--sl-x, 0) calc(var(--sl-y, 0px) + var(--sl-h, 0px) - 2px); pointer-events: none; }
+
+.guestNav[data-ready] .mark { transition: translate var(--dur) var(--spring-soft), width var(--dur) var(--spring-soft), opacity var(--dur-fast); }
 
 @media (hover: hover) {
   .guestNav a:hover { color: var(--fg); }
@@ -50,3 +55,27 @@
 
 /* у гостевой главной есть потолок ширины: шапка идёт по её краям */
 .guest:has([data-wide]) { --guest-max: var(--landing-max); }
+
+/* Смена раздела у гостя: меняется только страница. Шапка и фон с лепестками живые, поэтому их снимок не показываем: иначе всё двоилось бы. */
+:global(html):has(.guest)::view-transition-old(root) { display: none; }
+:global(html):has(.guest)::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+:global(html):has(.guest)::view-transition-group(guest-page) { animation: none; }
+
+/* главная уже остальных: уходящая страница держит свой размер, а не растягивается до новой */
+:global(html):has(.guest)::view-transition-old(guest-page) { left: 50%; inline-size: auto; translate: -50% 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html):has(.guest)::view-transition-old(guest-page) { animation: page-out 0.16s ease-in both; }
+  :global(html):has(.guest)::view-transition-new(guest-page) { animation: page-in 0.32s 0.08s var(--out) both; }
+}
+
+/* блоки новой страницы входят вместе с ней, а не ещё раз по очереди */
+:global(html:active-view-transition) .guest :is([data-rise], [data-appear]) { animation-duration: 0s; animation-delay: 0s; }
+
+@keyframes page-out { to { opacity: 0; } }
+
+@keyframes page-in { from { opacity: 0; transform: translateY(10px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .guestHead, .guestNav[data-ready] .mark { transition: none; }
+}
