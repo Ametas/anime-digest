@@ -167,8 +167,8 @@
 		file_server
 	}
 
-	# Полка каталога: раздел `/anime`, сезон `/anime/season/winter-2027`, жанр `/manga/genre/fantasy`, и расписание недели `/anime/schedule`. Устроена как страница тайтла (`shelf.html`).
-	@shelf_page path_regexp shelf ^/(anime/schedule|(?:anime|manga)(?:/(?:genre|season)/[a-z0-9-]{1,60})?)/?$
+	# Полка каталога: раздел `/anime`, сезон `/anime/season/winter-2027`, жанр `/manga/genre/fantasy`, франшиза `/anime/franchise/366-death-note`, и расписание недели `/anime/schedule`. Устроена как страница тайтла (`shelf.html`).
+	@shelf_page path_regexp shelf ^/(anime/schedule|(?:anime|manga)(?:/(?:genre|season|franchise)/[a-z0-9-]{1,80})?)/?$
 	handle @shelf_page {
 		import app_csp
 		header Cache-Control "no-cache"

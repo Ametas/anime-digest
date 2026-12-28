@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use super::{
     page::esc,
     pages,
-    shelf::{self, ShelfKind, Shelves},
+    shelf::{self, ShelfKind, ShelfRef, Shelves},
     week,
 };
 use crate::{error::ApiError, services::providers::MediaType};
@@ -17,6 +17,7 @@ pub async fn render(
     db: &PgPool,
     origin: &str,
     shelves: &[(MediaType, Shelves)],
+    franchises: &[ShelfRef],
     manga: bool,
 ) -> Result<String, ApiError> {
     let pages = pages::list(db, manga).await?;
@@ -36,6 +37,9 @@ pub async fn render(
         for g in &known.genres {
             plain(shelf::path(*media, ShelfKind::Genre, &g.slug));
         }
+    }
+    for f in franchises {
+        plain(shelf::path(MediaType::Anime, ShelfKind::Franchise, &f.slug));
     }
     for p in pages {
         let _ = write!(

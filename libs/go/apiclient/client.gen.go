@@ -793,13 +793,16 @@ func (e SearchStatus) Valid() bool {
 
 // Defines values for ShelfKind.
 const (
-	Genre  ShelfKind = "genre"
-	Season ShelfKind = "season"
+	Franchise ShelfKind = "franchise"
+	Genre     ShelfKind = "genre"
+	Season    ShelfKind = "season"
 )
 
 // Valid indicates whether the value is a known member of the ShelfKind enum.
 func (e ShelfKind) Valid() bool {
 	switch e {
+	case Franchise:
+		return true
 	case Genre:
 		return true
 	case Season:
@@ -3437,6 +3440,9 @@ type FranchiseView struct {
 	// Name Название первого по выходу сезона.
 	Name string `json:"name"`
 
+	// Page Слово адреса открытой страницы с порядком просмотра (`/anime/franchise/{page}`); поля нет — страницы у франшизы нет.
+	Page *string `json:"page"`
+
 	// Titles Все видимые тайтлы франшизы в каталоге в порядке выхода; `status` задан у тех, что в дневнике.
 	Titles []FranchiseTitle `json:"titles"`
 
@@ -5378,12 +5384,18 @@ type ShelfTitle struct {
 	// Genres До трёх жанров.
 	Genres []string `json:"genres"`
 
+	// Side Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`.
+	Side bool `json:"side"`
+
 	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 	Title TitleBrief `json:"title"`
 }
 
 // Shelves Все полки раздела.
 type Shelves struct {
+	// Franchises Самые популярные франшизы, у которых есть страница; все остальные — по адресу.
+	Franchises []ShelfRef `json:"franchises"`
+
 	// Fresh Сезон, который идёт сейчас, и следующий, если премьеры уже известны.
 	Fresh []ShelfRef `json:"fresh"`
 

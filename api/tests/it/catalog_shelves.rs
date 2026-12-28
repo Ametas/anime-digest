@@ -285,3 +285,106 @@ async fn the_open_schedule_shows_the_week_of_the_whole_catalogue(db: PgPool) {
     let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
     assert!(xml.contains("<loc>https://neksa.example/anime/schedule</loc>"));
 }
+
+/// Порядок просмотра: основная история отдельно от побочного, по номеру из любого адреса; из двух частей страницы нет.
+#[sqlx::test]
+async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
+    let (app, t) = stand(db).await;
+    for (sql, id) in [
+        (
+            "update catalog.titles set aired_on = '2013-04-07', name_ru = 'Титаны' where id = $1",
+            t[0],
+        ),
+        (
+            "update catalog.titles set aired_on = '2017-04-01', name_ru = 'Титаны 2', release_status = 'ongoing' where id = $1",
+            t[1],
+        ),
+        (
+            "update catalog.titles set aired_on = '2013-12-09', kind = 'ova', episodes_total = 3 where id = $1",
+            t[2],
+        ),
+        (
+            "update catalog.titles set kind = 'music' where id = $1",
+            t[3],
+        ),
+    ] {
+        sqlx::query(sql).bind(id).execute(&app.pool).await.unwrap();
+    }
+    let link = "with f as (insert into catalog.franchises default values returning id)
+         insert into catalog.franchise_titles (title_id, franchise_id, side_story)
+         select x, id, case when x = $2 then true when x = $3 then null else false end from f, unnest($1::bigint[]) x returning franchise_id";
+    let franchise = async |ids: &[i64]| -> i64 {
+        sqlx::query_scalar(link)
+            .bind(ids)
+            .bind(t[2])
+            .bind(t[13])
+            .fetch_one(&app.pool)
+            .await
+            .unwrap()
+    };
+    // третья часть второй франшизы — хентай: видимых две
+    let (big, small) = (franchise(&t[0..4]).await, franchise(&t[11..14]).await);
+
+    let real = format!("{big}-pick-100");
+    let page = json(
+        &app,
+        &format!("/v1/public/shelf?address=anime/franchise/{big}-old-name"),
+    )
+    .await;
+    assert_eq!(
+        (&page["slug"], &page["title"]),
+        (&real.as_str().into(), &"Титаны: порядок просмотра".into())
+    );
+    assert_eq!(ids(&page), [t[0], t[2], t[1]], "по выходу, без клипа");
+    let sides: Vec<bool> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["side"].as_bool().unwrap())
+        .collect();
+    assert_eq!(sides, [false, true, false]);
+    assert_eq!(
+        page["intro"],
+        "Во франшизе «Титаны» 3 аниме, ниже они в порядке выхода. Основная история — 2 части, 24 серии, примерно 10 часов просмотра. \
+Начинайте с «Титаны» (2013), сейчас выходит — «Титаны 2» (2017). Ещё 1 выпуск — спецвыпуски, пересказы и побочные истории. \
+Иногда так выходит и продолжение, поэтому загляните в описание, прежде чем пропускать."
+    );
+    for lost in [format!("{small}"), "999999".into(), "words".into()] {
+        let path = format!("/v1/public/shelf?address=anime/franchise/{lost}");
+        assert_eq!(
+            get(&app, &path, IP).await.0,
+            StatusCode::NOT_FOUND,
+            "{lost}"
+        );
+    }
+
+    let (_, _, html) = get(
+        &app,
+        &format!("/v1/public/pages/shelf?address=anime/franchise/{big}-x"),
+        IP,
+    )
+    .await;
+    let (main, side) = html
+        .split_once("<h2>Дополнительно</h2>")
+        .expect("два списка");
+    assert!(
+        html.contains(&format!(
+            r#"<link rel="canonical" href="https://neksa.example/anime/franchise/{real}">"#
+        )) && main.contains("<h2>Основная история</h2><ol>")
+            && side.contains("Тайтл"),
+        "{html}"
+    );
+    let (_, _, title) = get(&app, &format!("/v1/public/pages/anime/{}", t[0]), IP).await;
+    assert!(title.contains(&format!(
+        r#"<a href="/anime/franchise/{real}">Титаны: порядок просмотра</a>"#
+    )));
+    let view = json(&app, &format!("/v1/public/franchises/{big}")).await;
+    assert_eq!(view["page"], real.as_str());
+    assert!(json(&app, &format!("/v1/public/franchises/{small}")).await["page"].is_null());
+    let known = json(&app, "/v1/public/shelves?media=anime").await;
+    assert_eq!(slugs(&known["franchises"]), [real.as_str()]);
+    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    assert!(xml.contains(&format!(
+        "<loc>https://neksa.example/anime/franchise/{real}</loc>"
+    )));
+}

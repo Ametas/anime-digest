@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { CatalogPage } from '.';
@@ -17,11 +17,16 @@ const item = (id: number, name: string) => ({
 });
 const shelf = (extra: object) => ({ name: 'x', intro: 'Вступление от сервера.', total: 2, items: [item(1, 'Фрирен'), item(2, 'Берсерк')], ...extra });
 const answers: Record<string, unknown> = {
-  '/v1/public/shelves?media=anime': { seasons: years, genres: [ref('fantasy', 'Фэнтези'), ref('drama', 'Драма')], fresh: years.slice(0, 1) },
+  '/v1/public/shelves?media=anime': { seasons: years, genres: [ref('fantasy', 'Фэнтези'), ref('drama', 'Драма')], fresh: years.slice(0, 1), franchises: [ref('7-titans', 'Титаны')] },
   '/v1/public/shelf?address=anime%2Fseason%2Fwinter-2027': shelf({ kind: 'season', slug: 'winter-2027', title: 'Аниме зимы 2027: премьеры и даты выхода' }),
   '/v1/public/shelf?address=anime%2Fgenre%2Ffantasy': shelf({ kind: 'genre', slug: 'fantasy', title: 'Фэнтези: лучшее аниме', total: 900 }),
   '/v1/public/shelf?address=anime': shelf({ title: 'Каталог аниме' }),
+  '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны: порядок просмотра', items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
 };
+
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
+}
 
 async function open(path: string) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -33,7 +38,7 @@ async function open(path: string) {
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><MemoryRouter initialEntries={[path]}><CatalogPage /></MemoryRouter></UiProvider>
+        <UiProvider><MemoryRouter initialEntries={[path]}><CatalogPage /><Where /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -71,6 +76,15 @@ describe('открытый каталог', () => {
     expect(await screen.findByRole('heading', { name: 'Сейчас популярно' })).toBeInTheDocument();
     expect(await screen.findByRole('navigation', { name: 'Жанры и темы' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Каталог манги' })).toBeNull();
+  });
+
+  it('франшиза: основная история отдельно от дополнительного, чужое слово в адресе меняется на настоящее', async () => {
+    await open('/anime/franchise/7-old');
+    await vi.waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/anime/franchise/7-titans'));
+    // новый адрес не запрашивали: заглушка на него ответила бы 404
+    const main = await screen.findByRole('list', { name: 'Основная история' });
+    expect(within(main).getByRole('link', { name: 'Титаны' })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Дополнительно' })).getByRole('link', { name: 'Спецвыпуск' })).toBeInTheDocument();
   });
 
   it('незнакомый жанр — «такой страницы нет», а не вечная загрузка', async () => {

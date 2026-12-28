@@ -1,6 +1,8 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Carousel, Switch } from '@anime-hub/ui';
 import { useId, useState } from 'react';
+import { Link } from 'react-router';
+import { shelfPath } from '../catalog/paths';
 import { useFranchise } from '../diary';
 import { type Media, wordsFor } from '../media';
 import { CoverCard } from './CoverCard';
@@ -20,6 +22,7 @@ export function FranchiseRail({ franchiseId, currentId, guest }: { franchiseId: 
     <section className={styles.rail} aria-labelledby={`${switchId}-h`}>
       <header className={styles.railHead}>
         <h2 id={`${switchId}-h`}>{t('titlePage.franchise')}</h2>
+        {franchise.data?.page && <Link className={styles.watchOrder} to={shelfPath('anime', 'franchise', franchise.data.page)}>{t('titlePage.order')}</Link>}
         <label className={styles.toggle} htmlFor={switchId}>
           <Switch id={switchId} checked={mainOnly} onCheckedChange={setMainOnly} />
           {t('titlePage.mainOnly')}

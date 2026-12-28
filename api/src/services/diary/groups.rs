@@ -98,6 +98,25 @@ pub struct FranchiseView {
     pub approximate: bool,
     /// Сколько побочных тайтлов каталога скрыто фильтром.
     pub hidden: i64,
+    /// Слово адреса открытой страницы с порядком просмотра (`/anime/franchise/{page}`); поля нет — страницы у франшизы нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
+}
+
+/// Со скольких тайтлов (без клипов) у франшизы есть открытая страница: порядок двух частей понятен и так.
+pub const PAGE_TITLES: usize = 3;
+
+/// Клип или трейлер: частью истории не считается.
+pub fn is_clip(kind: Option<&str>) -> bool {
+    matches!(kind, Some("music" | "pv" | "cm"))
+}
+
+/// Слово адреса страницы франшизы; `name_orig` — оригинальное название основного тайтла. Находит страницу номер, слово — для читаемости.
+pub fn page_slug(id: i64, name_orig: &str) -> String {
+    match slug(name_orig).as_str() {
+        "" => id.to_string(),
+        word => format!("{id}-{word}"),
+    }
 }
 
 #[derive(FromRow)]
@@ -430,6 +449,8 @@ pub async fn view(
     let primary = (0..rows.len())
         .min_by_key(|i| (primary_rank(rows[*i].kind.as_deref()), *i))
         .unwrap_or(0);
+    let parts = rows.iter().filter(|r| !is_clip(r.kind.as_deref())).count();
+    let page = (parts >= PAGE_TITLES).then(|| page_slug(franchise_id, &rows[primary].name_orig));
     let titles: Vec<FranchiseTitle> = rows
         .into_iter()
         .zip(briefs)
@@ -456,5 +477,6 @@ pub async fn view(
         main_only: false,
         approximate: false,
         hidden: 0,
+        page,
     })
 }

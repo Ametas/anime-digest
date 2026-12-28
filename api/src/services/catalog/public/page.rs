@@ -249,6 +249,14 @@ fn body(
             .map(|m| (m.id, m.slug.clone(), m.name.clone()));
         links(&mut b, media, "Франшиза по порядку выхода", others);
     }
+    if let Some((f, slug)) = franchise.and_then(|f| Some((f, f.page.as_ref()?))) {
+        let _ = write!(
+            b,
+            r#"<p><a href="{}">{}: порядок просмотра</a></p>"#,
+            esc(&shelf::path(media, ShelfKind::Franchise, slug)),
+            esc(&f.name)
+        );
+    }
     links(
         &mut b,
         media,

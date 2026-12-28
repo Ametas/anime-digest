@@ -30,7 +30,20 @@
 
 .guestHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: var(--guest-max, 1240px); margin: 0 auto 20px; }
 
-.guestCatalog { margin-right: auto; }
+.guestNav { display: flex; gap: clamp(16px, 2vw, 28px); margin-right: auto; margin-left: 12px; }
+
+.guestNav a { padding-block: 6px; border-bottom: 2px solid transparent; color: var(--soft); font-size: 0.875rem; font-weight: 700; text-decoration: none; }
+
+.guestNav a[aria-current='page'] { border-color: var(--accent); color: var(--fg); }
+
+@media (hover: hover) {
+  .guestNav a:hover { color: var(--fg); }
+}
+
+@media (max-width: 45rem) {
+  .guestHead { flex-wrap: wrap; }
+  .guestNav { order: 1; width: 100%; margin-left: 0; }
+}
 
 /* гостевая главная шире страниц тайтлов: шапка идёт по её краям */
 .guest:has([data-wide]) { --guest-max: var(--landing-max); }

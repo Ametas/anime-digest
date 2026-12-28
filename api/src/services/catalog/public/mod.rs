@@ -10,6 +10,7 @@
 //! * лимит запросов по IP — в маршрутах (`routes::public`).
 
 pub mod facts;
+pub mod franchise;
 pub mod page;
 pub mod pages;
 pub mod popular;
@@ -203,13 +204,18 @@ async fn shelf_of(
     Ok((address, known, shelf))
 }
 
+fn cache_key(state: &AppState, prefix: &str, address: &str) -> Result<String, ApiError> {
+    let address =
+        shelf::Address::parse(address).ok_or_else(|| ApiError::NotFound("no such shelf".into()))?;
+    Ok(format!("{prefix}:{}:{}", address.key(), manga_on(state)))
+}
+
 /// Полка каталога (JSON `CatalogShelf`).
 pub async fn shelf_json(state: &AppState, address: &str) -> Result<Arc<str>, ApiError> {
+    let key = cache_key(state, "shelf", address)?;
     state
         .public_cache
-        .get_or(format!("shelf:{address}:{}", manga_on(state)), async {
-            json(&shelf_of(state, address).await?.2)
-        })
+        .get_or(key, async { json(&shelf_of(state, address).await?.2) })
         .await
 }
 
@@ -227,12 +233,18 @@ pub async fn week_json(state: &AppState) -> Result<Arc<str>, ApiError> {
 
 /// HTML полки или расписания для оболочки сайта; нет такой — `None`.
 pub async fn shelf_html(state: &AppState, address: &str) -> Result<Option<Arc<str>>, ApiError> {
+    if address == week::ADDRESS {
+        let page = async { Ok(week::render(&public_week(state).await?, origin(state))) };
+        return Ok(Some(
+            state.public_cache.get_or("page:week".into(), page).await?,
+        ));
+    }
+    let Ok(key) = cache_key(state, "page:shelf", address) else {
+        return Ok(None);
+    };
     let made = state
         .public_cache
-        .get_or(format!("page:shelf:{address}:{}", manga_on(state)), async {
-            if address == week::ADDRESS {
-                return Ok(week::render(&public_week(state).await?, origin(state)));
-            }
+        .get_or(key, async {
             let (address, known, shelf) = shelf_of(state, address).await?;
             Ok(shelf_page::render(&address, &shelf, &known, origin(state)))
         })
@@ -327,7 +339,8 @@ pub async fn sitemap_xml(state: &AppState, requested: &str) -> Result<Arc<str>, 
                 let known = self::shelves(state, MediaType::Manga).await?;
                 shelves.push((MediaType::Manga, known));
             }
-            Ok(sitemap::render(&state.db, origin, &shelves, manga).await?)
+            let franchises = franchise::list(&state.db).await.map_err(ApiError::from)?;
+            Ok(sitemap::render(&state.db, origin, &shelves, &franchises, manga).await?)
         })
         .await
 }

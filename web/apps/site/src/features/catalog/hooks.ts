@@ -1,6 +1,9 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router';
 import type { Media } from '../media';
+import { shelfPath } from './paths';
 
 /** Полки меняются раз в несколько минут, а нужны на многих страницах. */
 const STALE = 10 * 60_000;
@@ -31,4 +34,20 @@ export function useShelf(address: string) {
       return data;
     },
   });
+}
+
+/**
+ * Франшизу находит номер; чужое слово после него меняем на настоящее, как у страницы тайтла. Данные передаём новому адресу: иначе страница
+ * загружалась бы второй раз и мигала.
+ */
+export function useRealAddress(media: Media, address: string, shelf: ReturnType<typeof useShelf>['data']) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (shelf?.kind !== 'franchise' || !shelf.slug) return;
+    const real = shelfPath(media, 'franchise', shelf.slug);
+    if (real === `/${address}`) return;
+    client.setQueryData(['shelf', real.slice(1)], shelf);
+    navigate(real, { replace: true });
+  }, [media, address, shelf, client, navigate]);
 }
