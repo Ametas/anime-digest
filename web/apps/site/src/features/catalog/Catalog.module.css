@@ -14,3 +14,9 @@
 .grid > li { width: auto; }
 
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.group { display: grid; gap: 8px; }
+
+.group > span, .muted { margin: 0; color: var(--muted); font-size: 0.75rem; }
+
+.chosen { margin-right: auto; font-size: 0.75rem; }

@@ -8019,6 +8019,52 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/public/selection:
+    get:
+      tags:
+      - public
+      summary: Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+      operationId: get_public_selection
+      parameters:
+      - name: media
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
+      - name: genres
+        in: query
+        description: Слова жанров через запятую (`fantasy,romance`), до шести; тайтл подходит, если есть все.
+        required: false
+        schema:
+          type: string
+      - name: period
+        in: query
+        description: 'Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами.'
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogShelf'
+        '400':
+          description: Незнакомый жанр, слишком много жанров или непонятный период
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/public/shelf:
     get:
       tags:
@@ -12869,6 +12915,12 @@ components:
           format: int64
         name:
           type: string
+    GenreGroup:
+      type: string
+      enum:
+      - genre
+      - audience
+      - theme
     GenreOption:
       type: object
       required:
@@ -16334,6 +16386,11 @@ components:
       - name
       - titles
       properties:
+        group:
+          oneOf:
+          - $ref: '#/components/schemas/GenreGroup'
+            description: Раздел списка жанров; у сезонов и франшиз его нет.
+          - type: 'null'
         name:
           type: string
         slug:
@@ -16370,14 +16427,8 @@ components:
       required:
       - seasons
       - genres
-      - franchises
       - fresh
       properties:
-        franchises:
-          type: array
-          items:
-            $ref: '#/components/schemas/ShelfRef'
-          description: Самые популярные франшизы, у которых есть страница; все остальные — по адресу.
         fresh:
           type: array
           items:
@@ -16393,6 +16444,10 @@ components:
           items:
             $ref: '#/components/schemas/ShelfRef'
           description: Новые первыми; у манги сезонов нет.
+        years:
+          oneOf:
+          - $ref: '#/components/schemas/YearSpan'
+          - type: 'null'
     Silence:
       type: string
       description: Почему нет ответа модели.
@@ -19103,6 +19158,19 @@ components:
           items:
             $ref: '#/components/schemas/DiaryPlayer'
           description: Только iframe провайдера для доступных владельцу записей. Ссылки пользователя сюда не попадают.
+    YearSpan:
+      type: object
+      description: 'Крайние годы выхода тайтлов раздела: границы выбора периода.'
+      required:
+      - from
+      - to
+      properties:
+        from:
+          type: integer
+          format: int32
+        to:
+          type: integer
+          format: int32
   securitySchemes:
     on_behalf_of:
       type: apiKey

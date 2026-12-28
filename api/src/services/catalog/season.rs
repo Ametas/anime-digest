@@ -45,6 +45,14 @@ impl Season {
         }
     }
 
+    /// Сезон, на который приходится календарный месяц: январь, февраль и март — зима.
+    pub fn of_month(day: NaiveDate) -> Self {
+        Self {
+            year: day.year(),
+            part: day.month0() / 3,
+        }
+    }
+
     pub fn parse(slug: &str) -> Option<Self> {
         let (word, year) = slug.split_once('-')?;
         let part = PARTS.iter().position(|p| p.0 == word)?;

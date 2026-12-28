@@ -10,12 +10,30 @@ use super::{
     super::season::Season,
     shelf::{Address, ShelfKind, ShelfRef, ShelfTitle, Shelves},
 };
+use crate::services::providers::MediaType;
 
 pub(super) struct Words {
     pub title: String,
     pub caption: Option<String>,
     pub page_title: String,
     pub description: String,
+}
+
+/// Заголовок раздела.
+pub(super) fn root(media: MediaType) -> &'static str {
+    if media.is_anime() {
+        "Каталог аниме"
+    } else {
+        "Каталог манги"
+    }
+}
+
+/// «топ-100 из 2808», а когда показано всё — «18 тайтлов».
+pub(super) fn shown(items: usize, total: i64) -> String {
+    if total > items as i64 {
+        return format!("топ-{items} из {total}");
+    }
+    format!("{total} {}", plural(total, "тайтл", "тайтла", "тайтлов"))
 }
 
 /// «A», «B» и «C».
@@ -70,8 +88,7 @@ impl Words {
                 };
                 Self {
                     title: format!("{}: {best}", entry.name),
-                    caption: (entry.titles > items.len() as i64)
-                        .then(|| format!("топ-{} из {}", items.len(), entry.titles)),
+                    caption: Some(shown(items.len(), entry.titles)),
                     page_title: format!("{}: {best} по оценкам", entry.name),
                     description: format!(
                         "В каталоге {} {what} с меткой «{}». Здесь лучшие по оценкам зрителей с поправкой на популярность, от каждой франшизы — {}. Выше всех {top}.",
@@ -100,11 +117,7 @@ impl Words {
                 if !top.is_empty() {
                     intro.push_str(&format!(" Популярнее всего {top}."));
                 }
-                let title = if anime {
-                    "Каталог аниме"
-                } else {
-                    "Каталог манги"
-                };
+                let title = root(address.media);
                 Self {
                     title: title.into(),
                     caption: None,
