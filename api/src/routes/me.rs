@@ -9,7 +9,7 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::{
-        diary,
+        diary, dubs,
         entitlements::{self, Entitlements, FeatureState, UsageRequest, UsageResult},
         referrals::{self, ReferralInfo},
         site,
@@ -182,7 +182,10 @@ pub async fn get_entitlements(
 
 async fn entitlements_of(state: &AppState, user_id: i64) -> Result<Entitlements, ApiError> {
     let mut all = entitlements::entitlements(&state.db, user_id).await?;
-    let hidden = diary::hidden_features(state.providers.config());
+    let hidden = diary::hidden_features(
+        state.providers.config(),
+        dubs::wanted(&state.db, user_id).await?,
+    );
     all.features.retain(|f| !hidden.contains(&f.key.as_str()));
     Ok(all)
 }

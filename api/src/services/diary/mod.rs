@@ -61,13 +61,11 @@ pub fn entries_feature(media: MediaType) -> &'static str {
     }
 }
 
-/// Ключи тарифа, которых человек пока не видит: функция выключена, и строка в тарифе обещала бы то, чего нет.
-pub fn hidden_features(cfg: &ProvidersConfig) -> &'static [&'static str] {
-    if cfg.manga.get() {
-        &[]
-    } else {
-        &[MAX_MANGA_FEATURE]
-    }
+/// Ключи тарифа, которых человек не видит: функции у него нет (выключена или русскую озвучку он не выбрал), и строка в тарифе обещала бы то, чего нет.
+pub fn hidden_features(cfg: &ProvidersConfig, ru_dubs: bool) -> Vec<&'static str> {
+    let manga = (!cfg.manga.get()).then_some(MAX_MANGA_FEATURE);
+    let dubs = (!ru_dubs).then_some(dub::FEATURE);
+    manga.into_iter().chain(dubs).collect()
 }
 
 /// Для PATCH: поле отсутствует → `None` (не менять), `null` → `Some(None)` (очистить), значение → `Some(Some(v))`.

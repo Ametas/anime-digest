@@ -3,12 +3,13 @@ import { Sheet, SkeletonList } from '@anime-hub/ui';
 import { TitleList, TitleRow } from '../diary';
 import { useToday } from '../schedule';
 import { AddToDiary } from '../search';
+import { useProfile } from '../session';
 import { type DigestTitle, useDigestTitles } from './hooks';
 import styles from './Channel.module.css';
 
 /** Те же три группы, что в посте: сначала то, что уже можно смотреть. */
 const GROUPS = ['dub', 'aired', 'soon'] as const;
-const groupOf = (t: DigestTitle): (typeof GROUPS)[number] => (t.dub ? 'dub' : t.aired ? 'aired' : 'soon');
+const groupOf = (t: DigestTitle, dubs: boolean): (typeof GROUPS)[number] => (t.dub && dubs ? 'dub' : t.aired || t.dub ? 'aired' : 'soon');
 
 /** Шторка утреннего дайджеста: все тайтлы дня, каждый можно сразу добавить в дневник. */
 export function DigestSheet({ id, open, onClose }: { id: number; open: boolean; onClose: () => void }) {
@@ -25,6 +26,8 @@ function Titles({ id }: { id: number }) {
   const { time } = useFormat();
   const timeZone = useToday()?.timeZone;
   const q = useDigestTitles(id);
+  // пост канала один на всех; кому русская озвучка не нужна, тем эти серии — просто вышедшие
+  const dubs = useProfile().data?.ru_dubs !== false;
   if (q.isPending) return <SkeletonList rows={8} trailing aria-label={t('home.issue.loading')} />;
   if (!q.data) return <p role="alert">{t('home.issue.error')}</p>;
   if (q.data.titles.length === 0) return <p>{t('home.issue.empty')}</p>;
@@ -37,7 +40,7 @@ function Titles({ id }: { id: number }) {
   return (
     <div className={styles.issue}>
       {GROUPS.map((group) => {
-        const rows = q.data.titles.filter((row) => groupOf(row) === group);
+        const rows = q.data.titles.filter((row) => groupOf(row, dubs) === group);
         return rows.length > 0 && (
           <section key={group}>
             <h3>{t(`home.issue.groups.${group}`)}</h3>

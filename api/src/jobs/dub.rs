@@ -39,7 +39,7 @@ pub async fn enqueue(db: &PgPool, batch: i64) -> Result<usize> {
              from catalog.schedule_events e
              join diary.dub_subscriptions s on s.title_id = e.title_id
              join catalog.titles t on t.id = e.title_id and not {excluded}
-             join hub.users u on u.id = s.user_id and u.status = 'active'
+             join hub.users u on u.id = s.user_id and u.status = 'active' and {ru_dubs}
              left join hub.user_settings us on us.user_id = s.user_id
              left join hub.user_bots ub on ub.user_id = s.user_id and ub.bot_code = 'diary'
              cross join lateral {local_clock} l
@@ -48,6 +48,7 @@ pub async fn enqueue(db: &PgPool, batch: i64) -> Result<usize> {
              order by e.at, s.id limit $1
          ) c
          on conflict do nothing",
+        ru_dubs = ru_dubs!("u"),
         excluded = excluded!("t"),
         in_quiet = in_quiet_hours!("us", "l"),
         quiet_end = quiet_hours_end!("us", "l", "u"),

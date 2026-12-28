@@ -36,6 +36,7 @@ pub mod channel_titles;
 mod channel_voice;
 pub mod csp;
 pub mod diary;
+pub mod dubs;
 pub mod editorial;
 pub mod editorial_flow;
 pub mod entitlements;

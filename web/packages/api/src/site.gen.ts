@@ -3262,6 +3262,11 @@ export interface components {
             /** Format: int64 */
             used: number;
         };
+        /**
+         * @description Выбор человека.
+         * @enum {string}
+         */
+        Dubs: "auto" | "ru" | "none";
         EditorialAccepted: {
             accepted: boolean;
         };
@@ -4218,6 +4223,7 @@ export interface components {
         };
         PatchProfile: {
             display_name?: string | null;
+            dubs?: components["schemas"]["Dubs"] | null;
             language?: string | null;
             /** @description Название IANA; проверяется по базе часовых поясов Postgres, сохраняется в каноническом написании. */
             timezone?: string | null;
@@ -4384,10 +4390,14 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             display_name?: string | null;
+            /** @description Русская озвучка: выбор человека. */
+            dubs: components["schemas"]["Dubs"];
             features: components["schemas"]["Features"];
             language: string;
             /** @description Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`. */
             referral_code: string;
+            /** @description Что из выбора следует: предлагать ли её сейчас. */
+            ru_dubs: boolean;
             settings: components["schemas"]["Settings"];
             /** @description Остальное, что нужно первому экрану сайта; есть только при `start=true`. */
             start?: components["schemas"]["Start"];

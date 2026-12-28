@@ -224,6 +224,27 @@ func (e BreakerState) Valid() bool {
 	}
 }
 
+// Defines values for Dubs.
+const (
+	DubsAuto Dubs = "auto"
+	DubsNone Dubs = "none"
+	DubsRu   Dubs = "ru"
+)
+
+// Valid indicates whether the value is a known member of the Dubs enum.
+func (e Dubs) Valid() bool {
+	switch e {
+	case DubsAuto:
+		return true
+	case DubsNone:
+		return true
+	case DubsRu:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for EditorialChannel.
 const (
 	EditorialChannelAnime EditorialChannel = "anime"
@@ -244,19 +265,19 @@ func (e EditorialChannel) Valid() bool {
 
 // Defines values for EditorialMode.
 const (
-	Auto      EditorialMode = "auto"
-	Manual    EditorialMode = "manual"
-	Moderated EditorialMode = "moderated"
+	EditorialModeAuto      EditorialMode = "auto"
+	EditorialModeManual    EditorialMode = "manual"
+	EditorialModeModerated EditorialMode = "moderated"
 )
 
 // Valid indicates whether the value is a known member of the EditorialMode enum.
 func (e EditorialMode) Valid() bool {
 	switch e {
-	case Auto:
+	case EditorialModeAuto:
 		return true
-	case Manual:
+	case EditorialModeManual:
 		return true
-	case Moderated:
+	case EditorialModeModerated:
 		return true
 	default:
 		return false
@@ -2569,6 +2590,9 @@ type DubSubscriptions struct {
 	Used      int64  `json:"used"`
 }
 
+// Dubs Выбор человека.
+type Dubs string
+
 // EditorialAccepted defines model for EditorialAccepted.
 type EditorialAccepted struct {
 	Accepted bool `json:"accepted"`
@@ -4221,6 +4245,7 @@ type PatchEntry struct {
 // PatchProfile defines model for PatchProfile.
 type PatchProfile struct {
 	DisplayName *string `json:"display_name"`
+	Dubs        *Dubs   `json:"dubs"`
 	Language    *string `json:"language"`
 
 	// Timezone Название IANA; проверяется по базе часовых поясов Postgres, сохраняется в каноническом написании.
@@ -4477,13 +4502,19 @@ type Profile struct {
 	CreatedAt   time.Time `json:"created_at"`
 	DisplayName *string   `json:"display_name"`
 
+	// Dubs Русская озвучка: выбор человека.
+	Dubs Dubs `json:"dubs"`
+
 	// Features Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
 	Features Features `json:"features"`
 	Language string   `json:"language"`
 
 	// ReferralCode Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`.
-	ReferralCode string   `json:"referral_code"`
-	Settings     Settings `json:"settings"`
+	ReferralCode string `json:"referral_code"`
+
+	// RuDubs Что из выбора следует: предлагать ли её сейчас.
+	RuDubs   bool     `json:"ru_dubs"`
+	Settings Settings `json:"settings"`
 
 	// Start Остальное, что нужно первому экрану сайта; есть только при `start=true`.
 	Start  *Start `json:"start,omitempty"`

@@ -135,6 +135,8 @@ pub(in super::super) async fn decorate(
     .fetch_all(&state.db)
     .await?;
 
+    // подписка на озвучку предлагается, только если функция у человека есть и источник озвучки (AniLiberty) знает этот тайтл
+    let ru_dubs = crate::services::diary::dub::available(&state.db, cfg, user_id).await?;
     let mut out = Vec::with_capacity(items.len());
     for t in items {
         let pairs = identity_pairs(&t);
@@ -176,11 +178,8 @@ pub(in super::super) async fn decorate(
             in_diary: found.and_then(|m| m.status),
             can_add,
             can_add_reason: reason.map(str::to_string),
-            dub_subscription_available: dub_available(
-                cfg,
-                &t.provider,
-                known.is_some_and(|m| m.has_dub),
-            ),
+            dub_subscription_available: ru_dubs
+                && (t.provider == "anilibria" || known.is_some_and(|m| m.has_dub)),
             // слаг франшизы у манги общий с аниме и увёл бы в его состав
             group_key: t
                 .franchise
@@ -225,11 +224,4 @@ pub(in super::super) fn can_add(
     } else {
         (false, Some("no_creatable_id"))
     }
-}
-
-/// Подписка на озвучку предлагается, только если функция включена, источник расписания озвучки (AniLiberty) допущен и он знает этот тайтл.
-pub(super) fn dub_available(cfg: &ProvidersConfig, source: &str, mapped_has_dub: bool) -> bool {
-    cfg.dub_subscriptions.get()
-        && cfg.settings("anilibria").is_some_and(|s| s.enabled.get())
-        && (source == "anilibria" || mapped_has_dub)
 }

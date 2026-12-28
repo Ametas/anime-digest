@@ -287,7 +287,9 @@ pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<
                 ub.chat_id, ub.status as bot_status, coalesce(us.notifications_enabled, true) as notifications_enabled,
                 coalesce(t.name_ru, t.name_orig) as name, u.language, u.timezone,
                 (t.episodes_total is not null and d.episode >= t.episodes_total) as is_final,
-                (select min(x.at) from catalog.schedule_events x where x.title_id = s.title_id and x.kind = 'dub_ru' and x.episode = d.episode) as dub_at,
+                case when ",
+        ru_dubs!("u"),
+        " then (select min(x.at) from catalog.schedule_events x where x.title_id = s.title_id and x.kind = 'dub_ru' and x.episode = d.episode) end as dub_at,
                 e.kind = 'chapter_en' as chapter
          from notify.deliveries d
          join notify.subscriptions s on s.id = d.subscription_id

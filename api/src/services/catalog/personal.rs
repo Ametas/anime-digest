@@ -18,6 +18,7 @@ use crate::{
     error::ApiError,
     services::{
         catalog::brief::TitleBrief,
+        dubs,
         providers::{
             NameKind, ProvidersConfig, SourceTitle, config::ImagePolicy, names::display_name,
         },
@@ -37,26 +38,40 @@ pub struct Personal {
     /// Допущенный и включённый источник; `None` — общий приоритет каталога.
     preferred: Option<String>,
     lang: String,
+    /// Предлагаем ли русскую озвучку: без неё источники, которые есть только ради неё, не называем.
+    ru_dubs: bool,
 }
 
 /// Читает предпочтения пользователя: источник (только если он всё ещё допущен) и язык профиля.
 pub async fn load(db: &PgPool, cfg: &ProvidersConfig, user_id: i64) -> Result<Personal, ApiError> {
-    let row: Option<(Option<String>, Option<String>)> = sqlx::query_as(
-        "select (select preferred_source from diary.settings where user_id = u.id), u.language
-         from hub.users u where u.id = $1",
-    )
+    let row: Option<(Option<String>, Option<String>, bool)> = sqlx::query_as(concat!(
+        "select (select preferred_source from diary.settings where user_id = u.id), u.language, ",
+        ru_dubs!("u"),
+        " from hub.users u where u.id = $1"
+    ))
     .bind(user_id)
     .fetch_optional(db)
     .await?;
-    let (pref, lang) = row.unwrap_or((None, None));
-    let preferred = pref.filter(|p| cfg.searchable().iter().any(|s| s.code == *p));
+    let (pref, lang, ru_dubs) = row.unwrap_or((None, None, true));
+    let personal = Personal {
+        preferred: None,
+        lang: lang.unwrap_or_default(),
+        ru_dubs,
+    };
+    let preferred =
+        pref.filter(|p| personal.offers(p) && cfg.searchable().iter().any(|s| s.code == *p));
     Ok(Personal {
         preferred,
-        lang: lang.unwrap_or_default(),
+        ..personal
     })
 }
 
 impl Personal {
+    /// Называем ли человеку этот источник.
+    pub(super) fn offers(&self, code: &str) -> bool {
+        self.ru_dubs || !dubs::RU_SOURCES.contains(&code)
+    }
+
     pub(super) fn preferred(&self) -> Option<&str> {
         self.preferred.as_deref()
     }
@@ -92,7 +107,12 @@ async fn lookup(
     .bind(user_id)
     .fetch_all(db)
     .await?;
-    let order: Vec<&str> = cfg.searchable().iter().map(|s| s.code).collect();
+    let order: Vec<&str> = cfg
+        .searchable()
+        .iter()
+        .map(|s| s.code)
+        .filter(|code| personal.offers(code))
+        .collect();
     for (title, provider, payload) in rows {
         if !order.contains(&provider.as_str()) {
             continue; // источник не допущен или выключен: его данные пользователю не называем

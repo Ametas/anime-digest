@@ -276,7 +276,8 @@ pub async fn title_state(
         Some((_, true)) if !has_chapters(db, cfg, title_id).await? => Some("no_chapters"),
         Some(_) => None,
     };
-    let dub_available = dub::is_enabled(cfg) && dub::title_has_dub(db, title_id).await?;
+    let dub_available =
+        dub::available(db, cfg, user_id).await? && dub::title_has_dub(db, title_id).await?;
     let dub_subscribed = dub_available && dub::is_subscribed(db, user_id, title_id).await?;
     Ok(TitleNotify {
         title_id,
@@ -299,7 +300,7 @@ pub async fn subscribe(
     title_id: i64,
     req: PutSubscription,
 ) -> Result<TitleNotify, ApiError> {
-    if req.with_dub == Some(true) && !dub::is_enabled(cfg) {
+    if req.with_dub == Some(true) && !dub::available(db, cfg, user_id).await? {
         return Err(ApiError::Conflict(
             "dub_unavailable: dub information is not available".into(),
         ));

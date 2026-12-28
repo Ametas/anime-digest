@@ -10949,6 +10949,13 @@ components:
         used:
           type: integer
           format: int64
+    Dubs:
+      type: string
+      description: Выбор человека.
+      enum:
+      - auto
+      - ru
+      - none
     EditorialAccepted:
       type: object
       required:
@@ -14140,6 +14147,11 @@ components:
           type:
           - string
           - 'null'
+        dubs:
+          oneOf:
+          - $ref: '#/components/schemas/Dubs'
+            description: 'Русская озвучка: `auto` — как язык, `ru` — показывать, `none` — нет.'
+          - type: 'null'
         language:
           type:
           - string
@@ -14683,6 +14695,8 @@ components:
       required:
       - user_id
       - language
+      - dubs
+      - ru_dubs
       - timezone
       - status
       - referral_code
@@ -14697,6 +14711,9 @@ components:
           type:
           - string
           - 'null'
+        dubs:
+          $ref: '#/components/schemas/Dubs'
+          description: 'Русская озвучка: выбор человека.'
         features:
           $ref: '#/components/schemas/Features'
         language:
@@ -14704,6 +14721,9 @@ components:
         referral_code:
           type: string
           description: 'Код приглашения; в ссылке бота-хаба: `?start=ref_<код>`.'
+        ru_dubs:
+          type: boolean
+          description: 'Что из выбора следует: предлагать ли её сейчас.'
         settings:
           $ref: '#/components/schemas/Settings'
         start:
