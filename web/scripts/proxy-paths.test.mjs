@@ -49,6 +49,10 @@ test('каждый экран сайта есть в списке прокси: 
   assert.deepEqual(routes.filter((r) => !open(sample(r))), [], 'добавьте экран в `@app path` в deploy/Caddyfile');
 });
 
+test('robots.txt не хранится в CDN: иначе после включения индексации поисковики ещё часами видят запрет', () => {
+  assert.match(caddyfile.match(/\n\thandle \/robots\.txt \{([\s\S]*?)\n\t\}/)?.[1] ?? '', /header Cache-Control "no-cache"/);
+});
+
 test('файлы сборки хранятся год, а отсутствующий файл не хранится', () => {
   // порядок строк важен только внутри `route`: вне его Caddy ставит общий заголовок последним, и он перебивает «хранить год»
   const block = caddyfile.match(/handle @assets \{\s*route \{([\s\S]*?)\n\t\t\}/)?.[1] ?? '';

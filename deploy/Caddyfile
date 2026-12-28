@@ -121,8 +121,10 @@
 	# Поисковикам и ИИ-ботам при включённой индексации открыто всё, кроме API и админки: экраны за входом закрывает не robots.txt, а заголовок
 	# `X-Robots-Tag: noindex` ниже (закрытый в robots.txt адрес попал бы в выдачу пустой строкой). Публичные ручки нужны роботам, которые запускают скрипты.
 	# Карта сайта — от API.
+	# `no-cache`: без явного заголовка Cloudflare хранит robots.txt четыре часа, и после включения индексации поисковики ещё видели прежний полный запрет.
 	handle /robots.txt {
 		header Content-Type "text/plain; charset=utf-8"
+		header Cache-Control "no-cache"
 		respond @no_index <<TXT
 			User-agent: *
 			Disallow: /
@@ -140,6 +142,7 @@
 	# `indexnow.txt` — ключ, которым сайт подтверждает поисковикам свои уведомления о новых страницах (воркер, `jobs::index_now`).
 	@index_files path /sitemap.xml /indexnow.txt
 	handle @index_files {
+		header @no_index Cache-Control "no-store"
 		respond @no_index 404
 		rewrite * /v1/public{path}
 		reverse_proxy api:8080 {
