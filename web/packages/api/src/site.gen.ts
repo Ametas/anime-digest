@@ -2135,6 +2135,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/pages/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла. */
+        get: operations["get_public_shelf_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/pages/{media}/{id}": {
         parameters: {
             query?: never;
@@ -2164,6 +2181,40 @@ export interface paths {
         };
         /** Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`). */
         get: operations["get_public_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра. */
+        get: operations["get_public_shelf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Полки раздела каталога без входа: сезоны и жанры со своими страницами. */
+        get: operations["get_public_shelves"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2868,6 +2919,22 @@ export interface components {
              */
             search_japanese_only: boolean;
             user_lists: boolean;
+        };
+        /** @description Полка каталога; у страницы раздела нет ни `kind`, ни `slug`. */
+        CatalogShelf: {
+            intro: string;
+            items: components["schemas"]["ShelfTitle"][];
+            kind?: components["schemas"]["ShelfKind"] | null;
+            /** @description «Фэнтези», «Зима 2027», «Каталог». */
+            name: string;
+            slug?: string | null;
+            /** @description Заголовок страницы. */
+            title: string;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов каталога подходит; показаны могут быть не все.
+             */
+            total: number;
         };
         ChannelFeed: {
             digest?: components["schemas"]["ChannelPost"] | null;
@@ -4697,6 +4764,34 @@ export interface components {
             /** Format: date-time */
             unlocked_at?: string | null;
         };
+        /** @enum {string} */
+        ShelfKind: "genre" | "season";
+        /** @description Ссылка на полку. */
+        ShelfRef: {
+            name: string;
+            slug: string;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов каталога под ней.
+             */
+            titles: number;
+        };
+        ShelfTitle: {
+            /** Format: date */
+            aired_on?: string | null;
+            /** @description До трёх жанров. */
+            genres: string[];
+            title: components["schemas"]["TitleBrief"];
+        };
+        /** @description Все полки раздела. */
+        Shelves: {
+            /** @description Сезон, который идёт сейчас, и следующий, если премьеры уже известны. */
+            fresh: components["schemas"]["ShelfRef"][];
+            /** @description Большие первыми. */
+            genres: components["schemas"]["ShelfRef"][];
+            /** @description Новые первыми; у манги сезонов нет. */
+            seasons: components["schemas"]["ShelfRef"][];
+        };
         SimilarTitles: {
             items: components["schemas"]["TitleBrief"][];
         };
@@ -5318,6 +5413,7 @@ export interface components {
             release_status: string;
             /** Format: double */
             score?: number | null;
+            season?: components["schemas"]["TitleSeason"] | null;
             /** @description Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id. */
             slug: string;
             /** @description Допущенные источники, давшие данные тайтла (в порядке приоритета). */
@@ -5377,6 +5473,11 @@ export interface components {
             /** @description Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`. */
             unavailable_reason?: string | null;
             with_dub: boolean;
+        };
+        /** @description Сезон премьеры в карточке: слово адреса `/anime/season/{slug}` и название. */
+        TitleSeason: {
+            name: string;
+            slug: string;
         };
         /** @description Источник, давший данные тайтла. */
         TitleSource: {
@@ -10602,6 +10703,37 @@ export interface operations {
             };
         };
     };
+    get_public_shelf_page: {
+        parameters: {
+            query: {
+                /** @description Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`. */
+                address: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description HTML-фрагмент или пустая строка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_public_title_page: {
         parameters: {
             query?: never;
@@ -10650,6 +10782,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanInfo"][];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_shelf: {
+        parameters: {
+            query: {
+                /** @description Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`. */
+                address: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogShelf"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_shelves: {
+        parameters: {
+            query: {
+                media: components["schemas"]["MediaType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shelves"];
+                };
+            };
+            /** @description Манга выключена */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             429: {

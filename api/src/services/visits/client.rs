@@ -10,7 +10,9 @@ pub struct Client {
 }
 
 /// Приметы роботов и программ. Точного списка не бывает, поэтому ловим только тех, кто называет себя сам.
-const ROBOTS: [&str; 19] = [
+const ROBOTS: [&str; 21] = [
+    "inspectiontool",
+    "googleother",
     "bot",
     "crawl",
     "spider",
@@ -151,6 +153,7 @@ mod tests {
     fn robots_and_silent_programs_are_not_visitors() {
         for agent in [
             "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+            "Mozilla/5.0 (compatible; Google-InspectionTool/1.0;)",
             "TelegramBot (like TwitterBot)",
             "curl/8.5.0",
             "Mozilla/5.0 (X11; Linux x86_64) HeadlessChrome/143.0.0.0 Safari/537.36",

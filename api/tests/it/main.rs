@@ -10,6 +10,7 @@ mod arena;
 mod arena_frames;
 mod catalog;
 mod catalog_admin;
+mod catalog_shelves;
 mod channel_memory;
 mod channel_poses;
 mod channel_posts;

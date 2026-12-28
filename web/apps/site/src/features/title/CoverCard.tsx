@@ -16,8 +16,9 @@ export interface CoverCardTitle {
   manga?: object | null;
 }
 
-/** Карточка тайтла в ленте страницы: обложка, название, вид и год; целиком — ссылка на страницу тайтла (по ней ходят и поисковики). */
-export function CoverCard({ title, current, order }: { title: CoverCardTitle; current?: boolean; order?: number }) {
+/** Карточка тайтла в ленте страницы: обложка, название, вид и год; целиком — ссылка на страницу тайтла (по ней ходят и поисковики).
+ *  `note` — ещё строка под видом и годом (дата премьеры, жанры). */
+export function CoverCard({ title, current, order, note }: { title: CoverCardTitle; current?: boolean; order?: number; note?: string }) {
   const { t } = useTranslation('site');
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
   const meta = [kind, title.year].filter(Boolean).join(' · ');
@@ -29,6 +30,7 @@ export function CoverCard({ title, current, order }: { title: CoverCardTitle; cu
       </div>
       <p className={styles.cardName}>{title.name}</p>
       {meta && <p className={styles.cardMeta}>{meta}</p>}
+      {note && <p className={styles.cardMeta}>{note}</p>}
       <OverlayButton asChild aria-label={title.name}>
         <Link to={titlePath(title.id, title.slug, mediaOf(title))} aria-current={current ? 'page' : undefined} />
       </OverlayButton>

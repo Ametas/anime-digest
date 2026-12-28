@@ -48,6 +48,8 @@
 /* разделы */
 .cards { display: flex; flex-wrap: wrap; gap: 22px 16px; margin: 0; padding: 0; list-style: none; }
 
+.shelves { display: grid; gap: 14px; justify-items: start; }
+
 .tabs { overflow-x: auto; }
 
 .feat { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: clamp(20px, 3vw, 56px); margin-top: 16px; padding: clamp(18px, 2.4vw, 44px); border: 1px solid var(--line); border-radius: var(--r-lg); background: color-mix(in srgb, var(--s1) 82%, transparent); animation: featIn var(--dur-slow) var(--out); }

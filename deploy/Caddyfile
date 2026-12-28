@@ -167,6 +167,17 @@
 		file_server
 	}
 
+	# Полка каталога: раздел `/anime`, сезон `/anime/season/winter-2027`, жанр `/manga/genre/fantasy`. Устроена как страница тайтла (`shelf.html`).
+	@shelf_page path_regexp shelf ^/((?:anime|manga)(?:/(?:genre|season)/[a-z0-9-]{1,60})?)/?$
+	handle @shelf_page {
+		import app_csp
+		header Cache-Control "no-cache"
+		root * /srv/site
+		rewrite * /shelf.html
+		templates
+		file_server
+	}
+
 	# Главная для гостя (нет cookie сессии): оболочка с готовым текстом лендинга (`home.html`, её пишет `web/scripts/home-shell.mjs`) — для поисковиков и
 	# ИИ-ботов, которые не запускают скрипты. Вошедшему отдаётся обычная оболочка ниже. API недоступен — `handle_errors` отдаёт её же.
 	@guest_home {
@@ -255,8 +266,8 @@
 		file_server
 	}
 
-	# Заготовки страниц под своими именами не отдаём: это копии `/` и страниц тайтлов, а в двух из них — невыполненный шаблон.
-	@shells path /index.html /home.html /anime.html
+	# Заготовки страниц под своими именами не отдаём: это копии `/` и страниц тайтлов, а в трёх из них — невыполненный шаблон.
+	@shells path /index.html /home.html /anime.html /shelf.html
 	handle @shells {
 		respond 404
 	}

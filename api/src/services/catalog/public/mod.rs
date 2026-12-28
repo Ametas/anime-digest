@@ -15,6 +15,9 @@ pub mod pages;
 pub mod popular;
 pub mod schema;
 pub mod search;
+pub mod shelf;
+pub mod shelf_page;
+mod shelf_words;
 pub mod sitemap;
 pub mod sources;
 
@@ -156,6 +159,75 @@ pub async fn franchise_json(
         .await
 }
 
+/// Полки раздела (JSON `Shelves`). Выключенной манги нет.
+pub async fn shelves_json(state: &AppState, media: MediaType) -> Result<Arc<str>, ApiError> {
+    if !media.is_anime() && !manga_on(state) {
+        return Err(ApiError::NotFound("no such section".into()));
+    }
+    state
+        .public_cache
+        .get_or(format!("shelves:{}", media.as_str()), async {
+            json(
+                &shelf::shelves(&state.db, media, chrono::Utc::now())
+                    .await
+                    .map_err(ApiError::from)?,
+            )
+        })
+        .await
+}
+
+/// То же для своих страниц: через тот же кеш.
+async fn shelves(state: &AppState, media: MediaType) -> Result<shelf::Shelves, ApiError> {
+    serde_json::from_str(&shelves_json(state, media).await?)
+        .map_err(|e| ApiError::internal(anyhow::Error::from(e)))
+}
+
+/// Полка по адресу страницы (`anime/genre/fantasy`); незнакомого адреса — `NotFound`.
+async fn shelf_of(
+    state: &AppState,
+    address: &str,
+) -> Result<(shelf::Address, shelf::Shelves, shelf::CatalogShelf), ApiError> {
+    let missing = || ApiError::NotFound("no such shelf".into());
+    let address = shelf::Address::parse(address).ok_or_else(missing)?;
+    let known = shelves(state, address.media).await?;
+    let shelf = shelf::shelf(
+        &state.db,
+        state.providers.config(),
+        &address,
+        &known,
+        chrono::Utc::now(),
+    )
+    .await?
+    .ok_or_else(missing)?;
+    Ok((address, known, shelf))
+}
+
+/// Полка каталога (JSON `CatalogShelf`).
+pub async fn shelf_json(state: &AppState, address: &str) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(format!("shelf:{address}:{}", manga_on(state)), async {
+            json(&shelf_of(state, address).await?.2)
+        })
+        .await
+}
+
+/// HTML полки для оболочки сайта; нет такой — `None`.
+pub async fn shelf_html(state: &AppState, address: &str) -> Result<Option<Arc<str>>, ApiError> {
+    let made = state
+        .public_cache
+        .get_or(format!("page:shelf:{address}:{}", manga_on(state)), async {
+            let (address, known, shelf) = shelf_of(state, address).await?;
+            Ok(shelf_page::render(&address, &shelf, &known, origin(state)))
+        })
+        .await;
+    match made {
+        Ok(v) => Ok(Some(v)),
+        Err(ApiError::NotFound(_)) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
 /// Основной адрес сайта (`SITE_PUBLIC_URL`); не задан — пустая строка, и страницы обходятся путями.
 fn origin(state: &AppState) -> &str {
     state.config.web.site_url.as_deref().unwrap_or_default()
@@ -165,9 +237,19 @@ fn origin(state: &AppState) -> &str {
 pub async fn home_html(state: &AppState) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
-        .get_or("page:home".into(), async {
+        .get_or(format!("page:home:{}", manga_on(state)), async {
             let popular = popular::list(&state.db, state.providers.config()).await?;
-            Ok(page::home(origin(state), &popular.items))
+            let anime = shelves(state, MediaType::Anime).await?;
+            let manga = match manga_on(state) {
+                true => Some(shelves(state, MediaType::Manga).await?),
+                false => None,
+            };
+            Ok(page::home(
+                origin(state),
+                &popular.items,
+                &anime,
+                manga.as_ref(),
+            ))
         })
         .await
 }
@@ -197,6 +279,7 @@ pub async fn page_html(
                     &card,
                     franchise.as_ref(),
                     &similar,
+                    &shelves(state, media).await?,
                     origin(state),
                     chrono::Utc::now(),
                 ))
@@ -219,7 +302,16 @@ pub async fn sitemap_xml(state: &AppState, requested: &str) -> Result<Arc<str>, 
     state
         .public_cache
         .get_or(format!("sitemap:{origin}:{}", manga_on(state)), async {
-            Ok(sitemap::render(&state.db, origin, manga_on(state)).await?)
+            let manga = manga_on(state);
+            let mut shelves = vec![(
+                MediaType::Anime,
+                self::shelves(state, MediaType::Anime).await?,
+            )];
+            if manga {
+                let known = self::shelves(state, MediaType::Manga).await?;
+                shelves.push((MediaType::Manga, known));
+            }
+            Ok(sitemap::render(&state.db, origin, &shelves, manga).await?)
         })
         .await
 }

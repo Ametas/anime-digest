@@ -9,7 +9,9 @@ use super::{
     adaptation::{self, AnimeSource},
     brief::MangaBrief,
     chapters::{self, LatestChapter},
-    personal, upcoming,
+    personal,
+    season::{Season, TitleSeason},
+    upcoming,
 };
 use crate::{
     error::ApiError,
@@ -44,6 +46,9 @@ pub struct TitleDetails {
     /// Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
     pub age_rating: Option<String>,
     pub aired_on: Option<NaiveDate>,
+    /// Сезон премьеры; у манги и без точной даты поля нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub season: Option<TitleSeason>,
     /// Когда выйдет следующая серия (только у идущих).
     pub next_episode_at: Option<DateTime<Utc>>,
     /// Расписание выходов вперёд: ближайшая серия точная (дата Shikimori), следующие — прогноз по неделе (`estimated`). Пусто, если даты нет.
@@ -231,6 +236,11 @@ pub async fn card(
             poster_url: r.poster_url,
             description: r.description,
             age_rating: r.age_rating,
+            season: r
+                .aired_on
+                .filter(|_| manga.is_none())
+                .and_then(Season::of)
+                .map(Into::into),
             aired_on: r.aired_on,
             next_episode_at: r.next_episode_at,
             upcoming: Vec::new(),

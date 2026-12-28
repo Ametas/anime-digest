@@ -1,0 +1,121 @@
+//! HTML полки каталога для поисковиков (`shelf`): заголовок, вступление и список со ссылками. Части те же, что у страницы тайтла (`page`).
+
+use std::fmt::Write;
+
+use anime_core::text::plural;
+
+use super::{
+    facts::full_date,
+    page::{PAGE_SPLIT, esc, kind_word, link_list, path as title_path, social},
+    schema,
+    shelf::{Address, CatalogShelf, ShelfKind, ShelfTitle, Shelves, path},
+};
+use crate::services::{catalog::excerpt, providers::MediaType};
+
+const META_CHARS: usize = 160;
+
+/// «Каталог аниме» и «Каталог манги» — вершина обоих разделов.
+pub fn root_name(media: MediaType) -> &'static str {
+    if media.is_anime() {
+        "Аниме"
+    } else {
+        "Манга"
+    }
+}
+
+/// «аниме-сериал, 12 серий, премьера: 7 января 2027, оценка 8.1. Фэнтези, Экшен».
+fn about(item: &ShelfTitle, season: bool) -> String {
+    let t = &item.title;
+    let mut facts = vec![kind_word(t.kind.as_deref()).to_owned()];
+    if let Some(n) = t.episodes_total.filter(|n| *n > 1) {
+        facts.push(format!(
+            "{n} {}",
+            plural(n.into(), "серия", "серии", "серий")
+        ));
+    }
+    match (item.aired_on.filter(|_| season), t.year) {
+        (Some(day), _) => facts.push(format!("премьера: {}", full_date(day))),
+        (None, Some(year)) => facts.push(format!("{year} год")),
+        _ => {}
+    }
+    if let Some(s) = t.score.filter(|s| *s > 0.0) {
+        facts.push(format!("оценка {s:.1}"));
+    }
+    let mut text = facts.join(", ");
+    if !item.genres.is_empty() {
+        let _ = write!(text, ". {}", item.genres.join(", "));
+    }
+    text
+}
+
+fn body(address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
+    let media = address.media;
+    let mut b = String::from("<article data-prerender>");
+    if shelf.kind.is_some() {
+        let _ = write!(
+            b,
+            r#"<p><a href="/{}">{}</a></p>"#,
+            media.as_str(),
+            root_name(media)
+        );
+    }
+    let _ = write!(
+        b,
+        "<h1>{}</h1><p>{}</p><ol>",
+        esc(&shelf.title),
+        esc(&shelf.intro)
+    );
+    let season = shelf.kind == Some(ShelfKind::Season);
+    for item in &shelf.items {
+        let t = &item.title;
+        let _ = write!(
+            b,
+            r#"<li><a href="{}">{}</a> — {}</li>"#,
+            esc(&title_path(media, t.id, &t.slug)),
+            esc(&t.name),
+            esc(&about(item, season))
+        );
+    }
+    b.push_str("</ol>");
+    let list = |kind| {
+        let refs = match kind {
+            ShelfKind::Genre => &known.genres,
+            ShelfKind::Season => &known.seasons,
+        };
+        refs.iter()
+            .map(move |s| (path(media, kind, &s.slug), s.name.clone()))
+    };
+    link_list(&mut b, "Сезоны", list(ShelfKind::Season));
+    link_list(&mut b, "Жанры и темы", list(ShelfKind::Genre));
+    b.push_str("<p>Данные каталога: Shikimori</p></article>");
+    b
+}
+
+pub fn render(address: &Address, shelf: &CatalogShelf, known: &Shelves, origin: &str) -> String {
+    let description = excerpt::cut(&shelf.intro, META_CHARS);
+    let mut head = social(
+        &shelf.title,
+        &description,
+        &format!("{origin}{}", address.path()),
+        "website",
+    );
+    if !origin.is_empty() {
+        let _ = write!(
+            head,
+            r#"<meta property="og:image" content="{}/og.jpg">"#,
+            esc(origin)
+        );
+    }
+    let mut crumbs = vec![(
+        root_name(address.media).to_owned(),
+        format!("/{}", address.media.as_str()),
+    )];
+    if shelf.kind.is_some() {
+        crumbs.push((shelf.name.clone(), address.path()));
+    }
+    format!(
+        "{head}{PAGE_SPLIT}{}{PAGE_SPLIT}{}",
+        body(address, shelf, known),
+        schema::breadcrumbs(origin, &crumbs)
+    )
+}

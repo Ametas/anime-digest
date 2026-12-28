@@ -7910,6 +7910,29 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/public/pages/shelf:
+    get:
+      tags:
+      - public
+      summary: 'HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.'
+      operationId: get_public_shelf_page
+      parameters:
+      - name: address
+        in: query
+        description: 'Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.'
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: HTML-фрагмент или пустая строка
+          content:
+            text/html: {}
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/public/pages/{media}/{id}:
     get:
       tags:
@@ -7960,6 +7983,64 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/PlanInfo'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/shelf:
+    get:
+      tags:
+      - public
+      summary: 'Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.'
+      operationId: get_public_shelf
+      parameters:
+      - name: address
+        in: query
+        description: 'Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.'
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogShelf'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/shelves:
+    get:
+      tags:
+      - public
+      summary: 'Полки раздела каталога без входа: сезоны и жанры со своими страницами.'
+      operationId: get_public_shelves
+      parameters:
+      - name: media
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/MediaType'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelves'
+        '404':
+          description: Манга выключена
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '429':
           content:
             application/problem+json:
@@ -9760,6 +9841,40 @@ components:
             Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
         user_lists:
           type: boolean
+    CatalogShelf:
+      type: object
+      description: Полка каталога; у страницы раздела нет ни `kind`, ни `slug`.
+      required:
+      - name
+      - title
+      - intro
+      - total
+      - items
+      properties:
+        intro:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShelfTitle'
+        kind:
+          oneOf:
+          - $ref: '#/components/schemas/ShelfKind'
+          - type: 'null'
+        name:
+          type: string
+          description: «Фэнтези», «Зима 2027», «Каталог».
+        slug:
+          type:
+          - string
+          - 'null'
+        title:
+          type: string
+          description: Заголовок страницы.
+        total:
+          type: integer
+          format: int64
+          description: Сколько тайтлов каталога подходит; показаны могут быть не все.
     ChannelFeed:
       type: object
       required:
@@ -16146,6 +16261,68 @@ components:
           - string
           - 'null'
           format: date-time
+    ShelfKind:
+      type: string
+      enum:
+      - genre
+      - season
+    ShelfRef:
+      type: object
+      description: Ссылка на полку.
+      required:
+      - slug
+      - name
+      - titles
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+        titles:
+          type: integer
+          format: int64
+          description: Сколько тайтлов каталога под ней.
+    ShelfTitle:
+      type: object
+      required:
+      - title
+      - genres
+      properties:
+        aired_on:
+          type:
+          - string
+          - 'null'
+          format: date
+        genres:
+          type: array
+          items:
+            type: string
+          description: До трёх жанров.
+        title:
+          $ref: '#/components/schemas/TitleBrief'
+    Shelves:
+      type: object
+      description: Все полки раздела.
+      required:
+      - seasons
+      - genres
+      - fresh
+      properties:
+        fresh:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShelfRef'
+          description: Сезон, который идёт сейчас, и следующий, если премьеры уже известны.
+        genres:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShelfRef'
+          description: Большие первыми.
+        seasons:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShelfRef'
+          description: Новые первыми; у манги сезонов нет.
     Silence:
       type: string
       description: Почему нет ответа модели.
@@ -17913,6 +18090,11 @@ components:
           - number
           - 'null'
           format: double
+        season:
+          oneOf:
+          - $ref: '#/components/schemas/TitleSeason'
+            description: Сезон премьеры; у манги и без точной даты поля нет.
+          - type: 'null'
         slug:
           type: string
           description: Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
@@ -18028,6 +18210,17 @@ components:
           description: 'Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`.'
         with_dub:
           type: boolean
+    TitleSeason:
+      type: object
+      description: 'Сезон премьеры в карточке: слово адреса `/anime/season/{slug}` и название.'
+      required:
+      - slug
+      - name
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
     TitleSource:
       type: object
       description: Источник, давший данные тайтла.

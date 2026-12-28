@@ -10,7 +10,7 @@ use super::super::card::{TitleCard, TitleDetails};
 const ENOUGH_CHARS: usize = 200;
 
 /// «31 декабря 2026»; первое января источники ставят, когда знают только год, — тогда «2026 год».
-fn full_date(day: NaiveDate) -> String {
+pub(super) fn full_date(day: NaiveDate) -> String {
     if day.ordinal() == 1 {
         format!("{} год", day.year())
     } else {

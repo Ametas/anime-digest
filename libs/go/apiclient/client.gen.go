@@ -791,6 +791,24 @@ func (e SearchStatus) Valid() bool {
 	}
 }
 
+// Defines values for ShelfKind.
+const (
+	Genre  ShelfKind = "genre"
+	Season ShelfKind = "season"
+)
+
+// Valid indicates whether the value is a known member of the ShelfKind enum.
+func (e ShelfKind) Valid() bool {
+	switch e {
+	case Genre:
+		return true
+	case Season:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Silence.
 const (
 	SilenceExhausted Silence = "exhausted"
@@ -2023,6 +2041,23 @@ type Capabilities struct {
 	// Для такого источника слой каталога сначала находит японское название через другой источник (перекрёстный поиск).
 	SearchJapaneseOnly bool `json:"search_japanese_only"`
 	UserLists          bool `json:"user_lists"`
+}
+
+// CatalogShelf Полка каталога; у страницы раздела нет ни `kind`, ни `slug`.
+type CatalogShelf struct {
+	Intro string       `json:"intro"`
+	Items []ShelfTitle `json:"items"`
+	Kind  *ShelfKind   `json:"kind"`
+
+	// Name «Фэнтези», «Зима 2027», «Каталог».
+	Name string  `json:"name"`
+	Slug *string `json:"slug"`
+
+	// Title Заголовок страницы.
+	Title string `json:"title"`
+
+	// Total Сколько тайтлов каталога подходит; показаны могут быть не все.
+	Total int64 `json:"total"`
 }
 
 // ChannelFeed defines model for ChannelFeed.
@@ -5317,6 +5352,41 @@ type ShelfItem struct {
 	UnlockedAt *time.Time `json:"unlocked_at"`
 }
 
+// ShelfKind defines model for ShelfKind.
+type ShelfKind string
+
+// ShelfRef Ссылка на полку.
+type ShelfRef struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
+
+	// Titles Сколько тайтлов каталога под ней.
+	Titles int64 `json:"titles"`
+}
+
+// ShelfTitle defines model for ShelfTitle.
+type ShelfTitle struct {
+	AiredOn *openapi_types.Date `json:"aired_on"`
+
+	// Genres До трёх жанров.
+	Genres []string `json:"genres"`
+
+	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
+	Title TitleBrief `json:"title"`
+}
+
+// Shelves Все полки раздела.
+type Shelves struct {
+	// Fresh Сезон, который идёт сейчас, и следующий, если премьеры уже известны.
+	Fresh []ShelfRef `json:"fresh"`
+
+	// Genres Большие первыми.
+	Genres []ShelfRef `json:"genres"`
+
+	// Seasons Новые первыми; у манги сезонов нет.
+	Seasons []ShelfRef `json:"seasons"`
+}
+
 // Silence Почему нет ответа модели.
 type Silence string
 
@@ -6163,10 +6233,11 @@ type TitleDetails struct {
 	NameOrig string      `json:"name_orig"`
 
 	// NextEpisodeAt Когда выйдет следующая серия (только у идущих).
-	NextEpisodeAt *time.Time `json:"next_episode_at"`
-	PosterUrl     *string    `json:"poster_url"`
-	ReleaseStatus string     `json:"release_status"`
-	Score         *float64   `json:"score"`
+	NextEpisodeAt *time.Time   `json:"next_episode_at"`
+	PosterUrl     *string      `json:"poster_url"`
+	ReleaseStatus string       `json:"release_status"`
+	Score         *float64     `json:"score"`
+	Season        *TitleSeason `json:"season"`
 
 	// Slug Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
 	Slug string `json:"slug"`
@@ -6234,6 +6305,12 @@ type TitleNotify struct {
 	// UnavailableReason Почему нельзя: `finished` (тайтл завершён), `no_chapters` (манга: официальных глав на английском не знаем, уведомлять было бы не о чем) или `not_found`.
 	UnavailableReason *string `json:"unavailable_reason"`
 	WithDub           bool    `json:"with_dub"`
+}
+
+// TitleSeason Сезон премьеры в карточке: слово адреса `/anime/season/{slug}` и название.
+type TitleSeason struct {
+	Name string `json:"name"`
+	Slug string `json:"slug"`
 }
 
 // TitleSource Источник, давший данные тайтла.
@@ -7263,8 +7340,25 @@ type GetPublicFranchiseParams struct {
 	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
 }
 
+// GetPublicShelfPageParams defines parameters for GetPublicShelfPage.
+type GetPublicShelfPageParams struct {
+	// Address Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.
+	Address string `form:"address" json:"address"`
+}
+
 // GetPublicTitlePageParamsMedia defines parameters for GetPublicTitlePage.
 type GetPublicTitlePageParamsMedia string
+
+// GetPublicShelfParams defines parameters for GetPublicShelf.
+type GetPublicShelfParams struct {
+	// Address Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.
+	Address string `form:"address" json:"address"`
+}
+
+// GetPublicShelvesParams defines parameters for GetPublicShelves.
+type GetPublicShelvesParams struct {
+	Media MediaType `form:"media" json:"media"`
+}
 
 // SearchPublicTitlesParams defines parameters for SearchPublicTitles.
 type SearchPublicTitlesParams struct {
@@ -9734,6 +9828,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
 	GetPublicHomePage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPublicShelfPage HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+	//
+	// Corresponds with GET /v1/public/pages/shelf (the `GetPublicShelfPage` operationId).
+	GetPublicShelfPage(ctx context.Context, params *GetPublicShelfPageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
@@ -9744,6 +9843,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicShelf Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
+	//
+	// Corresponds with GET /v1/public/shelf (the `GetPublicShelf` operationId).
+	GetPublicShelf(ctx context.Context, params *GetPublicShelfParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicShelves Полки раздела каталога без входа: сезоны и жанры со своими страницами.
+	//
+	// Corresponds with GET /v1/public/shelves (the `GetPublicShelves` operationId).
+	GetPublicShelves(ctx context.Context, params *GetPublicShelvesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
 	//
@@ -15121,6 +15230,21 @@ func (c *Client) GetPublicHomePage(ctx context.Context, reqEditors ...RequestEdi
 	return c.Client.Do(req)
 }
 
+// GetPublicShelfPage HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+//
+// Corresponds with GET /v1/public/pages/shelf (the `GetPublicShelfPage` operationId).
+func (c *Client) GetPublicShelfPage(ctx context.Context, params *GetPublicShelfPageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicShelfPageRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
@@ -15142,6 +15266,36 @@ func (c *Client) GetPublicTitlePage(ctx context.Context, media GetPublicTitlePag
 // Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicPlansRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicShelf Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
+//
+// Corresponds with GET /v1/public/shelf (the `GetPublicShelf` operationId).
+func (c *Client) GetPublicShelf(ctx context.Context, params *GetPublicShelfParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicShelfRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicShelves Полки раздела каталога без входа: сезоны и жанры со своими страницами.
+//
+// Corresponds with GET /v1/public/shelves (the `GetPublicShelves` operationId).
+func (c *Client) GetPublicShelves(ctx context.Context, params *GetPublicShelvesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicShelvesRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -26323,6 +26477,56 @@ func NewGetPublicHomePageRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetPublicShelfPageRequest constructs an http.Request for the GetPublicShelfPage method
+func NewGetPublicShelfPageRequest(server string, params *GetPublicShelfPageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/pages/shelf"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "address", params.Address, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicTitlePageRequest constructs an http.Request for the GetPublicTitlePage method
 func NewGetPublicTitlePageRequest(server string, media GetPublicTitlePageParamsMedia, id int64) (*http.Request, error) {
 	var err error
@@ -26381,6 +26585,106 @@ func NewGetPublicPlansRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicShelfRequest constructs an http.Request for the GetPublicShelf method
+func NewGetPublicShelfRequest(server string, params *GetPublicShelfParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/shelf"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "address", params.Address, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicShelvesRequest constructs an http.Request for the GetPublicShelves method
+func NewGetPublicShelvesRequest(server string, params *GetPublicShelvesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/shelves"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -29545,6 +29849,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
 	GetPublicHomePageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error)
 
+	// GetPublicShelfPageWithResponse HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/pages/shelf (the `GetPublicShelfPage` operationId).
+	GetPublicShelfPageWithResponse(ctx context.Context, params *GetPublicShelfPageParams, reqEditors ...RequestEditorFn) (*GetPublicShelfPageResponse, error)
+
 	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
@@ -29559,6 +29870,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error)
+
+	// GetPublicShelfWithResponse Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/shelf (the `GetPublicShelf` operationId).
+	GetPublicShelfWithResponse(ctx context.Context, params *GetPublicShelfParams, reqEditors ...RequestEditorFn) (*GetPublicShelfResponse, error)
+
+	// GetPublicShelvesWithResponse Полки раздела каталога без входа: сезоны и жанры со своими страницами.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/shelves (the `GetPublicShelves` operationId).
+	GetPublicShelvesWithResponse(ctx context.Context, params *GetPublicShelvesParams, reqEditors ...RequestEditorFn) (*GetPublicShelvesResponse, error)
 
 	// GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
 	//
@@ -42443,6 +42768,47 @@ func (r GetPublicHomePageResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicShelfPageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicShelfPageResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicShelfPageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicShelfPageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicShelfPageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicShelfPageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicTitlePageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42526,6 +42892,116 @@ func (r GetPublicPlansResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPublicPlansResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicShelfResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CatalogShelf
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicShelfResponse) GetJSON200() *CatalogShelf {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicShelfResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicShelfResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicShelfResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicShelfResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicShelfResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicShelfResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicShelvesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Shelves
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicShelvesResponse) GetJSON200() *Shelves {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicShelvesResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicShelvesResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicShelvesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicShelvesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicShelvesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicShelvesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -47874,6 +48350,19 @@ func (c *ClientWithResponses) GetPublicHomePageWithResponse(ctx context.Context,
 	return ParseGetPublicHomePageResponse(rsp)
 }
 
+// GetPublicShelfPageWithResponse HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/pages/shelf (the `GetPublicShelfPage` operationId).
+func (c *ClientWithResponses) GetPublicShelfPageWithResponse(ctx context.Context, params *GetPublicShelfPageParams, reqEditors ...RequestEditorFn) (*GetPublicShelfPageResponse, error) {
+	rsp, err := c.GetPublicShelfPage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicShelfPageResponse(rsp)
+}
+
 // GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
@@ -47899,6 +48388,32 @@ func (c *ClientWithResponses) GetPublicPlansWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseGetPublicPlansResponse(rsp)
+}
+
+// GetPublicShelfWithResponse Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/shelf (the `GetPublicShelf` operationId).
+func (c *ClientWithResponses) GetPublicShelfWithResponse(ctx context.Context, params *GetPublicShelfParams, reqEditors ...RequestEditorFn) (*GetPublicShelfResponse, error) {
+	rsp, err := c.GetPublicShelf(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicShelfResponse(rsp)
+}
+
+// GetPublicShelvesWithResponse Полки раздела каталога без входа: сезоны и жанры со своими страницами.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/shelves (the `GetPublicShelves` operationId).
+func (c *ClientWithResponses) GetPublicShelvesWithResponse(ctx context.Context, params *GetPublicShelvesParams, reqEditors ...RequestEditorFn) (*GetPublicShelvesResponse, error) {
+	rsp, err := c.GetPublicShelves(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicShelvesResponse(rsp)
 }
 
 // GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
@@ -57414,6 +57929,32 @@ func ParseGetPublicHomePageResponse(rsp *http.Response) (*GetPublicHomePageRespo
 	return response, nil
 }
 
+// ParseGetPublicShelfPageResponse parses an HTTP response from a GetPublicShelfPageWithResponse call
+func ParseGetPublicShelfPageResponse(rsp *http.Response) (*GetPublicShelfPageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicShelfPageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetPublicTitlePageResponse parses an HTTP response from a GetPublicTitlePageWithResponse call
 func ParseGetPublicTitlePageResponse(rsp *http.Response) (*GetPublicTitlePageResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -57460,6 +58001,86 @@ func ParseGetPublicPlansResponse(rsp *http.Response) (*GetPublicPlansResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicShelfResponse parses an HTTP response from a GetPublicShelfWithResponse call
+func ParseGetPublicShelfResponse(rsp *http.Response) (*GetPublicShelfResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicShelfResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CatalogShelf
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicShelvesResponse parses an HTTP response from a GetPublicShelvesWithResponse call
+func ParseGetPublicShelvesResponse(rsp *http.Response) (*GetPublicShelvesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicShelvesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Shelves
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

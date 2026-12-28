@@ -1,10 +1,15 @@
 import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Appear, SearchField, SkeletonCards, useDebounce } from '@anime-hub/ui';
+import { Appear, Button, SearchField, SkeletonCards, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
+import { Link } from 'react-router';
+import { catalogPath, ShelfLinks, useShelves } from '../catalog';
 import { CoverCard } from '../title';
 import { PUBLIC_SEARCH_MIN, usePopular, usePublicSearch } from './hooks';
 import styles from './Landing.module.css';
+
+/** Сколько жанров под популярными; остальные — на странице каталога. */
+const GENRES = 12;
 
 /** Каталог без входа: пока строка пустая — популярные тайтлы, с двух знаков — поиск по всему каталогу (с паузой ввода).
  *  Каждая карточка ведёт на публичную страницу тайтла. */
@@ -14,6 +19,7 @@ export function Popular() {
   const debounced = useDebounce(q);
   const searching = debounced.trim().length >= PUBLIC_SEARCH_MIN;
   const popular = usePopular();
+  const shelves = useShelves('anime');
   const found = usePublicSearch(debounced);
   const list = searching ? found : popular;
   const busy = found.error instanceof ApiError && found.error.status === 429;
@@ -36,6 +42,13 @@ export function Popular() {
         </ul>
       ) : (
         <p className={styles.muted}>{t('landing.catalog.empty', { q: debounced.trim() })}</p>
+      )}
+      {!searching && shelves.data && (
+        <div className={styles.shelves}>
+          <ShelfLinks media="anime" kind="season" items={shelves.data.fresh} limit={2} label={t('catalog.seasons')} />
+          <ShelfLinks media="anime" kind="genre" items={shelves.data.genres.slice(0, GENRES)} limit={GENRES} label={t('catalog.genres')} />
+          <Button asChild><Link to={catalogPath('anime')}>{t('landing.catalog.all')}</Link></Button>
+        </div>
       )}
     </section>
   );

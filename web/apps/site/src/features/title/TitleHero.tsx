@@ -3,6 +3,7 @@ import type { components } from '@anime-hub/api/site';
 import { Button, SkeletonGroup } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import { EntryPanel, FactTiles, TitleCover, useEntry, useEntryPreview, useOpenTitle } from '../diary';
+import { catalogPath } from '../catalog/paths';
 import { useAddToDiary } from '../search';
 import { mediaOf, withMedia } from '../media';
 import { LOGIN_PAGE } from '../session';
@@ -51,7 +52,11 @@ export function TitleHero({ card, guest }: { card: Card; guest: boolean }) {
     <header className={styles.hero}>
       <nav aria-label={t('titlePage.crumbs')}>
         <ol className={styles.crumbs}>
-          <li><Link to={withMedia('/search', mediaOf(title))}>{t('nav.search')}</Link></li>
+          <li>
+            {guest
+              ? <Link to={catalogPath(mediaOf(title))}>{t(`catalog.root.${mediaOf(title)}`)}</Link>
+              : <Link to={withMedia('/search', mediaOf(title))}>{t('nav.search')}</Link>}
+          </li>
           {title.franchise_id != null && !guest && (
             <li><Button variant="link" size="sm" onClick={() => openFranchise(title.franchise_id!)}>{t('titlePage.franchiseCrumb')}</Button></li>
           )}
