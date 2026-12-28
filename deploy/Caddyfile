@@ -76,6 +76,8 @@
 	# API для браузера. `handle_path` отрезает `/api`: до api доходит `/v1/...`.
 	# Разрешён только перечисленный: платежи, модерация, служебные маршруты ботов и dev-вход сюда не попадают.
 	handle_path /api/* {
+		# ответы API в выдаче не нужны, но читать их роботам можно (см. robots.txt)
+		header X-Robots-Tag "noindex"
 		# Вход через Telegram, выход, состояние админского доступа и открытие админской сессии (passkey) — для обычной сессии сайта.
 		# `/v1/auth/admin/logout` — выход из админской сессии; `/v1/auth/admin/verify` (проверка шлюза) наружу не выставляем.
 		@public path /v1/me /v1/me/* /v1/catalog/* /v1/public/* /v1/achievements/art/* /v1/plans /v1/bots /v1/site/appearance /v1/site/popular /v1/site/random /v1/site/channel /v1/site/channel/* /v1/auth/telegram/config /v1/auth/telegram/login /v1/auth/telegram/miniapp /v1/auth/logout /v1/auth/logout-all /v1/auth/access/status /v1/auth/access/session /v1/auth/access/passkey/options /v1/auth/access/passkey/verify /v1/auth/admin/logout
@@ -118,8 +120,9 @@
 		respond 404
 	}
 
-	# Поисковикам и ИИ-ботам при включённой индексации открыто всё, кроме API и админки: экраны за входом закрывает не robots.txt, а заголовок
-	# `X-Robots-Tag: noindex` ниже (закрытый в robots.txt адрес попал бы в выдачу пустой строкой). Публичные ручки нужны роботам, которые запускают скрипты.
+	# Поисковикам и ИИ-ботам при включённой индексации открыто всё, кроме админки: экраны за входом закрывает не robots.txt, а заголовок
+	# `X-Robots-Tag: noindex` ниже (закрытый в robots.txt адрес попал бы в выдачу пустой строкой). API здесь закрывать нельзя, даже личные ручки: Google
+	# запускает скрипты, сайт первым делом спрашивает `/api/v1/me`, и без ответа 401 вместо страницы гостя робот видел «Не удалось загрузить профиль».
 	# Карта сайта — от API.
 	# `no-cache`: без явного заголовка Cloudflare хранит robots.txt четыре часа, и после включения индексации поисковики ещё видели прежний полный запрет.
 	handle /robots.txt {
@@ -131,8 +134,6 @@
 			TXT 200
 		respond <<TXT
 			User-agent: *
-			Allow: /api/v1/public/
-			Disallow: /api/
 			Disallow: /admin
 
 			Sitemap: https://{host}/sitemap.xml

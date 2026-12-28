@@ -49,6 +49,13 @@ test('каждый экран сайта есть в списке прокси: 
   assert.deepEqual(routes.filter((r) => !open(sample(r))), [], 'добавьте экран в `@app path` в deploy/Caddyfile');
 });
 
+test('robots.txt не закрывает адреса, которые спрашивает сайт: иначе Google видит ошибку вместо страницы', () => {
+  const rules = [...caddyfile.matchAll(/^\t+Disallow: (\/\S+)$/gm)].map((m) => m[1]);
+  assert.deepEqual(rules, ['/admin']);
+  const blocked = [...calls().keys()].filter((path) => rules.some((rule) => `/api${path}`.startsWith(rule)));
+  assert.deepEqual(blocked, []);
+});
+
 test('robots.txt не хранится в CDN: иначе после включения индексации поисковики ещё часами видят запрет', () => {
   assert.match(caddyfile.match(/\n\thandle \/robots\.txt \{([\s\S]*?)\n\t\}/)?.[1] ?? '', /header Cache-Control "no-cache"/);
 });
