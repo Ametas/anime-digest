@@ -25,7 +25,8 @@ export function GuestNav() {
   });
   const items = [
     section('anime'),
-    ...(manga.isSuccess ? [section('manga')] : []),
+    // пока ответа нет, показываем: иначе после каждой перезагрузки меню раздвигалось бы на глазах
+    ...(manga.isError ? [] : [section('manga')]),
     { to: WEEK_PATH, label: t('guest.nav.week'), prepare: () => { preloadPage('/anime/schedule'); preload(async () => client.prefetchQuery((await import('../features/schedule')).openWeekQuery())); } },
   ];
   return (

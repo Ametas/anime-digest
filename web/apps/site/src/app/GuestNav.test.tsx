@@ -30,8 +30,9 @@ it('меню гостя: аниме, манга и расписание; отк�
 
 it('выключенной манги в меню нет', async () => {
   const nav = await show(false);
-  await new Promise((r) => setTimeout(r, 20));
-  expect(nav.getAllByRole('link').map((x) => x.textContent)).toEqual(['Аниме', 'Расписание']);
+  // пока неизвестно — на месте, чтобы меню не раздвигалось
+  expect(nav.getAllByRole('link').map((x) => x.textContent)).toEqual(['Аниме', 'Манга', 'Расписание']);
+  await vi.waitFor(() => expect(nav.getAllByRole('link').map((x) => x.textContent)).toEqual(['Аниме', 'Расписание']));
 });
 
 it('данные раздела грузятся уже при наведении на ссылку', async () => {

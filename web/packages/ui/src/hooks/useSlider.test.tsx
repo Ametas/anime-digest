@@ -1,6 +1,6 @@
 import { render } from '@testing-library/react';
 import { useRef } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { useSlider } from './useSlider';
 
 function Probe({ active }: { active: string }) {
@@ -43,5 +43,20 @@ describe('useSlider', () => {
     expect(getByTestId('root').style.getPropertyValue('--sl-o')).toBe('1');
     rerender(<Hidden fallback={false} />);
     expect(getByTestId('root').style.getPropertyValue('--sl-o')).toBe('0');
+  });
+
+  it('кнопка появилась в ряду позже: индикатор пересчитывается, хотя ни размер ряда, ни `key` не изменились', async () => {
+    const Late = ({ late }: { late: boolean }) => {
+      const ref = useRef<HTMLDivElement>(null);
+      useSlider(ref, '[data-on]', null);
+      return <div ref={ref} data-testid="root"><button>a</button>{late && <button data-on="">б</button>}</div>;
+    };
+    const { getByTestId, rerender } = render(<Late late={false} />);
+    const shown = () => getByTestId('root').style.getPropertyValue('--sl-o');
+    expect(shown()).toBe('0');
+    rerender(<Late late />);
+    await vi.waitFor(() => expect(shown()).toBe('1'));
+    rerender(<Late late={false} />);
+    await vi.waitFor(() => expect(shown()).toBe('0'));
   });
 });
