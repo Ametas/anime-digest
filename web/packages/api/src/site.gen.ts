@@ -5464,6 +5464,8 @@ export interface components {
              */
             chosen_source?: string | null;
             description?: string | null;
+            /** @description Чей текст описания («MAL Rewrite»), если источник его назвал: показываем подписью. */
+            description_credit?: string | null;
             /**
              * Format: int32
              * @description Длительность серии, минут.

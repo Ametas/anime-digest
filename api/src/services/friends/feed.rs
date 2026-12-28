@@ -15,7 +15,10 @@ use super::{
 };
 use crate::{
     error::ApiError,
-    services::{catalog::brief::TitleBriefRow, diary::cursor::Cursor},
+    services::{
+        catalog::{brief::TitleBriefRow, language},
+        diary::cursor::Cursor,
+    },
 };
 
 /// Обложек на карточке друга.
@@ -131,6 +134,8 @@ async fn last_active(db: &PgPool, owners: &[i64]) -> Result<HashMap<i64, DateTim
 pub async fn now(db: &PgPool, viewer: i64) -> Result<FriendsNow, ApiError> {
     let friends = access::open_friends(db, viewer).await?;
     let mut covers = watching(db, &owners(&friends, |f| f.show_watching)).await?;
+    let titles = covers.values_mut().flatten().map(|w| &mut w.title);
+    language::briefs_for(db, viewer, titles.collect()).await?;
     let active = last_active(db, &owners(&friends, OpenFriend::activity_open)).await?;
     Ok(FriendsNow {
         items: friends
@@ -188,7 +193,7 @@ pub async fn feed(
         .filter(|_| more)
         .map(|r| Cursor::at(r.event.created_at, r.event.id).encode());
     let by_id: HashMap<i64, &OpenFriend> = friends.iter().map(|f| (f.other, f)).collect();
-    Ok(FriendsFeed {
+    let mut feed = FriendsFeed {
         items: rows
             .into_iter()
             .filter_map(|r| {
@@ -202,5 +207,8 @@ pub async fn feed(
             })
             .collect(),
         next_cursor,
-    })
+    };
+    let titles = feed.items.iter_mut().map(|i| &mut i.event.title);
+    language::briefs_for(db, viewer, titles.collect()).await?;
+    Ok(feed)
 }

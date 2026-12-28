@@ -14,7 +14,10 @@ use crate::services::providers::MediaType;
 use crate::{
     error::ApiError,
     services::{
-        catalog::brief::{TitleBrief, TitleBriefRow},
+        catalog::{
+            brief::{TitleBrief, TitleBriefRow},
+            language,
+        },
         diary::{
             Status,
             cursor::Cursor,
@@ -240,7 +243,7 @@ pub async fn diary(
         None
     };
     let show_ratings = r.level >= Level::Ratings;
-    Ok(FriendDiary {
+    let mut diary = FriendDiary {
         access: r.level,
         next_cursor,
         counts: entries::status_counts(db, r.other, media).await?,
@@ -256,7 +259,14 @@ pub async fn diary(
                 updated_at: e.updated_at,
             })
             .collect(),
-    })
+    };
+    language::briefs_for(
+        db,
+        viewer,
+        diary.items.iter_mut().map(|i| &mut i.title).collect(),
+    )
+    .await?;
+    Ok(diary)
 }
 
 #[derive(FromRow)]
@@ -314,7 +324,8 @@ pub async fn history(
             next_cursor: None,
         });
     }
-    let (items, next_cursor) = events_page(db, r.other, media, cur, limit).await?;
+    let (mut items, next_cursor) = events_page(db, r.other, media, cur, limit).await?;
+    language::briefs_for(db, viewer, items.iter_mut().map(|i| &mut i.title).collect()).await?;
     Ok(FriendHistory {
         access: r.level,
         items,

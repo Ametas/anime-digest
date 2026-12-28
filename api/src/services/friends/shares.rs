@@ -11,7 +11,10 @@ use super::{FEATURE_SHARES, access, emit};
 use crate::{
     error::ApiError,
     services::{
-        catalog::brief::{TitleBrief, TitleBriefRow},
+        catalog::{
+            brief::{TitleBrief, TitleBriefRow},
+            language,
+        },
         diary::{
             Status,
             entries::{self, CreateEntry},
@@ -181,7 +184,7 @@ pub async fn incoming(db: &PgPool, user_id: i64) -> Result<Vec<IncomingShare>, A
     .bind(user_id)
     .fetch_all(db)
     .await?;
-    Ok(rows
+    let mut list: Vec<IncomingShare> = rows
         .into_iter()
         .map(|r| IncomingShare {
             id: r.id,
@@ -189,7 +192,9 @@ pub async fn incoming(db: &PgPool, user_id: i64) -> Result<Vec<IncomingShare>, A
             created_at: r.created_at,
             title: r.title.into(),
         })
-        .collect())
+        .collect();
+    language::briefs_for(db, user_id, list.iter_mut().map(|i| &mut i.title).collect()).await?;
+    Ok(list)
 }
 
 #[derive(FromRow)]

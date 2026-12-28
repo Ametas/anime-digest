@@ -16,7 +16,10 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::{
-    catalog::brief::{TitleBrief, TitleBriefRow},
+    catalog::{
+        brief::{TitleBrief, TitleBriefRow},
+        language,
+    },
     catalog::{chapters, visibility},
     diary::dub,
     entitlements,
@@ -431,7 +434,7 @@ pub async fn list(
     .await?;
     let f = entitlements::feature(db, user_id, FEATURE_SUBSCRIPTIONS).await?;
     let used = rows.iter().filter(|r| r.state == "active").count() as i64;
-    Ok(Subscriptions {
+    let mut list = Subscriptions {
         items: rows
             .into_iter()
             .map(|r| Subscription {
@@ -444,7 +447,14 @@ pub async fn list(
         limit: f.as_ref().and_then(|f| f.limit),
         used: f.as_ref().and_then(|f| f.used).unwrap_or(used),
         remaining: f.and_then(|f| f.remaining),
-    })
+    };
+    language::briefs_for(
+        db,
+        user_id,
+        list.items.iter_mut().map(|i| &mut i.title).collect(),
+    )
+    .await?;
+    Ok(list)
 }
 
 /// Реакция на уведомление. `open` — человек открыл дневник; `unsubscribe` — отписался (подписка снимается). Идемпотентно.

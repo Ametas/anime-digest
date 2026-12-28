@@ -6,7 +6,10 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::{Status, entries::Sort};
-use crate::{error::ApiError, services::providers::MediaType};
+use crate::{
+    error::ApiError,
+    services::{catalog::language, providers::MediaType},
+};
 
 /// Сколько жанров показывать в фасетах (самые частые).
 const FACET_GENRES: i64 = 12;
@@ -170,6 +173,8 @@ pub async fn facets(
             genres.push((sel, name, 0));
         }
     }
+    let lang = language::of_user(db, user_id).await?;
+    language::genres(db, &lang, genres.iter_mut().map(|g| &mut g.1).collect()).await?;
     Ok(DiaryFacets {
         genres: genres
             .into_iter()

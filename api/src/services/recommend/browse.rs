@@ -21,7 +21,7 @@ use crate::{
     services::{
         catalog::{
             brief::{TitleBrief, TitleBriefRow},
-            personal,
+            language, personal,
         },
         providers::ProvidersConfig,
     },
@@ -224,7 +224,38 @@ async fn page_items(
         }
     }
     personal::decorate_briefs(db, cfg, user_id, briefs).await?;
+    translate(db, user_id, &mut items).await?;
     Ok((items, visible))
+}
+
+/// Всё, что подбор собрал по-русски, на языке человека: сюжет, жанры и названия в объяснениях.
+async fn translate(
+    db: &PgPool,
+    user_id: i64,
+    items: &mut [Recommendation],
+) -> Result<(), sqlx::Error> {
+    let lang = language::of_user(db, user_id).await?;
+    if lang == language::RUSSIAN {
+        return Ok(());
+    }
+    let ids: Vec<i64> = items.iter().map(|i| i.title.id).collect();
+    let texts = language::texts(db, &lang, &ids).await?;
+    let (mut genres, mut names) = (Vec::new(), Vec::new());
+    for i in items {
+        i.synopsis = texts
+            .get(&i.title.id)
+            .and_then(|t| t.description.as_deref())
+            .and_then(synopsis);
+        genres.extend(i.genres.iter_mut().chain(&mut i.matched_genres));
+        names.extend(
+            i.similar_to
+                .iter_mut()
+                .chain(&mut i.watched_with)
+                .chain(&mut i.original_of),
+        );
+    }
+    language::genres(db, &lang, genres).await?;
+    language::title_names(db, &lang, names).await
 }
 
 #[cfg(test)]

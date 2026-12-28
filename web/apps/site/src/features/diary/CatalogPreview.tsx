@@ -31,7 +31,7 @@ export function CatalogPreview({ id }: { id: number }) {
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
   const meta = [kind, title.year, total != null ? t('diary.preview.episodes', { count: total, context: wordsFor(mediaOf(title)) }) : null].filter(Boolean).join(' · ');
   return (
-    <TitlePreview below={<OpenPageLink title={title} />} seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description}>
+    <TitlePreview below={<OpenPageLink title={title} />} seed={title.id} name={title.name} original={title.name_orig} poster={title.poster_url} meta={meta} genres={title.genres} description={title.description} credit={title.description_credit}>
       <FactTiles card={card.data} />
       {sources.length > 0 && !title.manga && (
         <Select

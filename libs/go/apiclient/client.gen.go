@@ -6293,6 +6293,9 @@ type TitleDetails struct {
 	ChosenSource *string `json:"chosen_source"`
 	Description  *string `json:"description"`
 
+	// DescriptionCredit Чей текст описания («MAL Rewrite»), если источник его назвал: показываем подписью.
+	DescriptionCredit *string `json:"description_credit"`
+
 	// DurationMin Длительность серии, минут.
 	DurationMin   *int32 `json:"duration_min"`
 	EpisodesAired int32  `json:"episodes_aired"`

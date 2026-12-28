@@ -46,6 +46,8 @@
 
 .desc { margin: 0; max-width: 70ch; line-height: 1.7; white-space: pre-line; overflow-wrap: anywhere; }
 
+.credit { margin: 6px 0 0; color: var(--muted); font-size: 0.8125rem; }
+
 .clip { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 
 .more { align-self: flex-start; }

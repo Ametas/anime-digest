@@ -52,6 +52,7 @@ mod import_yummyanime;
 mod ingest;
 mod kitsu_catalog;
 mod kitsu_franchise;
+mod languages;
 mod llm_usage;
 mod manga;
 mod manga_channel;

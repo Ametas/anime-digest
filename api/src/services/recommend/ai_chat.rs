@@ -18,6 +18,7 @@ use crate::{
         catalog::{
             self,
             brief::{TitleBrief, TitleBriefRow},
+            language,
         },
         entitlements,
         llm::{ChatRequest, Llm, ModelSpec, Role, Turn},
@@ -229,7 +230,8 @@ pub async fn ask(
         }
     };
     let (answer, names) = split_picks(&reply.text);
-    let picks = find_picks(db, &names).await?;
+    let mut picks = find_picks(db, &names).await?;
+    language::briefs_for(db, user_id, picks.iter_mut().collect()).await?;
     let advised: Vec<i64> = picks.iter().map(|p| p.id).collect();
     // совет нужен только наградам: ответ, за который уже заплачено, из-за него не теряем
     if let Err(e) = mascot_picks::remember(db, user_id, persona, &advised).await {

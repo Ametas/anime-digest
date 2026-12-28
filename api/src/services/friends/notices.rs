@@ -54,7 +54,7 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
                     when 'invite_accepted' then lk.id is not null
                     else sh.id is not null and sh.state = 'pending' and sh.expires_at > now() and t.id is not null
                 end as relevant,
-                sh.title_id, coalesce(t.name_ru, t.name_orig) as title_name
+                sh.title_id, {title_name} as title_name
          from friends.notices n
          join hub.users u on u.id = n.user_id
          left join hub.user_settings us on us.user_id = n.user_id
@@ -70,6 +70,7 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
          where n.state = 'pending'
          order by n.id limit $1
          for update of n skip locked",
+        title_name = title_name!("t", "u.language"),
         visible = visible_any!("t"),
         in_quiet = in_quiet_hours!("us", "l"),
         friend_name = person_name!("fs.alias", "fu.display_name"),

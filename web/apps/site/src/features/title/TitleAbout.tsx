@@ -13,7 +13,7 @@ import styles from './TitleScreen.module.css';
 type Card = components['schemas']['TitleCard'];
 
 /** Описание, свёрнутое до нескольких строк, с кнопкой «Читать полностью». */
-function About({ text }: { text: string }) {
+function About({ text, credit }: { text: string; credit?: string | null }) {
   const { t } = useTranslation('site');
   const [open, setOpen] = useState(false);
   return (
@@ -23,6 +23,7 @@ function About({ text }: { text: string }) {
       <Button variant="link" size="sm" className={styles.more} aria-expanded={open} aria-controls="title-desc" onClick={() => setOpen((v) => !v)}>
         {open ? t('titlePage.less') : t('titlePage.more')}
       </Button>
+      {credit && <p className={styles.credit}>{t('titlePage.credit', { name: credit })}</p>}
     </section>
   );
 }
@@ -85,7 +86,7 @@ export function TitleAbout({ card, guest }: { card: Card; guest: boolean }) {
   return (
     <div className={styles.grid}>
       <div className={styles.main}>
-        {title.description && <About text={title.description} />}
+        {title.description && <About text={title.description} credit={title.description_credit} />}
         <ReadNext card={card} heading="h2" className={styles.sec} />
         {(title.genres.length > 0 || card.tags.length > 0) && (
           <section className={styles.sec} aria-label={t('titlePage.genres')}>

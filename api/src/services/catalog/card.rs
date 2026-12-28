@@ -43,6 +43,9 @@ pub struct TitleDetails {
     pub score: Option<f64>,
     pub poster_url: Option<String>,
     pub description: Option<String>,
+    /// Чей текст описания («MAL Rewrite»), если источник его назвал: показываем подписью.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description_credit: Option<String>,
     /// Возрастной рейтинг Shikimori (`g`, `pg`, `pg_13`, `r`, `r_plus`; `rx` сюда не попадает).
     pub age_rating: Option<String>,
     pub aired_on: Option<NaiveDate>,
@@ -239,6 +242,7 @@ pub async fn card(
             score: r.score,
             poster_url: r.poster_url,
             description: r.description,
+            description_credit: None,
             age_rating: r.age_rating,
             season: r
                 .aired_on

@@ -15,7 +15,10 @@ use super::{
 use crate::{
     error::ApiError,
     services::{
-        catalog::brief::{TitleBrief, TitleBriefRow},
+        catalog::{
+            brief::{TitleBrief, TitleBriefRow},
+            language,
+        },
         diary::achievements::shelf::{Shelf, shelf},
         entitlements,
         providers::MediaType,
@@ -208,8 +211,13 @@ async fn favorites(
 }
 
 /// Любимые жанры по тайтлам в процессе и просмотренным; доля считается от самого частого, не от суммы.
-async fn genres(db: &PgPool, user: i64, media: MediaType) -> Result<Vec<ProfileGenre>, ApiError> {
-    let rows: Vec<(String, i64)> = sqlx::query_as(concat!(
+async fn genres(
+    db: &PgPool,
+    viewer: i64,
+    user: i64,
+    media: MediaType,
+) -> Result<Vec<ProfileGenre>, ApiError> {
+    let mut rows: Vec<(String, i64)> = sqlx::query_as(concat!(
         "select g.name_ru, count(*) as n
          from diary.entries e join catalog.titles t on t.id = e.title_id
          join catalog.title_genres tg on tg.title_id = t.id
@@ -223,6 +231,8 @@ async fn genres(db: &PgPool, user: i64, media: MediaType) -> Result<Vec<ProfileG
     .bind(media.as_str())
     .fetch_all(db)
     .await?;
+    let lang = language::of_user(db, viewer).await?;
+    language::genres(db, &lang, rows.iter_mut().map(|r| &mut r.0).collect()).await?;
     let top = rows.first().map_or(1, |r| r.1).max(1);
     Ok(rows
         .into_iter()
@@ -280,7 +290,7 @@ async fn fill_blocks(
             p.watching = watching(db, owner, media).await?;
         }
         if prefs.show_genres {
-            p.genres = genres(db, owner, media).await?;
+            p.genres = genres(db, viewer.unwrap_or(owner), owner, media).await?;
         }
         if prefs.show_achievements {
             p.achievements = Some(shelf(db, owner, viewer).await?);
@@ -292,6 +302,10 @@ async fn fill_blocks(
     if level >= Level::History && prefs.show_activity {
         p.activity = view::events_page(db, owner, media, None, ACTIVITY).await?.0;
     }
+    let titles = (p.watching.iter_mut().map(|w| &mut w.title))
+        .chain(p.favorites.iter_mut().map(|f| &mut f.title))
+        .chain(p.activity.iter_mut().map(|a| &mut a.title));
+    language::briefs_for(db, viewer.unwrap_or(owner), titles.collect()).await?;
     Ok(())
 }
 
