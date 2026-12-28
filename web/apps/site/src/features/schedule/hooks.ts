@@ -1,7 +1,7 @@
 import { createSiteClient } from '@anime-hub/api/site';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfile } from '../session';
-import { addDays, type IsoDay, type Scope, todayIn } from './model';
+import { addDays, type IsoDay, OPEN_ZONE, type Scope, todayIn, weekStart } from './model';
 
 /** Расписание за окно дней (включительно): свои тайтлы или весь каталог; дни режет API по часовому поясу пользователя. */
 export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine', enabled = true) {
@@ -13,15 +13,10 @@ export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine', ena
   });
 }
 
-/**
- * Неделя для экрана: у вошедшего — свои тайтлы или весь каталог, у гостя (`open`) — открытое расписание каталога по московскому времени. `first` и `last` —
- * крайние недели, открытые гостю.
- */
-export function useWeek(from: IsoDay, scope: Scope, open: boolean) {
-  const own = useSchedule(from, addDays(from, 6), scope, !open);
-  const common = useQuery({
+/** Запрос открытой недели; без `from` — текущей по московскому времени. */
+export function openWeekQuery(from: IsoDay = weekStart(todayIn(OPEN_ZONE))) {
+  return queryOptions({
     queryKey: ['schedule', 'open', from],
-    enabled: open,
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }) => {
       const { data, error } = await createSiteClient().GET('/v1/public/schedule', { signal, params: { query: { from } } });
@@ -29,6 +24,15 @@ export function useWeek(from: IsoDay, scope: Scope, open: boolean) {
       return data;
     },
   });
+}
+
+/**
+ * Неделя для экрана: у вошедшего — свои тайтлы или весь каталог, у гостя (`open`) — открытое расписание каталога по московскому времени. `first` и `last` —
+ * крайние недели, открытые гостю.
+ */
+export function useWeek(from: IsoDay, scope: Scope, open: boolean) {
+  const own = useSchedule(from, addDays(from, 6), scope, !open);
+  const common = useQuery({ ...openWeekQuery(from), enabled: open });
   const { isPending, isError } = open ? common : own;
   return { isPending, isError, data: open ? common.data?.schedule : own.data, first: common.data?.first, last: common.data?.last };
 }

@@ -93,25 +93,13 @@
 .finalBody { display: grid; gap: 14px; justify-items: center; }
 
 /* фон: цветок, лепестки, полоса прокрутки */
-.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-
-.bloomAt { position: absolute; top: 0; left: 0; translate: calc(var(--bx) * 1vw - 50%) calc(var(--by) * 1vh - 50%); scale: var(--bs); }
-
-.bloom { width: clamp(220px, 34vw, 520px); opacity: 0.32; filter: drop-shadow(0 0 40px color-mix(in srgb, var(--sakura) 35%, transparent)); animation: bob 6s ease-in-out infinite alternate; }
-
-@keyframes bob {
-  to { translate: 0 14px; rotate: 6deg; }
-}
-
-.progress { position: fixed; inset: 0 0 auto; z-index: 3; height: 2px; background: linear-gradient(90deg, var(--sakura), var(--accent)); transform: scaleX(var(--sp)); transform-origin: left; pointer-events: none; }
-
 @media (max-width: 900px) {
   .hero, .feat, .split { grid-template-columns: minmax(0, 1fr); }
   .hero { min-height: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .word, .feat, .bloom, .hintDot::after { animation: none; }
+  .word, .feat, .hintDot::after { animation: none; }
   .impCard { transition: none; }
 
   @media (hover: hover) {

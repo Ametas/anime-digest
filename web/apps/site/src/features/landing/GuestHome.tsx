@@ -1,5 +1,4 @@
 import { prefersReducedMotion } from '../look/hooks';
-import { Backdrop } from './Backdrop';
 import { Features } from './Features';
 import { Hero } from './Hero';
 import { Popular } from './Popular';
@@ -15,7 +14,6 @@ export function GuestHome() {
   const still = prefersReducedMotion();
   return (
     <main className={styles.landing} data-wide>
-      <Backdrop still={still} />
       <Hero still={still} />
       <Popular />
       <Features still={still} />

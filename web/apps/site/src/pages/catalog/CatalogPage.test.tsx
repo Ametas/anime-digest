@@ -141,7 +141,7 @@ describe('открытый каталог', () => {
     await userEvent.type(field, 'наруто');
     expect(await screen.findByRole('link', { name: 'Наруто' })).toBeInTheDocument();
     expect(field).toHaveFocus();
-    expect(new URLSearchParams(where()!.split('?')[1]).get('q')).toBe('наруто');
+    await vi.waitFor(() => expect(new URLSearchParams(where()!.split('?')[1]).get('q')).toBe('наруто'));
     expect(screen.queryByRole('link', { name: 'Фрирен' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Фэнтези' })).toBeNull();
     await userEvent.clear(field);
