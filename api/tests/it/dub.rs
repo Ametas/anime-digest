@@ -517,3 +517,83 @@ async fn deleting_the_user_removes_subscriptions_and_the_journal(pool: PgPool) {
         0
     );
 }
+
+// ---------- человеку русская озвучка не нужна (`docs/i18n-design.md`) ----------
+
+async fn patch(app: &TestApp, body: Value) -> Value {
+    let r = app
+        .call(
+            Method::PATCH,
+            "/v1/me",
+            Some(TOK_DIARY),
+            Some(USER),
+            Some(body),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    r.body
+}
+
+/// Всё, где человек может встретить озвучку, одной строкой: расписание, карточка (подписка и ссылка), подписки, источники, тариф, уведомления.
+async fn traces(app: &TestApp, title: i64) -> [bool; 7] {
+    let get = async |path: &str| app.get(path, TOK_DIARY, USER).await;
+    let week = get("/v1/me/schedule?scope=catalog").await.body.to_string();
+    assert!(week.contains("air_jp"), "эфир виден всегда: {week}");
+    let card = get(&format!("/v1/catalog/titles/{title}")).await.body;
+    let list = get("/v1/me/diary/dub-subscriptions").await.status;
+    let sources = get("/v1/catalog/sources").await.body.to_string();
+    let plan = get("/v1/me/entitlements").await.body.to_string();
+    let notify = get(&format!("/v1/me/notify/titles/{title}")).await.body;
+    [
+        week.contains("dub_ru"),
+        card["dub_subscription_available"] == true,
+        card.to_string().contains("anilibria.test"),
+        list == StatusCode::OK,
+        sources.contains("anilibria"),
+        plan.contains("diary.dub_subscriptions"),
+        notify["dub_available"] == true,
+    ]
+}
+
+#[sqlx::test]
+async fn without_russian_dubs_they_are_offered_nowhere_and_come_back_with_the_choice(pool: PgPool) {
+    let app = on(pool).await;
+    let title = title_with_dub(&app, 31, "310").await;
+    sqlx::query("update catalog.title_external_ids set url = 'https://anilibria.test/x' where title_id = $1 and provider = 'anilibria'")
+        .bind(title)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    user(&app, Some(31), "active").await;
+    assert_eq!(put(&app, title).await.status, StatusCode::CREATED);
+    sqlx::query("update diary.dub_subscriptions set created_at = now() - interval '1 day'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    episode(&app, title, 1, 30, "dub_ru").await;
+    episode(&app, title, 1, 40, "air_jp").await;
+
+    // русский язык, выбора нет
+    assert_eq!(traces(&app, title).await, [true; 7]);
+    // язык другой — озвучка пропадает сама; явный выбор важнее языка в обе стороны
+    let me = patch(&app, json!({"language": "en"})).await;
+    assert_eq!(
+        (&me["dubs"], &me["ru_dubs"]),
+        (&json!("auto"), &json!(false))
+    );
+    assert_eq!(traces(&app, title).await, [false; 7]);
+    assert_eq!(run(&app).await, 0);
+    assert!(released(&app).await.is_empty(), "подписка есть, но не шлём");
+    assert_eq!(put(&app, title).await.status, StatusCode::NOT_FOUND);
+    let me = patch(&app, json!({"dubs": "ru"})).await;
+    assert_eq!((&me["dubs"], &me["ru_dubs"]), (&json!("ru"), &json!(true)));
+    assert_eq!(traces(&app, title).await, [true; 7]);
+    let me = patch(&app, json!({"language": "ru", "dubs": "none"})).await;
+    assert_eq!(me["ru_dubs"], false);
+    assert_eq!(traces(&app, title).await, [false; 7]);
+    // вернули «как язык»: прежняя подписка на месте и снова работает
+    patch(&app, json!({"dubs": "auto"})).await;
+    assert_eq!(traces(&app, title).await, [true; 7]);
+    run(&app).await;
+    assert_eq!(released(&app).await.len(), 1);
+}

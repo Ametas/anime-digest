@@ -3,12 +3,13 @@
 use axum::{Extension, Json, extract::State};
 
 use crate::{
-    auth::Principal,
+    auth::{Principal, WebUser},
     error::{ApiError, Problem},
     http::extract::ApiJson,
     services::{
         billing::{self, PlanInfo},
         bots::{self, BotInfo, RegisterSelf},
+        dubs,
     },
     state::AppState,
 };
@@ -67,11 +68,19 @@ pub async fn register_self(
         (status = 403, body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn list_plans(State(state): State<AppState>) -> Result<Json<Vec<PlanInfo>>, ApiError> {
+pub async fn list_plans(
+    State(state): State<AppState>,
+    web: Option<Extension<WebUser>>,
+) -> Result<Json<Vec<PlanInfo>>, ApiError> {
+    // бот спрашивает тарифы ни для кого, сайт — для вошедшего
+    let ru_dubs = match web {
+        Some(Extension(user)) => dubs::wanted(&state.db, user.user_id).await?,
+        None => true,
+    };
     Ok(Json(
         billing::list_plans(
             &state.db,
-            crate::services::diary::hidden_features(state.providers.config()),
+            &crate::services::diary::hidden_features(state.providers.config(), ru_dubs),
         )
         .await?,
     ))

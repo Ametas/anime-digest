@@ -14,6 +14,7 @@ use super::{
 use crate::{
     auth::{AdminStatus, AuthContext},
     error::ApiError,
+    services::dubs::Dubs,
 };
 
 /// Заблокированному пользователю любой пользовательский запрос отвечает отказом (единственное место правила: боты и сайт).
@@ -74,6 +75,10 @@ pub struct Profile {
     pub user_id: i64,
     pub display_name: Option<String>,
     pub language: String,
+    /// Русская озвучка: выбор человека.
+    pub dubs: Dubs,
+    /// Что из выбора следует: предлагать ли её сейчас.
+    pub ru_dubs: bool,
     /// Название IANA, например `Europe/Moscow`.
     pub timezone: String,
     pub status: String,
@@ -114,14 +119,17 @@ pub async fn profile(db: &PgPool, user_id: i64) -> Result<Profile, ApiError> {
         bool,
         Option<String>,
         Option<String>,
+        Option<String>,
+        bool,
     );
-    let row: Option<Row> = sqlx::query_as(
+    let row: Option<Row> = sqlx::query_as(concat!(
         "select u.id, u.display_name, u.language, u.timezone, u.status, u.referral_code, u.created_at,
                 coalesce(to_char(s.digest_time, 'HH24:MI'), '09:00'), coalesce(s.notifications_enabled, true),
-                to_char(s.quiet_from, 'HH24:MI'), to_char(s.quiet_to, 'HH24:MI')
-         from hub.users u left join hub.user_settings s on s.user_id = u.id
-         where u.id = $1",
-    )
+                to_char(s.quiet_from, 'HH24:MI'), to_char(s.quiet_to, 'HH24:MI'), u.dubs, ",
+        ru_dubs!("u"),
+        " from hub.users u left join hub.user_settings s on s.user_id = u.id
+         where u.id = $1"
+    ))
     .bind(user_id)
     .fetch_optional(db)
     .await?;
@@ -130,6 +138,8 @@ pub async fn profile(db: &PgPool, user_id: i64) -> Result<Profile, ApiError> {
         user_id: r.0,
         display_name: r.1,
         language: r.2,
+        dubs: Dubs::from_column(r.11.as_deref()),
+        ru_dubs: r.12,
         timezone: r.3,
         status: r.4,
         referral_code: r.5,
@@ -151,6 +161,8 @@ pub struct PatchProfile {
     /// Название IANA; проверяется по базе часовых поясов Postgres, сохраняется в каноническом написании.
     pub timezone: Option<String>,
     pub language: Option<String>,
+    /// Русская озвучка: `auto` — как язык, `ru` — показывать, `none` — нет.
+    pub dubs: Option<Dubs>,
     pub display_name: Option<String>,
 }
 
@@ -203,13 +215,15 @@ pub async fn patch_profile(
     };
     sqlx::query(
         "update hub.users set timezone = coalesce($2, timezone), language = coalesce($3, language),
-                display_name = coalesce($4, display_name)
+                display_name = coalesce($4, display_name), dubs = case when $5 then $6 else dubs end
          where id = $1",
     )
     .bind(user_id)
     .bind(timezone)
     .bind(patch.language)
     .bind(display_name)
+    .bind(patch.dubs.is_some())
+    .bind(patch.dubs.and_then(Dubs::column))
     .execute(db)
     .await?;
     profile(db, user_id).await

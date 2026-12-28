@@ -12,7 +12,7 @@ use utoipa::ToSchema;
 use crate::services::catalog::brief::{TitleBrief, TitleBriefRow};
 use crate::{
     error::ApiError,
-    services::{catalog::visibility, entitlements, providers::ProvidersConfig},
+    services::{catalog::visibility, dubs, entitlements, providers::ProvidersConfig},
 };
 
 pub const FEATURE: &str = "diary.dub_subscriptions";
@@ -22,14 +22,28 @@ pub fn is_enabled(cfg: &ProvidersConfig) -> bool {
     cfg.dub_subscriptions.get() && cfg.settings("anilibria").is_some_and(|s| s.enabled.get())
 }
 
+/// Функция есть у этого человека: включена и русскую озвучку он не отключил (`services::dubs`).
+pub async fn available(db: &PgPool, cfg: &ProvidersConfig, user_id: i64) -> Result<bool, ApiError> {
+    Ok(is_enabled(cfg) && dubs::wanted(db, user_id).await?)
+}
+
+fn not_available() -> ApiError {
+    ApiError::NotFound("dub subscriptions are not available".into())
+}
+
 fn ensure_enabled(cfg: &ProvidersConfig) -> Result<(), ApiError> {
-    if is_enabled(cfg) {
-        Ok(())
-    } else {
-        Err(ApiError::NotFound(
-            "dub subscriptions are not available".into(),
-        ))
-    }
+    is_enabled(cfg).then_some(()).ok_or_else(not_available)
+}
+
+async fn ensure_available(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    user_id: i64,
+) -> Result<(), ApiError> {
+    available(db, cfg, user_id)
+        .await?
+        .then_some(())
+        .ok_or_else(not_available)
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -82,7 +96,7 @@ pub async fn list(
     cfg: &ProvidersConfig,
     user_id: i64,
 ) -> Result<DubSubscriptions, ApiError> {
-    ensure_enabled(cfg)?;
+    ensure_available(db, cfg, user_id).await?;
     let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "{SELECT} where s.user_id = $1 and {} order by s.created_at desc, s.id desc limit 200",
         visible!("t")
@@ -128,7 +142,7 @@ pub async fn subscribe(
     user_id: i64,
     title_id: i64,
 ) -> Result<DubSubscribeResult, ApiError> {
-    ensure_enabled(cfg)?;
+    ensure_available(db, cfg, user_id).await?;
     let mut tx = db.begin().await?;
     visibility::require_visible(&mut tx, title_id).await?;
     let has_dub: bool = sqlx::query_scalar(

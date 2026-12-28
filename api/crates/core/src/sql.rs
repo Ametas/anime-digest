@@ -218,6 +218,21 @@ macro_rules! local_clock {
     };
 }
 
+/// SQL-условие «человеку предлагаем русскую озвучку» (`u` — псевдоним `hub.users`): его выбор, а без выбора — у русского языка да, у остальных нет.
+/// Единственное место правила (`docs/i18n-design.md`); в Rust его спрашивает `services::dubs`.
+#[macro_export]
+macro_rules! ru_dubs {
+    ($u:literal) => {
+        concat!(
+            "(coalesce(",
+            $u,
+            ".dubs, case ",
+            $u,
+            ".language when 'ru' then 'ru' else 'none' end) = 'ru')"
+        )
+    };
+}
+
 /// SQL-условие «сейчас тихие часы пользователя» (`us` — псевдоним `hub.user_settings`, `l` — [`local_clock`]). Единственное место этого правила:
 /// граница `quiet_to` не входит, окно через полночь (`quiet_from > quiet_to`) поддерживается, одна пустая граница — тихих часов нет.
 #[macro_export]

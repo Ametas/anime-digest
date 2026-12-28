@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { NotificationsPanel } from './NotificationsPanel';
+import { ProfilePanel } from './ProfilePanel';
 import { SubscriptionsList } from './SubscriptionsList';
 
 interface Call { method: string; path: string; body: unknown }
@@ -92,5 +93,18 @@ describe('подписки на серии', () => {
     expect(screen.getByText('1 из 3')).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Отписаться' }));
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/v1/me/notify/titles/7')).toBe(true));
+  });
+});
+
+describe('настройки профиля', () => {
+  it('русская озвучка: выбор отдельно от языка сохраняется в профиле', async () => {
+    const calls = stub({ 'GET /v1/me': { ...profile, dubs: 'auto', ru_dubs: true }, 'PATCH /v1/me': { ...profile, dubs: 'none', ru_dubs: false } });
+    await mount(<ProfilePanel />);
+    const field = await screen.findByRole('combobox', { name: 'Русская озвучка' });
+    expect(field).toHaveTextContent('Как язык сайта');
+    const user = userEvent.setup();
+    await user.click(field);
+    await user.keyboard('{End}{Enter}');
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ dubs: 'none' }));
   });
 });

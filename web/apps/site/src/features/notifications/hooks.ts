@@ -42,6 +42,17 @@ export function usePatchTimezone() {
   });
 }
 
+export type Dubs = components['schemas']['Dubs'];
+
+/** Русская озвучка. От неё зависят расписание, источники, карточки, плеер и тариф, поэтому перечитываем всё: меняют её редко. */
+export function usePatchDubs() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (dubs: Dubs) => (await createSiteClient().PATCH('/v1/me', { body: { dubs } })).data!,
+    onSuccess: () => queryClient.invalidateQueries(),
+  });
+}
+
 /** Мои подписки на уведомления о сериях. */
 export function useSubscriptions() {
   return useQuery({

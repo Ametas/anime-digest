@@ -456,7 +456,7 @@ pub async fn plans_json(state: &AppState) -> Result<Arc<str>, ApiError> {
             json(
                 &billing::list_plans(
                     &state.db,
-                    crate::services::diary::hidden_features(state.providers.config()),
+                    &crate::services::diary::hidden_features(state.providers.config(), true),
                 )
                 .await?,
             )

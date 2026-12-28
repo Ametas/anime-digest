@@ -1215,10 +1215,12 @@ async fn the_privacy_matrix_every_level_shows_exactly_what_it_should(pool: PgPoo
         );
         for text in [d.body.to_string(), h.body.to_string()] {
             for s in secrets {
-                assert!(
-                    !text.to_lowercase().contains(&s.to_lowercase()),
-                    "{level}: «{s}» в ответе: {text}"
-                );
+                // номер — целым числом: те же цифры бывают в микросекундах времени
+                let leaked = match s.parse::<i64>() {
+                    Ok(_) => text.split(|c: char| !c.is_alphanumeric()).any(|w| w == s),
+                    Err(_) => text.to_lowercase().contains(&s.to_lowercase()),
+                };
+                assert!(!leaked, "{level}: «{s}» в ответе: {text}");
             }
         }
     }

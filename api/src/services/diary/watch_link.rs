@@ -15,7 +15,10 @@ use utoipa::ToSchema;
 
 use crate::{
     error::ApiError,
-    services::events::{self, topic},
+    services::{
+        dubs,
+        events::{self, topic},
+    },
 };
 
 /// Предел длины адреса (совпадает с `CHECK` в БД).
@@ -128,7 +131,10 @@ pub async fn list(db: &PgPool, user_id: i64) -> Result<WatchLinks, ApiError> {
     .fetch_all(db)
     .await?;
     let players = match std::env::var("VIBIX_FRAME_ORIGIN") {
-        Ok(origin) if !origin.is_empty() => players(db, user_id, &origin).await?,
+        // плеер показывает русскую озвучку; своя ссылка «Где смотрю» остаётся при любом выборе
+        Ok(origin) if !origin.is_empty() && dubs::wanted(db, user_id).await? => {
+            players(db, user_id, &origin).await?
+        }
         _ => Vec::new(),
     };
     Ok(WatchLinks { items, players })

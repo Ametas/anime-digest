@@ -5,6 +5,7 @@
 //! или данные старше [`STALE_AFTER_HOURS`]), ответ помечается `approximate`, и экран говорит об этом, а не рисует неполную неделю как полную.
 //! По просьбе (`ScheduleScope::Catalog`) отдаётся всё расписание каталога: его раз в сутки собирает воркер. Календарь источника знает только следующую серию
 //! тайтла, поэтому прошлые недели полные, а будущие, дальше ближайшей, почти пустые.
+//! Русскую озвучку видят те, кому она нужна (`services::dubs`).
 //! Тайтлы 18+ и скрытые не показываются (`visible!`). «Только основная история» здесь не применяется: это фильтр состава франшизы,
 //! а в расписании — записи, которые человек сам добавил.
 
@@ -19,6 +20,7 @@ use super::{
         personal,
     },
     diary::Status,
+    dubs,
     providers::ProvidersConfig,
 };
 use crate::error::ApiError;
@@ -134,6 +136,7 @@ macro_rules! window_sql {
                 where ",
             $filter,
             " and e.kind in ('air_jp', 'dub_ru') and ($5::text is null or e.kind = $5)
+                  and ($6 or e.kind <> 'dub_ru')
                   and e.at >= $2::timestamp at time zone $4
                   and e.at < ($3::date + 1)::timestamp at time zone $4
                 order by e.title_id, e.kind, e.episode, (e.precision = 'exact') desc, e.at
@@ -217,6 +220,7 @@ async fn collect(
         .bind(to)
         .bind(&timezone)
         .bind(kind.map(ScheduleKind::as_str))
+        .bind(dubs::wanted(db, user_id).await?)
         .fetch_all(db)
         .await?;
 

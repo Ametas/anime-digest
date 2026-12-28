@@ -100,3 +100,15 @@ it('нажатие на дайджест открывает тайтлы дня,
   await userEvent.click(within(sheet).getByRole('button', { name: 'Тайтл 1' }));
   expect(screen.getByLabelText('адрес')).toHaveTextContent('?issue=9&title=1');
 });
+
+it('кому русская озвучка не нужна, тем серия с ней — просто вышедшая', async () => {
+  await show({
+    '': { digest: post(9, { rubric: null, title: 'Доброе утро' }), posts: [], next: null },
+    '/v1/me': { timezone: 'Europe/Moscow', ru_dubs: false },
+    '/v1/site/channel/9/titles': { day: '2026-12-22', titles: [{ title: { id: 2, name: 'Тайтл 2', sources: [] }, episodes: [1], at: '2026-12-22T15:30:00Z', aired: true, dub: true, premiere: false, finale: false, status: null }] },
+  });
+  await userEvent.click(await screen.findByRole('button', { name: 'Тайтлы выпуска' }));
+  const sheet = await screen.findByRole('dialog', { name: 'Что сегодня выходит' });
+  await within(sheet).findByRole('button', { name: 'Тайтл 2' });
+  expect(within(sheet).queryByRole('heading', { name: 'Уже с русской озвучкой' })).toBeNull();
+});

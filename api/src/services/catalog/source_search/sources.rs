@@ -40,9 +40,11 @@ pub(super) async fn fallback(
 /// Источники поиска. По умолчанию — тот, что человек выбрал в настройках; не выбрал или он сейчас не допущен — общий.
 pub async fn sources(state: &AppState, user_id: i64) -> Result<SourceList, ApiError> {
     let cfg = state.providers.config();
+    let own = personal::load(&state.db, cfg, user_id).await?;
     let sources: Vec<SourceInfo> = cfg
         .searchable()
         .into_iter()
+        .filter(|s| own.offers(s.code))
         .filter_map(|s| {
             let p = state.providers.get(s.code)?;
             let capabilities = p.capabilities();
@@ -59,7 +61,6 @@ pub async fn sources(state: &AppState, user_id: i64) -> Result<SourceList, ApiEr
             })
         })
         .collect();
-    let own = personal::load(&state.db, cfg, user_id).await?;
     let default_source = [own.preferred(), cfg.default_search().map(|d| d.code)]
         .into_iter()
         .flatten()

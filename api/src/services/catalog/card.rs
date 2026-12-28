@@ -20,7 +20,7 @@ use crate::{
             EntryData, Status,
             manga_invite::{self, MangaInvite},
         },
-        mascot_picks,
+        dubs, mascot_picks,
         providers::{MediaType, ProvidersConfig},
         recommend::tag_filters::TagBadge,
     },
@@ -180,6 +180,7 @@ pub async fn card(
         }),
         _ => None,
     };
+    let ru_dubs = dubs::wanted(db, user_id).await?;
     let mut links: Vec<TitleLink> = sqlx::query_as::<_, (String, String)>(
         "select provider, url from catalog.title_external_ids where title_id = $1 and url is not null",
     )
@@ -187,7 +188,10 @@ pub async fn card(
     .fetch_all(db)
     .await?
     .into_iter()
-    .filter(|(p, _)| !providers.link_exclude.contains(p))
+    .filter(|(p, _)| {
+        !providers.link_exclude.contains(p)
+            && (ru_dubs || !dubs::RU_SOURCES.contains(&p.as_str()))
+    })
     .map(|(provider, url)| TitleLink { provider, url })
     .collect();
     links.sort_by_key(|l| {
@@ -199,7 +203,7 @@ pub async fn card(
     });
     let url = links.first().map(|l| l.url.clone());
     let (dub_subscription_available, dub_subscribed) =
-        if crate::services::diary::dub::is_enabled(providers) {
+        if crate::services::diary::dub::is_enabled(providers) && ru_dubs {
             let available = crate::services::diary::dub::title_has_dub(db, r.id).await?;
             let subscribed =
                 available && crate::services::diary::dub::is_subscribed(db, user_id, r.id).await?;
