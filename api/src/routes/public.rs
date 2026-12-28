@@ -23,6 +23,7 @@ use crate::{
             public::search::FoundTitles,
             public::shelf::{CatalogShelf, Shelves},
             public::sources::PublicSource,
+            public::week::PublicWeek,
             similar::SimilarTitles,
         },
         diary::groups::FranchiseView,
@@ -271,7 +272,26 @@ pub async fn shelf(
     ))
 }
 
-/// HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+/// Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+#[utoipa::path(
+    get,
+    path = "/v1/public/schedule",
+    operation_id = "get_public_schedule",
+    tag = "public",
+    responses(
+        (status = 200, body = PublicWeek),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn week(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::week_json(&state).await?,
+        "application/json",
+    ))
+}
+
+/// HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
 #[utoipa::path(
     get,
     path = "/v1/public/pages/shelf",

@@ -8,7 +8,7 @@
 //! Тайтлы 18+ и скрытые не показываются (`visible!`). «Только основная история» здесь не применяется: это фильтр состава франшизы,
 //! а в расписании — записи, которые человек сам добавил.
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
@@ -181,6 +181,39 @@ pub async fn get(
         )));
     }
 
+    collect(db, cfg, (user_id, timezone), (from, to), kind, scope).await
+}
+
+/// Сколько дней открытого расписания: вчера (что уже вышло и озвучено) и неделя вперёд — дальше источник серий не знает.
+const PUBLIC_BACK: i64 = 1;
+const PUBLIC_AHEAD: i64 = 6;
+/// Открытое расписание одно на всех, поэтому и пояс у него один.
+pub const PUBLIC_ZONE: &str = "Europe/Moscow";
+
+/// Расписание каталога ни для кого: страница `/anime/schedule`.
+pub async fn public_week(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    now: DateTime<Utc>,
+) -> Result<Schedule, ApiError> {
+    let today = (now + Duration::hours(3)).date_naive();
+    let window = (
+        today - Duration::days(PUBLIC_BACK),
+        today + Duration::days(PUBLIC_AHEAD),
+    );
+    let viewer = (0, PUBLIC_ZONE.to_owned());
+    collect(db, cfg, viewer, window, None, ScheduleScope::Catalog).await
+}
+
+/// События окна, разложенные по дням пояса `timezone`.
+async fn collect(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    (user_id, timezone): (i64, String),
+    (from, to): (NaiveDate, NaiveDate),
+    kind: Option<ScheduleKind>,
+    scope: ScheduleScope,
+) -> Result<Schedule, ApiError> {
     let sql = match scope {
         ScheduleScope::Mine => window_sql!("e.title_id in (select title_id from tracked)"),
         ScheduleScope::Catalog => window_sql!("true"),

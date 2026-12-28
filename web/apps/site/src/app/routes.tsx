@@ -14,6 +14,7 @@ export const routes: RouteObject[] = [
       { path: '/recommendations', lazy: pages['/recommendations'] },
       // открытый каталог: раздел, сезон, жанр
       { path: '/anime', lazy: pages['/anime'] },
+      { path: '/anime/schedule', lazy: pages['/anime/schedule'] },
       { path: '/anime/:kind/:slug', lazy: pages['/anime'] },
       { path: '/manga', lazy: pages['/anime'] },
       { path: '/manga/:kind/:slug', lazy: pages['/anime'] },

@@ -225,3 +225,63 @@ async fn the_manga_section_disappears_with_the_switch(db: PgPool) {
     let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
     assert!(!xml.contains("/manga"));
 }
+
+/// Открытое расписание: вчера и шесть дней вперёд по московскому времени, эфир и озвучка, без хентая и того, что дальше недели.
+#[sqlx::test]
+async fn the_open_schedule_shows_the_week_of_the_whole_catalogue(db: PgPool) {
+    let (app, t) = stand(db).await;
+    let event = "insert into catalog.schedule_events(title_id,provider,kind,episode,at,precision)
+         values($1,'shikimori',$2,$3,(date_trunc('day', now() at time zone 'Europe/Moscow') + $4 * interval '1 hour') at time zone 'Europe/Moscow',$5)";
+    for (title, kind, episode, hours, precision) in [
+        (t[0], "air_jp", 5, 24 + 18, "exact"),
+        (t[0], "dub_ru", 4, -5, "exact"),
+        (t[1], "air_jp", 1, 48, "day"),
+        (t[2], "air_jp", 1, 24 * 8, "exact"),
+        (t[13], "air_jp", 1, 24, "exact"),
+    ] {
+        sqlx::query(event)
+            .bind(title)
+            .bind(kind)
+            .bind(episode)
+            .bind(hours)
+            .bind(precision)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let week = json(&app, "/v1/public/schedule").await;
+    let days = week["schedule"]["days"].as_array().unwrap();
+    let count: Vec<usize> = days
+        .iter()
+        .map(|d| d["items"].as_array().unwrap().len())
+        .collect();
+    assert_eq!(count, [1, 0, 1, 1, 0, 0, 0, 0]);
+    assert_eq!(days[2]["items"][0]["title"]["id"], t[0]);
+    assert!(
+        days[2]["items"][0]["status"].is_null(),
+        "ничьего дневника здесь нет"
+    );
+    let intro = week["intro"].as_str().unwrap();
+    assert!(
+        intro.contains(": 2 серии в эфире Японии и 1 серия с русской озвучкой."),
+        "{intro}"
+    );
+    assert_eq!(week["schedule"]["approximate"], true, "календарь не собран");
+
+    let (_, _, html) = get(&app, "/v1/public/pages/shelf?address=anime/schedule", IP).await;
+    for part in [
+        r#"<link rel="canonical" href="https://neksa.example/anime/schedule">"#.to_owned(),
+        format!(
+            r#"<li>18:00 — <a href="/anime/{}-pick-100">Тайтл {0}</a>, серия 5</li>"#,
+            t[0]
+        ),
+        ", серия 4, русская озвучка</li>".to_owned(),
+        "<li>в течение дня — ".to_owned(),
+        "https://schema.org/BreadcrumbList".to_owned(),
+    ] {
+        assert!(html.contains(&part), "{part}: {html}");
+    }
+    assert!(!html.contains(&format!("/anime/{}-", t[13])));
+    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    assert!(xml.contains("<loc>https://neksa.example/anime/schedule</loc>"));
+}

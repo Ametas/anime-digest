@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, useRise } from '@anime-hub/ui';
-import { TitleCover, useOpenTitle } from '../diary';
+import { Link } from 'react-router';
+import { TitleCover, titlePath, useOpenTitle } from '../diary';
 import { SlotAction } from './SlotAction';
 import { episodeLabel, type ScheduleItem } from './model';
 import styles from './Slot.module.css';
@@ -10,10 +11,12 @@ interface Props {
   timeZone: string;
   /** Серия уже вышла: карточка приглушена и подписана. */
   out: boolean;
+  /** Открытая страница: тайтл — ссылкой на его страницу, без действий дневника. */
+  open?: boolean;
 }
 
 /** Карточка серии в ленте дня: обложка слева; справа время, номер серии, название, тип и действие. Тайтл открывается по любому месту карточки. */
-export function Slot({ item, timeZone, out }: Props) {
+export function Slot({ item, timeZone, out, open }: Props) {
   const { t } = useTranslation('site');
   const { time } = useFormat();
   const { openTitle } = useOpenTitle();
@@ -33,11 +36,17 @@ export function Slot({ item, timeZone, out }: Props) {
             {item.kind === 'dub_ru' && <Badge>{t('schedule.dub')}</Badge>}
             {out && <Badge tone="off">{t('schedule.out')}</Badge>}
           </div>
-          <Button variant="row" className={styles.name} title={title.name} onClick={() => openTitle(title.id)}>
-            <span className={styles.clamp}>{title.name}</span>
-          </Button>
+          {open ? (
+            <Button asChild variant="row" className={styles.name} title={title.name}>
+              <Link to={titlePath(title.id, title.slug, 'anime')}><span className={styles.clamp}>{title.name}</span></Link>
+            </Button>
+          ) : (
+            <Button variant="row" className={styles.name} title={title.name} onClick={() => openTitle(title.id)}>
+              <span className={styles.clamp}>{title.name}</span>
+            </Button>
+          )}
           {meta && <div className={styles.meta}>{meta}</div>}
-          <div className={styles.action}><SlotAction item={item} /></div>
+          {!open && <div className={styles.action}><SlotAction item={item} /></div>}
         </div>
       </div>
     </li>

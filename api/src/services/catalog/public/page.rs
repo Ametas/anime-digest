@@ -20,7 +20,7 @@ use super::{
     },
     facts, schema,
     shelf::{self, ShelfKind, Shelves},
-    shelf_page,
+    shelf_page, week,
 };
 use crate::services::{diary::groups::FranchiseView, providers::MediaType};
 
@@ -306,9 +306,15 @@ pub fn home(
     let shelf = |media: MediaType, kind| {
         move |s: &shelf::ShelfRef| (shelf::path(media, kind, &s.slug), s.name.clone())
     };
-    let roots = [("/anime".to_owned(), "Каталог аниме".to_owned())]
-        .into_iter()
-        .chain(manga.map(|_| ("/manga".to_owned(), "Каталог манги".to_owned())));
+    let roots = [
+        ("/anime".to_owned(), "Каталог аниме".to_owned()),
+        (
+            format!("/{}", week::ADDRESS),
+            "Расписание аниме на неделю".to_owned(),
+        ),
+    ]
+    .into_iter()
+    .chain(manga.map(|_| ("/manga".to_owned(), "Каталог манги".to_owned())));
     link_list(
         &mut body,
         "Каталог",

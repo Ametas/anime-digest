@@ -12,6 +12,19 @@ export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine') {
   });
 }
 
+/** Открытое расписание недели: одно на всех, время московское, вход не нужен. */
+export function useOpenWeek() {
+  return useQuery({
+    queryKey: ['schedule', 'open'],
+    staleTime: 5 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/public/schedule', { signal });
+      if (!data) throw error ?? new Error('schedule');
+      return data;
+    },
+  });
+}
+
 /** Пояс пользователя и его «сегодня»; пока профиль не пришёл — `null` (без профиля день не определить: пояс браузера мог бы дать чужой день). */
 export function useToday(): { timeZone: string; today: IsoDay } | null {
   const profile = useProfile();

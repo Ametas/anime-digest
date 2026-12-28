@@ -9,6 +9,7 @@ use super::{
     page::{PAGE_SPLIT, esc, kind_word, link_list, path as title_path, social},
     schema,
     shelf::{Address, CatalogShelf, ShelfKind, ShelfTitle, Shelves, path},
+    week,
 };
 use crate::services::{catalog::excerpt, providers::MediaType};
 
@@ -77,6 +78,13 @@ fn body(address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
         );
     }
     b.push_str("</ol>");
+    if shelf.kind.is_none() && media.is_anime() {
+        let _ = write!(
+            b,
+            r#"<p><a href="/{}">Расписание аниме на неделю</a></p>"#,
+            week::ADDRESS
+        );
+    }
     let list = |kind| {
         let refs = match kind {
             ShelfKind::Genre => &known.genres,
@@ -91,14 +99,10 @@ fn body(address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
     b
 }
 
-pub fn render(address: &Address, shelf: &CatalogShelf, known: &Shelves, origin: &str) -> String {
-    let description = excerpt::cut(&shelf.intro, META_CHARS);
-    let mut head = social(
-        &shelf.title,
-        &description,
-        &format!("{origin}{}", address.path()),
-        "website",
-    );
+/// `<head>` страницы каталога: описание — начало вступления, картинка — общая.
+pub(super) fn head(title: &str, intro: &str, path: &str, origin: &str) -> String {
+    let description = excerpt::cut(intro, META_CHARS);
+    let mut head = social(title, &description, &format!("{origin}{path}"), "website");
     if !origin.is_empty() {
         let _ = write!(
             head,
@@ -106,6 +110,11 @@ pub fn render(address: &Address, shelf: &CatalogShelf, known: &Shelves, origin: 
             esc(origin)
         );
     }
+    head
+}
+
+pub fn render(address: &Address, shelf: &CatalogShelf, known: &Shelves, origin: &str) -> String {
+    let head = head(&shelf.title, &shelf.intro, &address.path(), origin);
     let mut crumbs = vec![(
         root_name(address.media).to_owned(),
         format!("/{}", address.media.as_str()),
