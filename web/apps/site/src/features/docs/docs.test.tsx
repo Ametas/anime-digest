@@ -24,11 +24,17 @@ async function show(ui: ReactNode, routes: Record<string, unknown> = {}) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-it('подвал ведёт к документам сайта', async () => {
+it('подвал ведёт к документам сайта и не повторяет меню гостя', async () => {
   await show(<SiteFooter />);
   const nav = within(screen.getByRole('contentinfo')).getByRole('navigation', { name: 'Документы сайта' });
   expect(within(nav).getByRole('link', { name: 'Источники данных' })).toHaveAttribute('href', '/sources');
   expect(within(nav).getByRole('link', { name: 'Приватность' })).toHaveAttribute('href', '/privacy');
+  expect(within(nav).getAllByRole('link')).toHaveLength(2);
+});
+
+it('у вошедшего каталога в меню нет, поэтому ссылка на него — в подвале', async () => {
+  await show(<SiteFooter catalog />);
+  expect(screen.getByRole('link', { name: 'Каталог' })).toHaveAttribute('href', '/anime');
 });
 
 it('источники: ссылка и что берём; новый источник без описания остаётся названием', async () => {

@@ -43,7 +43,7 @@ export function Layout() {
         <div className={styles.main}>
           <div className={styles.wrap}>
             <Outlet />
-            <SiteFooter />
+            <SiteFooter catalog />
           </div>
         </div>
       </SessionGate>
