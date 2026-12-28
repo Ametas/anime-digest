@@ -20,9 +20,12 @@ const answers: Record<string, unknown> = {
   '/v1/public/shelves?media=anime': { seasons: years, genres: [{ ...ref('fantasy', 'Фэнтези'), group: 'genre' }, { ...ref('drama', 'Драма'), group: 'genre' }, { ...ref('isekai', 'Исэкай'), group: 'theme' }], fresh: years.slice(0, 1), years: { from: 1980, to: 2027 } },
   '/v1/public/shelf?address=anime%2Fseason%2Fwinter-2027': shelf({ kind: 'season', slug: 'winter-2027', title: 'Аниме зимы 2027', caption: '87 премьер' }),
   '/v1/public/shelf?address=anime%2Fgenre%2Ffantasy': shelf({ kind: 'genre', slug: 'fantasy', title: 'Фэнтези: лучшее аниме', caption: '2 из 900', total: 900 }),
-  '/v1/public/selection?media=anime&genres=fantasy%2Cisekai&period=': shelf({ title: 'Каталог аниме', caption: '18 тайтлов' }),
-  '/v1/public/selection?media=anime&genres=fantasy&period=2026-07..2027-03': shelf({ title: 'Каталог аниме', caption: '2 тайтла', items: [] }),
-  '/v1/public/shelf?address=anime': shelf({ title: 'Каталог аниме' }),
+  '/v1/public/selection?media=anime&offset=0&genres=fantasy%2Cisekai&period=': shelf({ title: 'Каталог аниме', caption: '18 тайтлов' }),
+  '/v1/public/selection?media=anime&offset=0&genres=fantasy&period=2026-07..2027-03': shelf({ title: 'Каталог аниме', caption: '2 тайтла', items: [] }),
+  '/v1/public/shelf?address=anime': shelf({ title: 'Каталог аниме', total: 4 }),
+  '/v1/public/selection?media=anime&offset=2&genres=&period=': shelf({ title: 'Каталог аниме', total: 4, items: [item(2, 'Берсерк'), item(3, 'Монстр')] }),
+  '/v1/public/titles/search?q=%D0%BD%D0%B0%D1%80%D1%83%D1%82%D0%BE&media=anime': { items: [item(9, 'Наруто').title] },
+  '/v1/public/titles/search?q=zzz&media=anime': { items: [] },
   '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны', caption: 'порядок просмотра: 1 часть', approximate: true, items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
 };
 
@@ -108,8 +111,14 @@ describe('открытый каталог', () => {
   it('период: одно нажатие — сезон со своей страницей, два — диапазон вместе с жанром; пусто — подсказка и сброс', async () => {
     await open('/anime');
     await userEvent.click(await screen.findByRole('button', { name: 'Когда вышло' }));
+    // смена года — ещё не выбор: кнопка ждёт, а подсказка говорит чего
+    const show = screen.getByRole('button', { name: 'Показать' });
+    await userEvent.click(screen.getByRole('combobox', { name: 'Год в левом календаре' }));
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(show).toBeDisabled();
+    expect(screen.getByText('Выберите месяц, сезон или весь год')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Зима 2027' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Показать' }));
+    await userEvent.click(show);
     expect(where()).toBe('/anime/season/winter-2027');
     cleanup();
 
@@ -123,6 +132,34 @@ describe('открытый каталог', () => {
     expect(await screen.findByText('Ничего не нашлось')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Сбросить' }));
     expect(where()).toBe('/anime');
+  });
+
+  it('поиск идёт по всему разделу: поле держит фокус, запрос в адресе, очистка возвращает список', async () => {
+    await open('/anime/genre/fantasy');
+    const field = screen.getByRole('searchbox', { name: 'Поиск по всем аниме' });
+    await screen.findByRole('button', { name: 'Фэнтези' });
+    await userEvent.type(field, 'наруто');
+    expect(await screen.findByRole('link', { name: 'Наруто' })).toBeInTheDocument();
+    expect(field).toHaveFocus();
+    expect(new URLSearchParams(where()!.split('?')[1]).get('q')).toBe('наруто');
+    expect(screen.queryByRole('link', { name: 'Фрирен' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Фэнтези' })).toBeNull();
+    await userEvent.clear(field);
+    expect(await screen.findByRole('link', { name: 'Фрирен' })).toBeInTheDocument();
+    await vi.waitFor(() => expect(where()).toBe('/anime/genre/fantasy'));
+    cleanup();
+
+    await open('/anime?q=zzz');
+    expect(await screen.findByText(/Ничего не нашли по «zzz»/)).toBeInTheDocument();
+  });
+
+  it('«Показать ещё» продолжает список без повторов и пропадает в конце', async () => {
+    await open('/anime');
+    const more = await screen.findByRole('button', { name: 'Показать ещё' });
+    await userEvent.click(more);
+    expect(await screen.findByRole('link', { name: 'Монстр' })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: 'Берсерк' })).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Показать ещё' })).toBeNull();
   });
 
   it('франшиза: основная история отдельно от дополнительного, чужое слово в адресе меняется на настоящее', async () => {

@@ -1,5 +1,5 @@
-//! Поиск по каталогу без входа (гостевая главная): только по базе, без обращений к источникам — гость не может нагрузить Shikimori и
-//! другие источники. Тот же триграммный поиск, что у вошедших (`local_search`), видимость — `visible!`. Ответ — краткие карточки с адресом
+//! Поиск по разделу каталога без входа (гостевая главная и страницы каталога): только по базе, без обращений к источникам — гость не может нагрузить Shikimori и
+//! другие источники. Тот же триграммный поиск, что у вошедших (`local_search`), видимость — `visible_media!`. Ответ — краткие карточки с адресом
 //! страницы тайтла (`slug`).
 
 use serde::Serialize;
@@ -16,11 +16,11 @@ use super::{
 };
 use crate::{
     error::ApiError,
-    services::providers::{ProvidersConfig, text::normalize},
+    services::providers::{MediaType, ProvidersConfig, text::normalize},
 };
 
 /// Сколько тайтлов в ответе: одна страница карточек, без пагинации.
-const LIMIT: i64 = 24;
+const LIMIT: i64 = 48;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct FoundTitles {
@@ -48,20 +48,14 @@ pub fn normalized(query: &str) -> Result<String, ApiError> {
 pub async fn search(
     db: &PgPool,
     cfg: &ProvidersConfig,
+    media: MediaType,
     norm: &str,
 ) -> Result<FoundTitles, ApiError> {
-    let ids: Vec<i64> = local_search(
-        db,
-        VIEWER,
-        crate::services::providers::MediaType::Anime,
-        norm,
-        LIMIT,
-        0,
-    )
-    .await?
-    .into_iter()
-    .map(|i| i.id)
-    .collect();
+    let ids: Vec<i64> = local_search(db, VIEWER, media, norm, LIMIT, 0)
+        .await?
+        .into_iter()
+        .map(|i| i.id)
+        .collect();
     if ids.is_empty() {
         return Ok(FoundTitles { items: Vec::new() });
     }
@@ -69,10 +63,11 @@ pub async fn search(
         "select ",
         title_brief_cols!("t"),
         " from catalog.titles t where t.id = any($1) and ",
-        visible!("t"),
+        visible_media!("t", "$2"),
         " order by array_position($1, t.id)"
     ))
     .bind(&ids)
+    .bind(media.as_str())
     .fetch_all(db)
     .await?;
     let mut items: Vec<TitleBrief> = rows

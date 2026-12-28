@@ -1,12 +1,14 @@
 import { ApiError, type components } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { EmptyState, PageHeader, Section, SkeletonCards } from '@anime-hub/ui';
-import { Link } from 'react-router';
+import { Button, EmptyState, PageHeader, SearchField, Section, SkeletonCards, useDebounce } from '@anime-hub/ui';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import type { Media } from '../media';
 import { CoverCard, useDocumentTitle } from '../title';
 import { CatalogFilters } from './CatalogFilters';
-import { choiceOf, isEmpty } from './choice';
-import { useRealAddress, useSelection, useShelf, useShelves } from './hooks';
+import { type Choice, choiceOf, isEmpty } from './choice';
+import { Found } from './Found';
+import { PUBLIC_SEARCH_MIN, useMore, useRealAddress, useSelection, useShelf, useShelves } from './hooks';
 import { catalogPath } from './paths';
 import styles from './Catalog.module.css';
 
@@ -43,9 +45,20 @@ function Parts({ shelf }: { shelf: Shelf }) {
   return lists.map((x, i) => <Section key={x.label} title={x.label} aside={i === 0 && shelf.approximate ? t('catalog.approximate') : undefined}><Grid kind={shelf.kind} items={x.items} label={x.label} /></Section>);
 }
 
-function Items({ shelf }: { shelf: Shelf }) {
+/** Список полки и кнопка, которая его продолжает. Кеш страниц живёт на сервере по отдельности, поэтому повтор на их стыке убираем. */
+function Items({ media, shelf, choice }: { media: Media; shelf: Shelf; choice: Choice }) {
+  const { t } = useTranslation('site');
+  const more = useMore(media, choice, shelf.items.length);
   if (shelf.kind === 'franchise') return <Parts shelf={shelf} />;
-  return <Grid kind={shelf.kind} items={shelf.items} label={shelf.title} />;
+  const items = [...new Map([...shelf.items, ...(more.data?.pages.flatMap((p) => p.items) ?? [])].map((x) => [x.title.id, x])).values()];
+  const left = more.data ? more.hasNextPage : shelf.items.length < shelf.total;
+  return (
+    <>
+      <Grid kind={shelf.kind} items={items} label={shelf.title} />
+      {more.isError && <p role="alert">{t('catalog.error')}</p>}
+      {left && <Button className={styles.more} loading={more.isFetching} onClick={() => void more.fetchNextPage()}>{t('catalog.more')}</Button>}
+    </>
+  );
 }
 
 /** Крошки: с полки — в раздел, из раздела — в соседний (манга может быть выключена, тогда ссылки нет). */
@@ -58,12 +71,32 @@ function Crumbs({ media, root }: { media: Media; root: boolean }) {
   return <Link to={catalogPath(target)}>{t(`catalog.root.${target}`)}</Link>;
 }
 
+/** Строка поиска и то, что ищем сейчас. Запрос живёт в адресе: возврат со страницы тайтла открывает те же результаты. */
+function useSearchLine() {
+  const [params, setParams] = useSearchParams();
+  const [q, setQ] = useState(params.get('q') ?? '');
+  const word = useDebounce(q).trim();
+  const saved = params.get('q') ?? '';
+  useEffect(() => {
+    if (word === saved) return;
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (word) next.set('q', word);
+      else next.delete('q');
+      return next;
+    }, { replace: true, preventScrollReset: true });
+  }, [word, saved, setParams]);
+  return { q, setQ, word: q.trim() && word.length >= PUBLIC_SEARCH_MIN ? word : '' };
+}
+
 /**
  * Страница открытого каталога: раздел (`/anime`, `/manga`), сезон, жанр, франшиза или подборка по условиям из адреса. Заголовок и подпись пишет API — те
- * же, что в HTML для поисковиков. Пояснений нет: список говорит сам за себя.
+ * же, что в HTML для поисковиков. Пояснений нет: список говорит сам за себя. Поиск — по всему разделу, поэтому на это время условия и заголовок полки
+ * уступают место.
  */
-export function ShelfScreen({ media, address, search }: { media: Media; address: string; search: URLSearchParams }) {
+export function ShelfScreen({ media, address, search, focusSearch }: { media: Media; address: string; search: URLSearchParams; focusSearch?: boolean }) {
   const { t } = useTranslation('site');
+  const line = useSearchLine();
   const root = address === media;
   const choice = choiceOf(address, search);
   const picked = root && !isEmpty(choice);
@@ -74,21 +107,27 @@ export function ShelfScreen({ media, address, search }: { media: Media; address:
   useDocumentTitle(shelf.data?.title, shelf.data?.title ?? '', t('title'));
 
   const missing = shelf.error instanceof ApiError && shelf.error.status < 500;
-  const title = shelf.data?.title ?? t(`catalog.root.${media}`);
+  const own = line.word ? undefined : shelf.data;
   const body = () => {
+    if (line.word) return <Found media={media} query={line.word} />;
     if (shelf.isError) return <EmptyState title={t(missing ? 'catalog.notFound.title' : 'catalog.error')}>{missing && t('catalog.notFound.hint')}</EmptyState>;
     if (!shelf.data) return <SkeletonCards count={12} aria-label={t('catalog.loading')} />;
     if (shelf.data.items.length === 0) return <EmptyState title={t('catalog.empty.title')}>{t('catalog.empty.hint')}</EmptyState>;
-    if (root && !picked) return <Section title={t('catalog.popular')}><Items shelf={shelf.data} /></Section>;
-    return <Items shelf={shelf.data} />;
+    const items = <Items media={media} shelf={shelf.data} choice={choice} />;
+    return root && !picked ? <Section title={t('catalog.popular')}><div className={styles.page}>{items}</div></Section> : items;
   };
   return (
     <div className={styles.page}>
       <div className={styles.head}>
         <Crumbs media={media} root={root} />
-        <PageHeader title={title} caption={shelf.data?.caption} />
+        <PageHeader title={own?.title ?? t(`catalog.root.${media}`)} caption={own?.caption} />
       </div>
-      {!address.includes('/franchise/') && <CatalogFilters media={media} choice={choice} />}
+      {!address.includes('/franchise/') && (
+        <div className={styles.tools}>
+          <SearchField compact className={styles.search} label={t(`catalog.search.${media}`)} placeholder={t(`catalog.search.${media}`)} clearLabel={t('catalog.filter.clear')} shortcut="/" focusOnMount={focusSearch} value={line.q} onValueChange={line.setQ} />
+          {!line.word && <CatalogFilters media={media} choice={choice} />}
+        </div>
+      )}
       {body()}
     </div>
   );

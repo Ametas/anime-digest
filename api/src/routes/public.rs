@@ -284,9 +284,12 @@ pub struct SelectionQuery {
     /// Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами.
     #[serde(default)]
     pub period: String,
+    /// С какого места продолжить список.
+    #[serde(default)]
+    pub offset: i64,
 }
 
-/// Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+/// Подборка каталога без входа по жанрам и периоду выхода. По одним жанрам — лучшие по оценке, иначе — самые отслеживаемые; списком по 60.
 #[utoipa::path(
     get,
     path = "/v1/public/selection",
@@ -307,7 +310,7 @@ pub async fn selection(
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::selection_json(&state, q.media, &q.genres, &q.period).await?,
+        public::selection_json(&state, q.media, &q.genres, &q.period, q.offset).await?,
         "application/json",
     ))
 }
@@ -398,9 +401,12 @@ const SEARCH_PER_MIN: u32 = 30;
 pub struct PublicSearchQuery {
     /// Строка поиска: 2..100 знаков.
     pub q: String,
+    /// Раздел, в котором ищем.
+    #[serde(default)]
+    pub media: MediaType,
 }
 
-/// Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+/// Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
 /// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
 #[utoipa::path(
     get,
@@ -425,7 +431,7 @@ pub async fn search(
         .await?;
     let norm = public::search::normalized(&q.q)?;
     Ok(respond(
-        public::search_json(&state, &norm).await?,
+        public::search_json(&state, q.media, &norm).await?,
         "application/json",
     ))
 }

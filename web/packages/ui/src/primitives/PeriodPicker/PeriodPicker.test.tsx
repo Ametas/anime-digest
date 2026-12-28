@@ -34,6 +34,13 @@ describe('PeriodPicker', () => {
     expect(value()).toBe('2026-01..2026-12');
   });
 
+  it('пока ничего не выбрано, открывается на текущем годе, а не на последнем', () => {
+    render(<PeriodPicker value={null} onValueChange={() => {}} years={{ from: 1980, to: 2030 }} currentYear={2027} locale="ru" labels={labels} />);
+    expect(screen.getByRole('combobox', { name: 'Год слева' })).toHaveTextContent('2026');
+    expect(screen.getByRole('combobox', { name: 'Год справа' })).toHaveTextContent('2027');
+    expect(screen.getByRole('button', { name: 'Годом позже' })).toBeEnabled();
+  });
+
   it('повторное нажатие оставляет один период', async () => {
     render(<Demo />);
     await press('март 2027');

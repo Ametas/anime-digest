@@ -47,3 +47,8 @@
 .compact .icon { width: 18px; height: 18px; }
 
 .compact .input { min-height: 44px; font-size: 0.9375rem; }
+
+/* клавиатуры под рукой нет */
+@media (pointer: coarse) {
+  .kbd { display: none; }
+}

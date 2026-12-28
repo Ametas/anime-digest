@@ -77,8 +77,8 @@ describe('useSwipe', () => {
 describe('листание вкладок', () => {
   const left: [number, number, number][] = [[300, 100, 0], [250, 100, 100], [200, 102, 200], [200, 102, 300]];
   const right: [number, number, number][] = [[100, 100, 0], [150, 100, 100], [200, 102, 200], [200, 102, 300]];
-  const pages = (value: string, onValueChange: (v: string) => void, onEdge?: (step: 1 | -1) => void) => (
-    <Tabs value={value}><TabsPages values={['а', 'б', 'в']} value={value} onValueChange={onValueChange} onEdge={onEdge}>страница</TabsPages></Tabs>
+  const pages = (value: string, onValueChange: (v: string) => void, onEdge?: (step: 1 | -1) => void, canEdge?: (step: 1 | -1) => boolean) => (
+    <Tabs value={value}><TabsPages values={['а', 'б', 'в']} value={value} onValueChange={onValueChange} onEdge={onEdge} canEdge={canEdge}>страница</TabsPages></Tabs>
   );
 
   it('влево — следующая, вправо — прошлая; за край не листается или уходит в onEdge', () => {
@@ -94,6 +94,11 @@ describe('листание вкладок', () => {
     rerender(pages('в', change, edge));
     drag(screen.getByRole('tabpanel'), left);
     expect(edge).toHaveBeenCalledExactlyOnceWith(1);
+    // за краем ничего нет: жест не начинается, страница не тянется
+    rerender(pages('в', change, edge, () => false));
+    drag(screen.getByRole('tabpanel'), left.slice(0, -1).concat([[200, 102, 250]]));
+    expect(edge).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('tabpanel').style.transform).toBe('');
   });
 
   it('новая вкладка въезжает со своей стороны, чем бы её ни переключили; при первом показе анимации нет', () => {

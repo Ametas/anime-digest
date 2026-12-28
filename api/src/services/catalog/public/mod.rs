@@ -108,6 +108,13 @@ fn manga_on(state: &AppState) -> bool {
     state.providers.config().manga.get()
 }
 
+/// Раздел открыт; выключенной манги нет.
+fn section(state: &AppState, media: MediaType) -> Result<(), ApiError> {
+    (media.is_anime() || manga_on(state))
+        .then_some(())
+        .ok_or_else(|| ApiError::NotFound("no such section".into()))
+}
+
 /// Карточка для гостя. Манга выключена — её страниц нет.
 async fn public_card(state: &AppState, id: i64) -> Result<card::TitleCard, ApiError> {
     let card = card::card(&state.db, state.providers.config(), VIEWER, id).await?;
@@ -168,9 +175,7 @@ pub async fn franchise_json(
 
 /// Полки раздела (JSON `Shelves`). Выключенной манги нет.
 pub async fn shelves_json(state: &AppState, media: MediaType) -> Result<Arc<str>, ApiError> {
-    if !media.is_anime() && !manga_on(state) {
-        return Err(ApiError::NotFound("no such section".into()));
-    }
+    section(state, media)?;
     state
         .public_cache
         .get_or(format!("shelves:{}", media.as_str()), async {
@@ -230,9 +235,10 @@ pub async fn selection_json(
     media: MediaType,
     genres: &str,
     period: &str,
+    offset: i64,
 ) -> Result<Arc<str>, ApiError> {
     let known = shelves(state, media).await?;
-    let choice = selection::Choice::parse(media, genres, period, &known)?;
+    let choice = selection::Choice::parse(media, genres, period, offset, &known)?;
     state
         .public_cache
         .get_or(format!("selection:{}", choice.key()), async {
@@ -397,12 +403,17 @@ pub async fn popular_json(state: &AppState) -> Result<Arc<str>, ApiError> {
         .await
 }
 
-/// Поиск по каталогу для гостя (JSON `FoundTitles`): кеш по нормализованной строке, как у остальных публичных ответов.
-pub async fn search_json(state: &AppState, norm: &str) -> Result<Arc<str>, ApiError> {
+/// Поиск по разделу каталога для гостя (JSON `FoundTitles`): кеш по нормализованной строке, как у остальных публичных ответов.
+pub async fn search_json(
+    state: &AppState,
+    media: MediaType,
+    norm: &str,
+) -> Result<Arc<str>, ApiError> {
+    section(state, media)?;
     state
         .public_cache
-        .get_or(format!("search:{norm}"), async {
-            json(&search::search(&state.db, state.providers.config(), norm).await?)
+        .get_or(format!("search:{}:{norm}", media.as_str()), async {
+            json(&search::search(&state.db, state.providers.config(), media, norm).await?)
         })
         .await
 }

@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Button } from '../Button';
+import { SearchField } from '../SearchField';
 import { Popover } from './Popover';
 
 it('открывается своей кнопкой, забирает фокус, по Esc закрывается и возвращает его', async () => {
@@ -14,4 +15,12 @@ it('открывается своей кнопкой, забирает фоку�
   await userEvent.keyboard('{Escape}');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(trigger).toHaveFocus();
+});
+
+it('на сенсорном экране поле внутри не забирает фокус: клавиатура закрыла бы панель', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)', addEventListener: () => {}, removeEventListener: () => {} }));
+  render(<Popover size="wide" label="Жанры" trigger={<Button>Жанры</Button>}><SearchField label="Найти" clearLabel="Очистить" value="" onValueChange={() => {}} /></Popover>);
+  await userEvent.click(screen.getByRole('button', { name: 'Жанры' }));
+  expect(screen.getByRole('dialog', { name: 'Жанры' })).toHaveFocus();
+  vi.unstubAllGlobals();
 });

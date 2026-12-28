@@ -11,6 +11,8 @@ export interface PeriodPickerProps {
   onValueChange: (value: Period) => void;
   /** Крайние годы, которые можно выбрать. */
   years: { from: number; to: number };
+  /** Год, который виден справа, пока ничего не выбрано; по умолчанию — последний. */
+  currentYear?: number;
   /** Язык названий месяцев. */
   locale: string;
   /** Названия четвертей года (у аниме — сезоны). Без них четвертей в календаре нет. */
@@ -69,10 +71,10 @@ function Year({ year, value, locale, quarters, onPick }: YearProps) {
  * Двойной календарь для периода из месяцев. Первое нажатие выбирает один период — месяц, четверть или год; второе растягивает его до нового места,
  * третье начинает заново. Годы слева и справа выбираются отдельно, поэтому длинный диапазон не нужно долистывать.
  */
-export function PeriodPicker({ value, onValueChange, years, locale, quarters, labels }: PeriodPickerProps) {
+export function PeriodPicker({ value, onValueChange, years, currentYear, locale, quarters, labels }: PeriodPickerProps) {
   const last = Math.max(years.to, years.from + 1);
   const [shown, setShown] = useState<[number, number]>(() => {
-    const right = Math.min(Math.max(value ? yearOf(value.to) : last, years.from + 1), last);
+    const right = Math.min(Math.max(value ? yearOf(value.to) : currentYear ?? last, years.from + 1), last);
     const left = value ? yearOf(value.from) : right - 1;
     return [Math.max(years.from, Math.min(left, right - 1)), right];
   });

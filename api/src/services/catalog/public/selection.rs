@@ -5,8 +5,9 @@ use sqlx::PgPool;
 
 use super::{
     period::Span,
-    shelf::{CatalogShelf, GENRE_LIMIT, PERIOD_LIMIT, ShelfKind, Shelves},
-    shelf_rows as rows, shelf_words,
+    shelf::{CatalogShelf, PAGE, ShelfKind, Shelves},
+    shelf_rows::{self as rows, Part},
+    shelf_words,
 };
 use crate::{
     error::ApiError,
@@ -15,6 +16,8 @@ use crate::{
 
 /// Больше жанров разом почти никогда не встречается у одного тайтла.
 const MAX_GENRES: usize = 6;
+/// Дальше список никто не листает, а перебор страниц занимал бы кеш.
+const MAX_OFFSET: i64 = 6000;
 
 /// Проверенные условия: жанры есть в каталоге, порядок и повторы роли не играют.
 #[derive(Debug, PartialEq, Eq)]
@@ -22,6 +25,7 @@ pub struct Choice {
     media: MediaType,
     genres: Vec<String>,
     span: Option<Span>,
+    offset: i64,
 }
 
 impl Choice {
@@ -29,6 +33,7 @@ impl Choice {
         media: MediaType,
         genres: &str,
         period: &str,
+        offset: i64,
         known: &Shelves,
     ) -> Result<Self, ApiError> {
         let bad = |what: &str| ApiError::InvalidPayload(what.into());
@@ -52,10 +57,14 @@ impl Choice {
             "" => None,
             raw => Some(Span::parse(raw).ok_or_else(|| bad("bad period"))?),
         };
+        if !(0..=MAX_OFFSET).contains(&offset) {
+            return Err(bad("bad offset"));
+        }
         Ok(Self {
             media,
             genres,
             span,
+            offset,
         })
     }
 
@@ -65,11 +74,17 @@ impl Choice {
             .span
             .map(|s| format!("{}..{}", s.from, s.to))
             .unwrap_or_default();
-        format!("{}:{}:{days}", self.media.as_str(), self.genres.join(","))
+        format!(
+            "{}:{}:{days}:{}",
+            self.media.as_str(),
+            self.genres.join(","),
+            self.offset
+        )
     }
 }
 
-/// За период — самые отслеживаемые, без периода — лучшие по оценке, как на полках сезона и жанра.
+/// Страница списка с места `offset`. Порядок — как у полок, чтобы список продолжался ровно с того места, где полка кончилась: одни жанры — лучшие по
+/// оценке, с периодом или совсем без условий — самые отслеживаемые.
 pub async fn selection(
     db: &PgPool,
     cfg: &ProvidersConfig,
@@ -79,22 +94,25 @@ pub async fn selection(
         media,
         genres,
         span,
+        offset,
     } = choice;
-    let list = async {
-        match span {
-            Some(_) => rows::followed(db, *media, genres, *span, PERIOD_LIMIT).await,
-            None => rows::best(db, *media, genres, GENRE_LIMIT).await,
-        }
+    let part = Part {
+        limit: PAGE,
+        offset: *offset,
     };
-    let (rows, total) = tokio::try_join!(list, rows::count(db, *media, genres, *span))?;
-    let items = rows::finish(db, cfg, rows).await?;
+    let rows = if genres.is_empty() || span.is_some() {
+        rows::followed(db, *media, genres, *span, part).await?
+    } else {
+        rows::best(db, *media, genres, part).await?
+    };
+    let (items, total) = rows::finish(db, cfg, rows).await?;
     let title = shelf_words::root(*media);
     Ok(CatalogShelf {
         kind: None,
         slug: None,
         name: title.into(),
         title: title.into(),
-        caption: Some(shelf_words::shown(items.len(), total)),
+        caption: Some(shelf_words::shown(total)),
         approximate: false,
         page_title: String::new(),
         description: String::new(),

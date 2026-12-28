@@ -15,11 +15,13 @@ export function CatalogFilters({ media, choice }: { media: Media; choice: Choice
   const navigate = useNavigate();
   const known = useShelves(media).data;
   if (!known) return null;
+  // зимний сезон начинается ещё в декабре, поэтому год берём у самого нового из текущих сезонов, а не из даты
+  const currentYear = Number(known.fresh.at(-1)?.slug.split('-')[1] ?? new Date().getFullYear());
   const go = (patch: Partial<Choice>) => navigate(choicePath(media, { ...choice, ...patch }, known));
   return (
     <div role="group" aria-label={t('catalog.filter.label')} className={styles.links}>
       <GenreFilter genres={known.genres} chosen={choice.genres} onApply={(genres) => go({ genres })} />
-      {known.years && <PeriodFilter media={media} years={known.years} chosen={choice.period} onApply={(period) => go({ period })} />}
+      {known.years && <PeriodFilter media={media} years={known.years} currentYear={currentYear} chosen={choice.period} onApply={(period) => go({ period })} />}
       {!isEmpty(choice) && <Button asChild variant="link"><Link to={catalogPath(media)}>{t('catalog.filter.reset')}</Link></Button>}
     </div>
   );
