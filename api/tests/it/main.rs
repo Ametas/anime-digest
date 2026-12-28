@@ -22,6 +22,7 @@ mod common;
 mod csp_reports;
 mod db;
 mod deepseek;
+mod descriptions;
 mod diary;
 mod diary_import;
 mod diary_list_view;
