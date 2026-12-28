@@ -100,6 +100,17 @@ impl Season {
     }
 }
 
+impl TitleSeason {
+    /// «Spring 2027»: так называем сезон всем, у кого язык не русский. Слова те же, что в адресе.
+    pub fn in_english(&mut self) {
+        let Some(s) = Season::parse(&self.slug) else {
+            return;
+        };
+        let word = PARTS[s.part as usize].0;
+        self.name = format!("{}{} {}", word[..1].to_uppercase(), &word[1..], s.year);
+    }
+}
+
 impl From<Season> for TitleSeason {
     fn from(s: Season) -> Self {
         Self {
@@ -125,6 +136,14 @@ mod tests {
         assert_eq!(name(day(2027, 3, 30)), "Весна 2027");
         assert_eq!(name(day(2027, 7, 5)), "Лето 2027");
         assert_eq!(Season::of(day(2027, 1, 1)), None, "известен только год");
+    }
+
+    #[test]
+    fn the_season_has_an_english_name() {
+        let mut s = TitleSeason::from(Season::parse("fall-2026").unwrap());
+        assert_eq!(s.name, "Осень 2026");
+        s.in_english();
+        assert_eq!(s.name, "Fall 2026");
     }
 
     #[test]

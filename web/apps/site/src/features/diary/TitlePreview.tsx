@@ -1,3 +1,4 @@
+import { useTranslation } from '@anime-hub/i18n';
 import { Cover } from '@anime-hub/ui';
 import type { ReactNode } from 'react';
 import { glyphOf } from './model';
@@ -13,6 +14,8 @@ export interface TitlePreviewProps {
   meta: string;
   genres?: readonly string[];
   description?: string | null;
+  /** Чей это текст описания, если источник его назвал. */
+  credit?: string | null;
   /** Действия под описанием (кнопки). */
   children?: ReactNode;
   /** Что положить под обложку (в широкой шторке — левая колонка), например «Открыть страницу». */
@@ -20,7 +23,8 @@ export interface TitlePreviewProps {
 }
 
 /** Карточка тайтла вне дневника: обложка с названием, строка с типом и годом, жанры, описание и действия. Одна для карточки каталога и для карточки источника. */
-export function TitlePreview({ seed, name, original, poster, meta, genres = [], description, children, below }: TitlePreviewProps) {
+export function TitlePreview({ seed, name, original, poster, meta, genres = [], description, credit, children, below }: TitlePreviewProps) {
+  const { t } = useTranslation('site');
   const orig = original && original !== name ? original : null;
   return (
     <div className={styles.sheet}>
@@ -37,6 +41,7 @@ export function TitlePreview({ seed, name, original, poster, meta, genres = [], 
       <p className={styles.pc}>{meta}</p>
       {genres.length > 0 && <p className={styles.src}>{genres.join(' · ')}</p>}
       {description && <p className={styles.desc}>{description}</p>}
+      {description && credit && <p className={styles.src}>{t('titlePage.credit', { name: credit })}</p>}
       {children}
     </div>
   );

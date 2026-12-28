@@ -10,7 +10,10 @@ use serde::Serialize;
 use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
-use super::brief::{TitleBrief, TitleBriefRow};
+use super::{
+    brief::{TitleBrief, TitleBriefRow},
+    language,
+};
 use crate::{
     error::ApiError,
     services::providers::{ProvidersConfig, mangaupdates::AnimeNotes},
@@ -164,7 +167,9 @@ pub async fn sources(
     if !cfg.manga.get() {
         return Ok(Vec::new());
     }
-    Ok(load(&mut *db.acquire().await?, Some(user_id), anime_id).await?)
+    let mut list = load(&mut *db.acquire().await?, Some(user_id), anime_id).await?;
+    language::briefs_for(db, user_id, list.iter_mut().map(|s| &mut s.title).collect()).await?;
+    Ok(list)
 }
 
 /// То же без проверки, включён ли раздел: так берёт первоисточники редакция. `user_id` нужен только отметке «в дневнике».

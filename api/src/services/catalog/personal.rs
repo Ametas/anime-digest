@@ -13,7 +13,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::source_search::official_name;
+use super::{language, source_search::official_name};
 use crate::{
     error::ApiError,
     services::{
@@ -55,7 +55,8 @@ pub async fn load(db: &PgPool, cfg: &ProvidersConfig, user_id: i64) -> Result<Pe
     let (pref, lang, ru_dubs) = row.unwrap_or((None, None, true));
     let personal = Personal {
         preferred: None,
-        lang: lang.unwrap_or_default(),
+        // гостя в базе нет: открытые страницы русские
+        lang: lang.unwrap_or_else(|| language::RUSSIAN.into()),
         ru_dubs,
     };
     let preferred =
@@ -207,8 +208,13 @@ pub async fn decorate_briefs(
     let ids: Vec<i64> = briefs.iter().map(|b| b.id).collect();
     let found = lookup(db, cfg, &personal, user_id, &ids).await?;
     let franchises = franchise_ids(db, &ids).await?;
+    let texts = language::texts(db, &personal.lang, &ids).await?;
     for b in briefs {
         b.franchise_id = franchises.get(&b.id).copied();
+        // один тайтл бывает в списке не раз: две серии на неделе
+        if let Some(t) = texts.get(&b.id) {
+            b.name.clone_from(&t.name);
+        }
         let Some(f) = found.get(&b.id) else { continue };
         b.sources = f.sources.clone();
         if let Some(rec) = &f.record {
@@ -244,6 +250,21 @@ pub async fn decorate_card(
     d.chosen_source = own
         .filter(|p| cfg.searchable().iter().any(|s| s.code == *p))
         .or_else(|| personal.preferred.clone());
+    // русское описание человеку с другим языком не показываем: лучше пусто
+    if let Some(t) = language::texts(db, &personal.lang, &[d.id])
+        .await?
+        .remove(&d.id)
+    {
+        d.name = t.name;
+        d.description = t.description;
+        d.description_credit = t.credit;
+    }
+    if personal.lang != language::RUSSIAN
+        && let Some(s) = d.season.as_mut()
+    {
+        s.in_english();
+    }
+    language::genres(db, &personal.lang, d.genres.iter_mut().collect()).await?;
     let found = lookup(db, cfg, &personal, user_id, &[d.id]).await?;
     d.franchise_id = franchise_ids(db, &[d.id]).await?.get(&d.id).copied();
     let Some(f) = found.get(&d.id) else {
@@ -260,7 +281,8 @@ pub async fn decorate_card(
             &mut d.poster_url,
             &mut d.score,
         );
-        if let Some(desc) = rec.description.as_ref().filter(|x| !x.trim().is_empty()) {
+        let known = rec.description.as_ref().filter(|x| !x.trim().is_empty());
+        if let Some(desc) = known.filter(|_| personal.lang == language::RUSSIAN) {
             d.description = Some(desc.clone());
         }
     }

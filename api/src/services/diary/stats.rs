@@ -11,7 +11,10 @@ use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
 
 use super::entries::StatusCounts;
-use crate::{error::ApiError, services::providers::MediaType};
+use crate::{
+    error::ApiError,
+    services::{catalog::language, providers::MediaType},
+};
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -207,7 +210,7 @@ pub async fn stats(
         Period::Month => Some(Utc::now() - Duration::days(30)),
     };
     let a = aggregate(db, user_id, since, media).await?;
-    let genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
+    let mut genres: Vec<(i64, String, i64)> = sqlx::query_as(concat!(
         base_cte!(),
         " select g.id, g.name_ru, count(*) as n
           from base
@@ -223,6 +226,8 @@ pub async fn stats(
     .bind(media.as_str())
     .fetch_all(db)
     .await?;
+    let lang = language::of_user(db, user_id).await?;
+    language::genres(db, &lang, genres.iter_mut().map(|g| &mut g.1).collect()).await?;
 
     // За год серии и минуты считаются по журналу: сколько реально отмечено за период, а не накоплено за всё время.
     let (episodes, volumes, minutes) = match since {

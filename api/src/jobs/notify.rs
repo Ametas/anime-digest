@@ -285,7 +285,9 @@ pub async fn emit_due(db: &PgPool, cfg: &ProvidersConfig, batch: i64) -> Result<
     let due: Vec<Due> = sqlx::query_as(concat!(
         "select d.id, s.user_id, s.title_id, s.state as sub_state, s.with_dub, d.episode::float8 as episode, d.lead_minutes, e.at,
                 ub.chat_id, ub.status as bot_status, coalesce(us.notifications_enabled, true) as notifications_enabled,
-                coalesce(t.name_ru, t.name_orig) as name, u.language, u.timezone,
+                ",
+        title_name!("t", "u.language"),
+        " as name, u.language, u.timezone,
                 (t.episodes_total is not null and d.episode >= t.episodes_total) as is_final,
                 case when ",
         ru_dubs!("u"),
@@ -475,13 +477,15 @@ pub async fn lifecycle(db: &PgPool) -> Result<usize> {
         if let Some((delivery, episode)) = last_sent(&mut tx, sub_id).await?
             && !reacted(&mut tx, user_id, title_id, delivery).await?
         {
-            let target: Option<ReminderTarget> = sqlx::query_as(
-                "select ub.chat_id, ub.status, coalesce(us.notifications_enabled, true) as notifications_enabled, u.language as lang, coalesce(t.name_ru, t.name_orig) as name, t.media_type as media
+            let target: Option<ReminderTarget> = sqlx::query_as(concat!(
+                "select ub.chat_id, ub.status, coalesce(us.notifications_enabled, true) as notifications_enabled, u.language as lang, ",
+                title_name!("t", "u.language"),
+                " as name, t.media_type as media
                  from hub.users u join catalog.titles t on t.id = $2
                  left join hub.user_settings us on us.user_id = u.id
                  left join hub.user_bots ub on ub.user_id = u.id and ub.bot_code = 'diary'
-                 where u.id = $1",
-            )
+                 where u.id = $1"
+            ))
             .bind(user_id)
             .bind(title_id)
             .fetch_optional(&mut *tx)

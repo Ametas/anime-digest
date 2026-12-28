@@ -79,10 +79,12 @@ struct Due {
 /// Отправляет созревшие уведомления (событие в outbox). Возвращает число обработанных строк (отправлено и пропущено).
 pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
     let mut tx = db.begin().await?;
-    let due: Vec<Due> = sqlx::query_as(
+    let due: Vec<Due> = sqlx::query_as(concat!(
         "select n.subscription_id, n.schedule_event_id, s.user_id, s.title_id, e.episode::float8 as episode, e.at,
                 ub.chat_id, ub.status as bot_status, coalesce(us.notifications_enabled, true) as notifications_enabled,
-                coalesce(t.name_ru, t.name_orig) as name, u.language
+                ",
+        title_name!("t", "u.language"),
+        " as name, u.language
          from diary.dub_notifications n
          join diary.dub_subscriptions s on s.id = n.subscription_id
          join catalog.schedule_events e on e.id = n.schedule_event_id
@@ -92,8 +94,8 @@ pub async fn emit_due(db: &PgPool, batch: i64) -> Result<usize> {
          left join hub.user_bots ub on ub.user_id = s.user_id and ub.bot_code = 'diary'
          where n.state = 'pending' and n.deliver_after <= now()
          order by n.deliver_after, n.subscription_id limit $1
-         for update of n skip locked",
-    )
+         for update of n skip locked"
+    ))
     .bind(batch)
     .fetch_all(&mut *tx)
     .await?;

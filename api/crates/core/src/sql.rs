@@ -218,6 +218,37 @@ macro_rules! local_clock {
     };
 }
 
+/// SQL-выражение «название тайтла на языке» (`t` — псевдоним `catalog.titles`, `lang` — параметр или колонка): русское лежит в тайтле, другие — в
+/// `title_texts` и `title_names`. Перевода нет — оригинал латиницей, а не русское название (`docs/i18n-design.md`).
+#[macro_export]
+macro_rules! title_name {
+    ($t:literal, $lang:literal) => {
+        concat!(
+            "(case when ",
+            $lang,
+            " = 'ru' then coalesce(",
+            $t,
+            ".name_ru, ",
+            $t,
+            ".name_orig) else coalesce(
+                (select x.name from catalog.title_texts x where x.title_id = ",
+            $t,
+            ".id and x.lang = ",
+            $lang,
+            "),
+                (select n.name from catalog.title_names n where n.title_id = ",
+            $t,
+            ".id and n.lang = ",
+            $lang,
+            "
+                 order by n.kind = 'main' desc, n.id limit 1),
+                ",
+            $t,
+            ".name_orig) end)"
+        )
+    };
+}
+
 /// SQL-условие «человеку предлагаем русскую озвучку» (`u` — псевдоним `hub.users`): его выбор, а без выбора — у русского языка да, у остальных нет.
 /// Единственное место правила (`docs/i18n-design.md`); в Rust его спрашивает `services::dubs`.
 #[macro_export]

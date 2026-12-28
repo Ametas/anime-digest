@@ -15,7 +15,7 @@ use crate::{
     error::{ApiError, Problem},
     http::extract::ApiQuery,
     services::{
-        catalog::franchise::main_story_only,
+        catalog::{franchise::main_story_only, language},
         providers::MediaType,
         recommend::{
             browse::{self, Filters, Recommendations},
@@ -257,11 +257,19 @@ pub async fn browse(
 )]
 pub async fn facets(
     State(state): State<AppState>,
-    _ctx: AuthContext,
+    ctx: AuthContext,
     ApiQuery(p): ApiQuery<MediaParams>,
 ) -> Result<Json<Facets>, ApiError> {
     ensure_media(&state, p.media)?;
-    Ok(Json(facets::load(&state.db, p.media).await?))
+    let mut f = facets::load(&state.db, p.media).await?;
+    let lang = language::of_user(&state.db, ctx.user_id).await?;
+    language::genres(
+        &state.db,
+        &lang,
+        f.genres.iter_mut().map(|g| &mut g.name).collect(),
+    )
+    .await?;
+    Ok(Json(f))
 }
 
 /// Что подбор знает о вашем вкусе: любимые и нелюбимые жанры и теги по вашему дневнику. Показывается на странице, чтобы подбор можно было проверить.
@@ -281,7 +289,11 @@ pub async fn taste(
     ctx: AuthContext,
 ) -> Result<Json<TasteSummary>, ApiError> {
     ensure_enabled(&state)?;
-    Ok(Json(taste_summary::load(&state.db, ctx.user_id).await?))
+    let mut taste = taste_summary::load(&state.db, ctx.user_id).await?;
+    let lang = language::of_user(&state.db, ctx.user_id).await?;
+    let names = taste.typical_genres.iter_mut().map(|g| &mut g.name);
+    language::genres(&state.db, &lang, names.collect()).await?;
+    Ok(Json(taste))
 }
 
 /// Выгрузка данных вкуса (JSON): ваши тайтлы с оценкой, сигналом, жанрами и тегами и редкость признаков в каталоге. Нужна, чтобы сверить и настроить подбор на ваших данных.

@@ -18246,6 +18246,11 @@ components:
           type:
           - string
           - 'null'
+        description_credit:
+          type:
+          - string
+          - 'null'
+          description: 'Чей текст описания («MAL Rewrite»), если источник его назвал: показываем подписью.'
         duration_min:
           type:
           - integer

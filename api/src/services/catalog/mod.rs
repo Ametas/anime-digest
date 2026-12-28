@@ -17,6 +17,7 @@ pub mod franchise;
 pub mod franchise_add;
 pub mod franchise_link;
 pub mod ingest;
+pub mod language;
 pub mod merge;
 pub mod personal;
 pub mod public;
@@ -158,7 +159,7 @@ async fn local_search(
 ) -> Result<Vec<SearchItem>, ApiError> {
     let mut tx = db.begin().await?;
     apply_search_settings(&mut tx, norm.chars().count()).await?;
-    let items = sqlx::query_as::<_, SearchItem>(SEARCH_SQL)
+    let mut items = sqlx::query_as::<_, SearchItem>(SEARCH_SQL)
         .bind(norm)
         .bind(user_id)
         .bind(limit)
@@ -167,6 +168,14 @@ async fn local_search(
         .fetch_all(&mut *tx)
         .await?;
     tx.commit().await?;
+    let lang = language::of_user(db, user_id).await?;
+    let ids: Vec<i64> = items.iter().map(|i| i.id).collect();
+    let mut texts = language::texts(db, &lang, &ids).await?;
+    for i in &mut items {
+        if let Some(t) = texts.remove(&i.id) {
+            i.name = t.name;
+        }
+    }
     Ok(items)
 }
 
