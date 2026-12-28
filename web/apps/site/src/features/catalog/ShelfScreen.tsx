@@ -8,7 +8,7 @@ import { CoverCard, useDocumentTitle } from '../title';
 import { CatalogFilters } from './CatalogFilters';
 import { type Choice, choiceOf, isEmpty } from './choice';
 import { Found } from './Found';
-import { PUBLIC_SEARCH_MIN, useMore, useRealAddress, useSelection, useShelf, useShelves } from './hooks';
+import { PUBLIC_SEARCH_MIN, useMore, useRealAddress, useSelection, useShelf } from './hooks';
 import { catalogPath } from './paths';
 import styles from './Catalog.module.css';
 
@@ -61,16 +61,6 @@ function Items({ media, shelf, choice }: { media: Media; shelf: Shelf; choice: C
   );
 }
 
-/** Крошки: с полки — в раздел, из раздела — в соседний (манга может быть выключена, тогда ссылки нет). */
-function Crumbs({ media, root }: { media: Media; root: boolean }) {
-  const { t } = useTranslation('site');
-  const other: Media = media === 'anime' ? 'manga' : 'anime';
-  const target = root ? other : media;
-  const known = useShelves(target);
-  if (!known.isSuccess) return null;
-  return <Link to={catalogPath(target)}>{t(`catalog.root.${target}`)}</Link>;
-}
-
 /** Строка поиска и то, что ищем сейчас. Запрос живёт в адресе: возврат со страницы тайтла открывает те же результаты. */
 function useSearchLine() {
   const [params, setParams] = useSearchParams();
@@ -119,7 +109,8 @@ export function ShelfScreen({ media, address, search, focusSearch }: { media: Me
   return (
     <div className={styles.page}>
       <div className={styles.head}>
-        <Crumbs media={media} root={root} />
+        {/* со страницы полки — в её раздел; на самом разделе и в поиске то же самое уже написано в заголовке */}
+        {own?.kind && <Link to={catalogPath(media)}>{t(`catalog.root.${media}`)}</Link>}
         <PageHeader title={own?.title ?? t(`catalog.root.${media}`)} caption={own?.caption} />
       </div>
       {!address.includes('/franchise/') && (

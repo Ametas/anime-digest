@@ -77,14 +77,15 @@ describe('открытый каталог', () => {
     expect(await screen.findByRole('button', { name: 'Фэнтези' })).toBeInTheDocument();
   });
 
-  it('раздел: выбор сверху, популярное под ним; выключенной манги нет', async () => {
+  it('раздел: выбор сверху, популярное под ним; название раздела один раз', async () => {
     await open('/anime');
     expect(await screen.findByRole('heading', { name: 'Сейчас популярно' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: 'Жанры' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Когда вышло' })).toBeInTheDocument();
     expect(screen.queryByText('Порядок просмотра')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Сбросить' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Каталог манги' })).toBeNull();
+    // название раздела — только в заголовке: ни своего, ни соседнего рядом нет
+    expect(screen.getAllByText(/^Каталог (аниме|манги)/)).toHaveLength(1);
   });
 
   it('жанры: поиск, разделы и несколько сразу; один открывает свою страницу', async () => {
@@ -143,6 +144,7 @@ describe('открытый каталог', () => {
     expect(field).toHaveFocus();
     await vi.waitFor(() => expect(new URLSearchParams(where()!.split('?')[1]).get('q')).toBe('наруто'));
     expect(screen.queryByRole('link', { name: 'Фрирен' })).toBeNull();
+    expect(screen.getAllByText('Каталог аниме')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Фэнтези' })).toBeNull();
     await userEvent.clear(field);
     expect(await screen.findByRole('link', { name: 'Фрирен' })).toBeInTheDocument();
