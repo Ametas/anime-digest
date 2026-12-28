@@ -118,8 +118,9 @@
 		respond 404
 	}
 
-	# Поисковикам при включённой индексации: открыты только страницы тайтлов и статика сайта, остальное — за входом.
-	# Карта сайта — от API (адреса из Host).
+	# Поисковикам и ИИ-ботам при включённой индексации открыто всё, кроме API и админки: экраны за входом закрывает не robots.txt, а заголовок
+	# `X-Robots-Tag: noindex` ниже (закрытый в robots.txt адрес попал бы в выдачу пустой строкой). Публичные ручки нужны роботам, которые запускают скрипты.
+	# Карта сайта — от API.
 	handle /robots.txt {
 		header Content-Type "text/plain; charset=utf-8"
 		respond @no_index <<TXT
@@ -128,10 +129,10 @@
 			TXT 200
 		respond <<TXT
 			User-agent: *
-			Allow: /anime/
-			Allow: /manga/
-			Allow: /assets/
-			Disallow: /
+			Allow: /api/v1/public/
+			Disallow: /api/
+			Disallow: /admin
+
 			Sitemap: https://{host}/sitemap.xml
 			TXT 200
 	}
@@ -160,9 +161,26 @@
 		file_server
 	}
 
+	# Главная для гостя (нет cookie сессии): оболочка с готовым текстом лендинга (`home.html`, её пишет `web/scripts/home-shell.mjs`) — для поисковиков и
+	# ИИ-ботов, которые не запускают скрипты. Вошедшему отдаётся обычная оболочка ниже. API недоступен — `handle_errors` отдаёт её же.
+	@guest_home {
+		path /
+		not header_regexp Cookie (^|;\s*)__Host-session=
+	}
+	handle @guest_home {
+		import app_csp
+		header Cache-Control "no-cache"
+		header +Vary Cookie
+		root * /srv/site
+		rewrite * /home.html
+		templates
+		file_server
+	}
+
 	# Страница возврата из Telegram: полная загрузка отдельной точки входа.
 	handle /login.html {
 		import app_csp
+		header X-Robots-Tag "noindex"
 		header Cache-Control "no-cache"
 		root * /srv/site
 		file_server
@@ -219,24 +237,53 @@
 		}
 	}
 
-	# Приложение (SPA): файлы или index.html для клиентских маршрутов.
+	# Приложение (SPA): index.html для экранов сайта. Список — маршруты из `app/routes.tsx` (сверяет `web/scripts/proxy-paths.test.mjs`): незнакомый
+	# адрес получает 404, иначе поисковик считал бы каждую опечатку настоящей страницей. Экраны личные, в выдаче им делать нечего.
+	@app path / /diary /schedule /recommendations /search /identify /stats /profile /friends /friends/* /settings /admin /admin/* /pro /privacy /sources
+	handle @app {
+		import app_csp
+		header Cache-Control "no-cache"
+		header X-Robots-Tag "noindex"
+		root * /srv/site
+		rewrite * /index.html
+		file_server
+	}
+
+	# Заготовки страниц под своими именами не отдаём: это копии `/` и страниц тайтлов, а в двух из них — невыполненный шаблон.
+	@shells path /index.html /home.html /anime.html
+	handle @shells {
+		respond 404
+	}
+
+	# Остальные файлы сайта: значки, картинка превью.
 	handle {
 		import app_csp
 		header Cache-Control "no-cache"
 		root * /srv/site
-		try_files {path} /index.html
 		file_server
 	}
 
-	# Тайтла нет (`httpError 404` в шаблоне страницы тайтла): обычная оболочка сайта с кодом 404, экран сам скажет «Такого тайтла нет».
-	handle_errors 404 {
-		@title_missing path /anime/* /manga/*
-		handle @title_missing {
+	# Страницы нет: незнакомый адрес или `httpError 404` в шаблоне страницы тайтла. Обычная оболочка сайта с кодом 404: на адресе тайтла экран скажет «Такого
+	# тайтла нет», с незнакомого сайт вернёт на главную. Файлам сборки оболочка не положена: под именем скрипта её запомнил бы браузер.
+	# Главная гостя без ответа API (код 5xx) — та же оболочка.
+	handle_errors {
+		@page_lost expression `{err.status_code} == 404 && !path('/', '/assets/*', '/admin/*')`
+		@home_lost expression `{err.status_code} >= 400 && path('/')`
+		handle @page_lost {
 			import app_csp
 			header Cache-Control "no-cache"
 			root * /srv/site
 			rewrite * /index.html
 			file_server
+		}
+		handle @home_lost {
+			import app_csp
+			header Cache-Control "no-cache"
+			root * /srv/site
+			rewrite * /index.html
+			file_server {
+				status 200
+			}
 		}
 	}
 }

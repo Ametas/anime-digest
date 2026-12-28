@@ -1,6 +1,7 @@
 //! HTML страницы тайтла для поисковиков и превью ссылок: то, что Caddy подставляет в оболочку сайта (`deploy/Caddyfile`, `/anime/*` и `/manga/*`).
-//! Ответ — две части через `PAGE_SPLIT`: в `<head>` (заголовок, описание, канонический адрес, Open Graph) и в `<div id="root">`
-//! (название, факты, описание, жанры, ссылки на франшизу и похожие). React после загрузки рисует страницу поверх.
+//! Ответ — три части через `PAGE_SPLIT`: в `<head>` (заголовок, описание, канонический адрес, Open Graph), в `<div id="root">`
+//! (название, факты, описание, жанры, ссылки на франшизу и похожие) и после него (разметка schema.org, `schema`). React после загрузки рисует
+//! страницу поверх второй части, а третью не трогает.
 //!
 //! Безопасность: всё из данных экранируется (`esc`), в том числе фигурные скобки — Caddy исполняет вставку как шаблон, и `{{` из описания
 //! тайтла не должно стать кодом шаблона. Скриптов и встроенных стилей нет (CSP сайта без исключений).
@@ -8,11 +9,22 @@
 use std::fmt::Write;
 
 use anime_core::text::plural;
+use chrono::{DateTime, Utc};
 
-use super::super::{brief::MangaBrief, card::TitleCard, excerpt, similar::SimilarTitles};
+use super::{
+    super::{
+        brief::{MangaBrief, TitleBrief},
+        card::TitleCard,
+        excerpt,
+        similar::SimilarTitles,
+    },
+    facts, schema,
+};
 use crate::services::{diary::groups::FranchiseView, providers::MediaType};
 
-/// Разделитель частей `<head>` и тела; Caddy делит ответ по нему.
+/// Название сайта в разметке и превью ссылок.
+pub const SITE_NAME: &str = "Neksa";
+/// Разделитель частей страницы; Caddy делит ответ по нему.
 pub const PAGE_SPLIT: &str = "<!--body-->";
 /// Длина описания в `<meta name="description">`, знаков.
 const META_CHARS: usize = 160;
@@ -73,7 +85,9 @@ fn kind_word(kind: Option<&str>) -> &'static str {
     }
 }
 
-fn head(card: &TitleCard) -> String {
+/// `<head>`-часть; `origin` — адрес сайта (`https://host`): канонический адрес и превью должны быть абсолютными и вести на основной домен, с
+/// какого бы адреса страницу ни открыли. Адреса нет — остаётся путь.
+fn head(card: &TitleCard, origin: &str, now: DateTime<Utc>) -> String {
     let t = &card.title;
     let year = t.year.map(|y| format!(" ({y})")).unwrap_or_default();
     // объём: серии у аниме, главы у манги (у выходящей источник их числа не знает)
@@ -85,11 +99,14 @@ fn head(card: &TitleCard) -> String {
     .map(|(n, w)| format!(", {n} {}", plural(i64::from(n), w[0], w[1], w[2])))
     .unwrap_or_default();
     let title = format!("{}{year} — {}{size}", t.name, kind_word(t.kind.as_deref()));
-    let description = t
-        .description
-        .as_deref()
-        .map(|d| excerpt::cut(d, META_CHARS))
-        .unwrap_or_else(|| title.clone());
+    // у выходящего и анонса впереди то, ради чего страницу ищут: когда выйдет серия
+    let news = (t.release_status != "released").then(|| facts::status(card, now));
+    let about = t.description.as_deref().unwrap_or(&title);
+    let description = match news {
+        Some(news) => excerpt::cut(&format!("{news} {about}"), META_CHARS),
+        None => excerpt::cut(about, META_CHARS),
+    };
+    let url = format!("{origin}{}", path(media_of(card), t.id, &t.slug));
     let mut h = String::new();
     let _ = write!(h, "<title>{}</title>", esc(&title));
     let _ = write!(
@@ -99,9 +116,12 @@ fn head(card: &TitleCard) -> String {
     );
     let _ = write!(
         h,
-        r#"<link rel="canonical" href="{}">"#,
-        esc(&path(media_of(card), t.id, &t.slug))
+        r#"<link rel="canonical" href="{0}"><meta property="og:url" content="{0}"><meta property="og:site_name" content="{SITE_NAME}"><meta property="og:locale" content="ru_RU">"#,
+        esc(&url)
     );
+    if !facts::worth_indexing(&facts::Substance::of(t)) {
+        h.push_str(r#"<meta name="robots" content="noindex, follow">"#);
+    }
     let _ = write!(
         h,
         r#"<meta property="og:type" content="{}"><meta property="og:title" content="{}">"#,
@@ -122,7 +142,11 @@ fn head(card: &TitleCard) -> String {
         .as_deref()
         .filter(|p| p.starts_with("https://"))
     {
-        let _ = write!(h, r#"<meta property="og:image" content="{}">"#, esc(poster));
+        let _ = write!(
+            h,
+            r#"<meta property="og:image" content="{}"><meta name="twitter:card" content="summary">"#,
+            esc(poster)
+        );
     }
     h
 }
@@ -154,11 +178,16 @@ fn links(
     out.push_str("</ul></nav>");
 }
 
-fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTitles) -> String {
+fn body(
+    card: &TitleCard,
+    franchise: Option<&FranchiseView>,
+    similar: &SimilarTitles,
+    now: DateTime<Utc>,
+) -> String {
     let t = &card.title;
     let media = media_of(card);
     let manga = |f: fn(&MangaBrief) -> Option<i32>| t.manga.as_ref().and_then(f);
-    let mut b = String::from("<article>");
+    let mut b = String::from("<article data-prerender>");
     let _ = write!(b, "<h1>{}</h1>", esc(&t.name));
     if t.name_orig != t.name {
         let _ = write!(b, "<p>{}</p>", esc(&t.name_orig));
@@ -179,6 +208,7 @@ fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTi
         let _ = write!(b, "<li>{}</li>", esc(&f));
     }
     b.push_str("</ul>");
+    let _ = write!(b, "<p>{}</p>", esc(&facts::status(card, now)));
     if let Some(d) = t.description.as_deref() {
         let _ = write!(b, "<p>{}</p>", esc(d));
     }
@@ -191,7 +221,7 @@ fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTi
             .iter()
             .filter(|m| m.id != t.id)
             .map(|m| (m.id, m.slug.clone(), m.name.clone()));
-        links(&mut b, media, "Франшиза", others);
+        links(&mut b, media, "Франшиза по порядку выхода", others);
     }
     links(
         &mut b,
@@ -218,16 +248,46 @@ fn body(card: &TitleCard, franchise: Option<&FranchiseView>, similar: &SimilarTi
     b
 }
 
-/// Обе части страницы через `PAGE_SPLIT`.
+/// Гостевая главная: то, чего нет в сборке сайта (`web/scripts/home-shell.mjs`), — адреса, зависящие от домена, и ссылки на популярные тайтлы.
+/// Части те же, что у страницы тайтла.
+pub fn home(origin: &str, popular: &[TitleBrief]) -> String {
+    let mut head = format!(
+        r#"<meta property="og:site_name" content="{SITE_NAME}"><meta property="og:locale" content="ru_RU"><meta property="og:type" content="website">"#
+    );
+    let mut site = String::new();
+    if !origin.is_empty() {
+        let _ = write!(
+            head,
+            r#"<link rel="canonical" href="{0}/"><meta property="og:url" content="{0}/"><meta property="og:image" content="{0}/og.jpg"><meta name="twitter:card" content="summary_large_image">"#,
+            esc(origin)
+        );
+        site = schema::site(origin);
+    }
+    let mut body = String::new();
+    links(
+        &mut body,
+        MediaType::Anime,
+        "Популярное аниме",
+        popular
+            .iter()
+            .map(|t| (t.id, t.slug.clone(), t.name.clone())),
+    );
+    format!("{head}{PAGE_SPLIT}{body}{PAGE_SPLIT}{site}")
+}
+
+/// Все части страницы через `PAGE_SPLIT`.
 pub fn render(
     card: &TitleCard,
     franchise: Option<&FranchiseView>,
     similar: &SimilarTitles,
+    origin: &str,
+    now: DateTime<Utc>,
 ) -> String {
     format!(
-        "{}{PAGE_SPLIT}{}",
-        head(card),
-        body(card, franchise, similar)
+        "{}{PAGE_SPLIT}{}{PAGE_SPLIT}{}",
+        head(card, origin, now),
+        body(card, franchise, similar, now),
+        schema::title(card, origin)
     )
 }
 

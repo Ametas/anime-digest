@@ -11,7 +11,7 @@ export function GuestLayout() {
   return (
     <div className={styles.guest}>
       <header className={styles.guestHead}>
-        <BrandMark aria-hidden="true">A</BrandMark>
+        <BrandMark aria-hidden="true">N</BrandMark>
         <Button variant="fill" size="sm" onClick={() => window.location.assign(LOGIN_PAGE)}>{t('guest.login')}</Button>
       </header>
       <div className={styles.wrap}>

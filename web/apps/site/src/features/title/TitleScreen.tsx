@@ -11,14 +11,16 @@ import { TitleSkeleton } from './TitleSkeleton';
 import { FranchiseRail, SimilarRail } from './TitleRails';
 import styles from './TitleScreen.module.css';
 
-/** Заголовок вкладки по тайтлу; при уходе со страницы возвращается прежний. */
-function useDocumentTitle(text: string | null) {
+/**
+ * Заголовок вкладки по тайтлу; при уходе со страницы — название сайта. Заголовок, с которым страница пришла с сервера, подробнее (вид, число серий), и его
+ * же видит поисковик, поэтому он остаётся.
+ */
+function useDocumentTitle(name: string | undefined, text: string, site: string) {
   useEffect(() => {
-    if (!text) return;
-    const before = document.title;
-    document.title = text;
-    return () => { document.title = before; };
-  }, [text]);
+    if (!name) return;
+    if (!document.title.startsWith(name)) document.title = text;
+    return () => { document.title = site; };
+  }, [name, text, site]);
 }
 
 /**
@@ -42,7 +44,7 @@ function TitleView({ id, guest }: { id: number; guest: boolean }) {
   useEffect(() => {
     if (canonical && location.pathname !== canonical) navigate({ pathname: canonical, search: location.search }, { replace: true });
   }, [canonical, location.pathname, location.search, navigate]);
-  useDocumentTitle(title ? t('titlePage.docTitle', { name: title.name, year: title.year ?? '' }).trim() : null);
+  useDocumentTitle(title?.name, title ? t('titlePage.docTitle', { name: title.name, year: title.year ?? '' }).trim() : '', t('title'));
 
   if (card.isError) return <EmptyState title={t('titlePage.notFound.title')}>{t('titlePage.notFound.hint')}</EmptyState>;
   if (!card.data) return <TitleSkeleton />;

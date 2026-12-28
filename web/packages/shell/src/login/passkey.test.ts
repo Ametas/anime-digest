@@ -21,7 +21,7 @@ describe('base64url', () => {
 describe('createPasskey', () => {
   const options = {
     challenge: encodeBase64Url(buf(1, 2, 3)),
-    rp: { id: 'site.example', name: 'Anime Hub' },
+    rp: { id: 'site.example', name: 'Neksa' },
     user: { id: encodeBase64Url(buf(9)), name: 'tg1', displayName: 'tg1' },
     pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
     excludeCredentials: [{ type: 'public-key', id: encodeBase64Url(buf(7, 7)) }],

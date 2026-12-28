@@ -1,8 +1,7 @@
 //! Тайтлы рубрики: колонки выборки, снимок выпуска, его сверка и обложка. Карточка тайтла — в `card.rs`, пост со списком — в `listing.rs`.
 use super::*;
 use crate::services::{catalog::excerpt, channel_memory};
-pub(super) use anime_core::text::plural;
-use chrono::Datelike;
+pub(super) use anime_core::text::{day_month, plural};
 
 /// Колонки [`Title`] для тайтла с псевдонимом `t`.
 macro_rules! editorial_title_cols {
@@ -89,25 +88,6 @@ impl Event {
             day_month(day)
         ))
     }
-}
-
-/// «25 декабря».
-pub(super) fn day_month(day: NaiveDate) -> String {
-    const MONTHS: [&str; 12] = [
-        "января",
-        "февраля",
-        "марта",
-        "апреля",
-        "мая",
-        "июня",
-        "июля",
-        "августа",
-        "сентября",
-        "октября",
-        "ноября",
-        "декабря",
-    ];
-    format!("{} {}", day.day(), MONTHS[day.month0() as usize])
 }
 
 /// Снимок выпуска в `editorial_posts.facts`. До появления тем это был просто список тайтлов — читаем оба вида.

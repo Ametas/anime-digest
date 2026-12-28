@@ -76,6 +76,17 @@ async function renderAt(path: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('страница тайтла', () => {
+  it('заголовок с сервера остаётся, а при уходе вкладка называется как сайт', async () => {
+    fakeApi(false);
+    const full = 'Врата Штейна (2011) — аниме-сериал, 24 серии';
+    document.title = full;
+    const page = await renderAt('/anime/5-steins-gate');
+    await screen.findByRole('heading', { level: 1, name: 'Врата Штейна' });
+    expect(document.title).toBe(full);
+    page.unmount();
+    expect(document.title).toBe('Neksa');
+  });
+
   it('показывает героя, описание, жанры, уровни и подробности; адрес с неверным словом заменяется каноническим', async () => {
     fakeApi(false);
     await renderAt('/anime/5-wrong-word');

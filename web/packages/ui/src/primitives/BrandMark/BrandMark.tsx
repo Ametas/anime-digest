@@ -12,7 +12,7 @@ export interface BrandMarkProps extends HTMLAttributes<HTMLElement> {
   asChild?: boolean;
 }
 
-/** Знак «A» в круге: на наведении поворачивается с пружиной. Один на весь проект: панель навигации и страницы входа. */
+/** Знак сайта (буква) в круге: на наведении поворачивается с пружиной. Один на весь проект: панель навигации и страницы входа. */
 export function BrandMark({ pro, size = 'md', asChild, className, children, ...rest }: BrandMarkProps) {
   const Comp = asChild ? Slot : 'span';
   return (

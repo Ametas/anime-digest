@@ -28,7 +28,7 @@ describe('страница входа сайта', () => {
         </QueryClientProvider>
       </I18nextProvider>,
     );
-    expect(screen.getByRole('heading', { level: 1, name: 'Anime Hub' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Neksa' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 3, name: 'Вход через Telegram' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
     expect(container.querySelector('script')).toBeNull();

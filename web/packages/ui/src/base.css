@@ -34,6 +34,12 @@ body {
 /* страница под открытым диалогом стоит (атрибут ставит Radix); место под полосу прокрутки держит `scrollbar-gutter`, поэтому ничего не прыгает */
 body[data-scroll-locked] { overflow: hidden; overscroll-behavior: contain; }
 
+/* готовый текст от сервера (главная гостя, страницы тайтлов) до запуска приложения: он для поисковиков и медленной сети. Обычно приложение
+   рисует страницу раньше, поэтому текст проявляется с задержкой и не мелькает */
+[data-prerender] { max-width: 72ch; margin-inline: auto; padding: 24px 16px; animation: prerender 0.3s 1.5s both; }
+
+@keyframes prerender { from { opacity: 0; } }
+
 h1, h2, h3, h4 { font-family: var(--display); margin: 0; text-wrap: balance; }
 
 ::selection { background: var(--fill); color: var(--on-fill); }

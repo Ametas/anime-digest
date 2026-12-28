@@ -69,7 +69,7 @@ pub struct PersonProfile {
     pub access: Level,
     /// Имя у друзей: его alias, иначе имя из Telegram, иначе «Без имени».
     pub name: String,
-    /// С какого времени человек в Anime Hub.
+    /// С какого времени человек на сайте.
     pub member_since: DateTime<Utc>,
     /// Платный тариф: только у своего профиля.
     #[serde(skip_serializing_if = "Option::is_none")]

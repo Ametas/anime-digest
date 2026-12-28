@@ -2101,6 +2101,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/pages/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`. */
+        get: operations["get_public_home_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/pages/{media}/{id}": {
         parameters: {
             query?: never;
@@ -2109,7 +2126,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+         * HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
          *     (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
          */
         get: operations["get_public_title_page"];
@@ -4101,7 +4118,7 @@ export interface components {
             is_self: boolean;
             /**
              * Format: date-time
-             * @description С какого времени человек в Anime Hub.
+             * @description С какого времени человек на сайте.
              */
             member_since: string;
             /**
@@ -10500,6 +10517,34 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_home_page: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description HTML-фрагмент */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
                 };
             };
             429: {

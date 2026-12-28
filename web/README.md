@@ -1,4 +1,4 @@
-# Веб-клиент Anime Hub
+# Веб-клиент Neksa
 
 Архитектура и обоснование — `docs/web-design.md`, правила — раздел «Веб (React)» в `CLAUDE.md`, задачи — `.claude/BACKLOG.md` (W0–W7).
 

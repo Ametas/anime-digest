@@ -36,7 +36,7 @@ export function LoginStage({ title, lead, chips = [], typed, mark, children }: P
       <span className={styles.glow} aria-hidden="true" />
       <div className={styles.col}>
         <div {...markRise} className={styles.mark}>
-          <BrandMark size="lg" aria-hidden="true">A{mark}</BrandMark>
+          <BrandMark size="lg" aria-hidden="true">N{mark}</BrandMark>
         </div>
         <h1 {...titleRise} className={styles.title}>{title}<i aria-hidden="true">.</i></h1>
         <p {...leadRise} className={styles.lead}>{lead}</p>

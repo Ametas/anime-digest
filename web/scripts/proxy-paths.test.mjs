@@ -39,6 +39,16 @@ test('каждый адрес API, к которому обращается са
   assert.deepEqual(lost, [], 'добавьте адрес в `@public path` в deploy/Caddyfile');
 });
 
+test('каждый экран сайта есть в списке прокси: иначе прямая ссылка ответит 404', () => {
+  const app = caddyfile.match(/\n\t@app path ([^\n]*)/)[1].trim().split(/\s+/);
+  const titles = new RegExp(caddyfile.match(/@title_page path_regexp title (\S+)/)[1]);
+  const routes = [...readFileSync(join(web, 'apps/site/src/app/routes.tsx'), 'utf8').matchAll(/path: '(\/[^']*)'/g)].map((m) => m[1]);
+  assert.ok(routes.length > 12, routes.join());
+  const sample = (route) => route.replace('/*', '/x').replace(/:\w+/, '12');
+  const open = (path) => titles.test(path) || app.some((rule) => (rule.endsWith('/*') ? path.startsWith(rule.slice(0, -1)) : path === rule));
+  assert.deepEqual(routes.filter((r) => !open(sample(r))), [], 'добавьте экран в `@app path` в deploy/Caddyfile');
+});
+
 test('файлы сборки хранятся год, а отсутствующий файл не хранится', () => {
   // порядок строк важен только внутри `route`: вне его Caddy ставит общий заголовок последним, и он перебивает «хранить год»
   const block = caddyfile.match(/handle @assets \{\s*route \{([\s\S]*?)\n\t\t\}/)?.[1] ?? '';

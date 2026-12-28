@@ -4248,7 +4248,7 @@ type PersonProfile struct {
 	// IsSelf Свой профиль (виден целиком).
 	IsSelf bool `json:"is_self"`
 
-	// MemberSince С какого времени человек в Anime Hub.
+	// MemberSince С какого времени человек на сайте.
 	MemberSince time.Time `json:"member_since"`
 
 	// MutualFriends Общих друзей с вами: только у чужого профиля.
@@ -9724,7 +9724,12 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
 	GetPublicFranchise(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// GetPublicHomePage HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
+	//
+	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
+	GetPublicHomePage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
 	// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
@@ -15081,7 +15086,22 @@ func (c *Client) GetPublicFranchise(ctx context.Context, id int64, params *GetPu
 	return c.Client.Do(req)
 }
 
-// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// GetPublicHomePage HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
+//
+// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
+func (c *Client) GetPublicHomePage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicHomePageRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicTitlePage HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
 // Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
@@ -26229,6 +26249,33 @@ func NewGetPublicFranchiseRequest(server string, id int64, params *GetPublicFran
 	return req, nil
 }
 
+// NewGetPublicHomePageRequest constructs an http.Request for the GetPublicHomePage method
+func NewGetPublicHomePageRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/pages/home"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicTitlePageRequest constructs an http.Request for the GetPublicTitlePage method
 func NewGetPublicTitlePageRequest(server string, media GetPublicTitlePageParamsMedia, id int64) (*http.Request, error) {
 	var err error
@@ -29437,7 +29484,14 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/franchises/{id} (the `GetPublicFranchise` operationId).
 	GetPublicFranchiseWithResponse(ctx context.Context, id int64, params *GetPublicFranchiseParams, reqEditors ...RequestEditorFn) (*GetPublicFranchiseResponse, error)
 
-	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+	// GetPublicHomePageWithResponse HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
+	GetPublicHomePageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error)
+
+	// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -42253,6 +42307,47 @@ func (r GetPublicFranchiseResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicHomePageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicHomePageResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicHomePageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicHomePageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicHomePageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicHomePageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicTitlePageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -47658,7 +47753,20 @@ func (c *ClientWithResponses) GetPublicFranchiseWithResponse(ctx context.Context
 	return ParseGetPublicFranchiseResponse(rsp)
 }
 
-// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+// GetPublicHomePageWithResponse HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
+func (c *ClientWithResponses) GetPublicHomePageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error) {
+	rsp, err := c.GetPublicHomePage(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicHomePageResponse(rsp)
+}
+
+// GetPublicTitlePageWithResponse HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -57134,6 +57242,32 @@ func ParseGetPublicFranchiseResponse(rsp *http.Response) (*GetPublicFranchiseRes
 		}
 		response.ApplicationproblemJSON404 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicHomePageResponse parses an HTTP response from a GetPublicHomePageWithResponse call
+func ParseGetPublicHomePageResponse(rsp *http.Response) (*GetPublicHomePageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicHomePageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

@@ -137,7 +137,7 @@ pub async fn franchise(
     ))
 }
 
-/// HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть и тело через `<!--body-->`. Нет тайтла — пустой ответ
+/// HTML страницы тайтла для оболочки сайта (Caddy `/anime/*` и `/manga/*`): `<head>`-часть, тело и разметка schema.org через `<!--body-->`. Нет тайтла — пустой ответ
 /// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 #[utoipa::path(
     get,
@@ -163,6 +163,25 @@ pub async fn page(
         .await?
         .unwrap_or_else(|| Arc::from(""));
     Ok(respond(body, "text/html; charset=utf-8"))
+}
+
+/// HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
+#[utoipa::path(
+    get,
+    path = "/v1/public/pages/home",
+    operation_id = "get_public_home_page",
+    tag = "public",
+    responses(
+        (status = 200, description = "HTML-фрагмент", content_type = "text/html"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::home_html(&state).await?,
+        "text/html; charset=utf-8",
+    ))
 }
 
 /// Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
