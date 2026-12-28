@@ -5,7 +5,7 @@ import { Link } from 'react-router';
 import type { Media } from '../media';
 import { CoverCard, useDocumentTitle } from '../title';
 import { CatalogHead } from './CatalogHead';
-import { useShelf, useShelves } from './hooks';
+import { useRealAddress, useShelf, useShelves } from './hooks';
 import { catalogPath, WEEK_PATH } from './paths';
 import { ShelfLinks } from './ShelfLinks';
 import styles from './Catalog.module.css';
@@ -13,28 +13,48 @@ import styles from './Catalog.module.css';
 type Shelf = components['schemas']['CatalogShelf'];
 type ShelfTitle = components['schemas']['ShelfTitle'];
 
-/** Сколько ссылок видно сразу: сезонов — три года, жанров — самые большие. */
+/** Сколько ссылок видно сразу: сезонов — три года, жанров — самые большие, франшиз — самые известные. */
 const SEASONS = 12;
 const GENRES = 24;
+const FRANCHISES = 12;
 
-/** Строка под карточкой: у сезона — день премьеры, у жанра и раздела — жанры. */
+/** Строка под карточкой: у сезона — день премьеры, у франшизы — сколько серий, у жанра и раздела — жанры. */
 function useNote(kind: Shelf['kind']) {
   const { t, i18n } = useTranslation('site');
-  return ({ aired_on, genres }: ShelfTitle) => {
+  return ({ title, aired_on, genres }: ShelfTitle) => {
+    if (kind === 'franchise') return title.episodes_total && title.episodes_total > 1 ? t('schedule.count', { count: title.episodes_total }) : undefined;
     if (kind !== 'season') return genres.join(', ');
     if (!aired_on) return undefined;
     return t('catalog.premiere', { date: new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(aired_on)) });
   };
 }
 
+function Grid({ kind, items, label }: { kind: Shelf['kind']; items: ShelfTitle[]; label: string }) {
+  const note = useNote(kind);
+  const numbered = kind === 'genre' || kind === 'franchise';
+  return (
+    <ol className={styles.grid} aria-label={label}>
+      {items.map((x, i) => <CoverCard key={x.title.id} title={x.title} note={note(x)} order={numbered ? i + 1 : undefined} />)}
+    </ol>
+  );
+}
+
+/** Порядок просмотра: основная история, затем то, что можно пропустить. Нумерация у каждого списка своя. */
+function Parts({ shelf }: { shelf: Shelf }) {
+  const { t } = useTranslation('site');
+  const lists = [
+    { label: t('catalog.main'), items: shelf.items.filter((x) => !x.side) },
+    { label: t('catalog.side'), items: shelf.items.filter((x) => x.side) },
+  ].filter((x) => x.items.length > 0);
+  return lists.map((x) => <Section key={x.label} title={x.label}><Grid kind={shelf.kind} items={x.items} label={x.label} /></Section>);
+}
+
 function Items({ shelf }: { shelf: Shelf }) {
   const { t } = useTranslation('site');
-  const note = useNote(shelf.kind);
+  if (shelf.kind === 'franchise') return <Parts shelf={shelf} />;
   return (
     <>
-      <ol className={styles.grid} aria-label={shelf.title}>
-        {shelf.items.map((x, i) => <CoverCard key={x.title.id} title={x.title} note={note(x)} order={shelf.kind === 'genre' ? i + 1 : undefined} />)}
-      </ol>
+      <Grid kind={shelf.kind} items={shelf.items} label={shelf.title} />
       {shelf.kind && shelf.total > shelf.items.length && <p className={styles.muted}>{t('catalog.shown', { shown: shelf.items.length, total: shelf.total })}</p>}
     </>
   );
@@ -51,7 +71,7 @@ function Crumbs({ media, root }: { media: Media; root: boolean }) {
 }
 
 /**
- * Полка открытого каталога: раздел (`/anime`, `/manga`), сезон или жанр. Заголовок и вступление пишет API — те же, что в HTML для поисковиков.
+ * Полка открытого каталога: раздел (`/anime`, `/manga`), сезон, жанр или франшиза. Заголовок и вступление пишет API — те же, что в HTML для поисковиков.
  * Ниже — ссылки на остальные полки.
  */
 export function ShelfScreen({ media, address }: { media: Media; address: string }) {
@@ -59,6 +79,7 @@ export function ShelfScreen({ media, address }: { media: Media; address: string 
   const shelf = useShelf(address);
   const known = useShelves(media);
   const root = address === media;
+  useRealAddress(media, address, shelf.data);
   useDocumentTitle(shelf.data?.title, shelf.data?.title ?? '', t('title'));
 
   if (shelf.isError) {
@@ -77,6 +98,11 @@ export function ShelfScreen({ media, address }: { media: Media; address: string 
       <ShelfLinks media={media} kind="genre" items={known.data.genres} limit={GENRES} current={kind === 'genre' ? slug : null} label={t('catalog.genres')} />
     </Section>
   );
+  const franchises = known.data && known.data.franchises.length > 0 && (
+    <Section title={t('catalog.franchises')}>
+      <ShelfLinks media={media} kind="franchise" items={known.data.franchises} limit={FRANCHISES} current={kind === 'franchise' ? slug : null} label={t('catalog.franchises')} />
+    </Section>
+  );
   return (
     <div className={styles.page}>
       <CatalogHead crumb={<Crumbs media={media} root={root} />} title={title} intro={intro}>
@@ -84,8 +110,11 @@ export function ShelfScreen({ media, address }: { media: Media; address: string 
       </CatalogHead>
       {root && seasons}
       {root && genres}
+      {root && franchises}
       {root ? <Section title={t('catalog.popular')}><Items shelf={shelf.data} /></Section> : <Items shelf={shelf.data} />}
-      {!root && (kind === 'season' ? <>{seasons}{genres}</> : <>{genres}{seasons}</>)}
+      {kind === 'season' && <>{seasons}{genres}</>}
+      {kind === 'genre' && <>{genres}{seasons}</>}
+      {kind === 'franchise' && <>{franchises}{genres}</>}
     </div>
   );
 }

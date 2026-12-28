@@ -3681,6 +3681,8 @@ export interface components {
             main_only: boolean;
             /** @description Название первого по выходу сезона. */
             name: string;
+            /** @description Слово адреса открытой страницы с порядком просмотра (`/anime/franchise/{page}`); поля нет — страницы у франшизы нет. */
+            page?: string | null;
             /** @description Все видимые тайтлы франшизы в каталоге в порядке выхода; `status` задан у тех, что в дневнике. */
             titles: components["schemas"]["FranchiseTitle"][];
             /**
@@ -4788,7 +4790,7 @@ export interface components {
             unlocked_at?: string | null;
         };
         /** @enum {string} */
-        ShelfKind: "genre" | "season";
+        ShelfKind: "genre" | "season" | "franchise";
         /** @description Ссылка на полку. */
         ShelfRef: {
             name: string;
@@ -4804,10 +4806,14 @@ export interface components {
             aired_on?: string | null;
             /** @description До трёх жанров. */
             genres: string[];
+            /** @description Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`. */
+            side: boolean;
             title: components["schemas"]["TitleBrief"];
         };
         /** @description Все полки раздела. */
         Shelves: {
+            /** @description Самые популярные франшизы, у которых есть страница; все остальные — по адресу. */
+            franchises: components["schemas"]["ShelfRef"][];
             /** @description Сезон, который идёт сейчас, и следующий, если премьеры уже известны. */
             fresh: components["schemas"]["ShelfRef"][];
             /** @description Большие первыми. */

@@ -1,5 +1,5 @@
 //! Открытые полки каталога: разделы (`/anime`, `/manga`), сезоны (`/anime/season/winter-2027`) и жанры (`/anime/genre/fantasy`). По ним тайтлы находят
-//! из поиска: «аниме зимы 2027», «лучшее фэнтези». Заголовок и вступление пишет API, одни и те же для сайта и для HTML поисковикам (`shelf_page`).
+//! из поиска: «аниме зимы 2027», «лучшее фэнтези». Франшизы с порядком просмотра (`/anime/franchise/…`) — в `franchise`. Заголовок и вступление пишет API, одни и те же для сайта и для HTML поисковикам (`shelf_page`).
 
 use std::collections::HashMap;
 
@@ -14,7 +14,7 @@ use super::{
         personal,
         season::Season,
     },
-    VIEWER,
+    VIEWER, franchise,
     shelf_words::Words,
 };
 use crate::{
@@ -44,6 +44,8 @@ macro_rules! not_a_clip {
 pub enum ShelfKind {
     Genre,
     Season,
+    /// Порядок просмотра франшизы; слово адреса — номер и название.
+    Franchise,
 }
 
 impl ShelfKind {
@@ -51,6 +53,7 @@ impl ShelfKind {
         match self {
             Self::Genre => "genre",
             Self::Season => "season",
+            Self::Franchise => "franchise",
         }
     }
 }
@@ -74,9 +77,26 @@ impl Address {
             (None, _) => None,
             (Some("genre"), Some(slug)) => Some((ShelfKind::Genre, slug.to_owned())),
             (Some("season"), Some(slug)) => Some((ShelfKind::Season, slug.to_owned())),
+            (Some("franchise"), Some(slug)) => Some((ShelfKind::Franchise, slug.to_owned())),
             _ => return None,
         };
         parts.next().is_none().then_some(Self { media, shelf })
+    }
+
+    /// Номер франшизы, если это её страница: `366-death-note` → 366.
+    pub fn franchise_id(&self) -> Option<i64> {
+        let (ShelfKind::Franchise, slug) = self.shelf.as_ref()? else {
+            return None;
+        };
+        slug.split('-').next()?.parse().ok()
+    }
+
+    /// Ключ кеша: у франшизы только номер, иначе выдуманные слова после него плодили бы одинаковые записи.
+    pub fn key(&self) -> String {
+        match self.franchise_id() {
+            Some(id) => format!("franchise:{id}"),
+            None => self.path(),
+        }
     }
 
     /// Путь на сайте.
@@ -108,6 +128,8 @@ pub struct Shelves {
     pub seasons: Vec<ShelfRef>,
     /// Большие первыми.
     pub genres: Vec<ShelfRef>,
+    /// Самые популярные франшизы, у которых есть страница; все остальные — по адресу.
+    pub franchises: Vec<ShelfRef>,
     /// Сезон, который идёт сейчас, и следующий, если премьеры уже известны.
     pub fresh: Vec<ShelfRef>,
 }
@@ -117,6 +139,7 @@ impl Shelves {
         let list = match kind {
             ShelfKind::Genre => &self.genres,
             ShelfKind::Season => &self.seasons,
+            ShelfKind::Franchise => &self.franchises,
         };
         list.iter().find(|s| s.slug == slug)
     }
@@ -140,6 +163,8 @@ pub struct ShelfTitle {
     pub aired_on: Option<NaiveDate>,
     /// До трёх жанров.
     pub genres: Vec<String>,
+    /// Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`.
+    pub side: bool,
 }
 
 /// Полка каталога; у страницы раздела нет ни `kind`, ни `slug`.
@@ -209,6 +234,11 @@ pub async fn shelves(
         .collect();
     let today = Season::at((now + Duration::hours(3)).date_naive()).slug();
     Ok(Shelves {
+        franchises: if media.is_anime() {
+            franchise::top(db).await?
+        } else {
+            Vec::new()
+        },
         fresh: fresh(&seasons, &today),
         seasons,
         genres: genres
@@ -226,6 +256,7 @@ struct Row {
     genres: Vec<String>,
 }
 
+/// Колонки [`ShelfTitle`] для тайтла с псевдонимом `t`.
 macro_rules! shelf_cols {
     () => {
         concat!(
@@ -235,6 +266,9 @@ macro_rules! shelf_cols {
         )
     };
 }
+
+pub(super) use not_a_clip;
+pub(super) use shelf_cols;
 
 /// Лучшие тайтлы жанра. Оценка тянется к средней по жанру тем сильнее, чем меньше людей следит за тайтлом: иначе первыми стояли бы редкости с
 /// десятком оценок. От франшизы — один тайтл, иначе половину полки займут сезоны одного сериала.
@@ -306,6 +340,12 @@ pub async fn shelf(
     now: DateTime<Utc>,
 ) -> Result<Option<CatalogShelf>, ApiError> {
     let media = address.media;
+    if let Some((ShelfKind::Franchise, _)) = &address.shelf {
+        return match address.franchise_id().filter(|_| media.is_anime()) {
+            Some(id) => franchise::shelf(db, cfg, id).await,
+            None => Ok(None),
+        };
+    }
     let (rows, entry) = match &address.shelf {
         None => (popular(db, media).await?, None),
         Some((kind, slug)) => {
@@ -315,7 +355,7 @@ pub async fn shelf(
             let rows = match (kind, Season::parse(slug)) {
                 (ShelfKind::Genre, _) => best_of_genre(db, media, slug).await?,
                 (ShelfKind::Season, Some(season)) => premieres(db, season).await?,
-                (ShelfKind::Season, None) => return Ok(None),
+                _ => return Ok(None),
             };
             (rows, Some(entry))
         }
@@ -326,6 +366,7 @@ pub async fn shelf(
             title: r.title.into(),
             aired_on: r.aired_on,
             genres: r.genres,
+            side: false,
         })
         .collect();
     personal::decorate_briefs(
@@ -362,6 +403,7 @@ mod tests {
             "manga",
             "anime/season/winter-2027",
             "manga/genre/slice-of-life",
+            "anime/franchise/366-death-note",
         ] {
             assert_eq!(Address::parse(raw).unwrap().path(), format!("/{raw}"));
         }
@@ -375,6 +417,17 @@ mod tests {
         ] {
             assert_eq!(Address::parse(raw), None, "{raw}");
         }
+    }
+
+    #[test]
+    fn a_franchise_is_found_by_its_number_whatever_the_words() {
+        let id = |raw| Address::parse(raw).unwrap().franchise_id();
+        assert_eq!(id("anime/franchise/366-death-note"), Some(366));
+        assert_eq!(id("anime/franchise/366"), Some(366));
+        assert_eq!(id("anime/franchise/death-note"), None);
+        assert_eq!(id("anime/genre/366"), None);
+        let key = |raw| Address::parse(raw).unwrap().key();
+        assert_eq!(key("anime/franchise/366-a"), key("anime/franchise/366-b"));
     }
 
     #[test]

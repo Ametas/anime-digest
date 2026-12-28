@@ -12603,6 +12603,11 @@ components:
         name:
           type: string
           description: Название первого по выходу сезона.
+        page:
+          type:
+          - string
+          - 'null'
+          description: Слово адреса открытой страницы с порядком просмотра (`/anime/franchise/{page}`); поля нет — страницы у франшизы нет.
         titles:
           type: array
           items:
@@ -16297,6 +16302,7 @@ components:
       enum:
       - genre
       - season
+      - franchise
     ShelfRef:
       type: object
       description: Ссылка на полку.
@@ -16318,6 +16324,7 @@ components:
       required:
       - title
       - genres
+      - side
       properties:
         aired_on:
           type:
@@ -16329,6 +16336,9 @@ components:
           items:
             type: string
           description: До трёх жанров.
+        side:
+          type: boolean
+          description: 'Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`.'
         title:
           $ref: '#/components/schemas/TitleBrief'
     Shelves:
@@ -16337,8 +16347,14 @@ components:
       required:
       - seasons
       - genres
+      - franchises
       - fresh
       properties:
+        franchises:
+          type: array
+          items:
+            $ref: '#/components/schemas/ShelfRef'
+          description: Самые популярные франшизы, у которых есть страница; все остальные — по адресу.
         fresh:
           type: array
           items:

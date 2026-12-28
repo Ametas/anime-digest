@@ -66,6 +66,8 @@
 
 .railHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 
+.watchOrder { margin-right: auto; font-size: 0.8125rem; }
+
 .toggle { display: inline-flex; align-items: center; gap: 10px; font-size: 0.8125rem; cursor: pointer; }
 
 /* карточка ленты открывается целиком (растянутая ссылка), по наведению обложка увеличивается (`data-zoom`) */
