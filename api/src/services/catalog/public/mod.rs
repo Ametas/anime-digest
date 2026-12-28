@@ -20,6 +20,7 @@ pub mod shelf_page;
 mod shelf_words;
 pub mod sitemap;
 pub mod sources;
+pub mod week;
 
 use std::{future::Future, sync::Arc, time::Duration};
 
@@ -212,11 +213,26 @@ pub async fn shelf_json(state: &AppState, address: &str) -> Result<Arc<str>, Api
         .await
 }
 
-/// HTML полки для оболочки сайта; нет такой — `None`.
+async fn public_week(state: &AppState) -> Result<week::PublicWeek, ApiError> {
+    week::week(&state.db, state.providers.config(), chrono::Utc::now()).await
+}
+
+/// Открытое расписание недели (JSON `PublicWeek`).
+pub async fn week_json(state: &AppState) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or("week".into(), async { json(&public_week(state).await?) })
+        .await
+}
+
+/// HTML полки или расписания для оболочки сайта; нет такой — `None`.
 pub async fn shelf_html(state: &AppState, address: &str) -> Result<Option<Arc<str>>, ApiError> {
     let made = state
         .public_cache
         .get_or(format!("page:shelf:{address}:{}", manga_on(state)), async {
+            if address == week::ADDRESS {
+                return Ok(week::render(&public_week(state).await?, origin(state)));
+            }
             let (address, known, shelf) = shelf_of(state, address).await?;
             Ok(shelf_page::render(&address, &shelf, &known, origin(state)))
         })

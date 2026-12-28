@@ -8,6 +8,7 @@ use super::{
     page::esc,
     pages,
     shelf::{self, ShelfKind, Shelves},
+    week,
 };
 use crate::{error::ApiError, services::providers::MediaType};
 
@@ -26,6 +27,7 @@ pub async fn render(
         let _ = write!(xml, "<url><loc>{}{}</loc></url>", esc(origin), esc(&path));
     };
     plain("/".into());
+    plain(format!("/{}", week::ADDRESS));
     for (media, known) in shelves {
         plain(format!("/{}", media.as_str()));
         for s in &known.seasons {

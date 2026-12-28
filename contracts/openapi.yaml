@@ -7914,7 +7914,7 @@ paths:
     get:
       tags:
       - public
-      summary: 'HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.'
+      summary: 'HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.'
       operationId: get_public_shelf_page
       parameters:
       - name: address
@@ -7983,6 +7983,23 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/PlanInfo'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/schedule:
+    get:
+      tags:
+      - public
+      summary: 'Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.'
+      operationId: get_public_schedule
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicWeek'
         '429':
           content:
             application/problem+json:
@@ -14804,6 +14821,20 @@ components:
           - string
           - 'null'
           description: Главная страница источника; пусто — адреса не знаем.
+    PublicWeek:
+      type: object
+      description: Расписание недели с заголовком и вступлением страницы.
+      required:
+      - title
+      - intro
+      - schedule
+      properties:
+        intro:
+          type: string
+        schedule:
+          $ref: '#/components/schemas/Schedule'
+        title:
+          type: string
     PurgeBody:
       type: object
       required:

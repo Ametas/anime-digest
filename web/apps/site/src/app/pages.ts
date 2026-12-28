@@ -8,6 +8,7 @@ export const pages = {
   '/identify': async () => ({ Component: (await import('../pages/identify')).IdentifyPage }),
   '/recommendations': async () => ({ Component: (await import('../pages/recommendations')).RecommendationsPage }),
   '/anime': async () => ({ Component: (await import('../pages/catalog')).CatalogPage }),
+  '/anime/schedule': async () => ({ Component: (await import('../pages/week')).WeekPage }),
   '/anime/:ref': async () => ({ Component: (await import('../pages/title')).TitlePage }),
   '/manga/:ref': async () => ({ Component: (await import('../pages/title')).TitlePage }),
   '/search': async () => ({ Component: (await import('../pages/search')).SearchPage }),

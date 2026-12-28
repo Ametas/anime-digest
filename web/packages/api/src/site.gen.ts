@@ -2142,7 +2142,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла. */
+        /** HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла. */
         get: operations["get_public_shelf_page"];
         put?: never;
         post?: never;
@@ -2181,6 +2181,23 @@ export interface paths {
         };
         /** Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`). */
         get: operations["get_public_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское. */
+        get: operations["get_public_schedule"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4400,6 +4417,12 @@ export interface components {
             name: string;
             /** @description Главная страница источника; пусто — адреса не знаем. */
             url?: string | null;
+        };
+        /** @description Расписание недели с заголовком и вступлением страницы. */
+        PublicWeek: {
+            intro: string;
+            schedule: components["schemas"]["Schedule"];
+            title: string;
         };
         PutDiarySettings: {
             /** @description Отсутствует — не меняется. */
@@ -10782,6 +10805,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlanInfo"][];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicWeek"];
                 };
             };
             429: {

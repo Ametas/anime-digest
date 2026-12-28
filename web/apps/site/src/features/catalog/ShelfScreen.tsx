@@ -1,11 +1,12 @@
 import { ApiError, type components } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { EmptyState, PageHeader, Section, SkeletonCards } from '@anime-hub/ui';
+import { Button, EmptyState, Section, SkeletonCards } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import type { Media } from '../media';
 import { CoverCard, useDocumentTitle } from '../title';
+import { CatalogHead } from './CatalogHead';
 import { useShelf, useShelves } from './hooks';
-import { catalogPath } from './paths';
+import { catalogPath, WEEK_PATH } from './paths';
 import { ShelfLinks } from './ShelfLinks';
 import styles from './Catalog.module.css';
 
@@ -46,7 +47,7 @@ function Crumbs({ media, root }: { media: Media; root: boolean }) {
   const target = root ? other : media;
   const known = useShelves(target);
   if (!known.isSuccess) return null;
-  return <Link className={styles.crumb} to={catalogPath(target)}>{t(`catalog.root.${target}`)}</Link>;
+  return <Link to={catalogPath(target)}>{t(`catalog.root.${target}`)}</Link>;
 }
 
 /**
@@ -78,11 +79,9 @@ export function ShelfScreen({ media, address }: { media: Media; address: string 
   );
   return (
     <div className={styles.page}>
-      <div className={styles.head}>
-        <Crumbs media={media} root={root} />
-        <PageHeader title={title} />
-        <p className={styles.intro}>{intro}</p>
-      </div>
+      <CatalogHead crumb={<Crumbs media={media} root={root} />} title={title} intro={intro}>
+        {root && media === 'anime' && <Button asChild><Link to={WEEK_PATH}>{t('catalog.week')}</Link></Button>}
+      </CatalogHead>
       {root && seasons}
       {root && genres}
       {root ? <Section title={t('catalog.popular')}><Items shelf={shelf.data} /></Section> : <Items shelf={shelf.data} />}

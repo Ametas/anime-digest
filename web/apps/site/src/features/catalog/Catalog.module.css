@@ -2,10 +2,10 @@
 
 .head { display: grid; gap: 10px; justify-items: start; }
 
-.crumb { color: var(--muted); font-size: 0.8125rem; text-decoration: none; }
+.head > a:first-child { color: var(--muted); font-size: 0.8125rem; text-decoration: none; }
 
 @media (hover: hover) {
-  .crumb:hover { color: var(--fg); }
+  .head > a:first-child:hover { color: var(--fg); }
 }
 
 .intro { max-width: 68ch; margin: 0; color: var(--soft); line-height: 1.6; }

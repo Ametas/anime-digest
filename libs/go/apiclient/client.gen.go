@@ -4598,6 +4598,13 @@ type PublicSource struct {
 	Url *string `json:"url"`
 }
 
+// PublicWeek Расписание недели с заголовком и вступлением страницы.
+type PublicWeek struct {
+	Intro    string   `json:"intro"`
+	Schedule Schedule `json:"schedule"`
+	Title    string   `json:"title"`
+}
+
 // PurgeBody defines model for PurgeBody.
 type PurgeBody struct {
 	// Confirm Должен совпасть с кодом провайдера в пути: защита от случайного вызова.
@@ -9828,7 +9835,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
 	GetPublicHomePage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicShelfPage HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+	// GetPublicShelfPage HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
 	//
 	// Corresponds with GET /v1/public/pages/shelf (the `GetPublicShelfPage` operationId).
 	GetPublicShelfPage(ctx context.Context, params *GetPublicShelfPageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9843,6 +9850,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicSchedule Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+	//
+	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
+	GetPublicSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicShelf Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
 	//
@@ -15230,7 +15242,7 @@ func (c *Client) GetPublicHomePage(ctx context.Context, reqEditors ...RequestEdi
 	return c.Client.Do(req)
 }
 
-// GetPublicShelfPage HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+// GetPublicShelfPage HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
 //
 // Corresponds with GET /v1/public/pages/shelf (the `GetPublicShelfPage` operationId).
 func (c *Client) GetPublicShelfPage(ctx context.Context, params *GetPublicShelfPageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15266,6 +15278,21 @@ func (c *Client) GetPublicTitlePage(ctx context.Context, media GetPublicTitlePag
 // Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicPlansRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicSchedule Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+//
+// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
+func (c *Client) GetPublicSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicScheduleRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -26595,6 +26622,33 @@ func NewGetPublicPlansRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetPublicScheduleRequest constructs an http.Request for the GetPublicSchedule method
+func NewGetPublicScheduleRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/schedule"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicShelfRequest constructs an http.Request for the GetPublicShelf method
 func NewGetPublicShelfRequest(server string, params *GetPublicShelfParams) (*http.Request, error) {
 	var err error
@@ -29849,7 +29903,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
 	GetPublicHomePageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error)
 
-	// GetPublicShelfPageWithResponse HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+	// GetPublicShelfPageWithResponse HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -29870,6 +29924,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error)
+
+	// GetPublicScheduleWithResponse Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
+	GetPublicScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error)
 
 	// GetPublicShelfWithResponse Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
 	//
@@ -42898,6 +42959,54 @@ func (r GetPublicPlansResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicScheduleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PublicWeek
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicScheduleResponse) GetJSON200() *PublicWeek {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicScheduleResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicScheduleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicScheduleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicScheduleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicScheduleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicShelfResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -48350,7 +48459,7 @@ func (c *ClientWithResponses) GetPublicHomePageWithResponse(ctx context.Context,
 	return ParseGetPublicHomePageResponse(rsp)
 }
 
-// GetPublicShelfPageWithResponse HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+// GetPublicShelfPageWithResponse HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -48388,6 +48497,19 @@ func (c *ClientWithResponses) GetPublicPlansWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseGetPublicPlansResponse(rsp)
+}
+
+// GetPublicScheduleWithResponse Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
+func (c *ClientWithResponses) GetPublicScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error) {
+	rsp, err := c.GetPublicSchedule(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicScheduleResponse(rsp)
 }
 
 // GetPublicShelfWithResponse Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
@@ -57997,6 +58119,39 @@ func ParseGetPublicPlansResponse(rsp *http.Response) (*GetPublicPlansResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest []PlanInfo
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicScheduleResponse parses an HTTP response from a GetPublicScheduleWithResponse call
+func ParseGetPublicScheduleResponse(rsp *http.Response) (*GetPublicScheduleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicScheduleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PublicWeek
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
