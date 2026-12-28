@@ -89,6 +89,7 @@ mod tags;
 mod tags_batch;
 mod tags_manual;
 mod title_page;
+mod title_texts;
 mod visits;
 mod watch_links;
 mod web_login;

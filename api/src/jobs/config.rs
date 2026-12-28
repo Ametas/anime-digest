@@ -38,6 +38,8 @@ pub struct WorkerConfig {
     pub catalog_ongoing_interval: Duration,
     pub catalog_popular_interval: Duration,
     pub catalog_details_interval: Duration,
+    /// Пауза между запросами английских описаний у Kitsu.
+    pub title_texts_interval: Duration,
     pub catalog_schedule_interval: Duration,
     pub catalog_quarantine_interval: Duration,
     /// Рассылка уведомлений о выходе озвучки (за флагом `DUB_SUBSCRIPTIONS_ENABLED`): как часто и сколько уведомлений за прогон.
@@ -115,6 +117,9 @@ impl WorkerConfig {
                 "CATALOG_POPULAR_INTERVAL_SECS",
                 600,
             )?),
+            title_texts_interval: Duration::from_secs(
+                num("TITLE_TEXTS_INTERVAL_SECS", 30)?.max(10),
+            ),
             catalog_details_interval: Duration::from_secs(num(
                 "CATALOG_DETAILS_INTERVAL_SECS",
                 60,

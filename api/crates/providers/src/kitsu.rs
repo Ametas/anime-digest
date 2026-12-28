@@ -20,16 +20,17 @@ use serde_json::Value;
 use std::collections::HashMap;
 
 use super::{
-    BadRecord, Call, Capabilities, CrossId, Franchise, Gate, ListEntry, ListStatus, NameEntry,
-    NameKind, Page, Provider, ProviderError, ReleaseStatus, SourceTitle,
+    BadRecord, Call, Capabilities, CrossId, Franchise, Gate, ListEntry, ListStatus, MediaType,
+    NameEntry, NameKind, Page, Provider, ProviderError, ReleaseStatus, SourceTitle,
     config::ProviderSettings,
+    kitsu_texts::TitleText,
     read_json,
     text::{clean_description, numeric_ids},
     types::canonical_kind,
 };
 
 /// Записей на страницу поиска и пакета: больше сервер не отдаёт (400).
-const SEARCH_PAGE: usize = 20;
+pub(super) const SEARCH_PAGE: usize = 20;
 
 /// Записей на страницу (сервер принимает и больше, но 100 — документированный размер).
 const PAGE: usize = 100;
@@ -131,6 +132,15 @@ impl Provider for KitsuProvider {
 
     async fn franchise(&self, call: Call, external_id: &str) -> Result<Franchise, ProviderError> {
         self.franchise_of(call, external_id).await
+    }
+
+    async fn texts_by_mal(
+        &self,
+        media: MediaType,
+        call: Call,
+        mal_ids: &[String],
+    ) -> Result<Vec<TitleText>, ProviderError> {
+        self.texts(media, call, mal_ids).await
     }
 
     async fn search_page(

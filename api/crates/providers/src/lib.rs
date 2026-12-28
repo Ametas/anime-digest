@@ -20,6 +20,7 @@ pub mod config;
 pub mod gate;
 pub mod kitsu;
 pub mod kitsu_franchise;
+pub mod kitsu_texts;
 pub mod limiter;
 pub mod mal;
 pub mod mangaupdates;
@@ -269,6 +270,16 @@ pub trait Provider: Send + Sync {
         _external_id: &str,
     ) -> Result<Vec<String>, ProviderError> {
         Err(ProviderError::Unsupported("similar"))
+    }
+
+    /// Английские названия и описания по номерам MyAnimeList (они же номера Shikimori), до [`kitsu_texts::TEXTS_BATCH`] за раз.
+    async fn texts_by_mal(
+        &self,
+        _media: MediaType,
+        _call: Call,
+        _mal_ids: &[String],
+    ) -> Result<Vec<kitsu_texts::TitleText>, ProviderError> {
+        Err(ProviderError::Unsupported("texts"))
     }
 
     /// В каком источнике каталога ключуются записи списка (`ListEntry::external_id`). По умолчанию в своём; источник без каталога (Kitsu)
