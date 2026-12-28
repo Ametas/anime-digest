@@ -8,10 +8,17 @@
   .head > a:first-child:hover { color: var(--fg); }
 }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: 24px 16px; margin: 0; padding: 0; list-style: none; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(calc(50% - 8px), var(--cover-min)), 1fr)); gap: 24px 16px; margin: 0; padding: 0; list-style: none; }
 
 /* в сетке ширину задаёт колонка, а не карточка */
 .grid > li { width: auto; }
+
+/* поиск тянется, условия стоят рядом; на узком экране — под ним */
+.tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+
+.search { flex: 1 1 18rem; max-width: 48rem; }
+
+.more { justify-self: center; }
 
 .links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 

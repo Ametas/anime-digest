@@ -1,5 +1,5 @@
 /* страница тайтла по прототипу: герой (обложка слева, название, плитки и запись дневника справа), ниже две колонки и ленты */
-.page { display: flex; flex-direction: column; gap: clamp(24px, 3vw, 40px); width: 100%; max-width: 1240px; margin-inline: auto; }
+.page { display: flex; flex-direction: column; gap: clamp(24px, 3vw, 40px); width: 100%; }
 
 /* сюда раскрывается шторка тайтла (`Sheet.module.css`). Пока открыта любая шторка, имена у неё: два одинаковых отменили бы переход */
 :global(body:not(:has([role='dialog']))) .page { view-transition-name: sheet-page; }

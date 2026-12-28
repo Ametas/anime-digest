@@ -42,7 +42,6 @@ function Week({ today, timeZone, open = false }: { today: IsoDay; timeZone: stri
   const move = (weeks: number) => { setFrom(addDays(from, weeks * 7)); setChosen(null); };
   // листнули за воскресенье или понедельник: соседняя неделя с ближайшего дня
   const turn = (step: 1 | -1) => {
-    if (closed(step)) return;
     const next = addDays(from, step * 7);
     setFrom(next);
     setChosen(step > 0 ? next : addDays(next, 6));
@@ -69,6 +68,7 @@ function Week({ today, timeZone, open = false }: { today: IsoDay; timeZone: stri
         value={day}
         onValueChange={setChosen}
         onEdge={turn}
+        canEdge={(step) => !closed(step)}
         onSwipe={hint.learned}
         hint={hint.shown ? t('schedule.swipe') : undefined}
         days={days.map((d) => ({

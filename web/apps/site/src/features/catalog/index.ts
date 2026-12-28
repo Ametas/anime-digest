@@ -1,4 +1,4 @@
-export { useShelves } from './hooks';
+export { PUBLIC_SEARCH_MIN, usePublicSearch, useShelves } from './hooks';
 export { catalogPath, shelfPath, WEEK_PATH } from './paths';
 export { ShelfLinks } from './ShelfLinks';
 export { ShelfScreen } from './ShelfScreen';

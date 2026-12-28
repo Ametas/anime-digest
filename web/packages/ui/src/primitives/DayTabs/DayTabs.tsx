@@ -19,7 +19,7 @@ export interface DayTab {
   load?: { filled: number; total: number; tone?: 'normal' | 'warn' | 'bad' };
 }
 
-export interface DayTabsProps extends Pick<TabsPagesProps, 'onEdge' | 'onSwipe' | 'hint'> {
+export interface DayTabsProps extends Pick<TabsPagesProps, 'onEdge' | 'canEdge' | 'onSwipe' | 'hint'> {
   days: DayTab[];
   value: string;
   onValueChange: (value: string) => void;
@@ -29,7 +29,7 @@ export interface DayTabsProps extends Pick<TabsPagesProps, 'onEdge' | 'onSwipe' 
 }
 
 /** Неделя карточками-днями (вкладки): день недели, число, подпись. Выбранный день залит акцентом. Содержимое одно, под рядом; дни листаются свайпом по экрану и по тачпаду. */
-export function DayTabs({ days, value, onValueChange, onEdge, onSwipe, hint, children, ...rest }: DayTabsProps) {
+export function DayTabs({ days, value, onValueChange, onEdge, canEdge, onSwipe, hint, children, ...rest }: DayTabsProps) {
   const week = useRef<HTMLDivElement>(null);
   // неделя сменилась (стрелкой, «Сегодня» или свайпом за край): ряд дней въезжает вместе с содержимым
   useSlideIn(week, days[0]?.value ?? '');
@@ -52,7 +52,7 @@ export function DayTabs({ days, value, onValueChange, onEdge, onSwipe, hint, chi
           ))}
         </RadixTabs.List>
       </div>
-      <TabsPages values={days.map((d) => d.value)} value={value} onValueChange={onValueChange} onEdge={onEdge} onSwipe={onSwipe} hint={hint}>{children}</TabsPages>
+      <TabsPages values={days.map((d) => d.value)} value={value} onValueChange={onValueChange} onEdge={onEdge} canEdge={canEdge} onSwipe={onSwipe} hint={hint}>{children}</TabsPages>
     </RadixTabs.Root>
   );
 }

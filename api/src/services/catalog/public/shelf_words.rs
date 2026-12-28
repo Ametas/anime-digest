@@ -28,11 +28,8 @@ pub(super) fn root(media: MediaType) -> &'static str {
     }
 }
 
-/// «топ-100 из 2808», а когда показано всё — «18 тайтлов».
-pub(super) fn shown(items: usize, total: i64) -> String {
-    if total > items as i64 {
-        return format!("топ-{items} из {total}");
-    }
+/// «18 тайтлов».
+pub(super) fn shown(total: i64) -> String {
     format!("{total} {}", plural(total, "тайтл", "тайтла", "тайтлов"))
 }
 
@@ -72,6 +69,7 @@ impl Words {
         entry: Option<&ShelfRef>,
         known: &Shelves,
         items: &[ShelfTitle],
+        total: i64,
         now: DateTime<Utc>,
     ) -> Self {
         let anime = address.media.is_anime();
@@ -88,7 +86,7 @@ impl Words {
                 };
                 Self {
                     title: format!("{}: {best}", entry.name),
-                    caption: Some(shown(items.len(), entry.titles)),
+                    caption: Some(shown(total)),
                     page_title: format!("{}: {best} по оценкам", entry.name),
                     description: format!(
                         "В каталоге {} {what} с меткой «{}». Здесь лучшие по оценкам зрителей с поправкой на популярность, от каждой франшизы — {}. Выше всех {top}.",

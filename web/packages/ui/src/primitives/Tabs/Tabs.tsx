@@ -51,6 +51,8 @@ export interface TabsPagesProps {
   onValueChange: (value: string) => void;
   /** Листнули дальше крайней вкладки (следующая неделя). Нет — за край не листается. */
   onEdge?: (step: 1 | -1) => void;
+  /** Есть ли что-то за краем с этой стороны; по умолчанию — да, если есть `onEdge`. Нет — жест не начинается, и содержимое не тянется впустую. */
+  canEdge?: (step: 1 | -1) => boolean;
   /** Переключили свайпом, а не нажатием. */
   onSwipe?: () => void;
   /** Подсказка о жесте; видна только на сенсорном экране. */
@@ -59,7 +61,7 @@ export interface TabsPagesProps {
 }
 
 /** Содержимое вкладок, которое листается свайпом вбок: пальцем по экрану или двумя по тачпаду. Одно на все вкладки: меняется вместе с `value`. */
-export function TabsPages({ values, value, onValueChange, onEdge, onSwipe, hint, children }: TabsPagesProps) {
+export function TabsPages({ values, value, onValueChange, onEdge, canEdge, onSwipe, hint, children }: TabsPagesProps) {
   const page = useRef<HTMLDivElement>(null);
   useSlideIn(page, value, values);
   const beside = (step: 1 | -1) => values[values.indexOf(value) + step];
@@ -67,7 +69,7 @@ export function TabsPages({ values, value, onValueChange, onEdge, onSwipe, hint,
     direction: 'sideways', distance: 64, pull: 0.35,
     // тачпад листает и над самим рядом вкладок
     wheel: (el) => rootOf(el) ?? el,
-    can: (step) => beside(step) !== undefined || onEdge !== undefined,
+    can: (step) => beside(step) !== undefined || (onEdge !== undefined && canEdge?.(step) !== false),
     onSwipe: (step) => {
       const next = beside(step);
       if (next === undefined) onEdge?.(step);

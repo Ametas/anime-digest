@@ -2213,7 +2213,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке. */
+        /** Подборка каталога без входа по жанрам и периоду выхода. По одним жанрам — лучшие по оценке, иначе — самые отслеживаемые; списком по 60. */
         get: operations["get_public_selection"];
         put?: never;
         post?: never;
@@ -2316,7 +2316,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+         * Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
          *     Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
          */
         get: operations["search_public_titles"];
@@ -2958,7 +2958,7 @@ export interface components {
         CatalogShelf: {
             /** @description Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать. */
             approximate: boolean;
-            /** @description Короткая подпись рядом: «87 премьер», «топ-100 из 2808». */
+            /** @description Короткая подпись рядом: «87 премьер», «1420 тайтлов». */
             caption?: string | null;
             items: components["schemas"]["ShelfTitle"][];
             kind?: components["schemas"]["ShelfKind"] | null;
@@ -2969,7 +2969,7 @@ export interface components {
             title: string;
             /**
              * Format: int64
-             * @description Сколько тайтлов каталога подходит; показаны могут быть не все.
+             * @description Сколько тайтлов в списке; остальные догружает подборка с `offset`.
              */
             total: number;
         };
@@ -10904,6 +10904,8 @@ export interface operations {
                 genres?: string;
                 /** @description Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами. */
                 period?: string;
+                /** @description С какого места продолжить список. */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -11117,6 +11119,8 @@ export interface operations {
             query: {
                 /** @description Строка поиска: 2..100 знаков. */
                 q: string;
+                /** @description Раздел, в котором ищем. */
+                media?: components["schemas"]["MediaType"];
             };
             header?: never;
             path?: never;

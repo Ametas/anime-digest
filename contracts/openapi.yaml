@@ -8023,7 +8023,7 @@ paths:
     get:
       tags:
       - public
-      summary: Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+      summary: Подборка каталога без входа по жанрам и периоду выхода. По одним жанрам — лучшие по оценке, иначе — самые отслеживаемые; списком по 60.
       operationId: get_public_selection
       parameters:
       - name: media
@@ -8043,6 +8043,13 @@ paths:
         required: false
         schema:
           type: string
+      - name: offset
+        in: query
+        description: С какого места продолжить список.
+        required: false
+        schema:
+          type: integer
+          format: int64
       responses:
         '200':
           content:
@@ -8185,7 +8192,7 @@ paths:
       tags:
       - public
       summary: |-
-        Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+        Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
         Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
       operationId: search_public_titles
       parameters:
@@ -8195,6 +8202,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: media
+        in: query
+        description: Раздел, в котором ищем.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
       responses:
         '200':
           content:
@@ -9935,7 +9948,7 @@ components:
           type:
           - string
           - 'null'
-          description: 'Короткая подпись рядом: «87 премьер», «топ-100 из 2808».'
+          description: 'Короткая подпись рядом: «87 премьер», «1420 тайтлов».'
         items:
           type: array
           items:
@@ -9957,7 +9970,7 @@ components:
         total:
           type: integer
           format: int64
-          description: Сколько тайтлов каталога подходит; показаны могут быть не все.
+          description: Сколько тайтлов в списке; остальные догружает подборка с `offset`.
     ChannelFeed:
       type: object
       required:

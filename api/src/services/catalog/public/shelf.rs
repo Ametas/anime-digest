@@ -12,7 +12,7 @@ use super::{
     super::{brief::TitleBrief, season::Season},
     franchise,
     genre_group::GenreGroup,
-    shelf_rows::{self as rows, not_a_clip},
+    shelf_rows::{self as rows, Part, not_a_clip},
     shelf_words::Words,
 };
 use crate::{
@@ -24,11 +24,11 @@ use crate::{
 const MIN_GENRE: i64 = 12;
 const MIN_SEASON: i64 = 8;
 /// Лучших тайтлов на полке жанра.
-pub(super) const GENRE_LIMIT: i64 = 100;
-/// Самых отслеживаемых тайтлов за сезон или другой период: в сезоне меньше, у долгих периодов показываем верх списка.
-pub(super) const PERIOD_LIMIT: i64 = 300;
-/// Популярных тайтлов на странице раздела.
-const ROOT_LIMIT: i64 = 24;
+const GENRE_LIMIT: i64 = 100;
+/// Премьер в сезоне меньше: предел — страховка.
+const SEASON_LIMIT: i64 = 300;
+/// Тайтлов на странице раздела и в каждой догрузке списка (`selection`).
+pub(super) const PAGE: i64 = 60;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -177,7 +177,7 @@ pub struct CatalogShelf {
     pub name: String,
     /// Заголовок страницы.
     pub title: String,
-    /// Короткая подпись рядом: «87 премьер», «топ-100 из 2808».
+    /// Короткая подпись рядом: «87 премьер», «1420 тайтлов».
     pub caption: Option<String>,
     /// Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать.
     pub approximate: bool,
@@ -186,7 +186,7 @@ pub struct CatalogShelf {
     pub page_title: String,
     #[serde(skip)]
     pub description: String,
-    /// Сколько тайтлов каталога подходит; показаны могут быть не все.
+    /// Сколько тайтлов в списке; остальные догружает подборка с `offset`.
     pub total: i64,
     pub items: Vec<ShelfTitle>,
 }
@@ -276,7 +276,7 @@ pub async fn shelf(
     }
     let (rows, entry) = match &address.shelf {
         None => (
-            rows::followed(db, media, &[], None, ROOT_LIMIT).await?,
+            rows::followed(db, media, &[], None, Part::first(PAGE)).await?,
             None,
         ),
         Some((kind, slug)) => {
@@ -285,19 +285,32 @@ pub async fn shelf(
             };
             let rows = match (kind, Season::parse(slug)) {
                 (ShelfKind::Genre, _) => {
-                    rows::best(db, media, std::slice::from_ref(slug), GENRE_LIMIT).await?
+                    rows::best(
+                        db,
+                        media,
+                        std::slice::from_ref(slug),
+                        Part::first(GENRE_LIMIT),
+                    )
+                    .await?
                 }
                 (ShelfKind::Season, Some(season)) => {
-                    rows::followed(db, media, &[], Some(season.into()), PERIOD_LIMIT).await?
+                    rows::followed(
+                        db,
+                        media,
+                        &[],
+                        Some(season.into()),
+                        Part::first(SEASON_LIMIT),
+                    )
+                    .await?
                 }
                 _ => return Ok(None),
             };
             (rows, Some(entry))
         }
     };
-    let items = rows::finish(db, cfg, rows).await?;
+    let (items, total) = rows::finish(db, cfg, rows).await?;
     let kind = address.shelf.as_ref().map(|s| s.0);
-    let words = Words::of(address, entry, known, &items, now);
+    let words = Words::of(address, entry, known, &items, total, now);
     Ok(Some(CatalogShelf {
         kind,
         slug: address.shelf.as_ref().map(|s| s.1.clone()),
@@ -307,10 +320,7 @@ pub async fn shelf(
         approximate: false,
         page_title: words.page_title,
         description: words.description,
-        total: entry.map_or_else(
-            || i64::try_from(items.len()).unwrap_or_default(),
-            |e| e.titles,
-        ),
+        total,
         items,
     }))
 }

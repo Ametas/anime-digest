@@ -96,13 +96,13 @@ async fn guests_browse_seasons_and_genres(db: PgPool) {
     assert!(!list.contains(&t[2]), "вторая часть франшизы: {list:?}");
     assert!(!list.contains(&t[3]) && !list.contains(&t[13]));
     assert!(list.contains(&t[0]));
-    assert_eq!((list.len(), &genre["total"]), (11, &12.into()));
+    assert_eq!((list.len(), &genre["total"]), (11, &11.into()));
     assert_eq!(genre["title"], "slice_of_life: лучшее аниме");
 
     let season = json(&app, "/v1/public/shelf?address=anime/season/fall-2025").await;
     assert_eq!(season["title"], "Аниме осени 2025");
     assert_eq!(season["caption"], "11 премьер");
-    assert_eq!(genre["caption"], "топ-11 из 12");
+    assert_eq!(genre["caption"], "11 тайтлов", "от франшизы — один");
     assert!(!ids(&season).contains(&t[4]));
 
     let root = json(&app, "/v1/public/shelf?address=anime").await;
@@ -208,8 +208,24 @@ async fn the_manga_section_disappears_with_the_switch(db: PgPool) {
     );
     let genre = json(&app, "/v1/public/shelf?address=manga/genre/slice-of-life").await;
     assert_eq!(genre["title"], "slice_of_life: лучшая манга");
+    sqlx::query("insert into catalog.title_names (title_id, name, kind) select id, 'Берсерк', 'main' from catalog.titles")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let found = async |media: &str| {
+        json(
+            &app,
+            &format!("/v1/public/titles/search?q=%D0%B1%D0%B5%D1%80%D1%81%D0%B5%D1%80%D0%BA&media={media}"),
+        )
+        .await["items"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!((found("manga").await, found("anime").await), (13, 0));
     app.providers.config().manga.set(false);
     for path in [
+        "/v1/public/titles/search?q=%D0%B1%D0%B5%D1%80%D1%81%D0%B5%D1%80%D0%BA&media=manga",
         "/v1/public/shelves?media=manga",
         "/v1/public/shelf?address=manga",
         "/v1/public/shelf?address=manga/genre/slice-of-life",
@@ -442,10 +458,19 @@ async fn guests_pick_titles_by_genres_and_a_release_period(db: PgPool) {
         "известен только год — он в периоде целиком"
     );
     assert_eq!(ids(&pick("period=2020-01..2020-06").await), [] as [i64; 0]);
+    // продолжение списка начинается там, где кончился уже показанный
+    let tail = pick("genres=slice-of-life,drama&offset=9").await;
+    assert_eq!(ids(&tail), ids(&both)[9..]);
+    assert_eq!(tail["total"], 11);
+    let all = pick("").await;
+    let root = json(&app, "/v1/public/shelf?address=anime").await;
+    assert_eq!((ids(&all), &all["total"]), (ids(&root), &root["total"]));
     for bad in [
         "genres=nope",
         "genres=a,b,c,d,e,f,g",
         "period=2020",
+        "offset=-1",
+        "offset=7000",
         "period=2021-01..2020-01",
     ] {
         let path = format!("/v1/public/selection?{bad}");

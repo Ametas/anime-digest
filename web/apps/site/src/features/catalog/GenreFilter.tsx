@@ -16,6 +16,7 @@ export function GenreFilter({ genres, chosen, onApply }: { genres: ShelfRef[]; c
   const [q, setQ] = useState('');
   const toggle = (next: boolean) => { setOpen(next); setDraft(chosen); setQ(''); };
   const names = genres.filter((g) => chosen.includes(g.slug)).map((g) => g.name);
+  const same = draft.length === chosen.length && draft.every((g) => chosen.includes(g));
   const word = q.trim().toLowerCase();
   const found = genres.filter((g) => g.name.toLowerCase().includes(word));
   const groups = GROUPS.map((group) => ({ group, items: found.filter((g) => g.group === group) })).filter((x) => x.items.length > 0);
@@ -29,7 +30,7 @@ export function GenreFilter({ genres, chosen, onApply }: { genres: ShelfRef[]; c
       footer={
         <>
           {draft.length > 0 && <Button size="sm" variant="ghost" onClick={() => setDraft([])}>{t('catalog.filter.clear')}</Button>}
-          <Button size="sm" variant="fill" onClick={() => { setOpen(false); onApply([...draft]); }}>{t('catalog.filter.show')}</Button>
+          <Button size="sm" variant="fill" disabled={same} onClick={() => { setOpen(false); onApply([...draft]); }}>{t('catalog.filter.show')}</Button>
         </>
       }
     >

@@ -3,9 +3,9 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Appear, Button, SearchField, SkeletonCards, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { catalogPath, ShelfLinks, useShelves } from '../catalog';
+import { catalogPath, PUBLIC_SEARCH_MIN, ShelfLinks, usePublicSearch, useShelves } from '../catalog';
 import { CoverCard } from '../title';
-import { PUBLIC_SEARCH_MIN, usePopular, usePublicSearch } from './hooks';
+import { usePopular } from './hooks';
 import styles from './Landing.module.css';
 
 /** Сколько жанров под популярными; остальные — на странице каталога. */
@@ -20,7 +20,7 @@ export function Popular() {
   const searching = debounced.trim().length >= PUBLIC_SEARCH_MIN;
   const popular = usePopular();
   const shelves = useShelves('anime');
-  const found = usePublicSearch(debounced);
+  const found = usePublicSearch('anime', debounced);
   const list = searching ? found : popular;
   const busy = found.error instanceof ApiError && found.error.status === 429;
   return (

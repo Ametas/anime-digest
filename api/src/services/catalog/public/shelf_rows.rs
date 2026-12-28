@@ -63,6 +63,22 @@ pub(super) struct Row {
     title: TitleBriefRow,
     aired_on: Option<NaiveDate>,
     genres: Vec<String>,
+    /// Сколько тайтлов в списке всего, без деления на страницы.
+    total: i64,
+}
+
+/// Какую часть списка отдать.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Part {
+    pub limit: i64,
+    pub offset: i64,
+}
+
+impl Part {
+    /// Начало списка.
+    pub fn first(limit: i64) -> Self {
+        Self { limit, offset: 0 }
+    }
 }
 
 /// Лучшие тайтлы. Оценка тянется к средней по выборке тем сильнее, чем меньше людей следит за тайтлом: иначе первыми стояли бы редкости с
@@ -71,7 +87,7 @@ pub(super) async fn best(
     db: &PgPool,
     media: MediaType,
     genres: &[String],
-    limit: i64,
+    part: Part,
 ) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(concat!(
         "with pool as (
@@ -84,11 +100,12 @@ pub(super) async fn best(
          best as (select distinct on (family) id, rating from rated order by family, rating desc, id)
          select ",
         shelf_cols!(),
-        " from best b join catalog.titles t on t.id = b.id order by b.rating desc, t.id limit $3"
+        ", count(*) over () as total from best b join catalog.titles t on t.id = b.id order by b.rating desc, t.id limit $3 offset $4"
     ))
     .bind(media.as_str())
     .bind(genres)
-    .bind(limit)
+    .bind(part.limit)
+    .bind(part.offset)
     .fetch_all(db)
     .await
 }
@@ -99,44 +116,24 @@ pub(super) async fn followed(
     media: MediaType,
     genres: &[String],
     span: Option<Span>,
-    limit: i64,
+    part: Part,
 ) -> Result<Vec<Row>, sqlx::Error> {
     sqlx::query_as(concat!(
         "select ",
         shelf_cols!(),
-        " from catalog.titles t where ",
+        ", count(*) over () as total from catalog.titles t where ",
         fits!(),
         " and ",
         aired!(),
-        " order by t.members desc nulls last, t.id limit $5"
+        " order by t.members desc nulls last, t.id limit $5 offset $6"
     ))
     .bind(media.as_str())
     .bind(genres)
     .bind(span.map(|s| s.from))
     .bind(span.map(|s| s.to))
-    .bind(limit)
+    .bind(part.limit)
+    .bind(part.offset)
     .fetch_all(db)
-    .await
-}
-
-/// Сколько тайтлов подходит всего.
-pub(super) async fn count(
-    db: &PgPool,
-    media: MediaType,
-    genres: &[String],
-    span: Option<Span>,
-) -> Result<i64, sqlx::Error> {
-    sqlx::query_scalar(concat!(
-        "select count(*) from catalog.titles t where ",
-        fits!(),
-        " and ",
-        aired!()
-    ))
-    .bind(media.as_str())
-    .bind(genres)
-    .bind(span.map(|s| s.from))
-    .bind(span.map(|s| s.to))
-    .fetch_one(db)
     .await
 }
 
@@ -154,12 +151,13 @@ pub(super) async fn years(db: &PgPool, media: MediaType) -> Result<Option<YearSp
     Ok(from.zip(to).map(|(from, to)| YearSpan { from, to }))
 }
 
-/// Готовые карточки: краткие данные тайтла с оценкой и постером источника.
+/// Готовые карточки (краткие данные тайтла с оценкой и постером источника) и сколько тайтлов в списке всего.
 pub(super) async fn finish(
     db: &PgPool,
     cfg: &ProvidersConfig,
     rows: Vec<Row>,
-) -> Result<Vec<ShelfTitle>, ApiError> {
+) -> Result<(Vec<ShelfTitle>, i64), ApiError> {
+    let total = rows.first().map_or(0, |r| r.total);
     let mut items: Vec<ShelfTitle> = rows
         .into_iter()
         .map(|r| ShelfTitle {
@@ -176,5 +174,5 @@ pub(super) async fn finish(
         items.iter_mut().map(|i| &mut i.title).collect(),
     )
     .await?;
-    Ok(items)
+    Ok((items, total))
 }

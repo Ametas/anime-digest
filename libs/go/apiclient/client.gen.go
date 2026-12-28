@@ -2072,7 +2072,7 @@ type CatalogShelf struct {
 	// Approximate Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать.
 	Approximate bool `json:"approximate"`
 
-	// Caption Короткая подпись рядом: «87 премьер», «топ-100 из 2808».
+	// Caption Короткая подпись рядом: «87 премьер», «1420 тайтлов».
 	Caption *string      `json:"caption"`
 	Items   []ShelfTitle `json:"items"`
 	Kind    *ShelfKind   `json:"kind"`
@@ -2084,7 +2084,7 @@ type CatalogShelf struct {
 	// Title Заголовок страницы.
 	Title string `json:"title"`
 
-	// Total Сколько тайтлов каталога подходит; показаны могут быть не все.
+	// Total Сколько тайтлов в списке; остальные догружает подборка с `offset`.
 	Total int64 `json:"total"`
 }
 
@@ -7417,6 +7417,9 @@ type GetPublicSelectionParams struct {
 
 	// Period Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами.
 	Period *string `form:"period,omitempty" json:"period,omitempty"`
+
+	// Offset С какого места продолжить список.
+	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
 // GetPublicShelfParams defines parameters for GetPublicShelf.
@@ -7434,6 +7437,9 @@ type GetPublicShelvesParams struct {
 type SearchPublicTitlesParams struct {
 	// Q Строка поиска: 2..100 знаков.
 	Q string `form:"q" json:"q"`
+
+	// Media Раздел, в котором ищем.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
 }
 
 // SiteChannelParams defines parameters for SiteChannel.
@@ -9919,7 +9925,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
 	GetPublicSchedule(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicSelection Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+	// GetPublicSelection Подборка каталога без входа по жанрам и периоду выхода. По одним жанрам — лучшие по оценке, иначе — самые отслеживаемые; списком по 60.
 	//
 	// Corresponds with GET /v1/public/selection (the `GetPublicSelection` operationId).
 	GetPublicSelection(ctx context.Context, params *GetPublicSelectionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -9949,7 +9955,7 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
 	GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// SearchPublicTitles Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+	// SearchPublicTitles Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
 	// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
 	//
 	// Corresponds with GET /v1/public/titles/search (the `SearchPublicTitles` operationId).
@@ -15371,7 +15377,7 @@ func (c *Client) GetPublicSchedule(ctx context.Context, params *GetPublicSchedul
 	return c.Client.Do(req)
 }
 
-// GetPublicSelection Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+// GetPublicSelection Подборка каталога без входа по жанрам и периоду выхода. По одним жанрам — лучшие по оценке, иначе — самые отслеживаемые; списком по 60.
 //
 // Corresponds with GET /v1/public/selection (the `GetPublicSelection` operationId).
 func (c *Client) GetPublicSelection(ctx context.Context, params *GetPublicSelectionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15461,7 +15467,7 @@ func (c *Client) GetPublicPopular(ctx context.Context, reqEditors ...RequestEdit
 	return c.Client.Do(req)
 }
 
-// SearchPublicTitles Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+// SearchPublicTitles Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
 // Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
 //
 // Corresponds with GET /v1/public/titles/search (the `SearchPublicTitles` operationId).
@@ -26823,6 +26829,18 @@ func NewGetPublicSelectionRequest(server string, params *GetPublicSelectionParam
 
 		}
 
+		if params.Offset != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "offset", *params.Offset, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -27052,6 +27070,18 @@ func NewSearchPublicTitlesRequest(server string, params *SearchPublicTitlesParam
 			for _, qp := range strings.Split(queryFrag, "&") {
 				rawQueryFragments = append(rawQueryFragments, qp)
 			}
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {
@@ -30120,7 +30150,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
 	GetPublicScheduleWithResponse(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error)
 
-	// GetPublicSelectionWithResponse Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+	// GetPublicSelectionWithResponse Подборка каталога без входа по жанрам и периоду выхода. По одним жанрам — лучшие по оценке, иначе — самые отслеживаемые; списком по 60.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -30162,7 +30192,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
 	GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error)
 
-	// SearchPublicTitlesWithResponse Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+	// SearchPublicTitlesWithResponse Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
 	// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -48776,7 +48806,7 @@ func (c *ClientWithResponses) GetPublicScheduleWithResponse(ctx context.Context,
 	return ParseGetPublicScheduleResponse(rsp)
 }
 
-// GetPublicSelectionWithResponse Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+// GetPublicSelectionWithResponse Подборка каталога без входа по жанрам и периоду выхода. По одним жанрам — лучшие по оценке, иначе — самые отслеживаемые; списком по 60.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -48854,7 +48884,7 @@ func (c *ClientWithResponses) GetPublicPopularWithResponse(ctx context.Context, 
 	return ParseGetPublicPopularResponse(rsp)
 }
 
-// SearchPublicTitlesWithResponse Поиск по каталогу без входа (гостевая главная): до 24 видимых тайтлов, только по базе — без обращений к внешним источникам.
+// SearchPublicTitlesWithResponse Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
 // Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
 //
 // Returns a wrapper object for the known response body format(s).
