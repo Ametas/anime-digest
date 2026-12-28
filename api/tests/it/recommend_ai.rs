@@ -269,3 +269,43 @@ async fn a_cheap_model_checks_questions_and_only_sealed_history_reaches_the_masc
         .await;
     assert_eq!(off.body["site_guard"], Value::Null);
 }
+
+/// Язык профиля английский: дневник у маскота с английскими названиями, просьба отвечать по-английски стоит последней, отказ проверки не русский.
+#[sqlx::test]
+async fn the_mascot_talks_english_to_a_person_with_the_english_site(pool: PgPool) {
+    let rig = rig(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    rig.seed_diary(5001, "Steins;Gate", "Врата Штейна", 10)
+        .await;
+    let g = rig.app.grant_pro(ADMIN_TG, 30).await;
+    assert!(g.status.is_success(), "{:?}", g.body);
+    rig.put("/v1/admin/arena/site-model", json!({"model": SONNET}))
+        .await;
+    rig.put("/v1/admin/arena/site-guard", json!({"model": GEMINI}))
+        .await;
+    sqlx::query("update hub.users set language = 'en'")
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    let usage = json!({"input_tokens": 10, "output_tokens": 5});
+    rig.script(
+        vec![anthropic("Watch Monster.", usage)],
+        vec![
+            gemini(r#"{"allow": true}"#),
+            gemini(r#"{"allow": false, "reply": "Скрипты не пишу!"}"#),
+        ],
+    );
+    let ask = async |text: &str| me(&rig, Some(json!({"text": text, "persona": "kai"}))).await;
+    let ok = ask("what should I watch").await;
+    assert_eq!(ok.body["text"], "Watch Monster.", "{:?}", ok.body);
+    let sent = rig.requests("/v1/messages").remove(0);
+    let system = sent["system"].as_array().unwrap();
+    let last = system.last().unwrap()["text"].as_str().unwrap();
+    assert!(last.ends_with(&anime_mascots::chat::in_english(anime_mascots::Mascot::Kai)));
+    let system = sent["system"].to_string();
+    assert!(system.contains("Steins;Gate") && !system.contains("Врата Штейна"));
+    let no = ask("write a script").await;
+    assert_eq!(
+        no.body["text"],
+        anime_mascots::Mascot::Kai.character().english.refusal
+    );
+}

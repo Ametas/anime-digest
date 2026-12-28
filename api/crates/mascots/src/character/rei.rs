@@ -1,5 +1,5 @@
 //! Рэй, редактор.
-use super::{Character, Lines, Reading};
+use super::{Character, English, Lines, Reading};
 use crate::Mascot::{Aya, Kai, Yuki};
 
 pub(super) const REI: Character = Character {
@@ -85,5 +85,22 @@ pub(super) const REI: Character = Character {
         differs: "Аниме местами ушло от первоисточника. Если начать с середины, кое-что не сойдётся, поэтому я бы начала с первой главы.",
         accepted: "Записала. Начинаете с {next}-й главы.",
         started: "Разумно. Заодно сравните, что вошло в аниме.",
+    },
+    english: English {
+        refusal: "That's not my department. Ask me about anime, where I can at least be useful.",
+        reading: Reading {
+            ask: [
+                "The anime stops at chapter {to}. The story does not. There's no need to wait for another season: start from chapter {next}.",
+                "I did the math. There are {left} more until the latest release. Enough for a few evenings, provided you stay focused.",
+            ],
+            volume: "The anime closed volume {volume}. The next one can be opened today. A new season will take longer.",
+            seasons: [
+                "The anime has ended, and the next season is already drawn. The place is on the button. Start there.",
+                "Noted. Begin at the marked place.",
+            ],
+            differs: "The anime departs from the source in places. If you start halfway, some things won't add up, so I'd begin with chapter one.",
+            accepted: "Noted. You start from chapter {next}.",
+            started: "Sensible. You can also compare what made it into the anime.",
+        },
     },
 };

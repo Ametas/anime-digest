@@ -28,7 +28,9 @@ export function HomePage() {
  * Главная в раскладке демо: слева дайджест, «Ваш вечер» и лента паблика, справа популярное, «Для вас» и случайное.
  */
 function UserHome() {
-  const { t } = useTranslation('site');
+  const { t, i18n } = useTranslation('site');
+  // паблик ведётся по-русски: человеку с другим языком его выпуски и ленту не показываем
+  const channel = i18n.language === 'ru';
   const { fest } = useLookState();
   return (
     <main>
@@ -37,13 +39,15 @@ function UserHome() {
       <div className={styles.home}>
         <section className={styles.pin} aria-label={t('home.digests.title')}>
           <div className={styles.digs}>
-            <MorningDigest />
+            {channel && <MorningDigest />}
             <EveningCard />
           </div>
         </section>
-        <Section className={styles.feed} title={t('home.news.title')}>
-          <ChannelFeed />
-        </Section>
+        {channel && (
+          <Section className={styles.feed} title={t('home.news.title')}>
+            <ChannelFeed />
+          </Section>
+        )}
         <aside className={styles.side}>
           <PopularBlock />
           <ForYouBlock />

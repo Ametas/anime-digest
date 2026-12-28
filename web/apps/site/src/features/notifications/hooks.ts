@@ -1,5 +1,6 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { Language } from '@anime-hub/i18n';
 import { PROFILE_KEY } from '../session';
 
 const KEY = ['notify'] as const;
@@ -44,11 +45,11 @@ export function usePatchTimezone() {
 
 export type Dubs = components['schemas']['Dubs'];
 
-/** Русская озвучка. От неё зависят расписание, источники, карточки, плеер и тариф, поэтому перечитываем всё: меняют её редко. */
-export function usePatchDubs() {
+/** Язык сайта и русская озвучка. От них зависят названия, расписание, источники, карточки, плеер и тариф, поэтому перечитываем всё: меняют их редко. */
+export function usePatchContent() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (dubs: Dubs) => (await createSiteClient().PATCH('/v1/me', { body: { dubs } })).data!,
+    mutationFn: async (body: { dubs: Dubs } | { language: Language }) => (await createSiteClient().PATCH('/v1/me', { body })).data!,
     onSuccess: () => queryClient.invalidateQueries(),
   });
 }

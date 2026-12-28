@@ -1,4 +1,4 @@
-import { bootI18n } from '@anime-hub/i18n';
+import { createI18n } from '@anime-hub/i18n';
 import type { Resource } from 'i18next';
 import type { ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -24,7 +24,7 @@ interface Options {
  */
 export async function mountApp({ resources, routes, basename, page, container }: Options): Promise<{ unmount: () => void }> {
   installChunkRecovery();
-  const i18n = await bootI18n(resources);
+  const i18n = await createI18n(resources);
   const target = container ?? document.getElementById('root');
   if (!target) throw new Error('mountApp: нет элемента #root');
   const root = createRoot(target);

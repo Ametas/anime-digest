@@ -97,6 +97,17 @@ describe('подписки на серии', () => {
 });
 
 describe('настройки профиля', () => {
+  it('язык сайта выбирается по его собственному названию и сохраняется в профиле', async () => {
+    const calls = stub({ 'GET /v1/me': profile, 'PATCH /v1/me': { ...profile, language: 'en' } });
+    await mount(<ProfilePanel />);
+    const field = await screen.findByRole('combobox', { name: 'Язык сайта' });
+    expect(field).toHaveTextContent('Русский');
+    const user = userEvent.setup();
+    await user.click(field);
+    await user.keyboard('{End}{Enter}');
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ language: 'en' }));
+  });
+
   it('русская озвучка: выбор отдельно от языка сохраняется в профиле', async () => {
     const calls = stub({ 'GET /v1/me': { ...profile, dubs: 'auto', ru_dubs: true }, 'PATCH /v1/me': { ...profile, dubs: 'none', ru_dubs: false } });
     await mount(<ProfilePanel />);

@@ -1,5 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { type ReactNode, useEffect } from 'react';
+import { InLanguage } from '../language';
 import { inTelegram, ReopenScreen } from '../telegram';
 import { LOGIN_PAGE } from './paths';
 import { isUnauthorized, useProfile } from './useProfile';
@@ -18,9 +19,9 @@ export function SessionGate({ children, guest }: { children: ReactNode; guest?: 
     if (toLogin) window.location.assign(LOGIN_PAGE);
   }, [toLogin]);
 
-  if (profile.isSuccess) return <>{children}</>;
+  if (profile.isSuccess) return <InLanguage wanted={profile.data?.language}>{children}</InLanguage>;
   if (unauthorized && inTelegram()) return <ReopenScreen />;
-  if (unauthorized && guest !== undefined) return <>{guest}</>;
+  if (unauthorized && guest !== undefined) return <InLanguage wanted="ru">{guest}</InLanguage>;
   if (profile.isError && !unauthorized) return <p role="alert">{t('session.error')}</p>;
   // пока проверяем вход, на экране ничего: надпись «Проверяем вход…» мигала при каждом открытии и после долгого сна вкладки
   return null;

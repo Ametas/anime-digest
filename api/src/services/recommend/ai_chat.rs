@@ -178,6 +178,7 @@ pub async fn ask(
     };
     let used = entitlements::consume(db, user_id, FEATURE, None).await?;
     let persona = req.persona.unwrap_or_default();
+    let lang = language::of_user(db, user_id).await?;
     let mut turns = ai_history::trusted(secret, user_id, &req.history);
     if let Some(guard) = ai_guard::model(db, llm).await? {
         let questions = turns.iter().filter(|t| t.role == Role::User);
@@ -189,8 +190,14 @@ pub async fn ask(
         earlier.reverse();
         let verdict = ai_guard::check(llm, guard, persona, &earlier, &text).await;
         if let Verdict::Refuse(reason) = verdict {
+            // проверка пишет отказ по-русски; для других языков у маскота есть готовый
+            let text = if lang == language::RUSSIAN {
+                reason
+            } else {
+                persona.character().english.refusal.into()
+            };
             return Ok(AiReply {
-                text: reason,
+                text,
                 refused: true,
                 seal: None,
                 picks: Vec::new(),
@@ -199,7 +206,7 @@ pub async fn ask(
             });
         }
     }
-    let mut system = context::build(db, user_id, persona).await?;
+    let mut system = context::build(db, user_id, persona, &lang).await?;
     // служебные правила ставим перед напоминанием о роли: последним модель читает, кто она
     let before_cue = system.len().saturating_sub(1);
     system.splice(
@@ -231,7 +238,7 @@ pub async fn ask(
     };
     let (answer, names) = split_picks(&reply.text);
     let mut picks = find_picks(db, &names).await?;
-    language::briefs_for(db, user_id, picks.iter_mut().collect()).await?;
+    language::briefs(db, &lang, picks.iter_mut().collect()).await?;
     let advised: Vec<i64> = picks.iter().map(|p| p.id).collect();
     // совет нужен только наградам: ответ, за который уже заплачено, из-за него не теряем
     if let Err(e) = mascot_picks::remember(db, user_id, persona, &advised).await {

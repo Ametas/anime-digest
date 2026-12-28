@@ -6,17 +6,16 @@ export { useTranslation, Trans } from 'react-i18next';
 export { useFormat } from './format';
 
 /** Языки, которые знает клиент. Добавить язык = добавить каталог `locales/<язык>` и строку здесь. */
-export const LANGUAGES = ['ru'] as const;
+export const LANGUAGES = ['ru', 'en'] as const;
 export type Language = (typeof LANGUAGES)[number];
 export const DEFAULT_LANGUAGE: Language = 'ru';
 
-/** Общие переводы пакета; приложение добавляет свои пространства имён. */
+/** Общие переводы пакета; приложение добавляет свои пространства имён. Остальные языки сайт догружает сам, когда они выбраны. */
 export const commonResources = { ru: { common } } satisfies Resource;
 
-/** Выбор языка: настройка пользователя из API, затем язык браузера, затем русский. */
-export function pickLanguage(preferred: string | undefined, browser: readonly string[] = []): Language {
-  const known = (code: string | undefined) => LANGUAGES.find((l) => code?.toLowerCase().startsWith(l));
-  return known(preferred) ?? browser.map(known).find(Boolean) ?? DEFAULT_LANGUAGE;
+/** Язык из настройки пользователя; незнакомый или не заданный — русский. Язык браузера не спрашиваем: открытые страницы и админка русские. */
+export function pickLanguage(preferred: string | null | undefined): Language {
+  return LANGUAGES.find((l) => preferred?.toLowerCase().startsWith(l)) ?? DEFAULT_LANGUAGE;
 }
 
 /** Создаёт отдельный экземпляр i18next приложения: `apps` складывают свои ресурсы поверх `commonResources`. */
@@ -31,9 +30,4 @@ export async function createI18n(resources: Resource, language: Language = DEFAU
     returnNull: false,
   });
   return instance;
-}
-
-/** Запуск в браузере: язык браузера (настройку пользователя приложение подставит позже), затем русский. */
-export function bootI18n(resources: Resource): Promise<i18n> {
-  return createI18n(resources, pickLanguage(undefined, navigator.languages));
 }

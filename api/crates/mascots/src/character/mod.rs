@@ -59,6 +59,13 @@ pub struct Character {
     pub fallback: &'static str,
     pub lines: Lines,
     pub reading: Reading,
+    pub english: English,
+}
+
+/// Готовые слова маскота для человека с английским языком сайта: написаны заново в том же характере, а не переведены (`docs/i18n-design.md`).
+pub struct English {
+    pub refusal: &'static str,
+    pub reading: Reading,
 }
 
 /// Приглашение почитать мангу после последней серии. Числа подставляет тот, кто показывает реплику: `{to}` — глава, где остановилось аниме,

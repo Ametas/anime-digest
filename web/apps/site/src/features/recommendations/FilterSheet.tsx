@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Accordion, AccordionItem, Badge, Button, Chip, Segmented, Select, SettingRow, Sheet, Switch } from '@anime-hub/ui';
 import { type ReactNode, useState } from 'react';
+import { useTagLabel } from '../language';
 import type { Media } from '../media';
 import { type Facets, type Filters, narrowed, NO_LIMITS, toggled, withoutLevel, years } from './model';
 import styles from './FilterSheet.module.css';
@@ -41,6 +42,7 @@ function Chips<T extends string | number>({ items, chosen, onToggle }: { items: 
 /** Нужные и исключённые теги одним списком: переключатель сверху говорит, что делает нажатие. Тег не бывает нужным и исключённым сразу. */
 function Tags({ facets, filters, set }: Pick<Props, 'facets' | 'filters' | 'set'>) {
   const { t } = useTranslation('site');
+  const name = useTagLabel();
   const { number } = useFormat();
   const [mode, setMode] = useState<Mode>('need');
   const flags = facets.tags.filter((o) => o.kind === 'flag');
@@ -50,7 +52,7 @@ function Tags({ facets, filters, set }: Pick<Props, 'facets' | 'filters' | 'set'
   return (
     <div className={styles.group}>
       <Segmented size="sm" className={styles.mode} aria-label={t('recommendations.tags.modeLabel')} value={mode} onValueChange={setMode} options={(['need', 'skip'] as const).map((m) => ({ value: m, label: t(`recommendations.tags.mode.${m}`) }))} />
-      <Chips key={mode} items={flags.map((o) => ({ key: o.key, label: o.ru }))} chosen={mode === 'need' ? filters.tags : filters.tagsNot} onToggle={pick} />
+      <Chips key={mode} items={flags.map((o) => ({ key: o.key, label: name(o) }))} chosen={mode === 'need' ? filters.tags : filters.tagsNot} onToggle={pick} />
       {facets.tagged_titles < facets.visible_titles && (
         <p className={styles.note}>{t('recommendations.tags.coverage', { tagged: number(facets.tagged_titles), total: number(facets.visible_titles) })}</p>
       )}
@@ -64,6 +66,7 @@ function Tags({ facets, filters, set }: Pick<Props, 'facets' | 'filters' | 'set'
  */
 export function FilterSheet({ media, open, onOpenChange, facets, filters, set, side, pool }: Props) {
   const { t } = useTranslation('site');
+  const name = useTagLabel();
   const { number } = useFormat();
   const levels = facets.tags.filter((o) => o.kind === 'level');
   const flags = facets.tags.some((o) => o.kind === 'flag');
@@ -104,8 +107,8 @@ export function FilterSheet({ media, open, onOpenChange, facets, filters, set, s
             <ul className={styles.levels}>
               {levels.map((o) => (
                 <li key={o.key}>
-                  <span>{o.ru}</span>
-                  <Segmented size="sm" aria-label={o.ru} value={filters.levels[o.key] ?? 'any'} onValueChange={(v) => level(o.key, v)} options={(['any', 'low', 'high'] as const).map((v) => ({ value: v, label: t(`recommendations.tags.levelChoice.${v}`) }))} />
+                  <span>{name(o)}</span>
+                  <Segmented size="sm" aria-label={name(o)} value={filters.levels[o.key] ?? 'any'} onValueChange={(v) => level(o.key, v)} options={(['any', 'low', 'high'] as const).map((v) => ({ value: v, label: t(`recommendations.tags.levelChoice.${v}`) }))} />
                 </li>
               ))}
             </ul>

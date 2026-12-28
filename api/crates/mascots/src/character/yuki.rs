@@ -1,5 +1,5 @@
 //! Юки, архивариус.
-use super::{Character, Lines, Reading};
+use super::{Character, English, Lines, Reading};
 use crate::Mascot::{Aya, Kai, Rei};
 
 pub(super) const YUKI: Character = Character {
@@ -85,5 +85,22 @@ pub(super) const YUKI: Character = Character {
         differs: "Аниме рассказало эту историю по-своему. Начните с первой главы, тогда у вас будут обе.",
         accepted: "Закладку я положила на {next}-ю главу.",
         started: "Хорошо. Первые главы стоит читать медленно.",
+    },
+    english: English {
+        refusal: "I've read it twice and found no anime in it. Ask me again. I'm in no hurry.",
+        reading: Reading {
+            ask: [
+                "The season has ended, but the book lies open further on. Begin with chapter {next}. Nobody rushes you there.",
+                "People wait years for a new season. That's no time at all to me, but for you it may be easier to turn the page.",
+            ],
+            volume: "The anime closed volume {volume}. From there the story lives on in the book, and it can last you all winter.",
+            seasons: [
+                "The screen has gone dark, yet the manhwa has whole seasons ahead. I've marked where to begin. The rest will wait.",
+                "Good. The bookmark is already where it should be.",
+            ],
+            differs: "The anime told this story in its own way. Begin with the first chapter, and you'll have both.",
+            accepted: "I've left your bookmark at chapter {next}.",
+            started: "Good. First chapters are best read slowly.",
+        },
     },
 };

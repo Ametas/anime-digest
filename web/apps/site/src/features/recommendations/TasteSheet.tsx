@@ -1,14 +1,9 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, EmptyState, Sheet, SkeletonRows, toast } from '@anime-hub/ui';
+import { useTagLabel } from '../language';
 import { useRecTaste, useTasteExport } from './hooks';
 import type { Taste } from './model';
 import styles from './FilterSheet.module.css';
-
-/** Подпись признака: жанр как есть, тег — по названию, тег-уровень с корзиной («Фансервис: высокий»). */
-function useTagLabel() {
-  const { t } = useTranslation('site');
-  return (x: Taste['typical_tags'][number]) => (x.bucket ? t(`recommendations.tags.${x.bucket}`, { tag: x.ru }) : x.ru);
-}
 
 function Known({ taste }: { taste: Taste }) {
   const { t } = useTranslation('site');

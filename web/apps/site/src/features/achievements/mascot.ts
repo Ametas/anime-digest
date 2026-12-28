@@ -11,7 +11,7 @@ export function reactionKey(item: Item, mascot: Mascot) {
   return [`awards.lines.${mascot}.${cue}`, `awards.lines.${mascot}.earned`];
 }
 
-/** Своя реплика награды из конструктора (если админ написал её для этого маскота); иначе общая (`reactionKey`). */
-export function customReply(item: Item, mascot: Mascot): string | null {
-  return item.reveal?.replies?.[mascot] ?? null;
+/** Своя реплика награды из конструктора (если админ написал её для этого маскота); иначе общая (`reactionKey`). Админ пишет по-русски, поэтому на другом языке звучит общая. */
+export function customReply(item: Item, mascot: Mascot, language: string): string | null {
+  return language === 'ru' ? (item.reveal?.replies?.[mascot] ?? null) : null;
 }

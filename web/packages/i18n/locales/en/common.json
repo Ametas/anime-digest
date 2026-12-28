@@ -1,0 +1,247 @@
+{
+  "close": "Close",
+  "toasts": "Notifications",
+  "loading": "Loading",
+  "retry": "Try again",
+  "error": "Something went wrong",
+  "episodes_one": "{{count}} episode",
+  "episodes_other": "{{count}} episodes",
+  "errorScreen": {
+    "title": "Something went wrong",
+    "hint": "The page may be out of date. Refresh it: nothing will be lost.",
+    "reload": "Refresh the page"
+  },
+  "awards": {
+    "title": "Achievements",
+    "lifetime": "All time",
+    "year": "Calendar year",
+    "loading": "Loading achievements",
+    "error": "Couldn't load achievements",
+    "count": "{{earned}} of {{total}} earned",
+    "earned": "Earned",
+    "hidden": "Secret achievement",
+    "hint": "You'll find out what it's for when you earn it",
+    "filter": "Filter achievements",
+    "all": "All",
+    "unlocked": "Earned",
+    "locked": "In progress",
+    "secret": "Secret",
+    "empty": "Nothing in this category yet",
+    "more": "Full collection · {{total}}",
+    "less": "Collapse the collection",
+    "progress": "{{value}} of {{goal}}",
+    "rarity": {
+      "common": "Common",
+      "uncommon": "Uncommon",
+      "rare": "Rare",
+      "epic": "Epic",
+      "legendary": "Legendary",
+      "mythic": "Mythic"
+    },
+    "name": {
+      "habit": "Habit",
+      "unbroken": "Unbroken",
+      "dedication": "Iron will",
+      "rhythm": "Own rhythm",
+      "all_seasons": "For all seasons"
+    },
+    "metric": {
+      "active_days": "Days with a watch",
+      "best_streak": "Days in a row",
+      "active_months": "Months with a watch"
+    },
+    "open": "{{name}} · {{label}}",
+    "lines": {
+      "aya": {
+        "hidden": "A secret's a secret. I'd give you a hint, but you're so cute when you guess.",
+        "pending": "Almost. Don't you dare stop at the good part, I'm watching.",
+        "earned": "Look at that, you've impressed me again. That's a dangerous habit to get me into.",
+        "habit": "A whole week with me and your episodes. My friends have started asking what's going on between us.",
+        "secret_rare": "For the plot, of course. I only ever watch for the plot, too.",
+        "secret_epic": "Two seasons of loyalty. Somebody's very lucky to have a viewer like you.",
+        "secret_legendary": "Fifty stories. I'm blushing for you and, honestly, a little proud.",
+        "favorite_pending": "Take my advice in the channel or in chat, watch it to the end, and then we'll see who likes whom.",
+        "favorite_aya_1": "You've listened to me three whole times. Careful, I could get used to this.",
+        "favorite_aya_2": "Ten. I think I have a soft spot for you. Don't tell anyone, I have a reputation to keep.",
+        "favorite_all": "Keeping up with all four of us? I should be offended, but I rather enjoy watching you juggle."
+      },
+      "rei": {
+        "hidden": "The contents are classified. They wouldn't show me either.",
+        "pending": "Not much left. I checked twice.",
+        "earned": "Accepted without corrections. That's rare, coming from me.",
+        "habit": "Seven days without a gap. That's the kind of discipline I approve of.",
+        "secret_rare": "Ten titles “for the plot”. I've recorded the wording verbatim.",
+        "secret_epic": "Two seasons in a row. I wouldn't have lasted, and that's a compliment.",
+        "secret_legendary": "Fifty works on a single subject. No comment, though I did read the entire list.",
+        "favorite_pending": "I count what you start after my recommendation and finish. The channel and the chat both qualify.",
+        "favorite_rei_1": "Three of my recommendations, finished. No objections were raised, including by me.",
+        "favorite_rei_2": "Ten. I don't make exceptions, so I had to rewrite the rule for you.",
+        "favorite_all": "You've listened to every one of us. I wouldn't vouch for Kai's picks, but the result stands."
+      },
+      "yuki": {
+        "hidden": "It's too early to speak of this one. We can wait. I'm good at that.",
+        "pending": "By my measure you're nearly there. By yours too, I imagine.",
+        "earned": "I've written you into the chronicle. Someone will read it in a hundred years and envy you.",
+        "habit": "Seven days in a row. People rarely do anything for that long.",
+        "secret_rare": "Ten stories “for the plot”. Someone told me the very same thing three hundred years ago.",
+        "secret_epic": "Two seasons of devotion. I haven't seen that often, even over the centuries.",
+        "secret_legendary": "Fifty volumes about the same thing. I had to clear a whole shelf for them.",
+        "favorite_pending": "I give advice in the channel and in chat. Start after that and see it through. I'll wait.",
+        "favorite_yuki_1": "You've listened to me three times. People usually remember my advice about ten years later.",
+        "favorite_yuki_2": "We share ten stories now. I've written your name where it won't fade.",
+        "favorite_all": "You found time for each of us. I've lived a long while and seen that only once or twice."
+      },
+      "kai": {
+        "hidden": "A secret one? I love not knowing what I'm getting into!",
+        "pending": "Just a bit more! If I were you, I wouldn't go to bed tonight.",
+        "earned": "Yes! I wrote it in my diary twice. The second time was just for joy.",
+        "habit": "Seven days straight! Even my gym hasn't seen me that often.",
+        "secret_rare": "For the plot, sure. This is me nodding for the tenth time.",
+        "secret_epic": "Two seasons in, and now I answer to “good boy” as well.",
+        "secret_legendary": "Fifty! I tried to catch up with you and gave up at twenty.",
+        "favorite_pending": "Grab any pick of mine from the channel or the chat and watch it right to the credits! I'm keeping score.",
+        "favorite_kai_1": "That's three! Okay, pack your things, we're watching together from now on.",
+        "favorite_kai_2": "Ten! We're officially a team. All we need is a name and a battle cry!",
+        "favorite_all": "You manage to listen to all of us at once? I can barely handle Aya on her own!"
+      }
+    },
+    "conditionPrivate": "Only people who have this achievement can see how to get it",
+    "earnedAt": "Earned {{date}}",
+    "shelfCount": "{{earned}} of {{total}}",
+    "shelfEmpty": "Nothing earned yet.",
+    "shelfEmptySelf": "Nothing earned yet. Some achievements are secret: you only see what they're for once you have them.",
+    "collection": "Full collection",
+    "rule": {
+      "for_the_plot": {
+        "title": "For the plot",
+        "condition": "Complete 10 ecchi titles"
+      },
+      "loyal_dog": {
+        "title": "Loyal dog",
+        "condition": "Watch the first two seasons of “Chained Soldier” in full"
+      },
+      "professor": {
+        "title": "Professor of plot",
+        "condition": "Complete 50 ecchi titles"
+      },
+      "trial_run": {
+        "title": "Trial run",
+        "condition": "Drop ten titles before reaching episode four"
+      },
+      "prodigal": {
+        "title": "Prodigal viewer",
+        "condition": "Finish a title you once dropped"
+      },
+      "eternal_plan": {
+        "title": "Eternal plan",
+        "condition": "Collect 50 titles in your plans"
+      },
+      "favorite_aya_1": {
+        "title": "Aya took notice",
+        "condition": "Finish 3 anime recommended by Aya"
+      },
+      "favorite_aya_2": {
+        "title": "Aya's favorite",
+        "condition": "Finish 10 anime recommended by Aya"
+      },
+      "favorite_aya_3": {
+        "title": "Aya's soft spot",
+        "condition": "Finish 25 anime recommended by Aya"
+      },
+      "favorite_rei_1": {
+        "title": "Rei has no objections",
+        "condition": "Finish 3 anime recommended by Rei"
+      },
+      "favorite_rei_2": {
+        "title": "Rei's favorite",
+        "condition": "Finish 10 anime recommended by Rei"
+      },
+      "favorite_rei_3": {
+        "title": "Rei's exception",
+        "condition": "Finish 25 anime recommended by Rei"
+      },
+      "favorite_yuki_1": {
+        "title": "Yuki remembered",
+        "condition": "Finish 3 anime recommended by Yuki"
+      },
+      "favorite_yuki_2": {
+        "title": "Yuki's favorite",
+        "condition": "Finish 10 anime recommended by Yuki"
+      },
+      "favorite_yuki_3": {
+        "title": "Eternity with Yuki",
+        "condition": "Finish 25 anime recommended by Yuki"
+      },
+      "favorite_kai_1": {
+        "title": "Kai wants you along",
+        "condition": "Finish 3 anime recommended by Kai"
+      },
+      "favorite_kai_2": {
+        "title": "Kai's favorite",
+        "condition": "Finish 10 anime recommended by Kai"
+      },
+      "favorite_kai_3": {
+        "title": "Kai's partner",
+        "condition": "Finish 25 anime recommended by Kai"
+      },
+      "favorite_all": {
+        "title": "One of the team",
+        "condition": "Finish 5 anime recommended by each mascot"
+      },
+      "favorite_everyone": {
+        "title": "The editors' favorite",
+        "condition": "Become a favorite of Aya, Rei, Yuki and Kai"
+      }
+    }
+  },
+  "mascots": {
+    "aya": {
+      "name": "Aya",
+      "role": "resident troublemaker",
+      "about": "Dares you and never blushes",
+      "advised": "Recommended by Aya",
+      "hello": "Well, hello there. I've seen your ratings, and I have a couple of awkward questions. Will you confess, or shall I start?",
+      "thinking": [
+        "Leafing through your diary, there's plenty to discuss",
+        "Deciding how to make you blush",
+        "Nearly there, be patient"
+      ]
+    },
+    "rei": {
+      "name": "Rei",
+      "role": "editor",
+      "about": "Dry wit and honest flaws",
+      "advised": "Recommended by Rei",
+      "hello": "Good evening. I've read your diary, and I have questions. But yours first.",
+      "thinking": [
+        "Checking against your ratings",
+        "Crossing out the unnecessary",
+        "Verifying once more"
+      ]
+    },
+    "yuki": {
+      "name": "Yuki",
+      "role": "archivist",
+      "about": "Calm, with centuries of memory",
+      "advised": "Recommended by Yuki",
+      "hello": "Do sit down. Tell me what you enjoyed last, and I'll remember something like it.",
+      "thinking": [
+        "Remembering, that was some forty years ago",
+        "Looking for the right shelf",
+        "No rush, almost there"
+      ]
+    },
+    "kai": {
+      "name": "Kai",
+      "role": "enthusiast",
+      "about": "All energy, will argue till he's hoarse",
+      "advised": "Recommended by Kai",
+      "hello": "Oh, hey! Tell me what you're after! I just finished something and I desperately need to talk to someone about it!",
+      "thinking": [
+        "Hang on, it's on the tip of my tongue!",
+        "There's this one show, let me find it!",
+        "Don't go, you'll love this!"
+      ]
+    }
+  }
+}

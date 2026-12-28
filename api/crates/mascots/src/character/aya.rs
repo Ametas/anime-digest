@@ -1,5 +1,5 @@
 //! Ая, провокатор.
-use super::{Character, Lines, Reading};
+use super::{Character, English, Lines, Reading};
 use crate::Mascot::{Kai, Rei, Yuki};
 
 pub(super) const AYA: Character = Character {
@@ -85,5 +85,22 @@ pub(super) const AYA: Character = Character {
         differs: "Признаюсь сразу, аниме кое-что переписало по-своему. Начни с первой главы и лови его на вранье, мне нравится твой азарт.",
         accepted: "Быстро же тебя уговорить. Мне нравится.",
         started: "С самого начала, обстоятельно. Проверю, на какой главе сдашься.",
+    },
+    english: English {
+        refusal: "Nice try, but no. I'm here for the anime and those questionable ratings of yours. Shall we get back to them?",
+        reading: Reading {
+            ask: [
+                "There go the credits. And you're just going to leave without finding out what happens next? Chapter {next} is waiting, and so am I. Bet you won't last till the weekend.",
+                "The season's over, but you don't look finished with it. Open chapter {next}. I won't tell anyone you couldn't stop.",
+            ],
+            volume: "The anime got as far as volume {volume} and dropped you at the best part. In your place I'd be offended and pick up the next one.",
+            seasons: [
+                "That was one season, and the manhwa has several. I've marked the spot where they left you. No need to thank me.",
+                "That didn't take much persuading. I'm already holding the page open for you.",
+            ],
+            differs: "Full confession: the anime rewrote a few things. Start from chapter one and catch it lying. I like it when you get competitive.",
+            accepted: "That didn't take much persuading. I like it.",
+            started: "From the very beginning, how thorough. I'll be checking which chapter breaks you.",
+        },
     },
 };
