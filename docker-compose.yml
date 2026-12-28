@@ -312,6 +312,10 @@ services:
       # false — воркер не обращается ни к одному источнику (оффлайн-стенд, CI).
       VIBIX_API_TOKEN: ${VIBIX_API_TOKEN:-}
       CATALOG_SYNC_ENABLED: ${CATALOG_SYNC_ENABLED:-true}
+      # Уведомления поисковиков о новых страницах (IndexNow): только при SITE_INDEXING=true и известном адресе сайта.
+      SITE_INDEXING: ${SITE_INDEXING:-false}
+      SITE_ADDRESS: ${SITE_ADDRESS:-}
+      SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-}
       DUB_NOTIFY_INTERVAL_SECS: ${DUB_NOTIFY_INTERVAL_SECS:-}
       DUB_NOTIFY_BATCH: ${DUB_NOTIFY_BATCH:-}
       NOTIFY_INTERVAL_SECS: ${NOTIFY_INTERVAL_SECS:-}

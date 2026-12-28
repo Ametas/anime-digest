@@ -365,3 +365,62 @@ async fn manga_has_its_own_public_pages_while_it_is_switched_on(pool: PgPool) {
     let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
     assert!(!xml.contains("/manga/") && xml.contains("/anime/"), "{xml}");
 }
+
+/// IndexNow: уходят только страницы для поиска, один раз; изменилось видимое — снова; отказ поисковика ничего не отмечает.
+#[sqlx::test]
+async fn search_engines_hear_about_new_and_changed_pages_once(pool: PgPool) {
+    use anime_api::jobs::index_now::IndexNow;
+    use common::mock::{Mock, Reply};
+    let app = TestApp::new(pool).await;
+    let mock = Mock::start().await;
+    mock.on(
+        "/indexnow",
+        vec![Reply::status(429), Reply::status(202), Reply::status(200)],
+    );
+    let full = app
+        .seed(&Fixture::new(1, "Monster", "Монстр", "released"))
+        .await;
+    let empty = app
+        .seed(&Fixture::new(2, "Empty", "Пустой", "released"))
+        .await;
+    sqlx::query("update catalog.titles set description = repeat('Описание. ', 20) where id = $1")
+        .bind(full)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let job = IndexNow {
+        site: "https://neksa.example".into(),
+        endpoint: format!("{}/indexnow", mock.url),
+    };
+    assert!(job.run(&app.pool, true).await.is_err());
+    assert_eq!(job.run(&app.pool, true).await.unwrap(), 1);
+    assert_eq!(job.run(&app.pool, true).await.unwrap(), 0, "уже сообщили");
+    // служебное обновление страницу не меняет
+    sqlx::query("update catalog.titles set updated_at = now() + interval '1 day'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(job.run(&app.pool, true).await.unwrap(), 0);
+    sqlx::query("update catalog.titles set name_ru = 'Чудовище' where id = $1")
+        .bind(full)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(job.run(&app.pool, true).await.unwrap(), 1);
+
+    let sent: serde_json::Value = serde_json::from_str(&mock.seen()[1].body).unwrap();
+    assert_eq!(sent["host"], "neksa.example");
+    assert_eq!(
+        sent["urlList"],
+        serde_json::json!([format!("https://neksa.example/anime/{full}-monster")])
+    );
+    assert!(!sent.to_string().contains(&format!("/anime/{empty}")));
+    // тот же ключ открыто лежит на сайте
+    let (status, _, key) = get(&app, "/v1/public/indexnow.txt", "198.51.100.1").await;
+    assert_eq!(
+        (status, sent["key"].as_str()),
+        (StatusCode::OK, Some(key.as_str()))
+    );
+    assert_eq!(key.len(), 32);
+    assert_eq!(sent["keyLocation"], "https://neksa.example/indexnow.txt");
+}

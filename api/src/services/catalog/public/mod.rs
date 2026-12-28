@@ -11,6 +11,7 @@
 
 pub mod facts;
 pub mod page;
+pub mod pages;
 pub mod popular;
 pub mod schema;
 pub mod search;
@@ -220,6 +221,13 @@ pub async fn sitemap_xml(state: &AppState, requested: &str) -> Result<Arc<str>, 
         .get_or(format!("sitemap:{origin}:{}", manga_on(state)), async {
             Ok(sitemap::render(&state.db, origin, manga_on(state)).await?)
         })
+        .await
+}
+
+/// Ключ IndexNow: поисковик сверяет его с присланным (`jobs::index_now`).
+pub async fn index_now_key(db: &sqlx::PgPool) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar("select key from catalog.index_now_key where id = 1")
+        .fetch_one(db)
         .await
 }
 

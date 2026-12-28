@@ -7878,6 +7878,22 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+  /v1/public/indexnow.txt:
+    get:
+      tags:
+      - public
+      summary: 'Ключ IndexNow (`/indexnow.txt` на сайте): поисковик проверяет, что адреса прислал сам сайт.'
+      operationId: get_index_now_key
+      responses:
+        '200':
+          description: Ключ
+          content:
+            text/plain: {}
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /v1/public/pages/home:
     get:
       tags:

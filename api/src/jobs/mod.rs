@@ -16,6 +16,7 @@ pub mod expire;
 pub mod franchise_flags;
 pub mod friends;
 pub mod import;
+pub mod index_now;
 pub mod notify;
 pub mod outbox;
 pub mod vibix;
@@ -271,6 +272,12 @@ pub async fn run(
             uncounted,
             || async { Ok(crate::services::visits::roll_up(db).await?) }
         ),
+        j.every("index_now", index_now::INTERVAL, uncounted, || async {
+            match &cfg.index_now {
+                Some(job) => job.run(db, registry.config().manga.get()).await,
+                None => Ok(0),
+            }
+        }),
         j.every(
             "account_deletion",
             cfg.account_deletion_interval,

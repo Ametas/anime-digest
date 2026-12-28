@@ -75,7 +75,7 @@ pub struct WebConfig {
 }
 
 /// `SITE_ADDRESS` за внешним прокси — просто порт (`:80`), поэтому адрес можно задать отдельно. Только `https:` и настоящий домен.
-fn site_url(public: Option<String>, address: Option<String>) -> Option<String> {
+pub(crate) fn site_url(public: Option<String>, address: Option<String>) -> Option<String> {
     let raw = public
         .filter(|v| !v.trim().is_empty())
         .or_else(|| address?.split([',', ' ']).next().map(str::to_owned))?;

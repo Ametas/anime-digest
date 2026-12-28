@@ -53,7 +53,6 @@ export function Rail() {
     <aside ref={swipe} className={fest ? `${styles.rail} ${styles.fest}` : styles.rail}>
       <BrandMark asChild pro={pro}>
         <NavLink to="/pro" data-logo className={styles.logo} aria-label={t('nav.pro')} title={t('nav.pro')}>
-          N
           <Festive>{(pro || fest) && <LogoDeco pro={pro} fest={fest} />}</Festive>
         </NavLink>
       </BrandMark>

@@ -137,9 +137,11 @@
 			TXT 200
 	}
 
-	handle /sitemap.xml {
+	# `indexnow.txt` — ключ, которым сайт подтверждает поисковикам свои уведомления о новых страницах (воркер, `jobs::index_now`).
+	@index_files path /sitemap.xml /indexnow.txt
+	handle @index_files {
 		respond @no_index 404
-		rewrite * /v1/public/sitemap.xml
+		rewrite * /v1/public{path}
 		reverse_proxy api:8080 {
 			header_up -X-Service-Token
 			header_up -X-On-Behalf-Of
