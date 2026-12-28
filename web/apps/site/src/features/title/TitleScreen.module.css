@@ -52,6 +52,8 @@
 
 .badges { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.badges a, .kv a { color: inherit; }
+
 .kv { display: grid; gap: 8px; margin: 0; font-size: 0.875rem; }
 
 .kv div { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 12px; }

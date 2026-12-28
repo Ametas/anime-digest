@@ -73,6 +73,26 @@ pub fn title(card: &TitleCard, origin: &str) -> String {
     out
 }
 
+/// Хлебные крошки от главной: в выдаче они заменяют адрес страницы. `crumbs` — название и путь.
+pub fn breadcrumbs(origin: &str, crumbs: &[(String, String)]) -> String {
+    if origin.is_empty() {
+        return String::new();
+    }
+    let mut out = open("BreadcrumbList");
+    let home = (SITE_NAME.to_owned(), "/".to_owned());
+    for (i, (name, path)) in std::iter::once(&home).chain(crumbs).enumerate() {
+        out.push_str(
+            r#"<div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">"#,
+        );
+        meta(&mut out, "position", &(i + 1).to_string());
+        meta(&mut out, "name", name);
+        link(&mut out, "item", &format!("{origin}{path}"));
+        out.push_str("</div>");
+    }
+    out.push_str("</div>");
+    out
+}
+
 /// Сам сайт: по этой разметке поисковик показывает название вместо домена.
 pub fn site(origin: &str) -> String {
     let mut out = open("WebSite");

@@ -30,5 +30,7 @@
 
 .guestHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; max-width: var(--guest-max, 1240px); margin: 0 auto 20px; }
 
+.guestCatalog { margin-right: auto; }
+
 /* гостевая главная шире страниц тайтлов: шапка идёт по её краям */
 .guest:has([data-wide]) { --guest-max: var(--landing-max); }

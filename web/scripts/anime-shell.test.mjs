@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { animeShell } from './anime-shell.mjs';
+import { animeShell, SHELF } from './anime-shell.mjs';
 
 const index = '<!doctype html><html><head><meta charset="utf-8" />\n    <title>Neksa</title>\n<script type="module" src="/assets/index-A.js"></script></head><body><div id="root"></div></body></html>';
 
@@ -12,6 +12,12 @@ test('оболочка: без своего заголовка, подзапро
   assert.ok(shell.includes('{{index $p 0}}</head>'));
   assert.ok(shell.includes('<div id="root">{{index $p 1}}</div>{{if gt (len $p) 2}}{{index $p 2}}{{end}}'));
   assert.ok(shell.includes('<script type="module" src="/assets/index-A.js"></script>'));
+});
+
+test('оболочка полки: тот же вид, подзапрос по адресу полки', () => {
+  const shell = animeShell(index, SHELF);
+  assert.ok(shell.includes('(httpInclude (printf "/api/v1/public/pages/shelf?address=%s" (placeholder "http.regexp.shelf.1")))'));
+  assert.ok(shell.includes('{{httpError 404}}') && !shell.includes('regexp.title'));
 });
 
 test('сборка с «{{» или без пустого корня — ошибка, а не тихо сломанная страница', () => {

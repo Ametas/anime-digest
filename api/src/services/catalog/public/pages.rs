@@ -8,7 +8,7 @@ use super::{
 };
 use crate::services::{catalog::slug::slug, providers::MediaType};
 
-/// Сколько тайтлов берём: предел формата sitemaps.org — 50 000 адресов на файл, главная — ещё один.
+/// Сколько тайтлов берём: предел формата sitemaps.org — 50 000 адресов на файл, остальное — главная и полки.
 const MAX_PAGES: i64 = 49_000;
 
 pub struct Page {

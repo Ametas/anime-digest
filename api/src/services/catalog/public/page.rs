@@ -19,6 +19,8 @@ use super::{
         similar::SimilarTitles,
     },
     facts, schema,
+    shelf::{self, ShelfKind, Shelves},
+    shelf_page,
 };
 use crate::services::{diary::groups::FranchiseView, providers::MediaType};
 
@@ -28,6 +30,8 @@ pub const SITE_NAME: &str = "Neksa";
 pub const PAGE_SPLIT: &str = "<!--body-->";
 /// Длина описания в `<meta name="description">`, знаков.
 const META_CHARS: usize = 160;
+/// Сколько жанров каждого раздела на главной.
+const HOME_GENRES: usize = 12;
 
 /// Экранирование для текста и атрибутов HTML и для шаблонов Caddy.
 pub fn esc(s: &str) -> String {
@@ -66,7 +70,7 @@ pub fn path(media: MediaType, id: i64, slug: &str) -> String {
     }
 }
 
-fn kind_word(kind: Option<&str>) -> &'static str {
+pub(super) fn kind_word(kind: Option<&str>) -> &'static str {
     match kind {
         Some("tv") => "аниме-сериал",
         Some("movie") => "аниме-фильм",
@@ -83,6 +87,14 @@ fn kind_word(kind: Option<&str>) -> &'static str {
         Some("doujin") => "додзинси",
         _ => "аниме",
     }
+}
+
+/// Общее для всех страниц начало `<head>`: заголовок, описание, канонический адрес и превью ссылки.
+pub(super) fn social(title: &str, description: &str, url: &str, kind: &str) -> String {
+    let (title, description, url) = (esc(title), esc(description), esc(url));
+    format!(
+        r#"<title>{title}</title><meta name="description" content="{description}"><link rel="canonical" href="{url}"><meta property="og:url" content="{url}"><meta property="og:site_name" content="{SITE_NAME}"><meta property="og:locale" content="ru_RU"><meta property="og:type" content="{kind}"><meta property="og:title" content="{title}"><meta property="og:description" content="{description}">"#
+    )
 }
 
 /// `<head>`-часть; `origin` — адрес сайта (`https://host`): канонический адрес и превью должны быть абсолютными и вести на основной домен, с
@@ -107,36 +119,19 @@ fn head(card: &TitleCard, origin: &str, now: DateTime<Utc>) -> String {
         None => excerpt::cut(about, META_CHARS),
     };
     let url = format!("{origin}{}", path(media_of(card), t.id, &t.slug));
-    let mut h = String::new();
-    let _ = write!(h, "<title>{}</title>", esc(&title));
-    let _ = write!(
-        h,
-        r#"<meta name="description" content="{}">"#,
-        esc(&description)
-    );
-    let _ = write!(
-        h,
-        r#"<link rel="canonical" href="{0}"><meta property="og:url" content="{0}"><meta property="og:site_name" content="{SITE_NAME}"><meta property="og:locale" content="ru_RU">"#,
-        esc(&url)
-    );
-    if !facts::worth_indexing(&facts::Substance::of(t)) {
-        h.push_str(r#"<meta name="robots" content="noindex, follow">"#);
-    }
-    let _ = write!(
-        h,
-        r#"<meta property="og:type" content="{}"><meta property="og:title" content="{}">"#,
+    let mut h = social(
+        &title,
+        &description,
+        &url,
         if t.manga.is_some() {
             "book"
         } else {
             "video.tv_show"
         },
-        esc(&title)
     );
-    let _ = write!(
-        h,
-        r#"<meta property="og:description" content="{}">"#,
-        esc(&description)
-    );
+    if !facts::worth_indexing(&facts::Substance::of(t)) {
+        h.push_str(r#"<meta name="robots" content="noindex, follow">"#);
+    }
     if let Some(poster) = t
         .poster_url
         .as_deref()
@@ -157,21 +152,29 @@ fn links(
     label: &str,
     items: impl Iterator<Item = (i64, String, String)>,
 ) {
-    let items: Vec<_> = items.collect();
-    if items.is_empty() {
+    link_list(
+        out,
+        label,
+        items.map(|(id, slug, name)| (path(media, id, &slug), name)),
+    );
+}
+
+/// Подписанный список ссылок: путь и название. Пустого списка нет.
+pub(super) fn link_list(
+    out: &mut String,
+    label: &str,
+    items: impl Iterator<Item = (String, String)>,
+) {
+    let mut items = items.peekable();
+    if items.peek().is_none() {
         return;
     }
-    let _ = write!(
-        out,
-        r#"<nav aria-label="{}"><h2>{}</h2><ul>"#,
-        esc(label),
-        esc(label)
-    );
-    for (id, slug, name) in items {
+    let _ = write!(out, r#"<nav aria-label="{0}"><h2>{0}</h2><ul>"#, esc(label));
+    for (path, name) in items {
         let _ = write!(
             out,
             r#"<li><a href="{}">{}</a></li>"#,
-            esc(&path(media, id, &slug)),
+            esc(&path),
             esc(&name)
         );
     }
@@ -182,6 +185,7 @@ fn body(
     card: &TitleCard,
     franchise: Option<&FranchiseView>,
     similar: &SimilarTitles,
+    known: &Shelves,
     now: DateTime<Utc>,
 ) -> String {
     let t = &card.title;
@@ -212,8 +216,30 @@ fn body(
     if let Some(d) = t.description.as_deref() {
         let _ = write!(b, "<p>{}</p>", esc(d));
     }
+    // жанр и сезон ведут на свои полки, если такая полка есть
+    let genre = |name: &String| match known.genres.iter().find(|g| g.name == *name) {
+        Some(g) => format!(
+            r#"<a href="{}">{}</a>"#,
+            esc(&shelf::path(media, ShelfKind::Genre, &g.slug)),
+            esc(name)
+        ),
+        None => esc(name),
+    };
     if !t.genres.is_empty() {
-        let _ = write!(b, "<p>Жанры: {}</p>", esc(&t.genres.join(", ")));
+        let genres: Vec<String> = t.genres.iter().map(genre).collect();
+        let _ = write!(b, "<p>Жанры: {}</p>", genres.join(", "));
+    }
+    if let Some(s) = t
+        .season
+        .as_ref()
+        .filter(|s| known.has(ShelfKind::Season, &s.slug).is_some())
+    {
+        let _ = write!(
+            b,
+            r#"<p>Сезон: <a href="{}">{}</a></p>"#,
+            esc(&shelf::path(media, ShelfKind::Season, &s.slug)),
+            esc(&s.name)
+        );
     }
     if let Some(f) = franchise.filter(|f| f.titles.len() > 1) {
         let others = f
@@ -250,7 +276,12 @@ fn body(
 
 /// Гостевая главная: то, чего нет в сборке сайта (`web/scripts/home-shell.mjs`), — адреса, зависящие от домена, и ссылки на популярные тайтлы.
 /// Части те же, что у страницы тайтла.
-pub fn home(origin: &str, popular: &[TitleBrief]) -> String {
+pub fn home(
+    origin: &str,
+    popular: &[TitleBrief],
+    anime: &Shelves,
+    manga: Option<&Shelves>,
+) -> String {
     let mut head = format!(
         r#"<meta property="og:site_name" content="{SITE_NAME}"><meta property="og:locale" content="ru_RU"><meta property="og:type" content="website">"#
     );
@@ -272,6 +303,40 @@ pub fn home(origin: &str, popular: &[TitleBrief]) -> String {
             .iter()
             .map(|t| (t.id, t.slug.clone(), t.name.clone())),
     );
+    let shelf = |media: MediaType, kind| {
+        move |s: &shelf::ShelfRef| (shelf::path(media, kind, &s.slug), s.name.clone())
+    };
+    let roots = [("/anime".to_owned(), "Каталог аниме".to_owned())]
+        .into_iter()
+        .chain(manga.map(|_| ("/manga".to_owned(), "Каталог манги".to_owned())));
+    link_list(
+        &mut body,
+        "Каталог",
+        roots.chain(anime.fresh.iter().map(|s| {
+            let (path, name) = shelf(MediaType::Anime, ShelfKind::Season)(s);
+            (path, format!("{name}: премьеры аниме"))
+        })),
+    );
+    link_list(
+        &mut body,
+        "Аниме по жанрам",
+        anime
+            .genres
+            .iter()
+            .take(HOME_GENRES)
+            .map(shelf(MediaType::Anime, ShelfKind::Genre)),
+    );
+    if let Some(manga) = manga {
+        link_list(
+            &mut body,
+            "Манга по жанрам",
+            manga
+                .genres
+                .iter()
+                .take(HOME_GENRES)
+                .map(shelf(MediaType::Manga, ShelfKind::Genre)),
+        );
+    }
     format!("{head}{PAGE_SPLIT}{body}{PAGE_SPLIT}{site}")
 }
 
@@ -280,14 +345,25 @@ pub fn render(
     card: &TitleCard,
     franchise: Option<&FranchiseView>,
     similar: &SimilarTitles,
+    known: &Shelves,
     origin: &str,
     now: DateTime<Utc>,
 ) -> String {
+    let media = media_of(card);
+    let t = &card.title;
+    let crumbs = [
+        (
+            shelf_page::root_name(media).to_owned(),
+            format!("/{}", media.as_str()),
+        ),
+        (t.name.clone(), path(media, t.id, &t.slug)),
+    ];
     format!(
-        "{}{PAGE_SPLIT}{}{PAGE_SPLIT}{}",
+        "{}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}",
         head(card, origin, now),
-        body(card, franchise, similar, now),
-        schema::title(card, origin)
+        body(card, franchise, similar, known, now),
+        schema::title(card, origin),
+        schema::breadcrumbs(origin, &crumbs)
     )
 }
 

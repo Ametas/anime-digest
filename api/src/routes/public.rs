@@ -18,8 +18,12 @@ use crate::{
     services::{
         billing::PlanInfo,
         catalog::{
-            TitleCard, public, public::popular::PopularTitles, public::search::FoundTitles,
-            public::sources::PublicSource, similar::SimilarTitles,
+            TitleCard, public,
+            public::popular::PopularTitles,
+            public::search::FoundTitles,
+            public::shelf::{CatalogShelf, Shelves},
+            public::sources::PublicSource,
+            similar::SimilarTitles,
         },
         diary::groups::FranchiseView,
         providers::MediaType,
@@ -202,6 +206,93 @@ pub async fn index_now_key(
     limit(&state, &headers).await?;
     let key = public::index_now_key(&state.db).await?;
     Ok(respond(key.into(), "text/plain; charset=utf-8"))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ShelvesQuery {
+    pub media: MediaType,
+}
+
+/// Полки раздела каталога без входа: сезоны и жанры со своими страницами.
+#[utoipa::path(
+    get,
+    path = "/v1/public/shelves",
+    operation_id = "get_public_shelves",
+    tag = "public",
+    params(ShelvesQuery),
+    responses(
+        (status = 200, body = Shelves),
+        (status = 404, description = "Манга выключена", body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn shelves(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(q): ApiQuery<ShelvesQuery>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::shelves_json(&state, q.media).await?,
+        "application/json",
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ShelfQuery {
+    /// Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.
+    pub address: String,
+}
+
+/// Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
+#[utoipa::path(
+    get,
+    path = "/v1/public/shelf",
+    operation_id = "get_public_shelf",
+    tag = "public",
+    params(ShelfQuery),
+    responses(
+        (status = 200, body = CatalogShelf),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn shelf(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(q): ApiQuery<ShelfQuery>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::shelf_json(&state, &q.address).await?,
+        "application/json",
+    ))
+}
+
+/// HTML полки каталога для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
+#[utoipa::path(
+    get,
+    path = "/v1/public/pages/shelf",
+    operation_id = "get_public_shelf_page",
+    tag = "public",
+    params(ShelfQuery),
+    responses(
+        (status = 200, description = "HTML-фрагмент или пустая строка", content_type = "text/html"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn shelf_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(q): ApiQuery<ShelfQuery>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    let body = public::shelf_html(&state, &q.address)
+        .await?
+        .unwrap_or_else(|| Arc::from(""));
+    Ok(respond(body, "text/html; charset=utf-8"))
 }
 
 /// Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).

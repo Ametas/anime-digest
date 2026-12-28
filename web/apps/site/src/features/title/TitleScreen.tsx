@@ -9,19 +9,8 @@ import { TitleAbout } from './TitleAbout';
 import { TitleHero } from './TitleHero';
 import { TitleSkeleton } from './TitleSkeleton';
 import { FranchiseRail, SimilarRail } from './TitleRails';
+import { useDocumentTitle } from './useDocumentTitle';
 import styles from './TitleScreen.module.css';
-
-/**
- * Заголовок вкладки по тайтлу; при уходе со страницы — название сайта. Заголовок, с которым страница пришла с сервера, подробнее (вид, число серий), и его
- * же видит поисковик, поэтому он остаётся.
- */
-function useDocumentTitle(name: string | undefined, text: string, site: string) {
-  useEffect(() => {
-    if (!name) return;
-    if (!document.title.startsWith(name)) document.title = text;
-    return () => { document.title = site; };
-  }, [name, text, site]);
-}
 
 /**
  * Страница тайтла `/anime/{id}-{slug}` (у манги `/manga/…`): всё, что знает каталог, и запись дневника. Тайтл ищется по id; адрес с другим словом

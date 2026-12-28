@@ -1,19 +1,40 @@
-//! Карта сайта для поисковиков: главная и страницы тайтлов (`pages`), одним файлом.
+//! Карта сайта для поисковиков: главная, полки каталога (`shelf`) и страницы тайтлов (`pages`), одним файлом.
 
 use std::fmt::Write;
 
 use sqlx::PgPool;
 
-use super::{page::esc, pages};
-use crate::error::ApiError;
+use super::{
+    page::esc,
+    pages,
+    shelf::{self, ShelfKind, Shelves},
+};
+use crate::{error::ApiError, services::providers::MediaType};
 
 /// XML карты сайта; `origin` — `https://host` сайта (адреса в карте обязаны быть абсолютными).
-pub async fn render(db: &PgPool, origin: &str, manga: bool) -> Result<String, ApiError> {
+pub async fn render(
+    db: &PgPool,
+    origin: &str,
+    shelves: &[(MediaType, Shelves)],
+    manga: bool,
+) -> Result<String, ApiError> {
     let pages = pages::list(db, manga).await?;
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
     );
-    let _ = write!(xml, "<url><loc>{}/</loc></url>", esc(origin));
+    let mut plain = |path: String| {
+        let _ = write!(xml, "<url><loc>{}{}</loc></url>", esc(origin), esc(&path));
+    };
+    plain("/".into());
+    for (media, known) in shelves {
+        plain(format!("/{}", media.as_str()));
+        for s in &known.seasons {
+            plain(shelf::path(*media, ShelfKind::Season, &s.slug));
+        }
+        for g in &known.genres {
+            plain(shelf::path(*media, ShelfKind::Genre, &g.slug));
+        }
+    }
     for p in pages {
         let _ = write!(
             xml,
