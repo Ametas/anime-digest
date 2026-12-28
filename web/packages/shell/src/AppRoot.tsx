@@ -1,3 +1,4 @@
+import { useTranslation } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { i18n as I18n } from 'i18next';
@@ -13,13 +14,19 @@ interface ProvidersProps {
   children: ReactNode;
 }
 
+/** Подпись области уведомлений меняется вместе с языком. */
+function Ui({ children }: { children: ReactNode }) {
+  const { t } = useTranslation('common');
+  return <UiProvider toastsLabel={t('toasts')}>{children}</UiProvider>;
+}
+
 /** Общие провайдеры: переводы, кеш запросов, подсказки и уведомления. Одни и те же у приложения и у отдельной страницы. */
 export function Providers({ i18n, children }: ProvidersProps) {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: QUERY_DEFAULTS } }));
   return (
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <UiProvider toastsLabel={i18n.t('toasts', { ns: 'common' })}>{children}</UiProvider>
+        <Ui>{children}</Ui>
       </QueryClientProvider>
     </I18nextProvider>
   );

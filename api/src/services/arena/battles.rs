@@ -8,7 +8,10 @@ use utoipa::ToSchema;
 use super::{ArenaStatus, MAX_PROMPT_CHARS, MAX_TURNS, Mascot, context, settings};
 use crate::{
     error::ApiError,
-    services::llm::{ChatRequest, Llm, LlmError, ModelSpec, Reply, Role, Turn, Usage},
+    services::{
+        catalog::language::RUSSIAN,
+        llm::{ChatRequest, Llm, LlmError, ModelSpec, Reply, Role, Turn, Usage},
+    },
 };
 
 /// Ответ одной стороны.
@@ -431,7 +434,7 @@ pub async fn start(
     let prompt = check_prompt(text)?;
     let (a, b) = choose(&llm.config().models, chosen, random_u64()?, random_u64()?)?;
     ensure_budget(db, llm, owner_id).await?;
-    let system = context::build(db, owner_id, persona)
+    let system = context::build(db, owner_id, persona, RUSSIAN)
         .await?
         .join(context::BLOCK_SEPARATOR);
     // усилие обеих сторон фиксируется на диалог: оценка относится именно к нему, и кэш поставщика не сбивается между ходами

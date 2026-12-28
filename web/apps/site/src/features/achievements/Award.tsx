@@ -17,9 +17,11 @@ export function Award({ item, mascot: today, compact }: { item: Item; compact?: 
   const origin = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const mascot = item.mascot ?? today;
-  const name = item.hidden ? t('awards.hidden') : item.reveal?.title ?? t(`awards.name.${item.code}`);
+  // название и условие из правила русские; для других языков перевод лежит в словаре по коду награды
+  const rule = (part: 'title' | 'condition') => t(`awards.rule.${item.code}.${part}`, { defaultValue: item.reveal?.[part] ?? '' });
+  const name = item.hidden ? t('awards.hidden') : item.reveal ? rule('title') : t(`awards.name.${item.code}`);
   // условие чужой секретной награды не раскрывается, пока зритель не получил такую же
-  const condition = item.hidden ? (item.hint ?? t('awards.hint')) : item.reveal ? (item.reveal.condition || t('awards.conditionPrivate')) : t(`awards.metric.${item.metric}`);
+  const condition = item.hidden ? ((i18n.language === 'ru' && item.hint) || t('awards.hint')) : item.reveal ? (item.reveal.condition ? rule('condition') : t('awards.conditionPrivate')) : t(`awards.metric.${item.metric}`);
   const since = item.unlocked && item.unlocked_at ? new Intl.DateTimeFormat(i18n.language, { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(item.unlocked_at)) : null;
   const label = t(`awards.rarity.${item.rarity}`);
   const medal = { artwork: item.artwork, label, tone: item.rarity, mystery: item.hidden, dim: !item.unlocked && !item.hidden };
@@ -42,7 +44,7 @@ export function Award({ item, mascot: today, compact }: { item: Item; compact?: 
           {status}
           <div className={styles.reply}>
             <b>{t(`mascots.${mascot}.name`)}</b>
-            <p>{customReply(item, mascot) ?? t(reactionKey(item, mascot))}</p>
+            <p>{customReply(item, mascot, i18n.language) ?? t(reactionKey(item, mascot))}</p>
           </div>
         </div>
       </Sheet>

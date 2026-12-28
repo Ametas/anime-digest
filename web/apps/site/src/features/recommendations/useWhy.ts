@@ -1,4 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
+import { useTagLabel } from '../language';
 import { mediaOf, wordsFor } from '../media';
 import type { Recommendation } from './model';
 
@@ -6,7 +7,7 @@ import type { Recommendation } from './model';
 export function useWhy() {
   const { t, i18n } = useTranslation('site');
   const list = new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' });
-  const tagName = (m: Recommendation['matched_tags'][number]) => (m.bucket ? t(`recommendations.tags.${m.bucket}`, { tag: m.ru }) : m.ru);
+  const tagName = useTagLabel();
   /** Одна самая понятная причина для тесных мест: главная страница, «Ваш вечер». */
   const brief = (r: Recommendation): string | null => {
     if (r.tag === 'sequel') return t(r.in_progress ? 'recommendations.why.brief.sequelWatching' : 'recommendations.why.brief.sequel', { context: wordsFor(mediaOf(r.title)) });

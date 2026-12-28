@@ -1,6 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Button, Chip, CloseIcon, Segmented, SettingsIcon } from '@anime-hub/ui';
 import { useState } from 'react';
+import { useTagLabel } from '../language';
 import type { Media } from '../media';
 import { FilterSheet } from './FilterSheet';
 import { type Facets, type Filters, type Mood, narrowed, NEUTRAL, NO_LIMITS, toggled, withoutLevel } from './model';
@@ -16,7 +17,8 @@ interface Active {
 /** Выбранные ограничения строкой чипов: видно, чем сужена выдача, и каждое снимается отдельно. */
 function useActive(facets: Facets, f: Filters): Active[] {
   const { t } = useTranslation('site');
-  const tag = (key: string) => facets.tags.find((o) => o.key === key)?.ru ?? key;
+  const name = useTagLabel();
+  const tag = (key: string) => name(facets.tags.find((o) => o.key === key) ?? { key, ru: key });
   return [
     ...(f.yearFrom ? [{ key: 'from', label: t('recommendations.filters.since', { year: f.yearFrom }), off: { yearFrom: '' } }] : []),
     ...(f.yearTo ? [{ key: 'to', label: t('recommendations.filters.until', { year: f.yearTo }), off: { yearTo: '' } }] : []),

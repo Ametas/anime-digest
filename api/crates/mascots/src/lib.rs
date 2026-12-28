@@ -63,6 +63,16 @@ impl Mascot {
         }
     }
 
+    /// Имя латиницей: для ответов на английском.
+    pub fn english_name(self) -> &'static str {
+        match self {
+            Mascot::Aya => "Aya",
+            Mascot::Rei => "Rei",
+            Mascot::Yuki => "Yuki",
+            Mascot::Kai => "Kai",
+        }
+    }
+
     /// Эмодзи подписи.
     pub fn icon(self) -> &'static str {
         match self {

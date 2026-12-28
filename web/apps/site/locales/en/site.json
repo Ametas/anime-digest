@@ -1,0 +1,2024 @@
+{
+  "title": "Neksa",
+  "nav": {
+    "home": "Home",
+    "diary": "Diary",
+    "schedule": "Schedule",
+    "search": "Catalog",
+    "stats": "Stats",
+    "friends": "Friends",
+    "settings": "Settings",
+    "pro": "Plan",
+    "label": "Sections",
+    "admin": "Admin",
+    "recommendations": "For you",
+    "identify": "Name that anime",
+    "profile": "Profile",
+    "more": "More",
+    "hint": "You can also swipe up to open it"
+  },
+  "home": {
+    "caption": "your evening, what's popular and picks for you",
+    "digests": {
+      "title": "Today",
+      "morning": "Morning digest",
+      "waiting": "Waiting for the issue",
+      "none": "Today's issue will show up here as soon as the channel posts it."
+    },
+    "issue": {
+      "title": "What's out today",
+      "open": "Titles in this issue",
+      "loading": "Loading the titles in this issue",
+      "error": "Couldn't load the titles in this issue.",
+      "empty": "Nothing left on the schedule for this day.",
+      "groups": {
+        "dub": "Dubbed in Russian",
+        "aired": "Aired in Japan",
+        "soon": "Still to come"
+      },
+      "episodes_one": "episode {{list}}",
+      "episodes_other": "episodes {{list}}",
+      "premiere": "premiere",
+      "finale": "finale"
+    },
+    "evening": {
+      "title": "Your evening",
+      "hint": "from your diary",
+      "loading": "Putting your evening together",
+      "error": "Couldn't put your evening together.",
+      "out": "episode {{episode}} is out today",
+      "soon": "episode {{episode}} is out later today",
+      "soonAt": "episode {{episode}} is out at {{time}}",
+      "left": "next up: episode {{episode}}",
+      "dub": "dub available",
+      "behind_one": "{{count}} episode to catch up on",
+      "behind_other": "{{count}} episodes to catch up on",
+      "idle": "You're all caught up. How about starting one of these?",
+      "empty": "Nothing for today. Add something you'd like to watch to “Watching”."
+    },
+    "news": {
+      "title": "From the channel",
+      "loading": "Loading the feed",
+      "error": "Couldn't load the channel feed.",
+      "empty": "No posts in the channel yet",
+      "team": "Editors",
+      "titles": "Titles in this post",
+      "more": "Read more",
+      "less": "Show less",
+      "older": "Older posts",
+      "telegram": "Open in Telegram",
+      "rubrics": {
+        "focus": "Focus of the week",
+        "details": "In the details",
+        "hidden": "Off the beaten path",
+        "thoughts": "Thinking out loud",
+        "weekend": "For the weekend",
+        "binge": "Binge-worthy",
+        "microscope": "Under the microscope",
+        "recap": "Recap and reactions",
+        "news": "News",
+        "note": "From the editors"
+      }
+    },
+    "popular": {
+      "title": "Popular today",
+      "hint": "what people are watching now",
+      "empty": "The catalog is still filling up. Check back later.",
+      "watchers_one": "{{count}} person watching today",
+      "watchers_other": "{{count}} people watching today"
+    },
+    "forYou": {
+      "title": "For you",
+      "hint": "from your ratings",
+      "empty": "Rate a few titles in your diary and suggestions will appear here.",
+      "all": "All suggestions"
+    },
+    "random": {
+      "title": "Random picks",
+      "hint": "not in your diary yet",
+      "empty": "No matching titles found.",
+      "more": "Shuffle"
+    },
+    "blocks": {
+      "loading": "Loading titles",
+      "error": "Couldn't load the titles.",
+      "score": "score {{value}}"
+    }
+  },
+  "login": {
+    "title": "Sign in with Telegram",
+    "hint": "It's the same account as in the bot.",
+    "button": "Sign in with Telegram",
+    "checking": "Checking your sign-in…",
+    "unavailable": "Sign-in is unavailable right now. Please try later.",
+    "dev": "Sign in as developer",
+    "devFailed": "Developer sign-in failed. Is WEB_DEV_LOGIN_TELEGRAM_ID set?",
+    "error": {
+      "state": "Sign-in was started in another window or has expired. Press the button again.",
+      "signature": "Telegram's signature didn't check out. Please try again.",
+      "expired": "The confirmation has expired. Press the button again.",
+      "replay": "This confirmation has already been used. Press the button again.",
+      "malformed": "Telegram sent incomplete data. Please try again.",
+      "rate": "Too many attempts. Wait a minute.",
+      "disabled": "Signing in to the site is disabled for this account.",
+      "internal": "Something went wrong. Please try later."
+    },
+    "lead": "Your anime diary, the episode schedule and your friends: everything the bot does, now on the web.",
+    "chips": {
+      "diary": "Diary",
+      "schedule": "Schedule",
+      "friends": "Friends"
+    },
+    "typedPrefix": "Inside:",
+    "phrase": {
+      "one": "a watch diary",
+      "two": "episodes day by day",
+      "three": "stats and ratings",
+      "four": "friends and shared titles"
+    }
+  },
+  "session": {
+    "error": "Couldn't load your profile. Refresh the page.",
+    "logout": "Sign out",
+    "logoutAll": {
+      "button": "Sign out on all devices",
+      "error": "Couldn't sign out on all devices. Please try later."
+    }
+  },
+  "friends": {
+    "ofTitle": {
+      "title_one": "Friends ({{count}})",
+      "title_other": "Friends ({{count}})",
+      "episode_one": "{{count}} episode",
+      "episode_other": "{{count}} episodes",
+      "episode_manga_one": "{{count}} chapter",
+      "episode_manga_other": "{{count}} chapters",
+      "volumes_one": "{{count}} volume",
+      "volumes_other": "{{count}} volumes",
+      "ratingLabel": "Friend's rating: {{rating}}"
+    },
+    "close": "Close",
+    "view": "What to show",
+    "loading": "Loading friends…",
+    "error": "That didn't work. Please try again.",
+    "level": {
+      "none": "Nothing",
+      "list": "List",
+      "ratings": "List and ratings",
+      "history": "Everything, feed included"
+    },
+    "levelHint": {
+      "none": "Your diary is closed to friends.",
+      "list": "Titles, statuses and episodes.",
+      "ratings": "Your ratings too.",
+      "history": "New entries and the time of the latest one too. Notes always stay private."
+    },
+    "list": {
+      "title": "Watching now",
+      "more": "Invite more",
+      "count_one": "{{count}} friend",
+      "count_other": "{{count}} friends",
+      "countOf": "{{used}} of {{limit}}",
+      "emptyTitle": "It's more fun together",
+      "emptyHint": "See what your friends are watching, how they rate it and what they recommend to you. One invitation is enough to start."
+    },
+    "row": {
+      "menu": "Friend settings: {{name}}",
+      "theyShow": "You can see: {{level}}",
+      "iShow": "What you show to {{name}}",
+      "inherit": "Same as everyone: {{level}}",
+      "inheritPlain": "Same as everyone",
+      "remove": "Remove friend",
+      "block": "Block"
+    },
+    "confirm": {
+      "remove": "Remove {{name}} from friends? You'll no longer see each other's diaries.",
+      "block": "Block {{name}}? You'll stop being friends, and they won't be told.",
+      "yes": "Yes",
+      "no": "Cancel"
+    },
+    "card": {
+      "active": "{{day}} at {{time}}",
+      "since": "friends since {{date}}",
+      "watching": "Watching now: {{name}}",
+      "closed": "The diary is closed for now.",
+      "nothing": "Tap to open the diary."
+    },
+    "feed": {
+      "title": "What's new",
+      "loading": "Loading the feed…",
+      "empty": "All quiet. Updates from friends who share “Everything, feed included” with you will appear here.",
+      "plan": "Add to plans: {{name}}",
+      "inDiary": "Already in your diary: {{name}}"
+    },
+    "invite": {
+      "title": "Add a friend",
+      "tabLink": "My link",
+      "tabCode": "I got a link",
+      "haveCode": "I have a code",
+      "createHint": "Send the link to one person. Each of you decides what to show from your diary.",
+      "create": "Create a link",
+      "linkLabel": "Invitation link",
+      "copy": "Copy",
+      "copied": "Copied",
+      "open": "Open in Telegram",
+      "once": "The link is shown once and works for one person for {{days}} days.",
+      "listLabel": "My invitations",
+      "until": "Valid until {{date}}, uses left: {{left}}",
+      "revoke": "Revoke",
+      "error": "That didn't work. Please try again.",
+      "accept": {
+        "label": "A friend's code or link",
+        "placeholder": "https://t.me/…?start=inv_… or a code",
+        "check": "Check",
+        "from": "{{name}} is inviting you.",
+        "confirm": "Add friend",
+        "cancel": "Cancel",
+        "done": "Done, you're friends.",
+        "already": "You're already friends.",
+        "notFound": "This code doesn't work: it's expired, revoked or mistyped.",
+        "limit": "Too many attempts, or you've reached your plan's friend limit."
+      },
+      "createLimit": "No more invitations for today."
+    },
+    "me": {
+      "title": "How others see me",
+      "open": "You show: {{level}}",
+      "hint": "This applies to everyone. You can change it for one friend in the menu on their card.",
+      "level": "What I show to friends",
+      "alias": "Name for friends",
+      "aliasHint": "This is the name your friends will see. Leave it empty to use your Telegram name.",
+      "aliasPlaceholder": "Telegram name",
+      "save": "Save",
+      "accept": "Accept recommendations",
+      "acceptHint": "Friends will be able to send you titles."
+    },
+    "blocked": {
+      "title": "Blocked",
+      "hint": "unblocking doesn't bring the friendship back",
+      "unblock": "Unblock"
+    },
+    "diary": {
+      "back": "Back to friends",
+      "all": "All",
+      "filter": "Status of your friend's entries",
+      "more": "Show more",
+      "emptyTitle": "Nothing here",
+      "closedTitle": "This diary isn't open to you",
+      "closedHint": "Entries will appear here once your friend gives you “List” access or higher.",
+      "gone": "There's no such friend"
+    },
+    "share": {
+      "open": "Recommend to a friend",
+      "to": "Who to send it to",
+      "send": "Send",
+      "sendTo": "Recommend to {{name}}",
+      "sent": "Sent",
+      "sentTo": "Sent to {{name}}",
+      "nobody": "There's no one to send it to yet.",
+      "invite": "Invite a friend",
+      "limit": "That's enough recommendations for today, or your friend already has many of yours unanswered.",
+      "unavailable": "This title can't be sent."
+    },
+    "incoming": {
+      "title": "Recommended to you",
+      "from": "{{name}} · {{when}}",
+      "accept": "Add to plans",
+      "acceptOf": "Add to diary: {{name}}",
+      "decline": "No thanks",
+      "declineOf": "Dismiss the recommendation: {{name}}",
+      "limit": "Your diary is full, so the recommendation will wait."
+    }
+  },
+  "diary": {
+    "invite": {
+      "title": "Keep reading?",
+      "covered": "The anime covers up to chapter {{to}} of {{total}}",
+      "coveredSeasons": "Chapters in the anime: {{to}} of {{total}}",
+      "continuePlace": "Read from {{place}}",
+      "anywayPlace": "Read from {{place}} anyway",
+      "savedPlace": "Reading. Next: {{place}}",
+      "continue": "Read from chapter {{chapter}}",
+      "anyway": "From chapter {{chapter}} anyway",
+      "start": "From the beginning",
+      "fromStart": "Read from the beginning",
+      "add": "Add to diary",
+      "later": "Not now",
+      "agreed": "Deal",
+      "saved": "In your diary",
+      "savedAt": "Reading, chapter {{chapter}}. Next: chapter {{next}}",
+      "savedStart": "Reading, from chapter 1",
+      "open": "Open",
+      "undo": "Undo"
+    },
+    "known": {
+      "text": "You know chapters 1–{{last}} from the anime; they aren't counted as read",
+      "first": "You know chapter 1 from the anime; it isn't counted as read",
+      "read": "Mark as read"
+    },
+    "readOn": {
+      "title": "Read on",
+      "bar": "Chapters covered by the anime: {{name}}",
+      "range": "Covers chapters {{from}}–{{to}}",
+      "upTo": "Covers up to chapter {{to}}",
+      "volume": "Covers up to volume {{volume}}",
+      "ofTotal": "{{range}} of {{total}}",
+      "next": "Continue from chapter {{chapter}}",
+      "nextPlace": "Next: {{place}}",
+      "seasonRange": "Covers season {{season}}, chapters {{from}}–{{to}}",
+      "seasonUpTo": "Covers up to season {{season}}, chapter {{to}}",
+      "seasonTotal": "{{range}}. Chapters in total: {{total}}",
+      "place": {
+        "season": "the start of season {{season}}",
+        "chapter": "season {{season}}, chapter {{chapter}}"
+      },
+      "whole": "The anime tells the whole story",
+      "differs": "The anime departs from the source in places.",
+      "inDiary": "in your diary",
+      "credit": "Chapters:"
+    },
+    "tabs": "Entry status",
+    "status": {
+      "all": "All",
+      "watching": "Watching",
+      "planned": "Planned",
+      "completed": "Completed",
+      "on_hold": "On hold",
+      "dropped": "Dropped",
+      "watching_manga": "Reading",
+      "completed_manga": "Completed"
+    },
+    "count": "entries: {{count}}",
+    "genre": "Genre",
+    "allGenres": "All genres ({{count}})",
+    "sort": {
+      "label": "Sort by",
+      "recent": "Recent",
+      "name": "Name"
+    },
+    "loading": "Loading your diary…",
+    "error": "Couldn't load your diary. Refresh the page.",
+    "empty": {
+      "title": "Nothing here yet",
+      "hint": "Add a title through search or change the status of one you already have.",
+      "action": "Find anime",
+      "action_manga": "Find manga"
+    },
+    "more": "Show more",
+    "quota": {
+      "plan": "Plan",
+      "entries": "entries",
+      "of": "{{used}} of {{limit}}",
+      "full": "limit reached, new titles can't be added",
+      "label": "Entries used",
+      "upgrade": "Lift the limits with Pro",
+      "entries_manga": "manga entries",
+      "full_manga": "limit reached, new manga can't be added"
+    },
+    "episodes": {
+      "of": "{{current}} of {{total}}",
+      "open_one": "{{count}} episode",
+      "open_other": "{{count}} episodes",
+      "minus": "One episode less: {{name}}",
+      "plus": "One episode more: {{name}}",
+      "addOne": "+1 episode",
+      "open_manga_one": "{{count}} chapter",
+      "open_manga_other": "{{count}} chapters",
+      "minus_manga": "One chapter less: {{name}}",
+      "plus_manga": "One chapter more: {{name}}",
+      "addOne_manga": "+1 chapter",
+      "minus_volumes": "One volume less: {{name}}",
+      "plus_volumes": "One volume more: {{name}}",
+      "addOne_volumes": "+1 volume"
+    },
+    "continuations": {
+      "title": "Sequels",
+      "label": "Sequels to what you've watched",
+      "label_manga": "Sequels to what you've read",
+      "after": "Sequel to {{name}}",
+      "afterWatching": "Sequel to {{name}}, which you're watching",
+      "afterWatching_manga": "Sequel to {{name}}, which you're reading",
+      "soon": "Coming soon",
+      "airing": "Airing: {{aired}} of {{total}}",
+      "airingOpen": "Airing: {{aired}}",
+      "released": "All episodes out",
+      "nextAt": "next episode {{date}}",
+      "approximate": "For some franchises side stories are guessed from the title type, so the list may be incomplete."
+    },
+    "onHold": {
+      "title": "Back to what you paused",
+      "label": "Titles on hold",
+      "progress": "You stopped at episode {{progress}} of {{total}}",
+      "progressOpen": "Episodes watched: {{progress}}",
+      "resume": "Resume"
+    },
+    "upcoming": {
+      "title": "Upcoming episodes",
+      "episode": "Episode {{n}}",
+      "estimated": "estimate",
+      "note": "The next episode comes from Shikimori; the rest assume a weekly release, since the source has no full-season schedule."
+    },
+    "rating": {
+      "entry": "★ {{value}}",
+      "entryLabel": "Your rating: {{value}}",
+      "franchiseLabel": "Average rating for the franchise: {{value}}"
+    },
+    "franchise": {
+      "done": "{{completed}} of {{total}} completed",
+      "progress": "Completed in {{name}}",
+      "label": "Franchise"
+    },
+    "view": {
+      "label": "View",
+      "covers": "Covers",
+      "list": "List"
+    },
+    "grouped": "By franchise",
+    "progressOf": "Watched: {{name}}",
+    "continue": {
+      "label": "Continue",
+      "tag": "CONTINUE",
+      "next": "Episode {{next}} of {{total}}",
+      "nextOpen": "Episode {{next}}",
+      "caughtUp": "{{progress}} of {{total}} watched, the next one isn't out yet",
+      "caughtUpOpen": "{{progress}} watched, the next one isn't out yet",
+      "emptyTag": "EMPTY",
+      "emptyTitle": "You're not watching anything",
+      "emptyHint": "Find a title and set its status to “Watching”.",
+      "mark": "Mark episode {{next}}",
+      "unmark": "Undo an episode",
+      "openSearch": "Open the catalog",
+      "open": "Open title: {{name}}",
+      "next_manga": "Chapter {{next}} of {{total}}",
+      "nextOpen_manga": "Chapter {{next}}",
+      "caughtUp_manga": "{{progress}} of {{total}} read",
+      "caughtUpOpen_manga": "{{progress}} read",
+      "emptyTitle_manga": "You're not reading anything",
+      "emptyHint_manga": "Find a manga and set its status to “Reading”.",
+      "mark_manga": "Mark chapter {{next}}",
+      "unmark_manga": "Undo a chapter"
+    },
+    "kind": {
+      "tv": "TV",
+      "movie": "Movie",
+      "ova": "OVA",
+      "ona": "ONA",
+      "special": "Special",
+      "tv_special": "TV special",
+      "music": "Music video",
+      "pv": "Trailer",
+      "cm": "Commercial",
+      "manga": "Manga",
+      "manhwa": "Manhwa",
+      "manhua": "Manhua",
+      "light_novel": "Light novel",
+      "novel": "Novel",
+      "one_shot": "One-shot",
+      "doujin": "Doujinshi"
+    },
+    "facts": {
+      "score": "score",
+      "kind": "type",
+      "year": "year",
+      "episodes": "episodes",
+      "tags": "Tags",
+      "levels": "Levels",
+      "level": "{{level}} of 3",
+      "ours": "Based on our own tagging, not on the source's data.",
+      "chapters": "chapters",
+      "volumes": "volumes"
+    },
+    "sheet": {
+      "card": "Title card",
+      "franchiseCard": "Franchise",
+      "close": "Close",
+      "back": "Back",
+      "status": "Status",
+      "progress": "Progress",
+      "watched": "{{percent}}% watched",
+      "rating": "Rating",
+      "ratingLabel": "Rating from 1 to 10",
+      "sources": "Sources",
+      "franchise": "Franchise: {{name}}",
+      "remove": "Remove from diary",
+      "inDiary": "{{count}} of {{total}} in your diary",
+      "addAll": "Add the whole franchise ({{count}})",
+      "limit": "You've reached your plan's limit, so the remaining titles weren't added.",
+      "ratio": "{{current}} / {{total}}",
+      "prevTitle": "Previous title in the franchise: {{name}}",
+      "nextTitle": "Next title in the franchise: {{name}}",
+      "noPrev": "This is the first title in the franchise",
+      "noNext": "This is the last title in the franchise",
+      "position": "{{current}} / {{total}}",
+      "pick": {
+        "group": "Quick episode picker",
+        "zero": "Start over",
+        "last": "All episodes",
+        "lastAired": "All aired",
+        "unaired": "Episode {{n}}: {{name}} (not out yet)",
+        "slider": "Episode",
+        "minus10": "−10",
+        "plus10": "+10",
+        "episode": "Episode {{n}}: {{name}}"
+      },
+      "addedAll": "Added: {{added}}, already there: {{existing}}.",
+      "panel": "Diary entry",
+      "episodes": "Episodes",
+      "pickOpen": "{{ratio}}: pick an episode",
+      "openPage": "Open page",
+      "swipe": "Swipe right to close",
+      "episodes_manga": "Chapters",
+      "episodes_volumes": "Volumes",
+      "pickOpen_manga": "{{ratio}}: enter a chapter number",
+      "pickOpen_volumes": "{{ratio}}: enter a volume number",
+      "number_manga": "Which chapter are you on",
+      "number_volumes": "Which volume are you on",
+      "tooMany": "There are only {{max}}"
+    },
+    "strip": {
+      "label": "Titles in {{name}}",
+      "titles": "Franchise titles",
+      "prev": "Back",
+      "next": "Next",
+      "open": "Franchise titles"
+    },
+    "preview": {
+      "add": "Add to diary",
+      "episodes_one": "{{count}} episode",
+      "episodes_other": "{{count}} episodes",
+      "episodes_manga_one": "{{count}} chapter",
+      "episodes_manga_other": "{{count}} chapters"
+    },
+    "link": {
+      "title": "Where I watch",
+      "add": "Add a link",
+      "watch": "Watch on {{host}}",
+      "watchShort": "Watch",
+      "play": "Watch {{name}} on Vibix",
+      "provider": "Vibix",
+      "cinema": "Theater",
+      "window": "Window",
+      "closePlayer": "Close the player",
+      "watchOf": "Watch “{{name}}” on {{host}}",
+      "change": "Change",
+      "remove": "Remove",
+      "save": "Save",
+      "cancel": "Cancel",
+      "label": "Link to a site or page",
+      "hint": "It's saved right away; moderators review new sites.",
+      "pending": "Moderators are still reviewing this site; the link already works.",
+      "approved": "This site has been reviewed.",
+      "bad": "That doesn't look like a usable link. Use a site address like https://example.com/… without logins, IP addresses or unusual ports.",
+      "rejected": "This site didn't pass review, so links to it can't be added. Try another site.",
+      "error": "Couldn't save the link. Please try again.",
+      "title_manga": "Where I read",
+      "watch_manga": "Read on {{host}}",
+      "watchShort_manga": "Read",
+      "watchOf_manga": "Read “{{name}}” on {{host}}"
+    },
+    "source": {
+      "label": "Data source",
+      "common": "Default order",
+      "noData": "This source has nothing on this title, so the default data is shown.",
+      "offerTitle": "Apply to the whole franchise",
+      "offer": "Use this source for the other titles in the franchise ({{count}}) too?",
+      "apply": "Apply",
+      "skip": "Only this title",
+      "applied": "The source now applies to {{count}} titles. {{missing}} have no data there and keep the default.",
+      "error": "Couldn't change the source. Please try again."
+    },
+    "tracked": "With alerts",
+    "swipe": "Swipe to move between tabs",
+    "progressOf_manga": "Read: {{name}}"
+  },
+  "settings": {
+    "admin": {
+      "title": "Admin",
+      "hint": {
+        "open": "An admin session is open on this device.",
+        "both": "Open it by confirming your site sign-in, or use a passkey: fingerprint, face or PIN.",
+        "confirm": "This opens the admin area on this device. You can add a passkey there as a second way in."
+      },
+      "button": {
+        "open": "Open admin",
+        "passkey": "Use a passkey",
+        "confirm": "Open admin"
+      },
+      "error": {
+        "cancelled": "Sign-in cancelled.",
+        "unsupported": "This browser doesn't support passkeys.",
+        "rejected": "The passkey didn't check out. Please try again.",
+        "failed": "Couldn't open the admin area. Please try later.",
+        "retry": "Reload"
+      }
+    },
+    "account": "Account",
+    "signedIn": "Signed in as {{name}}",
+    "loading": "Loading settings…",
+    "error": "Couldn't load settings. Please try later.",
+    "saveError": "Couldn't save. Please try again.",
+    "diary": {
+      "title": "Diary",
+      "groupedHint": "Seasons of one franchise share a single row in the list.",
+      "mainStory": "Main story only",
+      "mainStoryHint": "In franchises, show only the TV series and films of the main chain: no specials, recaps or music videos.",
+      "source": "Preferred source",
+      "sourceCommon": "Default order",
+      "sourceHint": "Names and posters come from this source when it knows the title."
+    },
+    "plan": {
+      "title": "Plan",
+      "used": "Diary entries: {{used}} of {{limit}}.",
+      "hint": "Limits, prices and payment are on the plan page.",
+      "link": "Plan and payment"
+    },
+    "timezone": {
+      "title": "Time zone",
+      "hint": "Used for the digest time, quiet hours and the episode schedule."
+    },
+    "dubs": {
+      "title": "Russian dubs",
+      "hint": "Dubbed episodes in the schedule, alerts about them, the player and Russian sources.",
+      "auto": "Follow the site language",
+      "ru": "Show",
+      "none": "Don't show"
+    },
+    "notify": {
+      "enabled": "Notifications",
+      "enabledHint": "The main switch: when it's off, the bot sends nothing.",
+      "times": "Digest and quiet hours",
+      "timesHint": "The digest arrives at this time; during quiet hours notifications wait. Times are in your time zone.",
+      "digest": "Digest",
+      "quietFrom": "Quiet from",
+      "quietTo": "Quiet until",
+      "quietBoth": "Quiet hours need both ends: fill in both or clear both.",
+      "save": "Save",
+      "badTime": "That time doesn't work. Use HH:MM.",
+      "bot": {
+        "never_started": "The diary bot hasn't met you yet. Open it and press Start to receive notifications.",
+        "blocked": "You've blocked the diary bot, so notifications can't reach you. Unblock it in Telegram and press Start.",
+        "left": "You've left the chat with the diary bot, so notifications can't reach you. Open the bot and press Start.",
+        "open": "Open the bot"
+      },
+      "lead": {
+        "title": "When to alert you about an episode",
+        "value_one": "{{count}} minute before",
+        "value_other": "{{count}} minutes before",
+        "hintPro": "How many minutes before an episode airs to alert you (0 means right when it airs).",
+        "hintFree": "You're alerted {{count}} minutes before an episode airs. Choosing the time is a Pro feature."
+      },
+      "subs": {
+        "title": "Episode alerts",
+        "of": "{{used}} of {{limit}}",
+        "empty": "No alerts yet",
+        "emptyHint": "You can turn on episode alerts in the diary bot, on a title's card.",
+        "remove": "Turn off"
+      }
+    },
+    "language": {
+      "title": "Site language",
+      "hint": "Titles, descriptions and genres follow it too.",
+      "ru": "Русский",
+      "en": "English"
+    }
+  },
+  "search": {
+    "label": "Search titles",
+    "placeholder": "Title name",
+    "sources": "Source",
+    "hint": "Type a name: at least {{min}} characters.",
+    "loading": "Searching…",
+    "error": "The search failed. Please try again.",
+    "empty": "Nothing found. Try another name or source.",
+    "unavailable": "This source isn't responding right now.",
+    "rateLimited": "Too many requests. Give it a moment.",
+    "retry": "Try again",
+    "more": "Show more",
+    "add": "Add",
+    "addNamed": "Add to diary: {{name}}",
+    "added": "“{{name}}” is in your diary",
+    "limit": "You've reached your plan's entry limit.",
+    "addError": "Couldn't add it to your diary.",
+    "inDiary": "in your diary: {{status}}",
+    "episodes": "{{count}} ep.",
+    "attribution": "Data: {{text}}",
+    "cannotAdd": {
+      "store_on_add_disabled": "This source doesn't allow saving the title.",
+      "no_creatable_id": "This title can't be added: the source has no shared ID for it.",
+      "other": "This can't be added."
+    },
+    "clear": "Clear",
+    "recent": "Recent",
+    "found": "Found: {{count}}",
+    "foundMore": "Found: {{count}}+",
+    "emptyTitle": "Nothing found",
+    "emptyHint": "Try another spelling or another source.",
+    "typer": [
+      "Frieren: Beyond Journey's End",
+      "Jujutsu Kaisen",
+      "呪術廻戦",
+      "Dandadan",
+      "Steins;Gate",
+      "Cowboy Bebop"
+    ],
+    "retryIn": "Trying again in {{seconds}} s",
+    "grouped": "By franchise",
+    "goDiary": "Go to diary",
+    "group": {
+      "titles_one": "{{count}} title found",
+      "titles_other": "{{count}} titles found",
+      "lookup": "full list on request",
+      "inDiary_one": "{{count}} in your diary",
+      "inDiary_other": "{{count}} in your diary",
+      "allIn": "all in your diary",
+      "open": "Contents",
+      "openNamed": "Titles in the franchise: {{name}}",
+      "addAll": "Add the whole franchise",
+      "addAllNamed": "Add the whole franchise to your diary: {{name}}",
+      "added": "“{{name}}” franchise: added {{added}}, already there {{existing}}"
+    },
+    "sheet": {
+      "loading": "Loading…",
+      "error": "Couldn't load. Please try again.",
+      "source": "Source: {{name}}",
+      "franchise": "Franchise titles",
+      "inDiary": "Titles: {{total}}, in your diary: {{count}}",
+      "added": "Added: {{added}}, already there: {{existing}}",
+      "side": "Side stories: {{count}}",
+      "noFranchise": "This source has no title list for the franchise."
+    },
+    "catalog": "Catalog",
+    "deeper": "Not here? Search {{name}}",
+    "fallback": "Not in the catalog, searching {{name}}.",
+    "episodes_manga": "{{count}} ch.",
+    "typer_manga": [
+      "Berserk",
+      "Solo Leveling",
+      "ワンピース",
+      "Vagabond",
+      "Chainsaw Man",
+      "Mushoku Tensei"
+    ]
+  },
+  "plan": {
+    "loading": "Loading your plan…",
+    "error": "Couldn't load your plan. Please try later.",
+    "mine": "My plan",
+    "compare": "Compare plans",
+    "current": "Your plan",
+    "until": "Active until {{date}}",
+    "renews": "Renews on {{date}}",
+    "free": "Free",
+    "forever": "no end date",
+    "payInBot": "Payment and renewal happen in the Telegram bot.",
+    "value": {
+      "on": "Included",
+      "off": "No",
+      "unlimited": "Unlimited",
+      "upTo": "up to {{limit}}",
+      "usedOf": "{{used}} of {{limit}}"
+    },
+    "period": {
+      "none": "",
+      "day": "per day",
+      "month": "per month"
+    },
+    "feature": {
+      "diary": {
+        "max_entries": "Diary entries",
+        "import": "List import",
+        "dub_subscriptions": "Dub alerts",
+        "notify_subscriptions": "Episode alerts",
+        "notify_custom_lead": "Custom alert time",
+        "max_manga_entries": "Manga entries in the diary"
+      },
+      "friends": {
+        "max_friends": "Friends",
+        "invites_day": "Friend invitations",
+        "shares_day": "Titles sent to friends"
+      },
+      "label": "Feature",
+      "recommend": {
+        "ai_turns_day": "Questions to the AI mascot"
+      }
+    },
+    "price_one": "{{count}} Star",
+    "price_other": "{{count}} Stars",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "yourPlan": "YOUR PLAN",
+    "noEnd": "This plan has no end date.",
+    "limits": "My limits",
+    "ofPlan": "{{name}} plan",
+    "flags": "Features",
+    "proOnly": "Pro only",
+    "compareHint": "values and prices come straight from the API",
+    "priceRow": "Price",
+    "caption": "limits, prices and a comparison",
+    "faq": {
+      "title": "Questions",
+      "expires": {
+        "q": "What happens when Pro ends?",
+        "a": "You go back to Free. Nothing is deleted: if you have more entries than Free allows, you can't add new ones until you free up space or renew Pro."
+      },
+      "howToPay": {
+        "q": "How do I pay?",
+        "a": "With Telegram Stars, right in the bot. No card needed."
+      },
+      "refund": {
+        "q": "Can I get a refund?",
+        "a": "Support reviews refunds one by one."
+      }
+    }
+  },
+  "stats": {
+    "loading": "Crunching your stats…",
+    "error": "Couldn't load your stats. Please try later.",
+    "period": {
+      "label": "Period",
+      "month": "30 days",
+      "year": "Year",
+      "all": "All time"
+    },
+    "titles": "Titles",
+    "episodes": "Episodes",
+    "episodes_manga": "Chapters",
+    "volumes_one": "and {{count}} volume",
+    "volumes_other": "and {{count}} volumes",
+    "time": "Watch time",
+    "timeValue": "{{days}}d {{hours}}h {{minutes}}m",
+    "estimate": "approximate",
+    "avgRating": "Average rating",
+    "byStatus": "By status",
+    "genres": "Favorite genres",
+    "noGenres": "Genres will appear once you start watching.",
+    "noGenres_manga": "Genres will appear once you start reading.",
+    "ratings": "Ratings",
+    "dynamics": "Month by month",
+    "dynamicsHint": "episodes (completed)",
+    "dynamicsHint_manga": "chapters (completed)",
+    "monthValue": "{{episodes}} ({{completed}})",
+    "avgRatingValue": "{{value}} out of 10",
+    "ratedOf": "from {{rated}} of {{total}} titles",
+    "noRatings": "No ratings yet.",
+    "ratedCount": "rated: {{count}}",
+    "streak": "Days in a row",
+    "streakBest_one": "best: {{count}} day",
+    "streakBest_other": "best: {{count}} days",
+    "activity": "Activity",
+    "activityAside": "{{episodes}} episodes in {{weeks}} weeks",
+    "activityAside_manga": "{{episodes}} chapters in {{weeks}} weeks",
+    "activityLabel": "Activity: {{episodes}} episodes over {{days}} active days",
+    "activityLabel_manga": "Activity: {{episodes}} chapters over {{days}} active days",
+    "episodesCount_one": "{{count}} episode",
+    "episodesCount_other": "{{count}} episodes",
+    "episodesCount_manga_one": "{{count}} chapter",
+    "episodesCount_manga_other": "{{count}} chapters",
+    "less": "less",
+    "more": "more"
+  },
+  "schedule": {
+    "loading": "Loading the schedule…",
+    "error": "Couldn't load the schedule.",
+    "week": "Week",
+    "scope": {
+      "label": "Whose schedule",
+      "mine": "Mine",
+      "catalog": "All"
+    },
+    "prevWeek": "Previous week",
+    "nextWeek": "Next week",
+    "today": "Today",
+    "todayTitle": "Out today",
+    "weekLink": "Full week",
+    "emptyToday": "No new episodes from your list today.",
+    "approximate": "The schedule is approximate: some dates haven't been refreshed yet, so air times may shift.",
+    "empty": {
+      "title": "No episodes on this day",
+      "hint": "Pick another day of the week.",
+      "ahead": "The source only knows the next episode of each title, so the days ahead fill in as the week goes on."
+    },
+    "allDay": "during the day",
+    "episode": "episode {{episode}}",
+    "dub": "dub",
+    "out": "already out",
+    "mark": "Mark episode {{episode}}",
+    "markNamed": "Mark episode {{episode}} as watched: {{name}}",
+    "inDiary": "in your diary: {{status}}",
+    "add": "Add to diary",
+    "addNamed": "Add to diary: {{name}}",
+    "title": "Schedule",
+    "inDiaryShort": "in diary",
+    "caption": "{{zone}} time",
+    "count_one": "{{count}} episode",
+    "count_other": "{{count}} episodes",
+    "now": "now {{time}}",
+    "swipe": "Swipe to move between days",
+    "openCaption": "Moscow time"
+  },
+  "look": {
+    "soon": "Soon",
+    "recommend": {
+      "title": "Personal suggestions",
+      "hint": "Random titles on the home page follow your favorite genres and ratings. Turn this off and the picks become truly random."
+    },
+    "theme": {
+      "title": "Theme",
+      "hint": "Light and dark take on the season's color: blue winter, pink spring, mint summer, warm autumn. AMOLED is pure black.",
+      "light": "Light seasonal theme",
+      "night": "Dark seasonal theme",
+      "amoled": "AMOLED theme"
+    },
+    "fx": {
+      "title": "Seasonal effects",
+      "hint": "Snow in winter, sakura in spring, fireflies in summer, falling leaves in autumn.",
+      "forbidden": "Currently turned off by the site administrator.",
+      "reduced": "Turned off by your system's “reduce motion” setting."
+    },
+    "fest": {
+      "title": "Holiday decorations",
+      "hint": "Works on top of any theme: a garland along the top, a hat and tinsel on your avatar, snow caps on cards, candy-cane progress bars and a New Year countdown on the home page.",
+      "label": "New Year banner",
+      "happy": "Happy New Year {{year}}!",
+      "wish": "happy holidays and plenty of great episodes",
+      "soon": "Happy holidays!",
+      "until": "until New Year {{year}}",
+      "timer": "Until New Year",
+      "days": "d",
+      "hours": "h",
+      "minutes": "min",
+      "seconds": "s"
+    },
+    "mascot": {
+      "title": "Mascot in the background",
+      "hint": "A translucent outline of a character in the corner, tinted to match the theme. The same mascots host the channel's morning digest.",
+      "which": "Which mascot",
+      "daily": "A new one every day",
+      "pose": "Pose",
+      "poses": {
+        "auto": "Changes during the day",
+        "base": "Regular",
+        "aya": {
+          "chair": "On a chair",
+          "shoulder": "Over the shoulder",
+          "toast": "With a glass"
+        },
+        "kai": {
+          "clapperboard": "With a clapperboard",
+          "point": "Pointing",
+          "popcorn": "With popcorn"
+        },
+        "rei": {
+          "espresso": "With an espresso",
+          "glasses": "Adjusting glasses",
+          "notebook": "With a notebook"
+        },
+        "yuki": {
+          "book": "With a book",
+          "hourglass": "With an hourglass",
+          "lily": "With a lily"
+        }
+      },
+      "eyes": {
+        "title": "Eyes match the theme",
+        "hint": "Otherwise each mascot keeps their own eye color. The glow is one of the seasonal effects: turn those off and only the outline stays."
+      },
+      "names": {
+        "aya": "Aya",
+        "kai": "Kai",
+        "rei": "Rei",
+        "yuki": "Yuki",
+        "bat": "Wings of night",
+        "ember": "Flame",
+        "seraph": "Seraph",
+        "serpent": "Serpent",
+        "throne": "Throne",
+        "watch": "Pocket watch",
+        "wine": "Wine glass"
+      }
+    },
+    "holidayNone": "There's no holiday theme on the site right now.",
+    "holidayNow": "On the site now: {{name}}.",
+    "holidayNotReady": "The site is set to “{{name}}”, but its decorations haven't been drawn yet.",
+    "holiday": {
+      "newyear": {
+        "name": "New Year"
+      },
+      "defender": {
+        "name": "Defender's Day"
+      },
+      "women": {
+        "name": "Women's Day"
+      },
+      "victory": {
+        "name": "Victory Day"
+      },
+      "halloween": {
+        "name": "Halloween"
+      }
+    },
+    "season": {
+      "title": "Season",
+      "hint": "“Auto” follows the date (or whatever the site administrator picked). Use the others to try the colors and effects of a different season.",
+      "auto": "Auto",
+      "winter": "Winter",
+      "spring": "Spring",
+      "summer": "Summer",
+      "autumn": "Autumn"
+    }
+  },
+  "recommendations": {
+    "caption": "picked from your ratings and genres, no AI involved",
+    "title": "For you",
+    "loading": "Loading suggestions",
+    "off": {
+      "title": "Suggestions aren't available yet",
+      "hint": "This feature hasn't been turned on."
+    },
+    "toolbar": "Mood and filters",
+    "filters": {
+      "label": "Filters",
+      "count": "Filters: {{count}}",
+      "year": "Year and type",
+      "genres": "Genres",
+      "tags": "Tags",
+      "levels": "Levels",
+      "rules": "What to include",
+      "more": "{{count}} more",
+      "less": "Show less",
+      "since": "from {{year}}",
+      "until": "up to {{year}}",
+      "without": "no “{{tag}}”",
+      "remove": "Remove filter: {{name}}",
+      "apply": "Done",
+      "show": "Show titles: {{formatted}}"
+    },
+    "year": {
+      "from": "Year from",
+      "to": "Year to",
+      "any": "Any"
+    },
+    "mood": {
+      "label": "Mood",
+      "tone": "Tone",
+      "neutral": "As usual",
+      "light": "Lighter",
+      "dark": "Darker",
+      "romance": "Romance",
+      "action": "Action",
+      "deep": "Thoughtful"
+    },
+    "taste": {
+      "open": "My taste",
+      "title": "What I know about your taste",
+      "none": "Not enough to go on yet: add a few titles to your diary.",
+      "basis": "Based on {{count}} of your titles from {{franchises}} franchises; seasons of one franchise count once.",
+      "genres": "Genres you have more of than the catalog does",
+      "tags": "Tags you have more of than the catalog does",
+      "export": "Copy taste data",
+      "copied": "Your taste data is copied. It's JSON, so you can paste it into a message.",
+      "copyFailed": "Couldn't copy. Please try again.",
+      "fit": "Suggestions follow what you watch. Ratings only affect the order by {{trust}}%: a check on unseen franchises (predicting one from the rest, −1…1) gave {{validation}}, and ratings start to help once that number is well above zero.",
+      "fitFew": "You've rated too few franchises so far ({{count}}), so ratings don't affect the order yet: suggestions follow only what you watch."
+    },
+    "tags": {
+      "modeLabel": "What to do with the selected tags",
+      "mode": {
+        "need": "Only with these",
+        "skip": "Without these"
+      },
+      "levelChoice": {
+        "any": "Any",
+        "low": "Low",
+        "high": "High"
+      },
+      "low": "{{tag}}: low",
+      "high": "{{tag}}: high",
+      "of": "Title tags",
+      "coverage": "{{tagged}} of {{total}} catalog titles have tags.",
+      "untaggedHidden": "{{formatted}} more titles meet the other conditions but have no tags, so the tag filter leaves them out."
+    },
+    "rules": {
+      "side": "Side stories",
+      "prequels": "Prequels",
+      "planned": "From my plans"
+    },
+    "noProfile": "You've rated too little so far, so titles are ordered by score and popularity. The more you rate, the better this gets.",
+    "noProfile_manga": "You haven't read much yet, so titles are ordered by popularity and by your anime. Mark about ten manga as read and this becomes personal.",
+    "truncated": "A lot of titles match; these are the highest rated. Narrow the filters to see the rest.",
+    "truncated_manga": "A lot of titles match; these are the best known. Narrow the filters to see the rest.",
+    "best": "Best match",
+    "whyLabel": "Why it fits:",
+    "why": {
+      "genres": "Favorite genres: {{genres}}.",
+      "tags": "Familiar themes: {{tags}}.",
+      "watchedWith": "Often watched along with “{{name}}”.",
+      "watchedWith_manga": "Loved by people who like “{{name}}”.",
+      "original": "The same story as the anime “{{name}}” from your diary.",
+      "similar": "Similar to what you've watched: {{titles}}.",
+      "similar_manga": "Similar to what you've read: {{titles}}.",
+      "score": "High catalog score, {{score}}.",
+      "sequel": "A sequel to {{name}}, which you've watched.",
+      "sequel_manga": "A sequel to {{name}}, which you've read.",
+      "sequelWatching": "A sequel to {{name}}, which you're watching.",
+      "sequelWatching_manga": "A sequel to {{name}}, which you're reading.",
+      "brief": {
+        "sequel": "a sequel to something you've watched",
+        "sequel_manga": "a sequel to something you've read",
+        "sequelWatching": "a sequel to something you're watching",
+        "sequelWatching_manga": "a sequel to something you're reading",
+        "similar": "similar to “{{title}}”",
+        "watchedWith": "often watched along with “{{name}}”",
+        "watchedWith_manga": "loved by people who like “{{name}}”",
+        "original": "the same story as the anime “{{name}}”",
+        "favourite": "you like {{list}}"
+      }
+    },
+    "watched": {
+      "button": "Seen it",
+      "button_manga": "Read it",
+      "rate": "Rate what you've watched",
+      "rate_manga": "Rate what you've read",
+      "noRating": "No rating",
+      "cancel": "Cancel"
+    },
+    "dismiss": {
+      "button": "Not interested"
+    },
+    "hidden": {
+      "done": "“{{name}}” and its franchise won't be suggested again.",
+      "done_manga": "“{{name}}” won't be suggested again.",
+      "undo": "Undo",
+      "title": "Hidden from suggestions ({{count}})",
+      "restore": "Bring back"
+    },
+    "tag": {
+      "prequel": "Prequel",
+      "sideStory": "Side story",
+      "sequel": "Sequel",
+      "planned": "In your plans"
+    },
+    "approximate": "Whether this is a side story or the main one is guessed from the title type: the franchise hasn't been mapped precisely yet.",
+    "score": "Catalog score: {{value}}",
+    "added": "In your diary",
+    "more": "Show more",
+    "error": "Couldn't get suggestions",
+    "retry": "Try again",
+    "empty": {
+      "title": "That's all that fits",
+      "hint": "Loosen the filters: drop the year, type or genre, or include prequels, side stories and titles from your plans.",
+      "hint_manga": "Loosen the filters: drop the year, type or genre, or include titles from your plans. If no filters are set, the manga catalog is still filling up, which takes up to a day.",
+      "reset": "Reset filters"
+    },
+    "pool": "Matching titles: {{formatted}}",
+    "modeLabel": "How to pick",
+    "mode": {
+      "algo": "Algorithm",
+      "ai": "AI mascot"
+    },
+    "ai": {
+      "label": "Chat with a mascot",
+      "personaLabel": "Mascot",
+      "feed": "Conversation",
+      "startersLabel": "Ways to start",
+      "starters": [
+        "What should I watch tonight?",
+        "Make me sad, but give me a happy ending",
+        "Surprise me with something nobody talks about",
+        "What do you think of my diary?"
+      ],
+      "restart": "Start over",
+      "picks": "Titles from the reply",
+      "length": "{{count}} of {{max}} characters",
+      "thinking": "The mascot is thinking",
+      "seconds": "{{seconds}} s",
+      "skip": "Show it now",
+      "followupsLabel": "Keep talking",
+      "followups": [
+        "More like this",
+        "Something shorter",
+        "Make it darker",
+        "Where do I start?"
+      ],
+      "failed": "The mascot didn't answer. Please try again: this question wasn't counted.",
+      "input": "Message to the mascot",
+      "placeholder": "What should I watch tonight?",
+      "out": "No questions left for today",
+      "send": "Send",
+      "remaining_one": "{{count}} question of {{limit}} left today",
+      "remaining_other": "{{count}} questions of {{limit}} left today",
+      "off": {
+        "plan": {
+          "title": "The AI mascot comes with Pro",
+          "hint": "Everyone gets the algorithm's picks; chatting with a mascot opens up with Pro."
+        },
+        "model": {
+          "title": "The mascot isn't available yet",
+          "hint": "No model is connected to answer. The algorithm's picks still work."
+        }
+      },
+      "caption": "chat with a mascot about your diary"
+    }
+  },
+  "identify": {
+    "caption": "Find an anime from a frame: the title, the episode and the moment",
+    "drop": {
+      "label": "Choose a frame from an anime",
+      "title": "Drop a frame here, click, or paste a screenshot (Ctrl+V)",
+      "hint": "JPEG, PNG, WebP or GIF up to 10 MB. A full, uncropped frame from a bright scene works best"
+    },
+    "privacy": "The frame goes to the trace.moe search service and isn't stored anywhere. Subtitles and player buttons make results less accurate.",
+    "left": "Searches left today: {{left}} of {{total}}.",
+    "preview": "Your frame",
+    "searching": "Looking for the frame",
+    "results": "Titles found",
+    "ambiguous": "Two titles look almost equally likely, so check both.",
+    "episode": "Episode {{episode}}",
+    "similarity": "{{value}}% match",
+    "confidence": {
+      "sure": "Confident",
+      "maybe": "Possible"
+    },
+    "added": "In your diary",
+    "notInCatalog": "This title isn't in the catalog yet.",
+    "findInSearch": "Search for it",
+    "notFound": {
+      "title": "Nothing found",
+      "hint": "The service only recognizes full frames from Japanese anime episodes: not cropped, mirrored, tinted or too dark. Try another frame, or trim off the subtitles."
+    },
+    "retryCropped": "Try without subtitles and player buttons",
+    "retryHint": "We'll trim strips from the top and bottom; this uses another search.",
+    "errors": {
+      "busy": "The search service is busy or its limit has run out. Try again in a minute.",
+      "bad": "That won't work: use a JPEG, PNG, WebP or GIF up to 10 MB.",
+      "down": "The search service isn't responding. Please try later.",
+      "crop": "Couldn't crop the frame in your browser."
+    }
+  },
+  "profile": {
+    "tabs": {
+      "overview": "Overview",
+      "favorites": "Favorites",
+      "activity": "Activity",
+      "achievements": "Achievements"
+    },
+    "current": "Watching",
+    "current_manga": "Reading",
+    "watchingSelf": "Watching now",
+    "watchingSelf_manga": "Reading now",
+    "since": "Member since {{date}}",
+    "preview": "Preview as a friend",
+    "sections": "Profile sections",
+    "previewHint": "This is what friends with full access see. Some friends may see less.",
+    "back": "Leave preview",
+    "all": "All",
+    "loading": "Loading the profile…",
+    "error": "Couldn't load the profile. Please try again.",
+    "pro": "PRO",
+    "mutual_one": "{{count}} mutual friend",
+    "mutual_other": "{{count}} mutual friends",
+    "closed": "This friend hasn't opened their diary yet.",
+    "stats": {
+      "label": "Diary totals",
+      "titles": "Titles",
+      "completed": "Completed",
+      "completed_manga": "Completed",
+      "watching": "Watching",
+      "watching_manga": "Reading",
+      "episodes": "Episodes",
+      "episodes_manga": "Chapters",
+      "average": "Avg. rating",
+      "rated_one": "from {{count}} title",
+      "rated_other": "from {{count}} titles"
+    },
+    "watching": "Watching now",
+    "watching_manga": "Reading now",
+    "favorites": "Favorites",
+    "genres": "Genres",
+    "episode_one": "{{count}} episode",
+    "episode_other": "{{count}} episodes",
+    "episode_manga_one": "{{count}} chapter",
+    "episode_manga_other": "{{count}} chapters",
+    "activity": {
+      "title": "Recent",
+      "added": "added to the diary",
+      "status": "status: {{status}}",
+      "statusPlain": "status changed",
+      "progress_one": "{{count}} episode",
+      "progress_other": "{{count}} episodes",
+      "progress_manga_one": "{{count}} chapter",
+      "progress_manga_other": "{{count}} chapters",
+      "progressPlain": "new episode",
+      "progressPlain_manga": "new chapter",
+      "rating": "rated {{rating}}",
+      "ratingPlain": "rating changed",
+      "other": "change"
+    },
+    "hiddenFromFriends": "hidden from friends",
+    "settings": {
+      "open": "What friends see",
+      "title": "What friends see",
+      "close": "Close",
+      "hint": "Choose which profile blocks friends will see. Who can see what in general is set on the Friends page. You always see your whole profile.",
+      "stats": "Diary totals",
+      "statsHint": "Number of titles and episodes, and the average rating.",
+      "watching": "Watching now",
+      "watchingHint": "Titles with the “Watching” status.",
+      "genres": "Genres",
+      "genresHint": "Favorite genres from your diary.",
+      "favorites": "Favorites",
+      "favoritesHint": "Your highest ratings. Visible to friends who can see your ratings.",
+      "activity": "Recent",
+      "activityHint": "The latest changes in your diary. Visible to friends who can see your feed.",
+      "mutual": "Mutual friends",
+      "mutualHint": "Just the number, no names.",
+      "achievements": "Achievements",
+      "achievementsHint": "Achievements you've earned. Friends see the name; only those who have a secret one too can see how to get it."
+    },
+    "hero": "Profile",
+    "avatar": "Avatar: {{name}}",
+    "episodeOf": "episode {{current}} of {{total}}",
+    "episodeOf_manga": "chapter {{current}} of {{total}}",
+    "access": {
+      "title": "What you can see",
+      "shows": "{{name}} shows you: {{level}}.",
+      "note": "Notes always stay private. Your friend decides what to share."
+    }
+  },
+  "titlePage": {
+    "order": "The whole franchise",
+    "loading": "Loading the title",
+    "docTitle": "{{name}} {{year}}",
+    "notFound": {
+      "title": "There's no such title",
+      "hint": "It may have been hidden or removed from the catalog. Try searching for it."
+    },
+    "crumbs": "Breadcrumbs",
+    "franchiseCrumb": "Franchise",
+    "about": "Synopsis",
+    "credit": "Synopsis by {{name}}",
+    "more": "Read more",
+    "less": "Show less",
+    "genres": "Genres and themes",
+    "levels": "How much of it",
+    "franchise": "The franchise in order",
+    "mainOnly": "Main story only",
+    "similar": "People also watch",
+    "similar_manga": "Readers also enjoy",
+    "details": {
+      "season": "Season",
+      "label": "Details",
+      "status": "Status",
+      "aired": "Aired",
+      "duration": "Episode length",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "age": "Age rating",
+      "sources": "Data",
+      "aired_manga": "First published",
+      "latestChapter": "Latest chapter",
+      "latestChapterValue": "{{number}}, out in English on {{date}}"
+    },
+    "status": {
+      "anons": "Announced",
+      "ongoing": "Airing",
+      "released": "Finished",
+      "released_manga": "Finished",
+      "paused": "On hiatus",
+      "discontinued": "Discontinued"
+    },
+    "age": {
+      "g": "0+",
+      "pg": "6+",
+      "pg_13": "13+",
+      "r": "17+",
+      "r_plus": "18+"
+    },
+    "provider": {
+      "mangaupdates": "MangaUpdates",
+      "shikimori": "Shikimori",
+      "anilibria": "AniLiberty",
+      "annict": "Annict",
+      "kitsu": "Kitsu",
+      "myanimelist": "MyAnimeList",
+      "anilist": "AniList"
+    }
+  },
+  "guest": {
+    "login": "Sign in with Telegram",
+    "addToDiary": "Add to diary",
+    "why": "Sign in with Telegram for a diary, ratings and picks that fit your taste",
+    "nav": {
+      "label": "Open sections",
+      "anime": "Anime",
+      "manga": "Manga",
+      "week": "Schedule"
+    }
+  },
+  "catalog": {
+    "root": {
+      "anime": "Anime catalog",
+      "manga": "Manga catalog"
+    },
+    "loading": "Loading the catalog…",
+    "error": "Couldn't load the catalog. Please try later.",
+    "notFound": {
+      "title": "There's no such page",
+      "hint": "The address may have changed. All seasons and genres are in the catalog."
+    },
+    "seasons": "Seasons",
+    "genres": "Genres and themes",
+    "popular": "Popular now",
+    "picked": "Your selection",
+    "main": "Main story",
+    "side": "Specials and side stories",
+    "premiere": "Premiered {{date}}",
+    "approximate": "approximate grouping",
+    "more": "Show more",
+    "found": "Results",
+    "search": {
+      "link": "Search the catalog",
+      "anime": "Search all anime",
+      "manga": "Search all manga"
+    },
+    "empty": {
+      "title": "Nothing found",
+      "hint": "Drop one of the genres or widen the period."
+    },
+    "filter": {
+      "label": "What to show",
+      "genres": "Genres",
+      "genresMany": "{{first}} and {{count}} more",
+      "group": {
+        "genre": "Genres",
+        "audience": "Audience",
+        "theme": "Themes"
+      },
+      "search": "Find a genre or theme",
+      "none": "No such genre.",
+      "period": "Release date",
+      "pick": {
+        "anime": "Pick a month, a season or a whole year",
+        "manga": "Pick a month or a whole year"
+      },
+      "quarters": [
+        "Winter",
+        "Spring",
+        "Summer",
+        "Fall"
+      ],
+      "calendar": {
+        "firstYear": "Year in the left calendar",
+        "secondYear": "Year in the right calendar",
+        "wholeYear": "Whole year",
+        "earlier": "One year back",
+        "later": "One year forward"
+      },
+      "clear": "Clear",
+      "show": "Show",
+      "reset": "Reset"
+    }
+  },
+  "landing": {
+    "meta": {
+      "title": "Neksa: an anime and manga diary with new episode alerts",
+      "description": "Track episodes and chapters, follow the release schedule, get alerts on Telegram and suggestions based on your ratings. Free, with import from Shikimori, MyAnimeList and AniList."
+    },
+    "nav": {
+      "label": "Sections",
+      "features": "Features",
+      "catalog": "Catalog",
+      "telegram": "Telegram",
+      "plans": "Plans"
+    },
+    "hero": {
+      "title": "The anime diary that tells you when a new episode is out",
+      "lead": "Track episodes in one click, follow releases on Telegram and get suggestions that fit your taste, from an algorithm or from a mascot with a personality.",
+      "login": "Sign in with Telegram",
+      "catalog": "Open the catalog",
+      "facts": [
+        "Free forever",
+        "Sign in within a second, no password",
+        "Import from Shikimori, MAL, AniList"
+      ],
+      "hint": "Scroll and the sakura will bloom"
+    },
+    "demo": {
+      "label": "This is what the diary looks like",
+      "title": "Dandadan",
+      "status": "Watching",
+      "less": "One episode less",
+      "more": "One episode more",
+      "count": "{{ep}} / {{total}}",
+      "done": "Fully watched",
+      "percent": "{{value}}% watched",
+      "next": "Today at 18:30: episode {{ep}}",
+      "nextHint": "We'll message you on Telegram when it's out",
+      "finished": "Season finished, season 2 arrives in July",
+      "finishedHint": "We'll add the sequel to “Sequels”",
+      "year": "This year",
+      "episodes": "episodes",
+      "avg": "Average rating",
+      "of10": "out of 10",
+      "genre": "Favorite genre",
+      "genreValue": "Action",
+      "genreCount": "31 titles"
+    },
+    "catalog": {
+      "title": "Catalog",
+      "lead": "A synopsis, the facts, the franchise in order and what people watch along with it: every title has its own page.",
+      "search": "Search the catalog",
+      "placeholder": "A name, such as “bebop”",
+      "clear": "Clear",
+      "empty": "Nothing found for “{{q}}”. Try another spelling.",
+      "loading": "Loading the catalog…",
+      "searching": "Searching the catalog…",
+      "all": "All seasons and genres",
+      "busy": "Too many searches in a row. Wait a minute.",
+      "error": "Couldn't load the catalog. Please try later."
+    },
+    "features": {
+      "title": "Everything about your anime in one place",
+      "label": "Features",
+      "sample": "Names, titles and ratings are examples.",
+      "schedule": {
+        "tab": "Schedule",
+        "title": "A week of releases for your titles",
+        "text": "Only what you watch: air times in your time zone, an estimate for the episodes after that, and an alert when a new one is out.",
+        "points": [
+          "Times in your own time zone",
+          "Quiet hours for notifications",
+          "New seasons of sequels in a separate block"
+        ],
+        "cta": "Build your schedule",
+        "week": "Release week",
+        "empty": "Nothing comes out on this day.",
+        "forecast": "estimate",
+        "days": [
+          "Mon",
+          "Tue",
+          "Wed",
+          "Thu",
+          "Fri",
+          "Sat",
+          "Sun"
+        ],
+        "items": {
+          "0": [
+            {
+              "name": "Dandadan",
+              "ep": "Episode 7",
+              "time": "18:30"
+            }
+          ],
+          "2": [
+            {
+              "name": "Frieren",
+              "ep": "Episode 15",
+              "time": "17:00"
+            },
+            {
+              "name": "Jujutsu Kaisen",
+              "ep": "Episode 9",
+              "time": "21:00",
+              "forecast": true
+            }
+          ],
+          "4": [
+            {
+              "name": "Dandadan",
+              "ep": "Episode 8",
+              "time": "18:30",
+              "forecast": true
+            }
+          ],
+          "5": [
+            {
+              "name": "The Apothecary Diaries",
+              "ep": "Episode 20",
+              "time": "19:45"
+            },
+            {
+              "name": "Spy × Family",
+              "ep": "Episode 6",
+              "time": "22:10",
+              "forecast": true
+            }
+          ]
+        },
+        "count_one": "{{count}} episode",
+        "count_other": "{{count}} episodes"
+      },
+      "recs": {
+        "tab": "Suggestions",
+        "title": "Suggestions based on your ratings",
+        "text": "The algorithm looks at your ratings, genres and themes, and at what people watch along with your favorites, then tells you why it picked a title. Set the tone and the toggles to match your mood.",
+        "points": [
+          "“Why it fits” is built from facts, not made up",
+          "Sequels to what you've already watched",
+          "“Not interested” hides the whole franchise"
+        ],
+        "cta": "Get suggestions",
+        "tone": "Tone",
+        "light": "Lighter",
+        "any": "As usual",
+        "dark": "Darker",
+        "why": "Why: {{reason}}",
+        "items": [
+          {
+            "name": "Code Geass",
+            "reason": "similar to “Death Note”, which you gave a 10",
+            "tone": "dark",
+            "match": 94
+          },
+          {
+            "name": "The Girl Who Leapt Through Time",
+            "reason": "genres you watch a lot: drama and sci-fi",
+            "tone": "light",
+            "match": 88
+          },
+          {
+            "name": "Monster",
+            "reason": "themes you love: psychological, thriller",
+            "tone": "dark",
+            "match": 91
+          },
+          {
+            "name": "Spy × Family",
+            "reason": "often watched along with “Cowboy Bebop”",
+            "tone": "light",
+            "match": 85
+          },
+          {
+            "name": "Psycho-Pass",
+            "reason": "similar to “Steins;Gate”",
+            "tone": "dark",
+            "match": 87
+          }
+        ]
+      },
+      "mascot": {
+        "tab": "Mascot",
+        "title": "A mascot who knows your diary",
+        "text": "Ask what to watch tonight. Our mascots Aya, Rei, Yuki and Kai will answer, each in their own way, and the titles they name open as cards right away.",
+        "points": [
+          "Answers from your ratings, not in general",
+          "Only titles from the catalog",
+          "Part of the Pro plan"
+        ],
+        "cta": "About Pro",
+        "persona": "Mascot",
+        "question": "Something like Steins;Gate, but darker",
+        "personas": {
+          "aya": {
+            "answer": "So Steins;Gate gets a ten from you, and Monster isn't on your list at all. I'll pretend I didn't see that. A doctor saves a little boy and spends years regretting it. Start tonight, just don't blame me in the morning."
+          },
+          "rei": {
+            "answer": "Monster. It's slow, but every turn is earned. If you'd like something faster, take Psycho-Pass, though it does come with half a philosophy lecture."
+          },
+          "yuki": {
+            "answer": "Try Monster. It came out some twenty years ago, and I still haven't got used to people calling it a classic. The logic is as cold as in Steins;Gate, they just managed without a time machine."
+          },
+          "kai": {
+            "answer": "Steins;Gate is done? Then grab Psycho-Pass! I tore through it in two nights and showed up at work looking like a zombie. If you've got the patience, Monster comes next. You in?"
+          }
+        }
+      },
+      "frame": {
+        "tab": "Name that anime",
+        "title": "Name an anime from one frame",
+        "text": "Take a screenshot from your feed or a GIF and get the title, the episode and the minute. Add what you find to your diary right away.",
+        "points": [
+          "The episode and the exact moment",
+          "We don't search for or show hentai"
+        ],
+        "cta": "Search by frame",
+        "drop": "Drop a frame here or click to see an example",
+        "pick": "Example frame",
+        "hit": "Steins;Gate",
+        "at": "Episode 12 · 14:37",
+        "match": "{{value}} match",
+        "again": "Again"
+      },
+      "friends": {
+        "tab": "Friends",
+        "title": "Friends and their ratings",
+        "text": "See who's watching what and how they rated it, exactly as much as each friend allows. You can send a title to a friend straight from its card.",
+        "points": [
+          "Everyone decides what to share",
+          "No public profile"
+        ],
+        "cta": "Invite friends",
+        "items": [
+          {
+            "name": "Mika",
+            "what": "Frieren, completed",
+            "score": "10"
+          },
+          {
+            "name": "Danny",
+            "what": "Jujutsu Kaisen, on episode 9",
+            "score": "—"
+          },
+          {
+            "name": "Sonya",
+            "what": "Cowboy Bebop, completed",
+            "score": "9"
+          }
+        ]
+      }
+    },
+    "telegram": {
+      "title": "At home in Telegram",
+      "lead": "The bots tell you about new episodes, and you can keep your diary right in the chat: mark an episode, rate a title, open a franchise. The site and the bot share one account.",
+      "phone": "Example bot messages",
+      "bot": "bot",
+      "typing": "The bot is typing",
+      "messages": [
+        {
+          "title": "Dandadan, episode 7 is out",
+          "text": "Aired at 18:42",
+          "buttons": [
+            "+1 episode",
+            "Open"
+          ]
+        },
+        {
+          "title": "Tomorrow at 17:00",
+          "text": "Frieren, episode 15. Remind you 10 minutes before?",
+          "buttons": [
+            "Yes",
+            "No thanks"
+          ]
+        }
+      ]
+    },
+    "import": {
+      "title": "Bring your list over in a minute",
+      "items": [
+        {
+          "name": "Shikimori",
+          "how": "by username: statuses, episodes and ratings"
+        },
+        {
+          "name": "MyAnimeList",
+          "how": "by username or an export file"
+        },
+        {
+          "name": "AniList",
+          "how": "by username"
+        },
+        {
+          "name": "File",
+          "how": "MAL XML and other exports"
+        }
+      ]
+    },
+    "plans": {
+      "title": "Plans",
+      "start": "Start for free",
+      "try": "Try {{name}}",
+      "badge": "for enthusiasts"
+    },
+    "faq": {
+      "title": "Questions",
+      "items": [
+        {
+          "q": "Is it free?",
+          "a": "Yes: the diary, the schedule, suggestions, frame search and friends are free. Pro adds the mascot and custom alert times, and lifts the limits."
+        },
+        {
+          "q": "Why Telegram?",
+          "a": "It lets you sign in without a password and brings you episode alerts. The site and the bot share one account: what you mark in the chat shows up on the site."
+        },
+        {
+          "q": "Where does the title data come from?",
+          "a": "From open catalogs (Shikimori and other sources). Each title's page has a synopsis and our own tags."
+        },
+        {
+          "q": "Is there 18+ content?",
+          "a": "There's no hentai in the catalog: it isn't shown, found or added. Violence and blood in regular titles aren't hidden."
+        }
+      ]
+    },
+    "final": {
+      "title": "Start your diary in a second",
+      "lead": "Sign in with Telegram, no password or email."
+    }
+  },
+  "docs": {
+    "label": "About the site",
+    "brand": "Neksa · an anime and manga diary",
+    "sources": {
+      "title": "Data sources",
+      "caption": "where it all comes from",
+      "lead": "The catalog, the schedule and the chapter lists are put together by other projects. These are the ones the site uses now. Thank you to everyone behind them.",
+      "loading": "Loading the list of sources…",
+      "error": "Couldn't load the list of sources.",
+      "use": {
+        "shikimori": "The anime and manga catalog: names, descriptions, genres, covers, scores, relations and Japanese air times.",
+        "anilibria": "When the Russian dub of an episode comes out.",
+        "annict": "Japanese and English names.",
+        "anilist": "Anime catalog. Your list, if you import it from there.",
+        "mal": "Anime catalog. Your list, if you import it from there.",
+        "kitsu": "English names and descriptions. Your list, if you import it from there.",
+        "yummyanime": "Your list, if you import it from there.",
+        "mangaupdates": "Officially released English manga chapters, and how far the anime got in the manga.",
+        "tracemoe": "Finding an anime from a frame in “Name that anime”.",
+        "wikipedia": "Facts for posts in our Telegram channel, retold in our own words."
+      },
+      "rightsTitle": "Rights",
+      "rights": "Names, covers and descriptions belong to their rights holders. We use data from these projects but don't represent them.",
+      "supportHint": "Found a mistake, or are you a rights holder? Write to us and we'll sort it out."
+    }
+  },
+  "visits": {
+    "error": "Couldn't save. Please try again.",
+    "notice": {
+      "label": "Visit counting",
+      "text": "We count visits ourselves to learn what works and what doesn't. That takes one cookie. We don't share this data with anyone.",
+      "more": "Learn more",
+      "accept": "Got it",
+      "refuse": "Don't count me"
+    },
+    "row": {
+      "hint": "What the site knows about visits and how to turn it off.",
+      "open": "Open"
+    },
+    "privacy": {
+      "title": "Privacy",
+      "caption": "what we keep and why",
+      "switch": "Count my visits",
+      "switchHint": "Turn this off and what's been collected is deleted, and nothing new is recorded in this browser.",
+      "support": "Contact us",
+      "supportHint": "About your data, bugs or anything else. We'll reply on Telegram.",
+      "supportOpen": "Write to us",
+      "blocks": [
+        {
+          "title": "Visits",
+          "items": [
+            "Which pages you opened, how long you stayed and what you did: searched, added an anime, asked a mascot.",
+            "Which site or post you came from, your country, device type, browser and operating system.",
+            "We recognize a guest by a random number. When a guest signs in, the number is erased and earlier visits aren't linked to the account.",
+            "If you're signed in, visits are recorded to your account. Only site administrators can see them.",
+            "Details are kept for {{count}} days. After that only daily totals remain, with no people in them."
+          ]
+        },
+        {
+          "title": "What we don't collect",
+          "items": [
+            "Your IP address or the full browser string.",
+            "The text of your searches or your conversations with a mascot.",
+            "Third-party counters and ad networks."
+          ]
+        },
+        {
+          "title": "Cookies",
+          "items": [
+            "Sign-in: without it the site wouldn't recognize you after a refresh.",
+            "A guest number for counting visits.",
+            "A note that you opted out, if you turned counting off."
+          ]
+        },
+        {
+          "title": "Account",
+          "items": [
+            "Your Telegram name and ID, diary, ratings, notes, friends and settings. The site needs them to work.",
+            "A question to a mascot, along with an excerpt from your diary, goes to the service that runs the language model.",
+            "A frame you use to find an anime goes to the frame search service.",
+            "The site team sees support messages in a private Telegram group along with your name, plan, sign-up date and diary size. Their text isn't stored on the site."
+          ]
+        }
+      ]
+    }
+  },
+  "telegram": {
+    "reopen": {
+      "title": "Couldn't sign you in",
+      "hint": "Close the app and open it in Telegram again. Your diary is safe.",
+      "close": "Close"
+    },
+    "shortcut": {
+      "title": "Home screen shortcut",
+      "hint": "Open your diary with one tap, without looking for the bot in Telegram.",
+      "add": "Add",
+      "offer": "Put your diary on the home screen?"
+    }
+  },
+  "media": {
+    "label": "Section",
+    "anime": "Anime",
+    "manga": "Manga"
+  },
+  "import": {
+    "title": "Import a list",
+    "hint": "Anime and manga from Shikimori, MyAnimeList and other services.",
+    "openRow": "Open",
+    "source": "From",
+    "nick": "Your username on {{name}}",
+    "start": "Import",
+    "how": {
+      "shikimori": "Your profile and list must be public. We'll bring over statuses, episodes, ratings and notes.",
+      "shikimori_manga": "Your profile and list must be public. We'll bring over manga and light novels: statuses, chapters, volumes, ratings and notes.",
+      "kitsu": "Your username is in the profile address: kitsu.app/users/username. The profile and list must be public. Titles without a MyAnimeList link won't be imported.",
+      "yummyanime": "The username or profile number from yummyani.me/users/number. Lists must be public. We'll bring over statuses and ratings, but not episodes.",
+      "other": "Your profile and list must be public."
+    },
+    "file": {
+      "title": "Or from a file",
+      "pick": "Choose a file",
+      "types": ".xml or .xml.gz, up to 20 MB",
+      "how": "Use an export from MyAnimeList (myanimelist.net/panel.php?go=export) or Shikimori (profile settings, export list, XML format). We'll work out whether it's anime or manga. The file isn't stored."
+    },
+    "rules": "Entries already in your diary won't be overwritten. 18+ titles are skipped.",
+    "rules_manga": "Entries already in your diary won't be overwritten. 18+, yaoi and yuri are skipped.",
+    "pro": "List import comes with Pro.",
+    "plans": "See plans",
+    "running": "Importing anime",
+    "running_manga": "Importing manga",
+    "done": "Anime imported",
+    "done_manga": "Manga imported",
+    "failed": "The import didn't work",
+    "progress": "Import progress",
+    "of": "{{done}} of {{total}} done.",
+    "loading": "Loading the list…",
+    "background": "You can close this: the import will carry on.",
+    "count": {
+      "added": "added",
+      "skipped": "already there",
+      "skipped_adult": "18+",
+      "skipped_adult_manga": "hidden",
+      "not_found": "not found"
+    },
+    "overLimit_one": "{{count}} entry didn't fit: you've reached your plan's limit.",
+    "overLimit_other": "{{count}} entries didn't fit: you've reached your plan's limit.",
+    "open": "Open diary",
+    "again": "Import more",
+    "retry": "Try again",
+    "from": {
+      "shikimori": "Shikimori · {{name}}",
+      "kitsu": "Kitsu · {{name}}",
+      "yummyanime": "YummyAnime · {{name}}",
+      "mal": "MyAnimeList · {{name}}",
+      "anilist": "AniList · {{name}}",
+      "file": "File {{name}}"
+    },
+    "error": {
+      "profile_not_found": "There's no “{{nick}}” profile there. Check the username.",
+      "profile_private": "The profile or list is private. Make it public in the privacy settings and try again.",
+      "empty_list": "The list is empty or private. Check your privacy settings.",
+      "empty_file": "There are no entries in the file.",
+      "file_not_mal_xml": "Couldn't read the file: it needs to be a MyAnimeList XML export.",
+      "file_not_anime": "This is a manga list, and manga is turned off right now.",
+      "file_too_big": "The file is too big: the limit is 20 MB and 35,000 entries.",
+      "bad_nick": "That doesn't look like a username. Enter it without links or extra characters.",
+      "unavailable": "The service isn't responding right now. Please try later.",
+      "other": "Something went wrong. Please try again."
+    }
+  },
+  "tagNames": {
+    "isekai": "Isekai",
+    "game_world": "Game world",
+    "urban_fantasy": "Urban fantasy",
+    "dark_fantasy": "Dark fantasy",
+    "scifi": "Sci-fi",
+    "mecha": "Mecha",
+    "post_apocalypse": "Post-apocalyptic",
+    "historical": "Historical",
+    "time_loop": "Time loop",
+    "horror": "Horror",
+    "mystery": "Mystery",
+    "survival": "Survival",
+    "politics_intrigue": "Politics and intrigue",
+    "military": "Military",
+    "crime": "Crime",
+    "weak_to_strong": "Weak to strong",
+    "overpowered_hero": "Overpowered hero",
+    "antihero_lead": "Antihero or villain lead",
+    "ensemble_cast": "Ensemble cast",
+    "found_family": "Found family",
+    "adult_cast": "Adult cast",
+    "harem": "Harem",
+    "reverse_harem": "Reverse harem",
+    "romance_main": "Romance at the center",
+    "slow_burn": "Slow-burn romance",
+    "school": "School",
+    "slice_of_life": "Slice of life",
+    "cozy_healing": "Cozy and healing",
+    "sports": "Sports",
+    "music_arts": "Music and arts",
+    "tournament_battles": "Tournaments and duels",
+    "art_modern_glossy": "Art: modern and glossy",
+    "art_classic": "Art: classic",
+    "art_retro": "Art: retro",
+    "art_stylized": "Art: stylized",
+    "fanservice": "Fan service",
+    "violence": "Violence and blood",
+    "comedy": "Comedy",
+    "romance": "Romance",
+    "tension": "Tension",
+    "pace": "Pace",
+    "darkness": "Darkness",
+    "complexity": "Plot complexity"
+  }
+}

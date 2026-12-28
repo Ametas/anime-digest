@@ -219,6 +219,11 @@ async fn the_mascot_who_advised_the_anime_calls_and_warns_about_changes(pool: Pg
         (&json!(other.key()), &json!(true))
     );
     assert_eq!(invite["line"], other.character().reading.differs);
+    // тот же маскот зовёт на языке профиля
+    s.sql("update hub.users set language = 'en'").await;
+    let english = s.invite(s.second).await;
+    assert_eq!(english["line"], other.character().english.reading.differs);
+    s.sql("update hub.users set language = 'ru'").await;
 
     // известен только том: зовёт читать с начала
     s.sql("update catalog.anime_coverage set ends = 'Vol 9 (S2)'")

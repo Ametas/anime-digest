@@ -2,7 +2,7 @@
 //! характера маскота (`anime_mascots::character::Reading`): модель не нужна, и о сюжете маскот ничего не придумает.
 
 use anime_core::text::plural;
-use anime_mascots::Mascot;
+use anime_mascots::{Mascot, character::Reading};
 use chrono::{Duration, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
@@ -15,7 +15,10 @@ use super::{
 use crate::{
     error::ApiError,
     services::{
-        catalog::adaptation::{self, AnimeCoverage, AnimeSource},
+        catalog::{
+            adaptation::{self, AnimeCoverage, AnimeSource},
+            language::{self, RUSSIAN},
+        },
         mascot_picks,
         providers::ProvidersConfig,
     },
@@ -74,16 +77,29 @@ fn host(advised: Option<Mascot>) -> Mascot {
     advised.unwrap_or_else(|| Mascot::today(Utc::now()))
 }
 
-fn say(line: &str, c: &AnimeCoverage) -> String {
+/// Реплики маскота на языке человека.
+fn words(m: Mascot, lang: &str) -> &'static Reading {
+    let c = m.character();
+    if lang == RUSSIAN {
+        &c.reading
+    } else {
+        &c.english.reading
+    }
+}
+
+fn say(line: &str, c: &AnimeCoverage, lang: &str) -> String {
     let number = |n: Option<f64>| n.map_or(0, |n| n.floor() as i32);
     let left = c.total.unwrap_or(0) - number(c.to);
     line.replace("{to}", &number(c.to).to_string())
         .replace("{next}", &number(c.next).to_string())
         .replace("{volume}", &c.volume.unwrap_or(0).to_string())
-        .replace("{left}", &chapters(left))
+        .replace("{left}", &chapters(left, lang))
 }
 
-fn chapters(n: i32) -> String {
+fn chapters(n: i32, lang: &str) -> String {
+    if lang != RUSSIAN {
+        return format!("{n} chapter{}", if n == 1 { "" } else { "s" });
+    }
     format!("{n} {}", plural(n.into(), "глава", "главы", "глав"))
 }
 
@@ -121,7 +137,8 @@ pub async fn offer(
         return Ok(None);
     }
     let mascot = host(entry.advised_by);
-    let words = &mascot.character().reading;
+    let lang = language::of_user(db, user_id).await?;
+    let words = words(mascot, &lang);
     let many = c.total.unwrap_or(0) - c.to.map_or(0, |n| n.floor() as i32) >= MANY_LEFT;
     let line = match c.next {
         None => words.volume,
@@ -132,7 +149,7 @@ pub async fn offer(
     };
     Ok(Some(MangaInvite {
         mascot,
-        line: say(line, c),
+        line: say(line, c, &lang),
         manga_id,
         next: c.next,
         from_start: c.differs || c.next.is_none(),
@@ -186,14 +203,15 @@ pub async fn answer(
         note: None,
     };
     let made = entries::create_with(db, user_id, request, None, known).await?;
-    let words = &mascot.character().reading;
+    let lang = language::of_user(db, user_id).await?;
+    let words = words(mascot, &lang);
     let line = match (known > 0, c.in_season.is_some()) {
         (true, true) => words.seasons[1],
         (true, false) => words.accepted,
         (false, _) => words.started,
     };
     Ok(InviteAnswered {
-        line: Some(say(line, c)),
+        line: Some(say(line, c, &lang)),
         mascot: Some(mascot),
         entry: Some(made.entry),
     })

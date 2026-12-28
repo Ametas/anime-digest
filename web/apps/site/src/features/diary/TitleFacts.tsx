@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Bars, Stat } from '@anime-hub/ui';
 import type { components } from '@anime-hub/api/site';
 import type { CSSProperties } from 'react';
+import { useTagLabel } from '../language';
 import styles from './TitleSheet.module.css';
 
 type Card = components['schemas']['TitleCard'];
@@ -29,17 +30,19 @@ export function FactTiles({ card }: { card: Card }) {
 
 /** Наши теги тайтла бейджами; у неразмеченного тайтла — ничего. */
 export function TagBadges({ card }: { card: Card }) {
+  const name = useTagLabel();
   if (card.tags.length === 0) return null;
-  return <div className={styles.badges}>{card.tags.map((g) => <Badge key={g.key}>{g.ru}</Badge>)}</div>;
+  return <div className={styles.badges}>{card.tags.map((g) => <Badge key={g.key}>{name(g)}</Badge>)}</div>;
 }
 
 /** Уровни 0–3 нашей разметки с подписью, что это наша разметка, а не данные источника; у неразмеченного тайтла — ничего. */
 export function LevelBars({ card }: { card: Card }) {
   const { t } = useTranslation('site');
+  const name = useTagLabel();
   if (card.levels.length === 0) return null;
   return (
     <>
-      <Bars aria-label={t('diary.facts.levels')} max={3} items={card.levels.map((l) => ({ key: l.key, label: l.ru, value: l.level ?? 0, valueLabel: t('diary.facts.level', { level: l.level ?? 0 }) }))} />
+      <Bars aria-label={t('diary.facts.levels')} max={3} items={card.levels.map((l) => ({ key: l.key, label: name(l), value: l.level ?? 0, valueLabel: t('diary.facts.level', { level: l.level ?? 0 }) }))} />
       <p className={styles.pc}>{t('diary.facts.ours')}</p>
     </>
   );

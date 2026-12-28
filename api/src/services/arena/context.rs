@@ -6,7 +6,10 @@ use sqlx::{FromRow, PgPool};
 
 use crate::{
     error::ApiError,
-    services::recommend::taste::{self, TasteProfile},
+    services::{
+        catalog::language::RUSSIAN,
+        recommend::taste::{self, TasteProfile},
+    },
 };
 use anime_mascots::{Mascot, chat};
 
@@ -70,10 +73,18 @@ fn taste_text(profile: &TasteProfile) -> String {
 }
 
 /// Блоки системной части: образ, общие правила, профиль владельца и напоминание о роли. Точка кэша стоит на последнем блоке.
-pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<String>, ApiError> {
+/// `lang` — на каком языке названия и ответ: у арены русский, у чата язык сайта.
+pub async fn build(
+    db: &PgPool,
+    owner_id: i64,
+    persona: Mascot,
+    lang: &str,
+) -> Result<Vec<String>, ApiError> {
     let profile = taste::load(db, owner_id).await?;
     let seen: Vec<Seen> = sqlx::query_as(concat!(
-        "select coalesce(t.name_ru, t.name_orig) as name, extract(year from t.aired_on)::int as year, e.status, e.rating
+        "select ",
+        title_name!("t", "$3"),
+        " as name, extract(year from t.aired_on)::int as year, e.status, e.rating
          from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and e.status <> 'planned' and ",
         visible!("t"),
@@ -82,6 +93,7 @@ pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<St
     ))
     .bind(owner_id)
     .bind(SEEN_LIMIT)
+    .bind(lang)
     .fetch_all(db)
     .await?;
     let total: i64 = sqlx::query_scalar(concat!(
@@ -93,13 +105,16 @@ pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<St
     .fetch_one(db)
     .await?;
     let planned: Vec<String> = sqlx::query_scalar(concat!(
-        "select coalesce(t.name_ru, t.name_orig) from diary.entries e join catalog.titles t on t.id = e.title_id
+        "select ",
+        title_name!("t", "$3"),
+        " from diary.entries e join catalog.titles t on t.id = e.title_id
          where e.user_id = $1 and e.status = 'planned' and ",
         visible!("t"),
         " order by e.title_id limit $2"
     ))
     .bind(owner_id)
     .bind(PLANNED_LIMIT)
+    .bind(lang)
     .fetch_all(db)
     .await?;
     let mut profile_text = String::from("Профиль зрителя (из его дневника).\n");
@@ -122,10 +137,10 @@ pub async fn build(db: &PgPool, owner_id: i64, persona: Mascot) -> Result<Vec<St
         }
     }
     profile_text.push_str("\nДневник может быть неполным: в нём то, что удалось вспомнить. Если сомневаешься, знакомо ли зрителю какое-то аниме, лучше спроси.");
-    Ok(vec![
-        chat::block(persona),
-        chat::rules(),
-        profile_text,
-        chat::cue(persona),
-    ])
+    let cue = if lang == RUSSIAN {
+        chat::cue(persona)
+    } else {
+        format!("{}\n\n{}", chat::cue(persona), chat::in_english(persona))
+    };
+    Ok(vec![chat::block(persona), chat::rules(), profile_text, cue])
 }

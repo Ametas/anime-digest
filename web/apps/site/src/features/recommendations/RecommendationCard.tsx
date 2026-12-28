@@ -1,6 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, useRise } from '@anime-hub/ui';
 import { useState } from 'react';
+import { useTagLabel } from '../language';
 import { mediaOf, wordsFor } from '../media';
 import { TitleCover, useOpenTitle } from '../diary';
 import { CardActions } from './CardActions';
@@ -21,6 +22,7 @@ export function RecommendationCard({ rec, best }: { rec: Recommendation; best: b
   const [hidden, setHidden] = useState(false);
   const { openTitle } = useOpenTitle();
   const why = useWhy().full(rec);
+  const name = useTagLabel();
   const { title } = rec;
   const kind = title.kind ? t(`diary.kind.${title.kind}`, { defaultValue: title.kind.toUpperCase() }) : null;
   const meta = [kind, title.year, title.name_orig !== title.name ? title.name_orig : null].filter(Boolean).join(' · ');
@@ -53,7 +55,7 @@ export function RecommendationCard({ rec, best }: { rec: Recommendation; best: b
         </p>
         {why && <p className={styles.why}><span className={styles.sr}>{t('recommendations.whyLabel')} </span>{why}</p>}
         {rec.synopsis && <p className={styles.synopsis}>{rec.synopsis}</p>}
-        {flags.length > 0 && <div className={styles.tags} aria-label={t('recommendations.tags.of')}>{flags.map((tag) => <Badge key={tag.key}>{tag.ru}</Badge>)}</div>}
+        {flags.length > 0 && <div className={styles.tags} aria-label={t('recommendations.tags.of')}>{flags.map((tag) => <Badge key={tag.key}>{name(tag)}</Badge>)}</div>}
         {rec.approximate && <p className={styles.meta}>{t('recommendations.approximate')}</p>}
         <div className={styles.foot}>
           <CardActions rec={rec} dismissing={dismiss.isPending} onDismiss={() => dismiss.mutate(title.id, { onSuccess: () => setHidden(true) })} />

@@ -1,5 +1,5 @@
 //! Кай, энтузиаст.
-use super::{Character, Lines, Reading};
+use super::{Character, English, Lines, Reading};
 use crate::Mascot::{Aya, Rei, Yuki};
 
 pub(super) const KAI: Character = Character {
@@ -85,5 +85,22 @@ pub(super) const KAI: Character = Character {
         differs: "Слушай, аниме тут свернуло в свою сторону! Давай с первой главы, найдёшь все отличия и сразу мне расскажешь!",
         accepted: "Вот это я понимаю! {next}-я глава, вперёд!",
         started: "О, с первой страницы, уважаю! Догоняй, я уже занял место!",
+    },
+    english: English {
+        refusal: "Hold on, there's not a word about anime in there! Try again, I'm all warmed up and ready to recommend!",
+        reading: Reading {
+            ask: [
+                "Wait, don't close it! The anime stopped at chapter {to}, but the story didn't! Open chapter {next} and we'll talk tomorrow!",
+                "That finale, high five! So what now, sit around waiting for a new season with {left} still to go? Come on, let's read, I'm already on a roll!",
+            ],
+            volume: "The anime made it to volume {volume}, and the story isn't even thinking of stopping! Grab the next one, let's go!",
+            seasons: [
+                "Wait! The manhwa has whole seasons ahead! Hit the button, it opens right where you need it!",
+                "Now that's what I'm talking about! Let's go, there are seasons enough for everyone!",
+            ],
+            differs: "Listen, the anime took its own turn here! Start from chapter one, spot every difference and tell me right away!",
+            accepted: "Now that's what I'm talking about! Chapter {next}, let's go!",
+            started: "Ooh, from page one, respect! Catch up, I've saved you a seat!",
+        },
     },
 };

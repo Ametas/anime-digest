@@ -10,10 +10,11 @@ describe('i18n', () => {
     expect([1, 2, 5, 21, 11].map((count) => i.t('episodes', { count }))).toEqual(['1 серия', '2 серии', '5 серий', '21 серия', '11 серий']);
   });
 
-  it('язык: настройка пользователя, затем браузер, затем русский', () => {
+  it('язык берём из настройки пользователя, незнакомый заменяем русским', () => {
     expect(pickLanguage('ru-RU')).toBe('ru');
-    expect(pickLanguage(undefined, ['de', 'ru'])).toBe('ru');
-    expect(pickLanguage('xx', ['yy'])).toBe('ru');
+    expect(pickLanguage('en')).toBe('en');
+    expect(pickLanguage('xx')).toBe('ru');
+    expect(pickLanguage(undefined)).toBe('ru');
   });
 
   it('числа и даты форматируются по языку через Intl', async () => {
