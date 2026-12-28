@@ -1,4 +1,4 @@
-//! HTML полки каталога для поисковиков (`shelf`): заголовок, вступление и список со ссылками. Части те же, что у страницы тайтла (`page`).
+//! HTML полки каталога для поисковиков (`shelf`): заголовок и список со ссылками. Части те же, что у страницы тайтла (`page`).
 
 use std::fmt::Write;
 
@@ -81,7 +81,7 @@ fn body(address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
         b,
         "<h1>{}</h1><p>{}</p>",
         esc(&shelf.title),
-        esc(&shelf.intro)
+        esc(shelf.caption.as_deref().unwrap_or_default())
     );
     let (side, main): (Vec<_>, Vec<_>) = shelf.items.iter().partition(|i| i.side);
     if !side.is_empty() {
@@ -89,7 +89,7 @@ fn body(address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
     }
     titles(&mut b, media, shelf.kind, &main);
     if !side.is_empty() {
-        b.push_str("<h2>Дополнительно</h2>");
+        b.push_str("<h2>Спецвыпуски и побочные истории</h2>");
         titles(&mut b, media, shelf.kind, &side);
     }
     if shelf.kind.is_none() && media.is_anime() {
@@ -115,9 +115,9 @@ fn body(address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
     b
 }
 
-/// `<head>` страницы каталога: описание — начало вступления, картинка — общая.
-pub(super) fn head(title: &str, intro: &str, path: &str, origin: &str) -> String {
-    let description = excerpt::cut(intro, META_CHARS);
+/// `<head>` страницы каталога; картинка — общая.
+pub(super) fn head(title: &str, about: &str, path: &str, origin: &str) -> String {
+    let description = excerpt::cut(about, META_CHARS);
     let mut head = social(title, &description, &format!("{origin}{path}"), "website");
     if !origin.is_empty() {
         let _ = write!(
@@ -135,7 +135,12 @@ pub fn render(address: &Address, shelf: &CatalogShelf, known: &Shelves, origin: 
         media: address.media,
         shelf: shelf.kind.zip(shelf.slug.clone()),
     };
-    let head = head(&shelf.title, &shelf.intro, &address.path(), origin);
+    let head = head(
+        &shelf.page_title,
+        &shelf.description,
+        &address.path(),
+        origin,
+    );
     let mut crumbs = vec![(
         root_name(address.media).to_owned(),
         format!("/{}", address.media.as_str()),

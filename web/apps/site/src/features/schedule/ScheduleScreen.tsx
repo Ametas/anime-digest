@@ -3,8 +3,8 @@ import { Button, DayTabs, DayTabsSkeleton, EmptyState, Segmented, SkeletonGroup,
 import { useState } from 'react';
 import { useStored } from '../../useStored';
 import { useGestureHint } from '../gestures';
-import { useSchedule, useToday } from './hooks';
-import { addDays, type IsoDay, isOut, type ScheduleItem, SCOPES, weekDays, weekStart } from './model';
+import { useToday, useWeek } from './hooks';
+import { addDays, type IsoDay, isOut, OPEN_ZONE, type ScheduleItem, SCOPES, todayIn, weekDays, weekStart } from './model';
 import { Slot } from './Slot';
 import styles from './ScheduleScreen.module.css';
 
@@ -23,18 +23,26 @@ export function ScheduleScreen() {
   return <Week today={now.today} timeZone={now.timeZone} />;
 }
 
-function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
+/** То же расписание без входа: весь каталог по московскому времени, карточки ведут на страницы тайтлов. */
+export function OpenScheduleScreen() {
+  return <Week open today={todayIn(OPEN_ZONE)} timeZone={OPEN_ZONE} />;
+}
+
+function Week({ today, timeZone, open = false }: { today: IsoDay; timeZone: string; open?: boolean }) {
   const { t } = useTranslation('site');
   const { weekday, time } = useFormat();
   const [from, setFrom] = useState(weekStart(today));
   const [chosen, setChosen] = useState<IsoDay | null>(null);
   const days = weekDays(from);
   const [scope, setScope] = useStored('schedule-scope', SCOPES);
-  const schedule = useSchedule(from, addDays(from, 6), scope);
+  const schedule = useWeek(from, scope, open);
+  const all = open || scope === 'catalog';
+  const closed = (step: 1 | -1) => (step < 0 ? schedule.first != null && from <= schedule.first : schedule.last != null && from >= schedule.last);
   const day = chosen && days.includes(chosen) ? chosen : days.includes(today) ? today : from;
   const move = (weeks: number) => { setFrom(addDays(from, weeks * 7)); setChosen(null); };
   // листнули за воскресенье или понедельник: соседняя неделя с ближайшего дня
   const turn = (step: 1 | -1) => {
+    if (closed(step)) return;
     const next = addDays(from, step * 7);
     setFrom(next);
     setChosen(step > 0 ? next : addDays(next, 6));
@@ -49,9 +57,9 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
   return (
     <div>
       <div className={styles.nav}>
-        <Segmented size="sm" className={styles.scope} aria-label={t('schedule.scope.label')} value={scope} onValueChange={setScope} options={SCOPES.map((s) => ({ value: s, label: t(`schedule.scope.${s}`) }))} />
-        <Button size="sm" aria-label={t('schedule.prevWeek')} onClick={() => move(-1)}>←</Button>
-        <Button size="sm" aria-label={t('schedule.nextWeek')} onClick={() => move(1)}>→</Button>
+        {!open && <Segmented size="sm" className={styles.scope} aria-label={t('schedule.scope.label')} value={scope} onValueChange={setScope} options={SCOPES.map((s) => ({ value: s, label: t(`schedule.scope.${s}`) }))} />}
+        <Button size="sm" aria-label={t('schedule.prevWeek')} disabled={closed(-1)} onClick={() => move(-1)}>←</Button>
+        <Button size="sm" aria-label={t('schedule.nextWeek')} disabled={closed(1)} onClick={() => move(1)}>→</Button>
         <Button size="sm" variant="ghost" disabled={from === weekStart(today) && day === today} onClick={() => { setFrom(weekStart(today)); setChosen(today); }}>{t('schedule.today')}</Button>
       </div>
       {schedule.data?.approximate && <p role="note" className={styles.note}>{t('schedule.approximate')}</p>}
@@ -72,12 +80,12 @@ function Week({ today, timeZone }: { today: IsoDay; timeZone: string }) {
         }))}
       >
         {schedule.isPending ? <SkeletonList rows={4} thumb="cover" trailing aria-label={t('schedule.loading')} /> : items.length === 0 ? (
-          <EmptyState title={t('schedule.empty.title')}>{t(scope === 'catalog' && day > today ? 'schedule.empty.ahead' : 'schedule.empty.hint')}</EmptyState>
+          <EmptyState title={t('schedule.empty.title')}>{t(all && day > today ? 'schedule.empty.ahead' : 'schedule.empty.hint')}</EmptyState>
         ) : (
           <ul className={styles.list}>
             {items.flatMap((item, i) => [
               ...(i === firstUpcoming ? [nowLine] : []),
-              <Slot key={`${item.kind}:${item.title.id}:${item.episode}`} item={item} timeZone={timeZone} out={isOut(item, day, today, nowStamp)} />,
+              <Slot key={`${item.kind}:${item.title.id}:${item.episode}`} open={open} item={item} timeZone={timeZone} out={isOut(item, day, today, nowStamp)} />,
             ])}
             {day === today && firstUpcoming === -1 && nowLine}
           </ul>

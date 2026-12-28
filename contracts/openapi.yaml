@@ -7992,14 +7992,28 @@ paths:
     get:
       tags:
       - public
-      summary: 'Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.'
+      summary: Неделя расписания по всему каталогу без входа, с понедельника, время московское.
       operationId: get_public_schedule
+      parameters:
+      - name: from
+        in: query
+        description: Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд.
+        required: false
+        schema:
+          type: string
+          format: date
       responses:
         '200':
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/PublicWeek'
+        '400':
+          description: Неделя за пределами открытых
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '429':
           content:
             application/problem+json:
@@ -9864,12 +9878,18 @@ components:
       required:
       - name
       - title
-      - intro
+      - approximate
       - total
       - items
       properties:
-        intro:
-          type: string
+        approximate:
+          type: boolean
+          description: 'Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать.'
+        caption:
+          type:
+          - string
+          - 'null'
+          description: 'Короткая подпись рядом: «87 премьер», «топ-100 из 2808».'
         items:
           type: array
           items:
@@ -14828,18 +14848,21 @@ components:
           description: Главная страница источника; пусто — адреса не знаем.
     PublicWeek:
       type: object
-      description: Расписание недели с заголовком и вступлением страницы.
+      description: Неделя календаря, с понедельника.
       required:
-      - title
-      - intro
       - schedule
+      - first
+      - last
       properties:
-        intro:
+        first:
           type: string
+          format: date
+          description: Понедельники самой ранней и самой поздней открытой недели.
+        last:
+          type: string
+          format: date
         schedule:
           $ref: '#/components/schemas/Schedule'
-        title:
-          type: string
     PurgeBody:
       type: object
       required:

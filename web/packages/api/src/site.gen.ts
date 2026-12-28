@@ -2196,7 +2196,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское. */
+        /** Неделя расписания по всему каталогу без входа, с понедельника, время московское. */
         get: operations["get_public_schedule"];
         put?: never;
         post?: never;
@@ -2939,7 +2939,10 @@ export interface components {
         };
         /** @description Полка каталога; у страницы раздела нет ни `kind`, ни `slug`. */
         CatalogShelf: {
-            intro: string;
+            /** @description Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать. */
+            approximate: boolean;
+            /** @description Короткая подпись рядом: «87 премьер», «топ-100 из 2808». */
+            caption?: string | null;
             items: components["schemas"]["ShelfTitle"][];
             kind?: components["schemas"]["ShelfKind"] | null;
             /** @description «Фэнтези», «Зима 2027», «Каталог». */
@@ -4420,11 +4423,16 @@ export interface components {
             /** @description Главная страница источника; пусто — адреса не знаем. */
             url?: string | null;
         };
-        /** @description Расписание недели с заголовком и вступлением страницы. */
+        /** @description Неделя календаря, с понедельника. */
         PublicWeek: {
-            intro: string;
+            /**
+             * Format: date
+             * @description Понедельники самой ранней и самой поздней открытой недели.
+             */
+            first: string;
+            /** Format: date */
+            last: string;
             schedule: components["schemas"]["Schedule"];
-            title: string;
         };
         PutDiarySettings: {
             /** @description Отсутствует — не меняется. */
@@ -10825,7 +10833,10 @@ export interface operations {
     };
     get_public_schedule: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд. */
+                from?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10838,6 +10849,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicWeek"];
+                };
+            };
+            /** @description Неделя за пределами открытых */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
             429: {

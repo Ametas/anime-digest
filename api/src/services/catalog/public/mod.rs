@@ -25,6 +25,7 @@ pub mod week;
 
 use std::{future::Future, sync::Arc, time::Duration};
 
+use chrono::NaiveDate;
 use moka::future::Cache;
 
 use super::{card, similar};
@@ -219,22 +220,35 @@ pub async fn shelf_json(state: &AppState, address: &str) -> Result<Arc<str>, Api
         .await
 }
 
-async fn public_week(state: &AppState) -> Result<week::PublicWeek, ApiError> {
-    week::week(&state.db, state.providers.config(), chrono::Utc::now()).await
+async fn public_week(
+    state: &AppState,
+    from: Option<NaiveDate>,
+) -> Result<week::PublicWeek, ApiError> {
+    let now = chrono::Utc::now();
+    let from = week::asked(from, now)?;
+    week::week(&state.db, state.providers.config(), from, now).await
 }
 
-/// Открытое расписание недели (JSON `PublicWeek`).
-pub async fn week_json(state: &AppState) -> Result<Arc<str>, ApiError> {
+/// Неделя открытого расписания (JSON `PublicWeek`); `from` — любой её день, без него текущая.
+pub async fn week_json(state: &AppState, from: Option<NaiveDate>) -> Result<Arc<str>, ApiError> {
+    let monday = week::asked(from, chrono::Utc::now())?;
     state
         .public_cache
-        .get_or("week".into(), async { json(&public_week(state).await?) })
+        .get_or(format!("week:{monday}"), async {
+            json(&public_week(state, Some(monday)).await?)
+        })
         .await
 }
 
 /// HTML полки или расписания для оболочки сайта; нет такой — `None`.
 pub async fn shelf_html(state: &AppState, address: &str) -> Result<Option<Arc<str>>, ApiError> {
     if address == week::ADDRESS {
-        let page = async { Ok(week::render(&public_week(state).await?, origin(state))) };
+        let page = async {
+            Ok(week::render(
+                &public_week(state, None).await?,
+                origin(state),
+            ))
+        };
         return Ok(Some(
             state.public_cache.get_or("page:week".into(), page).await?,
         ));

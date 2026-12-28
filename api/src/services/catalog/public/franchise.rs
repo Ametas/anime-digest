@@ -145,29 +145,27 @@ pub async fn shelf(
     Ok(Some(CatalogShelf {
         kind: Some(ShelfKind::Franchise),
         slug: Some(slug),
-        title: format!("{name}: порядок просмотра"),
-        intro: intro(&name, &items, &minutes, approximate),
+        title: name.clone(),
+        caption: Some(caption(&items, &minutes)),
+        approximate,
+        page_title: format!("{name}: порядок просмотра"),
+        description: description(&name, &items),
         name,
         total: items.len() as i64,
         items,
     }))
 }
 
-fn intro(name: &str, items: &[ShelfTitle], minutes: &[i64], approximate: bool) -> String {
-    let main: Vec<(&ShelfTitle, i64)> = items
-        .iter()
-        .zip(minutes.iter().copied())
-        .filter(|(i, _)| !i.side)
-        .collect();
-    let (count, side) = (main.len() as i64, (items.len() - main.len()) as i64);
-    let episodes: i64 = main
-        .iter()
+/// «Порядок просмотра: 6 частей, 87 серий, 34 часа» — по основной истории.
+fn caption(items: &[ShelfTitle], minutes: &[i64]) -> String {
+    let main = || items.iter().zip(minutes).filter(|(i, _)| !i.side);
+    let count = main().count() as i64;
+    let episodes: i64 = main()
         .map(|(i, _)| i64::from(i.title.episodes_total.unwrap_or(0)))
         .sum();
-    let hours = (main.iter().map(|(_, m)| m).sum::<i64>() + 30) / 60;
+    let hours = (main().map(|(_, m)| m).sum::<i64>() + 30) / 60;
     let mut text = format!(
-        "Во франшизе «{name}» {} аниме, ниже они в порядке выхода. Основная история — {count} {}",
-        items.len(),
+        "порядок просмотра: {count} {}",
         plural(count, "часть", "части", "частей")
     );
     if episodes > count {
@@ -178,35 +176,21 @@ fn intro(name: &str, items: &[ShelfTitle], minutes: &[i64], approximate: bool) -
     }
     if hours > 0 {
         text.push_str(&format!(
-            ", примерно {hours} {} просмотра",
+            ", {hours} {}",
             plural(hours, "час", "часа", "часов")
         ));
     }
-    text.push('.');
-    if let [(first, _), .., (last, _)] = main[..] {
-        let year = |t: &ShelfTitle| t.title.year.map(|y| format!(" ({y})")).unwrap_or_default();
-        text.push_str(&format!(
-            " Начинайте с «{}»{}, {} — «{}»{}.",
-            first.title.name,
-            year(first),
-            match last.title.release_status.as_str() {
-                "anons" => "впереди",
-                "ongoing" => "сейчас выходит",
-                _ => "последний сезон или фильм",
-            },
-            last.title.name,
-            year(last)
-        ));
-    }
-    // финал сериала бывает спецвыпуском («Атака титанов»), а признак источника этого не различает: советовать пропустить нельзя
-    if side > 0 {
-        text.push_str(&format!(
-            " Ещё {side} {} — спецвыпуски, пересказы и побочные истории. Иногда так выходит и продолжение, поэтому загляните в описание, прежде чем пропускать.",
-            plural(side, "выпуск", "выпуска", "выпусков")
-        ));
-    }
-    if approximate {
-        text.push_str(" Деление на основное и дополнительное приблизительное: источник ещё не сообщил связи всех частей.");
-    }
     text
+}
+
+fn description(name: &str, items: &[ShelfTitle]) -> String {
+    let year = |t: &ShelfTitle| t.title.year.map(|y| format!(" ({y})")).unwrap_or_default();
+    let first = items.iter().find(|i| !i.side);
+    let start = first
+        .map(|f| format!(" Начинать стоит с «{}»{}.", f.title.name, year(f)))
+        .unwrap_or_default();
+    format!(
+        "В каком порядке смотреть «{name}»: все {} аниме франшизы по дате выхода, основная история отдельно от спецвыпусков.{start}",
+        items.len()
+    )
 }

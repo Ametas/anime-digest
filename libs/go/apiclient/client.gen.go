@@ -2048,9 +2048,13 @@ type Capabilities struct {
 
 // CatalogShelf Полка каталога; у страницы раздела нет ни `kind`, ни `slug`.
 type CatalogShelf struct {
-	Intro string       `json:"intro"`
-	Items []ShelfTitle `json:"items"`
-	Kind  *ShelfKind   `json:"kind"`
+	// Approximate Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать.
+	Approximate bool `json:"approximate"`
+
+	// Caption Короткая подпись рядом: «87 премьер», «топ-100 из 2808».
+	Caption *string      `json:"caption"`
+	Items   []ShelfTitle `json:"items"`
+	Kind    *ShelfKind   `json:"kind"`
 
 	// Name «Фэнтези», «Зима 2027», «Каталог».
 	Name string  `json:"name"`
@@ -4604,11 +4608,12 @@ type PublicSource struct {
 	Url *string `json:"url"`
 }
 
-// PublicWeek Расписание недели с заголовком и вступлением страницы.
+// PublicWeek Неделя календаря, с понедельника.
 type PublicWeek struct {
-	Intro    string   `json:"intro"`
-	Schedule Schedule `json:"schedule"`
-	Title    string   `json:"title"`
+	// First Понедельники самой ранней и самой поздней открытой недели.
+	First    openapi_types.Date `json:"first"`
+	Last     openapi_types.Date `json:"last"`
+	Schedule Schedule           `json:"schedule"`
 }
 
 // PurgeBody defines model for PurgeBody.
@@ -7368,6 +7373,12 @@ type GetPublicShelfPageParams struct {
 // GetPublicTitlePageParamsMedia defines parameters for GetPublicTitlePage.
 type GetPublicTitlePageParamsMedia string
 
+// GetPublicScheduleParams defines parameters for GetPublicSchedule.
+type GetPublicScheduleParams struct {
+	// From Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+}
+
 // GetPublicShelfParams defines parameters for GetPublicShelf.
 type GetPublicShelfParams struct {
 	// Address Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.
@@ -9863,10 +9874,10 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicSchedule Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+	// GetPublicSchedule Неделя расписания по всему каталогу без входа, с понедельника, время московское.
 	//
 	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
-	GetPublicSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetPublicSchedule(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicShelf Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
 	//
@@ -15300,11 +15311,11 @@ func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditor
 	return c.Client.Do(req)
 }
 
-// GetPublicSchedule Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+// GetPublicSchedule Неделя расписания по всему каталогу без входа, с понедельника, время московское.
 //
 // Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
-func (c *Client) GetPublicSchedule(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicScheduleRequest(c.Server)
+func (c *Client) GetPublicSchedule(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicScheduleRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -26635,7 +26646,7 @@ func NewGetPublicPlansRequest(server string) (*http.Request, error) {
 }
 
 // NewGetPublicScheduleRequest constructs an http.Request for the GetPublicSchedule method
-func NewGetPublicScheduleRequest(server string) (*http.Request, error) {
+func NewGetPublicScheduleRequest(server string, params *GetPublicScheduleParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -26651,6 +26662,33 @@ func NewGetPublicScheduleRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -29937,12 +29975,12 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error)
 
-	// GetPublicScheduleWithResponse Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+	// GetPublicScheduleWithResponse Неделя расписания по всему каталогу без входа, с понедельника, время московское.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
-	GetPublicScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error)
+	GetPublicScheduleWithResponse(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error)
 
 	// GetPublicShelfWithResponse Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
 	//
@@ -42976,6 +43014,8 @@ type GetPublicScheduleResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *PublicWeek
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *Problem
 }
@@ -42983,6 +43023,11 @@ type GetPublicScheduleResponse struct {
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r GetPublicScheduleResponse) GetJSON200() *PublicWeek {
 	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetPublicScheduleResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
 }
 
 // GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
@@ -48511,13 +48556,13 @@ func (c *ClientWithResponses) GetPublicPlansWithResponse(ctx context.Context, re
 	return ParseGetPublicPlansResponse(rsp)
 }
 
-// GetPublicScheduleWithResponse Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+// GetPublicScheduleWithResponse Неделя расписания по всему каталогу без входа, с понедельника, время московское.
 //
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
-func (c *ClientWithResponses) GetPublicScheduleWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error) {
-	rsp, err := c.GetPublicSchedule(ctx, reqEditors...)
+func (c *ClientWithResponses) GetPublicScheduleWithResponse(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error) {
+	rsp, err := c.GetPublicSchedule(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -58168,6 +58213,13 @@ func ParseGetPublicScheduleResponse(rsp *http.Response) (*GetPublicScheduleRespo
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

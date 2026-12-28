@@ -100,15 +100,9 @@ async fn guests_browse_seasons_and_genres(db: PgPool) {
     assert_eq!(genre["title"], "slice_of_life: лучшее аниме");
 
     let season = json(&app, "/v1/public/shelf?address=anime/season/fall-2025").await;
-    assert_eq!(
-        season["title"],
-        "Аниме осени 2025: список сериалов и фильмов"
-    );
-    let intro = season["intro"].as_str().unwrap();
-    assert!(
-        intro.starts_with("Осень 2025: 11 премьер, из них 10 сериалов и 1 фильм."),
-        "{intro}"
-    );
+    assert_eq!(season["title"], "Аниме осени 2025");
+    assert_eq!(season["caption"], "11 премьер");
+    assert_eq!(genre["caption"], "топ-11 из 12");
     assert!(!ids(&season).contains(&t[4]));
 
     let root = json(&app, "/v1/public/shelf?address=anime").await;
@@ -226,15 +220,15 @@ async fn the_manga_section_disappears_with_the_switch(db: PgPool) {
     assert!(!xml.contains("/manga"));
 }
 
-/// Открытое расписание: вчера и шесть дней вперёд по московскому времени, эфир и озвучка, без хентая и того, что дальше недели.
+/// Открытое расписание: неделя с понедельника по московскому времени, эфир и озвучка, без хентая; соседние недели — по дате, дальние закрыты.
 #[sqlx::test]
 async fn the_open_schedule_shows_the_week_of_the_whole_catalogue(db: PgPool) {
     let (app, t) = stand(db).await;
     let event = "insert into catalog.schedule_events(title_id,provider,kind,episode,at,precision)
-         values($1,'shikimori',$2,$3,(date_trunc('day', now() at time zone 'Europe/Moscow') + $4 * interval '1 hour') at time zone 'Europe/Moscow',$5)";
+         values($1,'shikimori',$2,$3,(date_trunc('week', now() at time zone 'Europe/Moscow') + $4 * interval '1 hour') at time zone 'Europe/Moscow',$5)";
     for (title, kind, episode, hours, precision) in [
         (t[0], "air_jp", 5, 24 + 18, "exact"),
-        (t[0], "dub_ru", 4, -5, "exact"),
+        (t[0], "dub_ru", 4, 5, "exact"),
         (t[1], "air_jp", 1, 48, "day"),
         (t[2], "air_jp", 1, 24 * 8, "exact"),
         (t[13], "air_jp", 1, 24, "exact"),
@@ -255,17 +249,24 @@ async fn the_open_schedule_shows_the_week_of_the_whole_catalogue(db: PgPool) {
         .iter()
         .map(|d| d["items"].as_array().unwrap().len())
         .collect();
-    assert_eq!(count, [1, 0, 1, 1, 0, 0, 0, 0]);
-    assert_eq!(days[2]["items"][0]["title"]["id"], t[0]);
+    assert_eq!(count, [1, 1, 1, 0, 0, 0, 0]);
+    assert_eq!(days[1]["items"][0]["title"]["id"], t[0]);
     assert!(
-        days[2]["items"][0]["status"].is_null(),
+        days[1]["items"][0]["status"].is_null(),
         "ничьего дневника здесь нет"
     );
-    let intro = week["intro"].as_str().unwrap();
+    let next = async |days: i64| {
+        let day = chrono::Utc::now() + chrono::Duration::hours(3) + chrono::Duration::days(days);
+        let path = format!("/v1/public/schedule?from={}", day.date_naive());
+        get(&app, &path, IP).await
+    };
+    let (status, _, body) = next(7).await;
+    assert_eq!(status, StatusCode::OK);
     assert!(
-        intro.contains(": 2 серии в эфире Японии и 1 серия с русской озвучкой."),
-        "{intro}"
+        body.contains(&format!("\"id\":{}", t[2])),
+        "следующая неделя: {body}"
     );
+    assert_eq!(next(365).await.0, StatusCode::BAD_REQUEST);
     assert_eq!(week["schedule"]["approximate"], true, "календарь не собран");
 
     let (_, _, html) = get(&app, "/v1/public/pages/shelf?address=anime/schedule", IP).await;
@@ -333,7 +334,7 @@ async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
     .await;
     assert_eq!(
         (&page["slug"], &page["title"]),
-        (&real.as_str().into(), &"Титаны: порядок просмотра".into())
+        (&real.as_str().into(), &"Титаны".into())
     );
     assert_eq!(ids(&page), [t[0], t[2], t[1]], "по выходу, без клипа");
     let sides: Vec<bool> = page["items"]
@@ -344,11 +345,10 @@ async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
         .collect();
     assert_eq!(sides, [false, true, false]);
     assert_eq!(
-        page["intro"],
-        "Во франшизе «Титаны» 3 аниме, ниже они в порядке выхода. Основная история — 2 части, 24 серии, примерно 10 часов просмотра. \
-Начинайте с «Титаны» (2013), сейчас выходит — «Титаны 2» (2017). Ещё 1 выпуск — спецвыпуски, пересказы и побочные истории. \
-Иногда так выходит и продолжение, поэтому загляните в описание, прежде чем пропускать."
+        page["caption"],
+        "порядок просмотра: 2 части, 24 серии, 10 часов"
     );
+    assert_eq!(page["approximate"], false);
     for lost in [format!("{small}"), "999999".into(), "words".into()] {
         let path = format!("/v1/public/shelf?address=anime/franchise/{lost}");
         assert_eq!(
@@ -365,7 +365,7 @@ async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
     )
     .await;
     let (main, side) = html
-        .split_once("<h2>Дополнительно</h2>")
+        .split_once("<h2>Спецвыпуски и побочные истории</h2>")
         .expect("два списка");
     assert!(
         html.contains(&format!(

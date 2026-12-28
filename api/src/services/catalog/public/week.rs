@@ -24,29 +24,50 @@ use crate::{
 /// Адрес страницы без первой черты, как у полок.
 pub const ADDRESS: &str = "anime/schedule";
 const TITLE: &str = "Расписание аниме на неделю: когда выйдут новые серии";
+/// Сколько недель назад и вперёд открыто гостю: дальше вперёд источник почти ничего не знает, а перебор дат не должен занимать кеш.
+const WEEKS_BACK: i64 = 8;
+const WEEKS_AHEAD: i64 = 4;
 
-/// Расписание недели с заголовком и вступлением страницы.
+/// Неделя календаря, с понедельника.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct PublicWeek {
-    pub title: String,
-    pub intro: String,
     pub schedule: Schedule,
+    /// Понедельники самой ранней и самой поздней открытой недели.
+    pub first: NaiveDate,
+    pub last: NaiveDate,
+}
+
+fn monday(day: NaiveDate) -> NaiveDate {
+    day - Duration::days(i64::from(day.weekday().num_days_from_monday()))
+}
+
+/// Понедельник недели, которую просят (`None` — текущая); вне открытых недель — ошибка запроса.
+pub fn asked(day: Option<NaiveDate>, now: DateTime<Utc>) -> Result<NaiveDate, ApiError> {
+    let this = monday((now + Duration::hours(3)).date_naive());
+    let asked = day.map_or(this, monday);
+    let weeks = (asked - this).num_weeks();
+    (-WEEKS_BACK..=WEEKS_AHEAD)
+        .contains(&weeks)
+        .then_some(asked)
+        .ok_or_else(|| ApiError::InvalidPayload("the week is out of the open range".into()))
 }
 
 pub async fn week(
     db: &PgPool,
     cfg: &ProvidersConfig,
+    from: NaiveDate,
     now: DateTime<Utc>,
 ) -> Result<PublicWeek, ApiError> {
-    let schedule = schedule::public_week(db, cfg, now).await?;
+    let this = asked(None, now)?;
     Ok(PublicWeek {
-        title: TITLE.into(),
-        intro: intro(&schedule),
-        schedule,
+        schedule: schedule::public_week(db, cfg, from).await?,
+        first: this - Duration::weeks(WEEKS_BACK),
+        last: this + Duration::weeks(WEEKS_AHEAD),
     })
 }
 
-fn intro(s: &Schedule) -> String {
+/// Описание для выдачи поисковика; на странице его нет.
+fn description(s: &Schedule) -> String {
     let items: Vec<&ScheduleItem> = s.days.iter().flat_map(|d| &d.items).collect();
     let mut titles: Vec<(i64, &str, f64)> = items
         .iter()
@@ -104,10 +125,8 @@ fn day_name(day: NaiveDate) -> String {
 
 pub fn render(week: &PublicWeek, origin: &str) -> String {
     let mut body = format!(
-        r#"<article data-prerender><p><a href="/anime">{}</a></p><h1>{}</h1><p>{}</p>"#,
-        root_name(MediaType::Anime),
-        esc(&week.title),
-        esc(&week.intro)
+        r#"<article data-prerender><p><a href="/anime">{}</a></p><h1>Расписание аниме</h1><p>Время московское</p>"#,
+        root_name(MediaType::Anime)
     );
     for day in week.schedule.days.iter().filter(|d| !d.items.is_empty()) {
         let _ = write!(body, "<h2>{}</h2><ul>", day_name(day.date));
@@ -139,7 +158,12 @@ pub fn render(week: &PublicWeek, origin: &str) -> String {
     ];
     format!(
         "{}{PAGE_SPLIT}{body}{PAGE_SPLIT}{}",
-        shelf_page::head(&week.title, &week.intro, &format!("/{ADDRESS}"), origin),
+        shelf_page::head(
+            TITLE,
+            &description(&week.schedule),
+            &format!("/{ADDRESS}"),
+            origin
+        ),
         schema::breadcrumbs(origin, &crumbs)
     )
 }
