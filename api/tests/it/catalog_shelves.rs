@@ -2,7 +2,7 @@
 //! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
 use super::editorial_rubrics::shelf;
 use super::public_pages::get;
-use crate::common::TestApp;
+use crate::common::{TOK_DIARY, TestApp};
 use axum::http::StatusCode;
 use serde_json::Value;
 use sqlx::PgPool;
@@ -480,4 +480,31 @@ async fn guests_pick_titles_by_genres_and_a_release_period(db: PgPool) {
             "{bad}"
         );
     }
+}
+
+/// Каталог вошедшего: тот же список, что у гостя, и статус у тайтлов из дневника; гостю личная ручка закрыта, а в его ответе статусов нет.
+#[sqlx::test]
+async fn the_catalogue_of_a_user_marks_the_titles_of_the_diary(db: PgPool) {
+    let (app, t) = stand(db).await;
+    let user = 7001;
+    let body = serde_json::json!({"title_id": t[3], "status": "watching"});
+    let made = app
+        .post("/v1/me/diary/entries", TOK_DIARY, user, body)
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED);
+    let path = "/v1/catalog/selection?genres=slice-of-life&offset=1";
+    let own = app.get(path, TOK_DIARY, user).await;
+    assert_eq!(own.status, StatusCode::OK);
+    let open = json(&app, "/v1/public/selection?genres=slice-of-life&offset=1").await;
+    assert_eq!(ids(&own.body), ids(&open));
+    for item in own.body["items"].as_array().unwrap() {
+        let mine = item["title"]["id"] == t[3];
+        assert_eq!(item["status"] == "watching", mine, "{item}");
+    }
+    assert!(!open.to_string().contains("\"status\""));
+    assert_eq!(get(&app, path, IP).await.0, StatusCode::UNAUTHORIZED);
+    let bad = app
+        .get("/v1/catalog/selection?genres=nope", TOK_DIARY, user)
+        .await;
+    assert_eq!(bad.status, StatusCode::BAD_REQUEST);
 }

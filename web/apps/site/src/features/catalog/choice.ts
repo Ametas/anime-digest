@@ -1,7 +1,7 @@
 import type { components } from '@anime-hub/api/site';
 import type { Period } from '@anime-hub/ui';
-import type { Media } from '../media';
-import { catalogPath, shelfPath } from './paths';
+import { type Media, MEDIA_PARAM, mediaQuery } from '../media/model';
+import { catalogPath, OWN_CATALOG, shelfPath } from './paths';
 
 type Shelves = components['schemas']['Shelves'];
 
@@ -48,6 +48,11 @@ export function choiceOf(address: string, search: URLSearchParams): Choice {
   return { genres: (search.get('genres') ?? '').split(',').filter(Boolean), period: parsePeriod(search.get('period') ?? '') };
 }
 
+function withQuery(path: string, params: Record<string, string>) {
+  const query = Object.entries(params).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('&');
+  return query ? `${path}?${query}` : path;
+}
+
 /** Адрес выбора. Один жанр или один сезон открываем их страницей, если она есть; остальное — условия в адресе раздела, чтобы ссылкой можно было поделиться. */
 export function choicePath(media: Media, choice: Choice, known: Shelves): string {
   const { genres, period } = choice;
@@ -55,6 +60,8 @@ export function choicePath(media: Media, choice: Choice, known: Shelves): string
   const quarter = period && quarterOf(period);
   const season = quarter == null ? '' : `${SEASONS[quarter]}-${period!.from.slice(0, 4)}`;
   if (genres.length === 0 && known.seasons.some((s) => s.slug === season)) return shelfPath(media, 'season', season);
-  const query = Object.entries(selectionQuery(choice)).filter(([, v]) => v).map(([k, v]) => `${k}=${v}`).join('&');
-  return query ? `${catalogPath(media)}?${query}` : catalogPath(media);
+  return withQuery(catalogPath(media), selectionQuery(choice));
 }
+
+/** Адрес того же выбора в каталоге вошедшего: один экран на оба раздела. */
+export const ownPath = (media: Media, choice: Choice) => withQuery(OWN_CATALOG, { [MEDIA_PARAM]: mediaQuery(media) ?? '', ...selectionQuery(choice) });

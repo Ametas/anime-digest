@@ -289,6 +289,7 @@ pub fn router(state: AppState) -> Router {
         )
         .route("/me/notify/deliveries/{id}/ack", post(notify::ack))
         .route("/catalog/search", get(titles::search))
+        .route("/catalog/selection", get(titles::selection))
         .route("/catalog/sources", get(titles::sources))
         .route("/catalog/source-search", get(titles::source_search))
         .route("/catalog/source-franchise", get(titles::source_franchise))

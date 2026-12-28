@@ -8,9 +8,11 @@ use crate::{
     auth::AuthContext,
     error::{ApiError, Problem},
     http::extract::{ApiPath, ApiQuery},
+    routes::public::SelectionQuery,
     services::catalog::{
         self, SearchPage, TitleCard,
         franchise::{self, FranchisePage},
+        public::{self, shelf::CatalogShelf},
         similar::SimilarTitles,
         source_add::{self, SourceCard},
         source_search::{self, SourceList, SourceSearchPage},
@@ -73,6 +75,32 @@ pub async fn search(
             p.offset,
         )
         .await?,
+    ))
+}
+
+/// Каталог вошедшего: подборка по жанрам и периоду выхода со статусами дневника. Порядок и условия — как у `/v1/public/selection`.
+#[utoipa::path(
+    get,
+    path = "/v1/catalog/selection",
+    operation_id = "get_catalog_selection",
+    tag = "catalog",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(SelectionQuery),
+    responses(
+        (status = 200, body = CatalogShelf),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn selection(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiQuery(q): ApiQuery<SelectionQuery>,
+) -> Result<Json<CatalogShelf>, ApiError> {
+    Ok(Json(
+        public::selection_of(&state, ctx.user_id, q.media, &q.genres, &q.period, q.offset).await?,
     ))
 }
 

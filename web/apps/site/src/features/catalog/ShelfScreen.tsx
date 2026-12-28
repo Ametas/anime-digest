@@ -10,6 +10,7 @@ import { type Choice, choiceOf, isEmpty } from './choice';
 import { Found } from './Found';
 import { PUBLIC_SEARCH_MIN, useMore, useRealAddress, useSelection, useShelf } from './hooks';
 import { catalogPath } from './paths';
+import { uniqueTitles } from './uniqueTitles';
 import styles from './Catalog.module.css';
 
 type Shelf = components['schemas']['CatalogShelf'];
@@ -45,12 +46,12 @@ function Parts({ shelf }: { shelf: Shelf }) {
   return lists.map((x, i) => <Section key={x.label} title={x.label} aside={i === 0 && shelf.approximate ? t('catalog.approximate') : undefined}><Grid kind={shelf.kind} items={x.items} label={x.label} /></Section>);
 }
 
-/** Список полки и кнопка, которая его продолжает. Кеш страниц живёт на сервере по отдельности, поэтому повтор на их стыке убираем. */
+/** Список полки и кнопка, которая его продолжает. */
 function Items({ media, shelf, choice }: { media: Media; shelf: Shelf; choice: Choice }) {
   const { t } = useTranslation('site');
   const more = useMore(media, choice, shelf.items.length);
   if (shelf.kind === 'franchise') return <Parts shelf={shelf} />;
-  const items = [...new Map([...shelf.items, ...(more.data?.pages.flatMap((p) => p.items) ?? [])].map((x) => [x.title.id, x])).values()];
+  const items = uniqueTitles([...shelf.items, ...(more.data?.pages.flatMap((p) => p.items) ?? [])]);
   const left = more.data ? more.hasNextPage : shelf.items.length < shelf.total;
   return (
     <>

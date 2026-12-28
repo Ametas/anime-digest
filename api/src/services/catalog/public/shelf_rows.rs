@@ -5,7 +5,6 @@ use sqlx::PgPool;
 
 use super::{
     super::{brief::TitleBriefRow, personal},
-    VIEWER,
     period::Span,
     shelf::{ShelfTitle, YearSpan},
 };
@@ -151,10 +150,11 @@ pub(super) async fn years(db: &PgPool, media: MediaType) -> Result<Option<YearSp
     Ok(from.zip(to).map(|(from, to)| YearSpan { from, to }))
 }
 
-/// Готовые карточки (краткие данные тайтла с оценкой и постером источника) и сколько тайтлов в списке всего.
+/// Готовые карточки (краткие данные тайтла с оценкой и постером источника, который выбрал `viewer`) и сколько тайтлов в списке всего.
 pub(super) async fn finish(
     db: &PgPool,
     cfg: &ProvidersConfig,
+    viewer: i64,
     rows: Vec<Row>,
 ) -> Result<(Vec<ShelfTitle>, i64), ApiError> {
     let total = rows.first().map_or(0, |r| r.total);
@@ -165,12 +165,13 @@ pub(super) async fn finish(
             aired_on: r.aired_on,
             genres: r.genres,
             side: false,
+            status: None,
         })
         .collect();
     personal::decorate_briefs(
         db,
         cfg,
-        VIEWER,
+        viewer,
         items.iter_mut().map(|i| &mut i.title).collect(),
     )
     .await?;

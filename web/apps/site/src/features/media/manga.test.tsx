@@ -121,11 +121,10 @@ describe('раздел «Манга»', () => {
   it('поиск манги спрашивает только источники, у которых она есть, и добавляет именно мангу', async () => {
     const api = fakeApi();
     await show(api, <SearchScreen />, '/search?media=manga');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Поиск тайтлов' }), 'берсерк{Enter}');
     expect(await screen.findByRole('button', { name: 'Shikimori' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Annict' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'По франшизам' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Поднятие уровня/ })).toBeInTheDocument();
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Поиск тайтлов' }), 'берсерк{Enter}');
     expect(await screen.findByText(/Манхва · 1989 · 201 гл\./)).toBeInTheDocument();
     expect(api.of('GET /v1/catalog/source-search')[0]?.query.get('media')).toBe('manga');
     await userEvent.click(screen.getByRole('button', { name: 'Добавить в дневник: Берсерк' }));

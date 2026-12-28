@@ -65,7 +65,7 @@ async function renderScreen(api: ReturnType<typeof fakeApi>) {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><MemoryRouter><SearchScreen /><Where /></MemoryRouter></UiProvider>
+        <UiProvider><MemoryRouter><SearchScreen>каталог</SearchScreen><Where /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -76,12 +76,21 @@ function Where() {
   return <output aria-label="адрес">{useLocation().search}</output>;
 }
 
+/** Выбрать источник или режим. Пока строка пуста, их не видно, поэтому сначала ставим букву и убираем её: выбор остаётся. */
+async function pick(name: string) {
+  const field = await screen.findByRole('searchbox', { name: 'Поиск тайтлов' });
+  const empty = (field as HTMLInputElement).value === '';
+  if (empty) await userEvent.type(field, 'я');
+  await userEvent.click(await screen.findByRole('button', { name }));
+  if (empty) await userEvent.clear(field);
+}
+
 /** Ввод с Enter: запрос уходит сразу, без паузы набора. */
 const type = async (text: string) => userEvent.type(await screen.findByRole('searchbox', { name: 'Поиск тайтлов' }), `${text}{Enter}`);
 /** Ввод без Enter: запрос уйдёт только после паузы. */
 /** Выбрать источник чипом, а потом ввести запрос: по умолчанию ищется свой каталог. */
 const typeLive = async (text: string) => {
-  await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
+  await pick('Shikimori');
   await type(text);
 };
 const typeSlowly = async (text: string) => userEvent.type(await screen.findByRole('searchbox', { name: 'Поиск тайтлов' }), text);
@@ -92,22 +101,23 @@ afterEach(() => vi.unstubAllGlobals());
 const titleOf = (name: string) => screen.findByText((_, el) => el?.tagName === 'BUTTON' && el.textContent === name);
 
 describe('экран поиска', () => {
-  it('до двух символов запрос не уходит, подсказка на месте', async () => {
+  it('пустая строка показывает каталог; до двух символов запрос не уходит', async () => {
     const api = fakeApi();
     await renderScreen(api);
+    expect(screen.getByText('каталог')).toBeInTheDocument();
     await type('б');
-    expect(screen.getByRole('heading', { name: 'Попробуйте' })).toBeInTheDocument();
+    expect(screen.queryByText('каталог')).toBeNull();
     await new Promise((r) => setTimeout(r, 400));
     expect(api.calls.some((c) => c.path === '/v1/catalog/source-search')).toBe(false);
   });
 
-  it('при очистке сразу возвращает подсказки, не ждёт паузы источника', async () => {
+  it('при очистке сразу возвращает каталог, не ждёт паузы источника', async () => {
     await renderScreen(fakeApi());
-    await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
+    await pick('Shikimori');
     await typeSlowly('бог');
     await titleOf('Бездомный бог');
     await userEvent.clear(screen.getByRole('searchbox'));
-    expect(screen.getByRole('heading', { name: 'Попробуйте' })).toBeInTheDocument();
+    expect(screen.getByText('каталог')).toBeInTheDocument();
     expect(screen.queryByText('Найдено: 3')).toBeNull();
   });
 
@@ -167,7 +177,7 @@ describe('экран поиска', () => {
     await renderScreen(api);
     await typeLive('бог');
     await titleOf('Бездомный бог');
-    await userEvent.click(screen.getByRole('button', { name: 'Annict' }));
+    await pick('Annict');
     await vi.waitFor(() => expect(api.calls.some((c) => c.query.get('source') === 'annict')).toBe(true));
   });
 
@@ -182,7 +192,7 @@ describe('экран поиска', () => {
   it('набор буква за буквой даёт один запрос после паузы, а не по запросу на каждую букву', async () => {
     const api = fakeApi();
     await renderScreen(api);
-    await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
+    await pick('Shikimori');
     await typeSlowly('гильдия');
     await titleOf('Бездомный бог');
     const searches = beyond(api);
@@ -229,8 +239,8 @@ describe('экран поиска', () => {
       ],
     });
     await renderScreen(api);
-    await userEvent.click(await screen.findByRole('button', { name: 'Shikimori' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'По франшизам' }));
+    await pick('Shikimori');
+    await pick('По франшизам');
     await type('монстр');
     const add = await screen.findByRole('button', { name: 'Добавить в дневник всю франшизу: Монстр' });
     expect(api.calls.some((c) => c.path === '/v1/catalog/source-search' && c.query.get('group') === 'true')).toBe(true);
@@ -283,7 +293,7 @@ describe('экран поиска', () => {
       ],
     });
     await renderScreen(api);
-    await userEvent.click(await screen.findByRole('button', { name: 'По франшизам' }));
+    await pick('По франшизам');
     await type('монстр');
     const add = await screen.findByRole('button', { name: 'Добавить в дневник всю франшизу: Монстр' });
     expect(screen.getByText(/3 тайтла в выдаче/)).toBeInTheDocument();

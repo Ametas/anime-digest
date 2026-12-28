@@ -3815,6 +3815,66 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/catalog/selection:
+    get:
+      tags:
+      - catalog
+      summary: 'Каталог вошедшего: подборка по жанрам и периоду выхода со статусами дневника. Порядок и условия — как у `/v1/public/selection`.'
+      operationId: get_catalog_selection
+      parameters:
+      - name: media
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
+      - name: genres
+        in: query
+        description: Слова жанров через запятую (`fantasy,romance`), до шести; тайтл подходит, если есть все.
+        required: false
+        schema:
+          type: string
+      - name: period
+        in: query
+        description: 'Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами.'
+        required: false
+        schema:
+          type: string
+      - name: offset
+        in: query
+        description: С какого места продолжить список.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogShelf'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/catalog/source-franchise:
     get:
       tags:
@@ -16432,6 +16492,11 @@ components:
         side:
           type: boolean
           description: 'Побочная история франшизы: спецвыпуск, пересказ, спин-офф. Вне страницы франшизы всегда `false`.'
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+            description: Статус в дневнике. Есть только в подборке для вошедшего; тайтла в дневнике нет — поля тоже нет.
+          - type: 'null'
         title:
           $ref: '#/components/schemas/TitleBrief'
     Shelves:
