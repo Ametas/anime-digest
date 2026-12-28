@@ -587,6 +587,7 @@ pub fn router(state: AppState) -> Router {
         .route("/public/pages/home", get(public::home))
         .route("/public/pages/{media}/{id}", get(public::page))
         .route("/public/sitemap.xml", get(public::sitemap))
+        .route("/public/indexnow.txt", get(public::index_now_key))
         .route(
             "/public/csp-report",
             post(csp::report).layer(DefaultBodyLimit::max(crate::services::csp::MAX_BODY_BYTES)),

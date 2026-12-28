@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 
-use super::{catalog, import};
+use super::{catalog, import, index_now::IndexNow};
 use crate::services::providers::ProvidersConfig;
 
 #[derive(Debug, Clone)]
@@ -50,6 +50,8 @@ pub struct WorkerConfig {
     pub notify_batch: i64,
     pub notify_sync_period: Duration,
     pub import: import::ImportConfig,
+    /// Уведомления поисковиков; `None` — индексация выключена или адрес сайта неизвестен.
+    pub index_now: Option<IndexNow>,
     pub import_interval: Duration,
 }
 
@@ -84,6 +86,9 @@ impl WorkerConfig {
             )?),
             providers: ProvidersConfig::from_lookup(&|k| std::env::var(k).ok())?,
             rate_prefix: get("RATE_LIMIT_PREFIX").unwrap_or_default(),
+            index_now: crate::config::site_url(get("SITE_PUBLIC_URL"), get("SITE_ADDRESS"))
+                .filter(|_| get("SITE_INDEXING").as_deref() == Some("true"))
+                .map(IndexNow::new),
             catalog: catalog::CatalogConfig {
                 ongoing_max_pages: num("CATALOG_ONGOING_MAX_PAGES", 15)? as u32,
                 popular_max_pages: num("CATALOG_POPULAR_MAX_PAGES", 200)? as u32,

@@ -24,7 +24,8 @@ describe('LoginStage', () => {
       </LoginStage>,
     );
     expect(document.documentElement.hasAttribute('data-enter')).toBe(true);
+    expect(container.querySelector('span[aria-hidden="true"] > svg')).not.toBeNull();
     const hidden = Array.from(container.querySelectorAll('[aria-hidden="true"]')).map((n) => n.textContent);
-    expect(hidden).toContain('N');
+    expect(hidden).toContain('Здесь: дневник');
   });
 });

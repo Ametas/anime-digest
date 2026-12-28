@@ -34,7 +34,7 @@ export function TelegramDemo() {
       </Appear>
       <Appear delay={150} onShown={() => setStarted(true)} className={demo.phone} role="group" aria-label={t('landing.telegram.phone')}>
         <div className={demo.chatHead}>
-          <BrandMark aria-hidden="true">N</BrandMark>
+          <BrandMark aria-hidden="true" />
           <div className={demo.rowText}><b>{t('title')}</b><small>{t('landing.telegram.bot')}</small></div>
         </div>
         <ol className={demo.chat} aria-live="polite">

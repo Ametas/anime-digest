@@ -184,6 +184,26 @@ pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Result<R
     ))
 }
 
+/// Ключ IndexNow (`/indexnow.txt` на сайте): поисковик проверяет, что адреса прислал сам сайт.
+#[utoipa::path(
+    get,
+    path = "/v1/public/indexnow.txt",
+    operation_id = "get_index_now_key",
+    tag = "public",
+    responses(
+        (status = 200, description = "Ключ", content_type = "text/plain"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn index_now_key(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    let key = public::index_now_key(&state.db).await?;
+    Ok(respond(key.into(), "text/plain; charset=utf-8"))
+}
+
 /// Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
 #[utoipa::path(
     get,

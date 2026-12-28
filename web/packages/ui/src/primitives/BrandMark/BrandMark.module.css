@@ -7,12 +7,11 @@
   border-radius: var(--r-round);
   background: var(--paper);
   color: var(--ink);
-  font-family: var(--display);
-  font-size: 1.0625rem;
-  font-weight: 800;
   text-decoration: none;
   transition: transform var(--dur-slow) var(--spring), background-color var(--dur);
 }
+
+.star { width: 62%; height: 62%; fill: var(--ink); }
 
 @media (hover: hover) {
   .mark:hover { background: var(--lav); transform: rotate(-12deg) scale(1.08); }
