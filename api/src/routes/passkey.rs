@@ -33,7 +33,7 @@ use crate::{
 const CHALLENGE_TTL_SECS: i64 = 300;
 /// Предел длины любого поля ответа браузера (base64url): ответы на практике — сотни байт.
 const MAX_FIELD_LEN: usize = 8192;
-const RP_NAME: &str = "Anime Hub";
+const RP_NAME: &str = "Neksa";
 
 /// Сколько passkey у администратора (для состояния доступа и выбора способа входа).
 pub(super) async fn count(state: &AppState, telegram_id: i64) -> Result<i64, ApiError> {

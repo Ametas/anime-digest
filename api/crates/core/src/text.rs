@@ -1,5 +1,7 @@
 //! Мелочи русского текста, общие для ботов канала, публичных страниц и писем модели.
 
+use chrono::{Datelike, NaiveDate};
+
 /// Слово при числе: `plural(2, "глава", "главы", "глав")` → «главы».
 pub fn plural(n: i64, one: &'static str, few: &'static str, many: &'static str) -> &'static str {
     match (n % 100, n % 10) {
@@ -8,6 +10,25 @@ pub fn plural(n: i64, one: &'static str, few: &'static str, many: &'static str) 
         (_, 2..=4) => few,
         _ => many,
     }
+}
+
+/// «25 декабря».
+pub fn day_month(day: NaiveDate) -> String {
+    const MONTHS: [&str; 12] = [
+        "января",
+        "февраля",
+        "марта",
+        "апреля",
+        "мая",
+        "июня",
+        "июля",
+        "августа",
+        "сентября",
+        "октября",
+        "ноября",
+        "декабря",
+    ];
+    format!("{} {}", day.day(), MONTHS[day.month0() as usize])
 }
 
 #[cfg(test)]

@@ -584,6 +584,7 @@ pub fn router(state: AppState) -> Router {
         .route("/public/titles/{id}", get(public::title))
         .route("/public/titles/{id}/similar", get(public::similar))
         .route("/public/franchises/{id}", get(public::franchise))
+        .route("/public/pages/home", get(public::home))
         .route("/public/pages/{media}/{id}", get(public::page))
         .route("/public/sitemap.xml", get(public::sitemap))
         .route(

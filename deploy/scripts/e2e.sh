@@ -209,6 +209,8 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   done
   check_not "страница /admin/ без сессии не содержит админского кода" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/admin/ | grep -qE 'anime-hub-admin-bundle|createAdminClient'"
   expect_status "страницы сайта по-прежнему открыты: /settings → 200 (приложение)" 200 "$(edge_status /settings)"
+  expect_status "незнакомый адрес → 404, а не оболочка с кодом 200" 404 "$(edge_status /no-such-page)"
+  check "главная гостя: готовый текст и данные API без скриптов" sh -c "docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/ | grep -q 'og:site_name' && docker compose exec -T proxy wget -q -O - http://127.0.0.1:80/ | grep -q '<h1>'"
   # wget на коде 404 тела не показывает, поэтому сырой запрос через nc: в ответе не должно быть ни JSON API, ни номера запроса.
   raw=$(dc exec -T proxy sh -c "(printf 'GET /api/v1/admin/me HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'; sleep 1) | nc 127.0.0.1 80")
   if [[ "$(printf '%s' "$raw" | head -n1)" == *404* ]] && ! grep -qE 'request_id|errors/|not_found' <<<"$raw"; then ok "без админской сессии: 404 без тела API (нет типа ошибки и номера запроса)"; else bad "без админской сессии: ответ раскрывает API ($raw)"; fi

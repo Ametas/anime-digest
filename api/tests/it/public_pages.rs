@@ -40,7 +40,7 @@ pub(crate) async fn get(app: &TestApp, path: &str, ip: &str) -> (StatusCode, Str
 
 #[sqlx::test]
 async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) {
-    let app = TestApp::new(pool).await;
+    let app = TestApp::with_vars(pool, &[("SITE_PUBLIC_URL", "https://neksa.example")]).await;
     let main = app
         .seed(&Fixture::new(
             9253,
@@ -63,6 +63,11 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
     sqlx::query("update catalog.titles set description = $2 where id = $1")
         .bind(main)
         .bind("Окабэ <b>учёный</b> и {{ httpInclude \"/v1/me\" }} микроволновка.")
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    sqlx::query("update catalog.titles set description = repeat('Описание. ', 20) where id = $1")
+        .bind(zero)
         .execute(&app.pool)
         .await
         .unwrap();
@@ -108,12 +113,26 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    let (head, body) = html.split_once("<!--body-->").expect("две части");
+    let parts: Vec<&str> = html.split("<!--body-->").collect();
+    let [head, body, schema] = parts[..] else {
+        panic!("три части: {html}")
+    };
     assert!(
         head.contains("<title>Врата Штейна")
-            && head.contains(r#"<link rel="canonical" href="/anime/"#),
+            && head.contains(&format!(
+                r#"<link rel="canonical" href="https://neksa.example/anime/{main}-steins-gate"><meta property="og:url""#
+            )),
         "{head}"
     );
+    assert!(
+        schema.starts_with(r#"<div hidden itemscope itemtype="https://schema.org/TVSeries">"#)
+            && schema.contains(r#"<meta itemprop="name" content="Врата Штейна">"#)
+            && !schema.contains("{{")
+            && !schema.contains("Rating"),
+        "{schema}"
+    );
+    // описание в пару слов: страница открыта людям, а поисковикам ни её, ни строки в карте сайта
+    assert!(head.contains(r#"content="noindex, follow""#), "{head}");
     assert!(body.contains("<h1>Врата Штейна</h1>"), "{body}");
     assert!(
         body.contains("&lt;b&gt;учёный&lt;/b&gt;")
@@ -139,9 +158,23 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
     assert_eq!(status, StatusCode::OK, "{xml}");
     assert!(
         xml.contains(&format!(
-            "<loc>https://anime.example.com/anime/{main}-steins-gate</loc>"
+            "<loc>https://neksa.example/anime/{zero}-steins-gate-0</loc>"
         )),
         "{xml}"
+    );
+    assert!(
+        xml.contains("<loc>https://neksa.example/</loc>")
+            && !xml.contains(&format!("/anime/{main}-")),
+        "{xml}"
+    );
+    let (_, _, home) = get(&app, "/v1/public/pages/home", "198.51.100.1").await;
+    assert!(
+        home.starts_with("<meta property=\"og:site_name\" content=\"Neksa\">")
+            && home.contains(r#"<link rel="canonical" href="https://neksa.example/">"#)
+            && home.contains(&format!(r#"<a href="/anime/{main}-steins-gate">"#))
+            && home.contains("https://schema.org/WebSite")
+            && !home.contains(&format!("/anime/{hidden}")),
+        "{home}"
     );
     assert!(
         !xml.contains(&format!("/anime/{hidden}")),
@@ -280,6 +313,12 @@ async fn manga_has_its_own_public_pages_while_it_is_switched_on(pool: PgPool) {
         .unwrap();
     sqlx::query("update catalog.titles set name_orig = 'Claymore' where id = $1")
         .bind(like)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    // без описания страницы нет в карте сайта
+    sqlx::query("update catalog.titles set description = repeat('Описание. ', 20)")
         .execute(&pool)
         .await
         .unwrap();

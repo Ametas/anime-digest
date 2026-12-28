@@ -9,8 +9,10 @@
 //! * одновременные запросы одного ключа считаются один раз (`try_get_with`), остальные ждут готовый ответ;
 //! * лимит запросов по IP — в маршрутах (`routes::public`).
 
+pub mod facts;
 pub mod page;
 pub mod popular;
+pub mod schema;
 pub mod search;
 pub mod sitemap;
 pub mod sources;
@@ -153,6 +155,22 @@ pub async fn franchise_json(
         .await
 }
 
+/// Основной адрес сайта (`SITE_PUBLIC_URL`); не задан — пустая строка, и страницы обходятся путями.
+fn origin(state: &AppState) -> &str {
+    state.config.web.site_url.as_deref().unwrap_or_default()
+}
+
+/// HTML-фрагмент гостевой главной для оболочки сайта (`page::home`).
+pub async fn home_html(state: &AppState) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or("page:home".into(), async {
+            let popular = popular::list(&state.db, state.providers.config()).await?;
+            Ok(page::home(origin(state), &popular.items))
+        })
+        .await
+}
+
 /// HTML-фрагмент страницы тайтла для оболочки сайта (`page::render`); тайтла в этом разделе нет — `None` (манга по адресу `/anime/…` второй страницей не станет).
 pub async fn page_html(
     state: &AppState,
@@ -174,7 +192,13 @@ pub async fn page_html(
                 };
                 let similar =
                     similar::of_title(&state.db, state.providers.config(), VIEWER, id).await?;
-                Ok(page::render(&card, franchise.as_ref(), &similar))
+                Ok(page::render(
+                    &card,
+                    franchise.as_ref(),
+                    &similar,
+                    origin(state),
+                    chrono::Utc::now(),
+                ))
             },
         )
         .await;
@@ -185,8 +209,12 @@ pub async fn page_html(
     }
 }
 
-/// Карта сайта для заданного адреса сайта (`https://host`).
-pub async fn sitemap_xml(state: &AppState, origin: &str) -> Result<Arc<str>, ApiError> {
+/// Карта сайта. Адреса — основного домена, а пока он не задан (`SITE_PUBLIC_URL`) — того, по которому пришли (`requested`, `https://host`).
+pub async fn sitemap_xml(state: &AppState, requested: &str) -> Result<Arc<str>, ApiError> {
+    let origin = match origin(state) {
+        "" => requested,
+        main => main,
+    };
     state
         .public_cache
         .get_or(format!("sitemap:{origin}:{}", manga_on(state)), async {

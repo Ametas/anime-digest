@@ -8,7 +8,7 @@ const buf = (...bytes: number[]) => new Uint8Array(bytes).buffer;
 const b64 = (...bytes: number[]) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const key = (over: object = {}) => ({ id: 1, name: 'Рабочий ноутбук', created_at: '2026-12-01T10:00:00Z', last_used_at: null, ...over });
 const OPTIONS = {
-  challenge: b64(1, 2), rp: { id: 'site.example', name: 'Anime Hub' }, user: { id: b64(9), name: 'tg1', displayName: 'tg1' },
+  challenge: b64(1, 2), rp: { id: 'site.example', name: 'Neksa' }, user: { id: b64(9), name: 'tg1', displayName: 'tg1' },
   pubKeyCredParams: [{ type: 'public-key', alg: -7 }], excludeCredentials: [],
 };
 
