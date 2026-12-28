@@ -497,6 +497,27 @@ func (e FrameMark) Valid() bool {
 	}
 }
 
+// Defines values for GenreGroup.
+const (
+	GenreGroupAudience GenreGroup = "audience"
+	GenreGroupGenre    GenreGroup = "genre"
+	GenreGroupTheme    GenreGroup = "theme"
+)
+
+// Valid indicates whether the value is a known member of the GenreGroup enum.
+func (e GenreGroup) Valid() bool {
+	switch e {
+	case GenreGroupAudience:
+		return true
+	case GenreGroupGenre:
+		return true
+	case GenreGroupTheme:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InviteAnswer.
 const (
 	InviteAnswerContinue InviteAnswer = "continue"
@@ -793,19 +814,19 @@ func (e SearchStatus) Valid() bool {
 
 // Defines values for ShelfKind.
 const (
-	Franchise ShelfKind = "franchise"
-	Genre     ShelfKind = "genre"
-	Season    ShelfKind = "season"
+	ShelfKindFranchise ShelfKind = "franchise"
+	ShelfKindGenre     ShelfKind = "genre"
+	ShelfKindSeason    ShelfKind = "season"
 )
 
 // Valid indicates whether the value is a known member of the ShelfKind enum.
 func (e ShelfKind) Valid() bool {
 	switch e {
-	case Franchise:
+	case ShelfKindFranchise:
 		return true
-	case Genre:
+	case ShelfKindGenre:
 		return true
-	case Season:
+	case ShelfKindSeason:
 		return true
 	default:
 		return false
@@ -3589,6 +3610,9 @@ type GenreFacet struct {
 	Name  string `json:"name"`
 }
 
+// GenreGroup defines model for GenreGroup.
+type GenreGroup string
+
 // GenreOption defines model for GenreOption.
 type GenreOption struct {
 	Id   int64  `json:"id"`
@@ -5375,8 +5399,9 @@ type ShelfKind string
 
 // ShelfRef Ссылка на полку.
 type ShelfRef struct {
-	Name string `json:"name"`
-	Slug string `json:"slug"`
+	Group *GenreGroup `json:"group"`
+	Name  string      `json:"name"`
+	Slug  string      `json:"slug"`
 
 	// Titles Сколько тайтлов каталога под ней.
 	Titles int64 `json:"titles"`
@@ -5398,9 +5423,6 @@ type ShelfTitle struct {
 
 // Shelves Все полки раздела.
 type Shelves struct {
-	// Franchises Самые популярные франшизы, у которых есть страница; все остальные — по адресу.
-	Franchises []ShelfRef `json:"franchises"`
-
 	// Fresh Сезон, который идёт сейчас, и следующий, если премьеры уже известны.
 	Fresh []ShelfRef `json:"fresh"`
 
@@ -5409,6 +5431,7 @@ type Shelves struct {
 
 	// Seasons Новые первыми; у манги сезонов нет.
 	Seasons []ShelfRef `json:"seasons"`
+	Years   *YearSpan  `json:"years"`
 }
 
 // Silence Почему нет ответа модели.
@@ -6732,6 +6755,12 @@ type WatchLinks struct {
 	Players *[]DiaryPlayer `json:"players,omitempty"`
 }
 
+// YearSpan Крайние годы выхода тайтлов раздела: границы выбора периода.
+type YearSpan struct {
+	From int32 `json:"from"`
+	To   int32 `json:"to"`
+}
+
 // ArtParams defines parameters for Art.
 type ArtParams struct {
 	// Size Разрешение иконки: 128, 256 (по умолчанию), 512 или 1024; отдаётся ближайший сохранённый уровень не меньше запрошенного.
@@ -7377,6 +7406,17 @@ type GetPublicTitlePageParamsMedia string
 type GetPublicScheduleParams struct {
 	// From Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд.
 	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+}
+
+// GetPublicSelectionParams defines parameters for GetPublicSelection.
+type GetPublicSelectionParams struct {
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
+
+	// Genres Слова жанров через запятую (`fantasy,romance`), до шести; тайтл подходит, если есть все.
+	Genres *string `form:"genres,omitempty" json:"genres,omitempty"`
+
+	// Period Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами.
+	Period *string `form:"period,omitempty" json:"period,omitempty"`
 }
 
 // GetPublicShelfParams defines parameters for GetPublicShelf.
@@ -9878,6 +9918,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
 	GetPublicSchedule(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicSelection Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+	//
+	// Corresponds with GET /v1/public/selection (the `GetPublicSelection` operationId).
+	GetPublicSelection(ctx context.Context, params *GetPublicSelectionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicShelf Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
 	//
@@ -15316,6 +15361,21 @@ func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditor
 // Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
 func (c *Client) GetPublicSchedule(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicScheduleRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicSelection Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+//
+// Corresponds with GET /v1/public/selection (the `GetPublicSelection` operationId).
+func (c *Client) GetPublicSelection(ctx context.Context, params *GetPublicSelectionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicSelectionRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -26699,6 +26759,84 @@ func NewGetPublicScheduleRequest(server string, params *GetPublicScheduleParams)
 	return req, nil
 }
 
+// NewGetPublicSelectionRequest constructs an http.Request for the GetPublicSelection method
+func NewGetPublicSelectionRequest(server string, params *GetPublicSelectionParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/selection"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Genres != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "genres", *params.Genres, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Period != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "period", *params.Period, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicShelfRequest constructs an http.Request for the GetPublicShelf method
 func NewGetPublicShelfRequest(server string, params *GetPublicShelfParams) (*http.Request, error) {
 	var err error
@@ -29981,6 +30119,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
 	GetPublicScheduleWithResponse(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*GetPublicScheduleResponse, error)
+
+	// GetPublicSelectionWithResponse Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/selection (the `GetPublicSelection` operationId).
+	GetPublicSelectionWithResponse(ctx context.Context, params *GetPublicSelectionParams, reqEditors ...RequestEditorFn) (*GetPublicSelectionResponse, error)
 
 	// GetPublicShelfWithResponse Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
 	//
@@ -43064,6 +43209,68 @@ func (r GetPublicScheduleResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicSelectionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CatalogShelf
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicSelectionResponse) GetJSON200() *CatalogShelf {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetPublicSelectionResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicSelectionResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicSelectionResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicSelectionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicSelectionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicSelectionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicSelectionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicShelfResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -48567,6 +48774,19 @@ func (c *ClientWithResponses) GetPublicScheduleWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetPublicScheduleResponse(rsp)
+}
+
+// GetPublicSelectionWithResponse Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/selection (the `GetPublicSelection` operationId).
+func (c *ClientWithResponses) GetPublicSelectionWithResponse(ctx context.Context, params *GetPublicSelectionParams, reqEditors ...RequestEditorFn) (*GetPublicSelectionResponse, error) {
+	rsp, err := c.GetPublicSelection(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicSelectionResponse(rsp)
 }
 
 // GetPublicShelfWithResponse Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
@@ -58220,6 +58440,53 @@ func ParseGetPublicScheduleResponse(rsp *http.Response) (*GetPublicScheduleRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicSelectionResponse parses an HTTP response from a GetPublicSelectionWithResponse call
+func ParseGetPublicSelectionResponse(rsp *http.Response) (*GetPublicSelectionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicSelectionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CatalogShelf
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem

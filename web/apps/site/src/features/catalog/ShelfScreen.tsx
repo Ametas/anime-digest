@@ -4,18 +4,14 @@ import { EmptyState, PageHeader, Section, SkeletonCards } from '@anime-hub/ui';
 import { Link } from 'react-router';
 import type { Media } from '../media';
 import { CoverCard, useDocumentTitle } from '../title';
-import { useRealAddress, useShelf, useShelves } from './hooks';
+import { CatalogFilters } from './CatalogFilters';
+import { choiceOf, isEmpty } from './choice';
+import { useRealAddress, useSelection, useShelf, useShelves } from './hooks';
 import { catalogPath } from './paths';
-import { ShelfLinks } from './ShelfLinks';
 import styles from './Catalog.module.css';
 
 type Shelf = components['schemas']['CatalogShelf'];
 type ShelfTitle = components['schemas']['ShelfTitle'];
-
-/** Сколько ссылок видно сразу: сезонов — три года, жанров — самые большие, франшиз — самые известные. */
-const SEASONS = 12;
-const GENRES = 24;
-const FRANCHISES = 12;
 
 /** Строка под карточкой: у сезона — день премьеры, у франшизы — сколько серий. */
 function useNote(kind: Shelf['kind']) {
@@ -63,50 +59,37 @@ function Crumbs({ media, root }: { media: Media; root: boolean }) {
 }
 
 /**
- * Полка открытого каталога: раздел (`/anime`, `/manga`), сезон, жанр или франшиза. Заголовок и подпись пишет API — те же, что в HTML для поисковиков.
- * Пояснений нет: список говорит сам за себя.
+ * Страница открытого каталога: раздел (`/anime`, `/manga`), сезон, жанр, франшиза или подборка по условиям из адреса. Заголовок и подпись пишет API — те
+ * же, что в HTML для поисковиков. Пояснений нет: список говорит сам за себя.
  */
-export function ShelfScreen({ media, address }: { media: Media; address: string }) {
+export function ShelfScreen({ media, address, search }: { media: Media; address: string; search: URLSearchParams }) {
   const { t } = useTranslation('site');
-  const shelf = useShelf(address);
-  const known = useShelves(media);
   const root = address === media;
+  const choice = choiceOf(address, search);
+  const picked = root && !isEmpty(choice);
+  const page = useShelf(address, !picked);
+  const selection = useSelection(media, choice, picked);
+  const shelf = picked ? selection : page;
   useRealAddress(media, address, shelf.data);
   useDocumentTitle(shelf.data?.title, shelf.data?.title ?? '', t('title'));
 
-  if (shelf.isError) {
-    const missing = shelf.error instanceof ApiError && shelf.error.status === 404;
-    return <EmptyState title={t(missing ? 'catalog.notFound.title' : 'catalog.error')}>{missing && t('catalog.notFound.hint')}</EmptyState>;
-  }
-  if (!shelf.data) return <SkeletonCards count={12} aria-label={t('catalog.loading')} />;
-  const { kind, slug, title, caption } = shelf.data;
-  const seasons = known.data && known.data.seasons.length > 0 && (
-    <Section title={t('catalog.seasons')}>
-      <ShelfLinks media={media} kind="season" items={known.data.seasons} limit={SEASONS} current={kind === 'season' ? slug : null} label={t('catalog.seasons')} />
-    </Section>
-  );
-  const genres = known.data && (
-    <Section title={t('catalog.genres')}>
-      <ShelfLinks media={media} kind="genre" items={known.data.genres} limit={GENRES} current={kind === 'genre' ? slug : null} label={t('catalog.genres')} />
-    </Section>
-  );
-  const franchises = known.data && known.data.franchises.length > 0 && (
-    <Section title={t('catalog.franchises')}>
-      <ShelfLinks media={media} kind="franchise" items={known.data.franchises} limit={FRANCHISES} current={kind === 'franchise' ? slug : null} label={t('catalog.franchises')} />
-    </Section>
-  );
+  const missing = shelf.error instanceof ApiError && shelf.error.status < 500;
+  const title = shelf.data?.title ?? t(`catalog.root.${media}`);
+  const body = () => {
+    if (shelf.isError) return <EmptyState title={t(missing ? 'catalog.notFound.title' : 'catalog.error')}>{missing && t('catalog.notFound.hint')}</EmptyState>;
+    if (!shelf.data) return <SkeletonCards count={12} aria-label={t('catalog.loading')} />;
+    if (shelf.data.items.length === 0) return <EmptyState title={t('catalog.empty.title')}>{t('catalog.empty.hint')}</EmptyState>;
+    if (root && !picked) return <Section title={t('catalog.popular')}><Items shelf={shelf.data} /></Section>;
+    return <Items shelf={shelf.data} />;
+  };
   return (
     <div className={styles.page}>
       <div className={styles.head}>
         <Crumbs media={media} root={root} />
-        <PageHeader title={title} caption={caption} />
+        <PageHeader title={title} caption={shelf.data?.caption} />
       </div>
-      {root && seasons}
-      {root && genres}
-      {root && franchises}
-      {root ? <Section title={t('catalog.popular')}><Items shelf={shelf.data} /></Section> : <Items shelf={shelf.data} />}
-      {kind === 'season' && seasons}
-      {kind === 'genre' && genres}
+      {!address.includes('/franchise/') && <CatalogFilters media={media} choice={choice} />}
+      {body()}
     </div>
   );
 }

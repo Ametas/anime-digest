@@ -8,7 +8,7 @@ use super::{
     facts::full_date,
     page::{PAGE_SPLIT, esc, kind_word, link_list, path as title_path, social},
     schema,
-    shelf::{Address, CatalogShelf, ShelfKind, ShelfTitle, Shelves, path},
+    shelf::{Address, CatalogShelf, ShelfKind, ShelfRef, ShelfTitle, Shelves, path},
     week,
 };
 use crate::services::{catalog::excerpt, providers::MediaType};
@@ -99,18 +99,19 @@ fn body(address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
             week::ADDRESS
         );
     }
-    let list = |kind| {
-        let refs = match kind {
-            ShelfKind::Genre => &known.genres,
-            ShelfKind::Season => &known.seasons,
-            ShelfKind::Franchise => &known.franchises,
-        };
-        refs.iter()
-            .map(move |s| (path(media, kind, &s.slug), s.name.clone()))
+    let list = |kind, refs: &[ShelfRef]| {
+        let links: Vec<_> = refs
+            .iter()
+            .map(|s| (path(media, kind, &s.slug), s.name.clone()))
+            .collect();
+        links.into_iter()
     };
-    link_list(&mut b, "Сезоны", list(ShelfKind::Season));
-    link_list(&mut b, "Жанры и темы", list(ShelfKind::Genre));
-    link_list(&mut b, "Порядок просмотра", list(ShelfKind::Franchise));
+    link_list(&mut b, "Сезоны", list(ShelfKind::Season, &known.seasons));
+    link_list(
+        &mut b,
+        "Жанры и темы",
+        list(ShelfKind::Genre, &known.genres),
+    );
     b.push_str("<p>Данные каталога: Shikimori</p></article>");
     b
 }

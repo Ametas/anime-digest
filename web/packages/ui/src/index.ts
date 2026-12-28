@@ -30,6 +30,7 @@ export * from './primitives/Highlight';
 export * from './primitives/PageHeader';
 export * from './primitives/OverlayButton';
 export * from './primitives/Panel';
+export * from './primitives/PeriodPicker';
 export * from './primitives/Placeholder';
 export * from './primitives/Popover';
 export * from './primitives/Progress';

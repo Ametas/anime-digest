@@ -1,8 +1,9 @@
 import { useLocation } from 'react-router';
 import { ShelfScreen } from '../../features/catalog';
 
-/** Раздел каталога, сезон или жанр: адрес страницы без первой и последней черты — он же адрес полки у API. */
+/** Раздел каталога, сезон, жанр или подборка: адрес страницы без первой и последней черты — он же адрес полки у API, условия подборки — после `?`. */
 export function CatalogPage() {
-  const address = useLocation().pathname.replace(/^\/|\/$/g, '');
-  return <main><ShelfScreen key={address} media={address.startsWith('manga') ? 'manga' : 'anime'} address={address} /></main>;
+  const { pathname, search } = useLocation();
+  const address = pathname.replace(/^\/|\/$/g, '');
+  return <main><ShelfScreen key={address + search} media={address.startsWith('manga') ? 'manga' : 'anime'} address={address} search={new URLSearchParams(search)} /></main>;
 }

@@ -45,8 +45,8 @@ export function Popular() {
       )}
       {!searching && shelves.data && (
         <div className={styles.shelves}>
-          <ShelfLinks media="anime" kind="season" items={shelves.data.fresh} limit={2} label={t('catalog.seasons')} />
-          <ShelfLinks media="anime" kind="genre" items={shelves.data.genres.slice(0, GENRES)} limit={GENRES} label={t('catalog.genres')} />
+          <ShelfLinks media="anime" kind="season" items={shelves.data.fresh} label={t('catalog.seasons')} />
+          <ShelfLinks media="anime" kind="genre" items={shelves.data.genres.slice(0, GENRES)} label={t('catalog.genres')} />
           <Button asChild><Link to={catalogPath('anime')}>{t('landing.catalog.all')}</Link></Button>
         </div>
       )}

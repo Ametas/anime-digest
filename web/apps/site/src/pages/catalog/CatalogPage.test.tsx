@@ -1,7 +1,7 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -17,21 +17,28 @@ const item = (id: number, name: string) => ({
 });
 const shelf = (extra: object) => ({ name: 'x', approximate: false, total: 2, items: [item(1, 'Фрирен'), item(2, 'Берсерк')], ...extra });
 const answers: Record<string, unknown> = {
-  '/v1/public/shelves?media=anime': { seasons: years, genres: [ref('fantasy', 'Фэнтези'), ref('drama', 'Драма')], fresh: years.slice(0, 1), franchises: [ref('7-titans', 'Титаны')] },
+  '/v1/public/shelves?media=anime': { seasons: years, genres: [{ ...ref('fantasy', 'Фэнтези'), group: 'genre' }, { ...ref('drama', 'Драма'), group: 'genre' }, { ...ref('isekai', 'Исэкай'), group: 'theme' }], fresh: years.slice(0, 1), years: { from: 1980, to: 2027 } },
   '/v1/public/shelf?address=anime%2Fseason%2Fwinter-2027': shelf({ kind: 'season', slug: 'winter-2027', title: 'Аниме зимы 2027', caption: '87 премьер' }),
   '/v1/public/shelf?address=anime%2Fgenre%2Ffantasy': shelf({ kind: 'genre', slug: 'fantasy', title: 'Фэнтези: лучшее аниме', caption: '2 из 900', total: 900 }),
+  '/v1/public/selection?media=anime&genres=fantasy%2Cisekai&period=': shelf({ title: 'Каталог аниме', caption: '18 тайтлов' }),
+  '/v1/public/selection?media=anime&genres=fantasy&period=2026-07..2027-03': shelf({ title: 'Каталог аниме', caption: '2 тайтла', items: [] }),
   '/v1/public/shelf?address=anime': shelf({ title: 'Каталог аниме' }),
   '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны', caption: 'порядок просмотра: 1 часть', approximate: true, items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
 };
 
 function Where() {
-  return <output data-testid="where">{useLocation().pathname}</output>;
+  const { pathname, search } = useLocation();
+  return <output data-testid="where">{pathname + search}</output>;
 }
+
+const where = () => screen.getByTestId('where').textContent;
 
 async function open(path: string) {
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const url = new URL((input as Request).url);
-    const hit = answers[url.pathname.replace('/api', '') + url.search];
+    const path = url.pathname.replace('/api', '') + url.search;
+    // порядок жанров в запросе роли не играет
+    const hit = answers[path.replace('isekai%2Cfantasy', 'fantasy%2Cisekai')];
     return new Response(JSON.stringify(hit ?? { status: 404, title: 'x', type: 'x', code: 'not_found' }), { status: hit ? 200 : 404, headers: { 'content-type': hit ? 'application/json' : 'application/problem+json' } });
   });
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
@@ -47,35 +54,75 @@ async function open(path: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('открытый каталог', () => {
-  it('сезон: подпись, карточки с датой премьеры и соседние сезоны, без лишних блоков', async () => {
+  it('сезон: подпись, карточки с датой премьеры и он же в выборе периода, без лишних блоков', async () => {
     await open('/anime/season/winter-2027/');
     expect(await screen.findByRole('heading', { level: 1, name: /Аниме зимы 2027/ })).toBeInTheDocument();
     expect(document.title).toBe('Аниме зимы 2027');
     expect(screen.getByText('87 премьер')).toBeInTheDocument();
     expect(screen.getAllByText('Премьера 7 января')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Фрирен' })).toHaveAttribute('href', '/anime/1-t-1');
-    const seasons = await screen.findByRole('navigation', { name: 'Сезоны' });
-    expect(within(seasons).getByRole('link', { name: 'Зима 2027' })).toHaveAttribute('aria-current', 'page');
-    expect(within(seasons).getAllByRole('link')).toHaveLength(12);
-    await userEvent.click(within(seasons).getByRole('button', { name: 'Ещё 2' }));
-    expect(within(seasons).getAllByRole('link')).toHaveLength(14);
-    expect(screen.queryByRole('navigation', { name: 'Жанры и темы' })).toBeNull();
+    expect(await screen.findByRole('button', { name: 'Зима 2027' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).toBeNull();
     expect(await screen.findByRole('link', { name: 'Каталог аниме' })).toHaveAttribute('href', '/anime');
   });
 
-  it('жанр: места по порядку, сколько всего и соседние жанры', async () => {
+  it('жанр: места по порядку, сколько всего и он же в выборе жанров', async () => {
     await open('/anime/genre/fantasy');
     const list = await screen.findByRole('list', { name: 'Фэнтези: лучшее аниме' });
     expect(within(list).getByText('2')).toBeInTheDocument();
     expect(screen.getByText('2 из 900')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Драма' })).toHaveAttribute('href', '/anime/genre/drama');
+    expect(await screen.findByRole('button', { name: 'Фэнтези' })).toBeInTheDocument();
   });
 
-  it('раздел: сезоны и жанры сверху; выключенной манги нет', async () => {
+  it('раздел: выбор сверху, популярное под ним; выключенной манги нет', async () => {
     await open('/anime');
     expect(await screen.findByRole('heading', { name: 'Сейчас популярно' })).toBeInTheDocument();
-    expect(await screen.findByRole('navigation', { name: 'Жанры и темы' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Жанры' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Когда вышло' })).toBeInTheDocument();
+    expect(screen.queryByText('Порядок просмотра')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Сбросить' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Каталог манги' })).toBeNull();
+  });
+
+  it('жанры: поиск, разделы и несколько сразу; один открывает свою страницу', async () => {
+    await open('/anime');
+    await userEvent.click(await screen.findByRole('button', { name: 'Жанры' }));
+    const panel = within(screen.getByRole('dialog', { name: 'Жанры и темы' }));
+    expect(within(panel.getByRole('group', { name: 'Темы' })).getAllByRole('button')).toHaveLength(1);
+    await userEvent.type(panel.getByRole('searchbox'), 'исэ');
+    expect(panel.queryByRole('button', { name: 'Фэнтези' })).toBeNull();
+    await userEvent.click(panel.getByRole('button', { name: 'Исэкай' }));
+    await userEvent.clear(panel.getByRole('searchbox'));
+    await userEvent.click(panel.getByRole('button', { name: 'Фэнтези' }));
+    expect(where()).toBe('/anime');
+    await userEvent.click(panel.getByRole('button', { name: 'Показать' }));
+    expect(where()).toBe('/anime?genres=isekai,fantasy');
+    expect(await screen.findByText('18 тайтлов')).toBeInTheDocument();
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Фэнтези, Исэкай' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Исэкай', pressed: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Показать' }));
+    expect(where()).toBe('/anime/genre/fantasy');
+  });
+
+  it('период: одно нажатие — сезон со своей страницей, два — диапазон вместе с жанром; пусто — подсказка и сброс', async () => {
+    await open('/anime');
+    await userEvent.click(await screen.findByRole('button', { name: 'Когда вышло' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Зима 2027' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Показать' }));
+    expect(where()).toBe('/anime/season/winter-2027');
+    cleanup();
+
+    await open('/anime/genre/fantasy');
+    await userEvent.click(await screen.findByRole('button', { name: 'Когда вышло' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Зима 2027' }));
+    await userEvent.click(screen.getByRole('button', { name: 'июль 2026' }));
+    expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('июль 2026 — март 2027');
+    await userEvent.click(screen.getByRole('button', { name: 'Показать' }));
+    expect(where()).toBe('/anime?genres=fantasy&period=2026-07..2027-03');
+    expect(await screen.findByText('Ничего не нашлось')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Сбросить' }));
+    expect(where()).toBe('/anime');
   });
 
   it('франшиза: основная история отдельно от дополнительного, чужое слово в адресе меняется на настоящее', async () => {

@@ -7,7 +7,8 @@ use sqlx::PgPool;
 use super::{
     super::{brief::TitleBriefRow, personal},
     VIEWER,
-    shelf::{CatalogShelf, ShelfKind, ShelfRef, ShelfTitle, not_a_clip, shelf_cols},
+    shelf::{CatalogShelf, ShelfKind, ShelfRef, ShelfTitle},
+    shelf_rows::{not_a_clip, shelf_cols},
 };
 use crate::{
     error::ApiError,
@@ -16,9 +17,6 @@ use crate::{
         providers::{ProvidersConfig, story::is_side},
     },
 };
-
-/// Сколько франшиз на странице каталога.
-const TOP: usize = 24;
 
 #[derive(sqlx::FromRow)]
 struct Part {
@@ -58,6 +56,7 @@ pub async fn list(db: &PgPool) -> Result<Vec<ShelfRef>, sqlx::Error> {
                 slug: page_slug(main.franchise_id, &main.name_orig),
                 name: main.name.clone(),
                 titles: parts.len() as i64,
+                group: None,
             };
             // по самой известной части: сумма поднимала бы франшизы с десятками мелких выпусков
             let members = parts.iter().map(|p| p.members).max().unwrap_or(0);
@@ -66,12 +65,6 @@ pub async fn list(db: &PgPool) -> Result<Vec<ShelfRef>, sqlx::Error> {
         .collect();
     found.sort_by_key(|(members, _)| std::cmp::Reverse(*members));
     Ok(found.into_iter().map(|(_, shelf)| shelf).collect())
-}
-
-pub async fn top(db: &PgPool) -> Result<Vec<ShelfRef>, sqlx::Error> {
-    let mut all = list(db).await?;
-    all.truncate(TOP);
-    Ok(all)
 }
 
 #[derive(sqlx::FromRow)]

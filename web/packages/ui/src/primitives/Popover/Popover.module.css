@@ -13,7 +13,15 @@
 .panel[data-state='open'] { animation: pop var(--dur) var(--spring); }
 .panel[data-state='closed'] { animation: unpop var(--dur-fast) ease-in; }
 
-.menu { display: flex; flex-direction: column; gap: 10px; width: 19rem; max-height: calc(var(--radix-popover-content-available-height) - 12px); padding: 14px; overflow-y: auto; }
+.box { display: flex; flex-direction: column; max-height: calc(var(--radix-popover-content-available-height) - 12px); padding: 0; overflow: hidden; }
+
+.menu { width: 19rem; }
+
+.wide { width: 38rem; }
+
+.body { display: flex; flex-direction: column; gap: 10px; min-height: 0; padding: 14px; overflow-y: auto; }
+
+.footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
 
 @keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(0.94); } }
 

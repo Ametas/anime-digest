@@ -275,6 +275,45 @@ pub async fn shelf(
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
+pub struct SelectionQuery {
+    #[serde(default)]
+    pub media: MediaType,
+    /// Слова жанров через запятую (`fantasy,romance`), до шести; тайтл подходит, если есть все.
+    #[serde(default)]
+    pub genres: String,
+    /// Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами.
+    #[serde(default)]
+    pub period: String,
+}
+
+/// Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке.
+#[utoipa::path(
+    get,
+    path = "/v1/public/selection",
+    operation_id = "get_public_selection",
+    tag = "public",
+    params(SelectionQuery),
+    responses(
+        (status = 200, body = CatalogShelf),
+        (status = 400, description = "Незнакомый жанр, слишком много жанров или непонятный период", body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn selection(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(q): ApiQuery<SelectionQuery>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::selection_json(&state, q.media, &q.genres, &q.period).await?,
+        "application/json",
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct WeekQuery {
     /// Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд.
     pub from: Option<NaiveDate>,

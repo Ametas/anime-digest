@@ -2206,6 +2206,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Подборка каталога без входа по жанрам и периоду выхода. За период — самые отслеживаемые, без него — лучшие по оценке. */
+        get: operations["get_public_selection"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/shelf": {
         parameters: {
             query?: never;
@@ -3813,6 +3830,8 @@ export interface components {
             id: number;
             name: string;
         };
+        /** @enum {string} */
+        GenreGroup: "genre" | "audience" | "theme";
         GenreOption: {
             /** Format: int64 */
             id: number;
@@ -4801,6 +4820,7 @@ export interface components {
         ShelfKind: "genre" | "season" | "franchise";
         /** @description Ссылка на полку. */
         ShelfRef: {
+            group?: components["schemas"]["GenreGroup"] | null;
             name: string;
             slug: string;
             /**
@@ -4820,14 +4840,13 @@ export interface components {
         };
         /** @description Все полки раздела. */
         Shelves: {
-            /** @description Самые популярные франшизы, у которых есть страница; все остальные — по адресу. */
-            franchises: components["schemas"]["ShelfRef"][];
             /** @description Сезон, который идёт сейчас, и следующий, если премьеры уже известны. */
             fresh: components["schemas"]["ShelfRef"][];
             /** @description Большие первыми. */
             genres: components["schemas"]["ShelfRef"][];
             /** @description Новые первыми; у манги сезонов нет. */
             seasons: components["schemas"]["ShelfRef"][];
+            years?: components["schemas"]["YearSpan"] | null;
         };
         SimilarTitles: {
             items: components["schemas"]["TitleBrief"][];
@@ -5636,6 +5655,13 @@ export interface components {
             items: components["schemas"]["TitleWatchLink"][];
             /** @description Только iframe провайдера для доступных владельцу записей. Ссылки пользователя сюда не попадают. */
             players?: components["schemas"]["DiaryPlayer"][];
+        };
+        /** @description Крайние годы выхода тайтлов раздела: границы выбора периода. */
+        YearSpan: {
+            /** Format: int32 */
+            from: number;
+            /** Format: int32 */
+            to: number;
         };
     };
     responses: never;
@@ -10853,6 +10879,56 @@ export interface operations {
             };
             /** @description Неделя за пределами открытых */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_selection: {
+        parameters: {
+            query?: {
+                media?: components["schemas"]["MediaType"];
+                /** @description Слова жанров через запятую (`fantasy,romance`), до шести; тайтл подходит, если есть все. */
+                genres?: string;
+                /** @description Период выхода: два месяца включительно, `2020-01..2022-12`. Целые кварталы считаются сезонами. */
+                period?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogShelf"];
+                };
+            };
+            /** @description Незнакомый жанр, слишком много жанров или непонятный период */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

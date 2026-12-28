@@ -11,13 +11,17 @@
 
 pub mod facts;
 pub mod franchise;
+pub mod genre_group;
 pub mod page;
 pub mod pages;
+pub mod period;
 pub mod popular;
 pub mod schema;
 pub mod search;
+pub mod selection;
 pub mod shelf;
 pub mod shelf_page;
+mod shelf_rows;
 mod shelf_words;
 pub mod sitemap;
 pub mod sources;
@@ -217,6 +221,23 @@ pub async fn shelf_json(state: &AppState, address: &str) -> Result<Arc<str>, Api
     state
         .public_cache
         .get_or(key, async { json(&shelf_of(state, address).await?.2) })
+        .await
+}
+
+/// Подборка каталога по жанрам и периоду (JSON `CatalogShelf`).
+pub async fn selection_json(
+    state: &AppState,
+    media: MediaType,
+    genres: &str,
+    period: &str,
+) -> Result<Arc<str>, ApiError> {
+    let known = shelves(state, media).await?;
+    let choice = selection::Choice::parse(media, genres, period, &known)?;
+    state
+        .public_cache
+        .get_or(format!("selection:{}", choice.key()), async {
+            json(&selection::selection(&state.db, state.providers.config(), &choice).await?)
+        })
         .await
 }
 

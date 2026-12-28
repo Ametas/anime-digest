@@ -1,0 +1,51 @@
+.picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 16px 24px; }
+
+.side { display: grid; gap: 8px; align-content: start; min-width: 0; }
+
+.head { display: flex; align-items: center; gap: 4px; }
+
+/* «весь год» — у внутреннего края: снаружи стоят стрелки */
+.head > .whole:last-child { margin-left: auto; }
+.head > .whole:first-child { margin-right: auto; }
+
+.year { display: grid; gap: 4px; }
+
+.quarter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+
+.named .quarter { grid-template-columns: 1.35fr repeat(3, 1fr); }
+
+.cell {
+  min-height: 34px;
+  padding: 0 4px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: background-color var(--dur-fast), border-color var(--dur-fast), color var(--dur-fast);
+}
+
+/* четверть и год — те же кнопки, но подписи к строке, поэтому тише месяцев */
+.name, .whole { color: var(--muted); }
+
+.name { padding-left: 8px; text-align: left; }
+
+.whole { padding: 0 12px; border: 1px dashed var(--bd); }
+
+@media (hover: hover) {
+  .cell:hover { border-color: var(--accent); color: var(--fg); }
+}
+
+.cell[aria-pressed='true'] { background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--fg); }
+
+.cell[aria-pressed='true'][data-edge] { background: var(--paper); color: var(--ink); font-weight: 700; }
+
+@media (pointer: coarse) {
+  .cell { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cell { transition: none; }
+}

@@ -588,6 +588,7 @@ pub fn router(state: AppState) -> Router {
         .route("/public/pages/shelf", get(public::shelf_page))
         .route("/public/shelves", get(public::shelves))
         .route("/public/shelf", get(public::shelf))
+        .route("/public/selection", get(public::selection))
         .route("/public/schedule", get(public::week))
         .route("/public/pages/{media}/{id}", get(public::page))
         .route("/public/sitemap.xml", get(public::sitemap))

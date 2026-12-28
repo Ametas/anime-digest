@@ -9,12 +9,10 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::{
-    super::{
-        brief::{TitleBrief, TitleBriefRow},
-        personal,
-        season::Season,
-    },
-    VIEWER, franchise,
+    super::{brief::TitleBrief, season::Season},
+    franchise,
+    genre_group::GenreGroup,
+    shelf_rows::{self as rows, not_a_clip},
     shelf_words::Words,
 };
 use crate::{
@@ -26,18 +24,11 @@ use crate::{
 const MIN_GENRE: i64 = 12;
 const MIN_SEASON: i64 = 8;
 /// Лучших тайтлов на полке жанра.
-const GENRE_LIMIT: i64 = 100;
-/// Премьер в сезоне меньше: предел — страховка.
-const SEASON_LIMIT: i64 = 300;
+pub(super) const GENRE_LIMIT: i64 = 100;
+/// Самых отслеживаемых тайтлов за сезон или другой период: в сезоне меньше, у долгих периодов показываем верх списка.
+pub(super) const PERIOD_LIMIT: i64 = 300;
 /// Популярных тайтлов на странице раздела.
 const ROOT_LIMIT: i64 = 24;
-
-/// Клипы и трейлеры — не то, что ищут в сезоне и среди лучших.
-macro_rules! not_a_clip {
-    () => {
-        "coalesce(t.kind, '') not in ('music', 'pv', 'cm')"
-    };
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -119,6 +110,16 @@ pub struct ShelfRef {
     pub name: String,
     /// Сколько тайтлов каталога под ней.
     pub titles: i64,
+    /// Раздел списка жанров; у сезонов и франшиз его нет.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<GenreGroup>,
+}
+
+/// Крайние годы выхода тайтлов раздела: границы выбора периода.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+pub struct YearSpan {
+    pub from: i32,
+    pub to: i32,
 }
 
 /// Все полки раздела.
@@ -128,10 +129,9 @@ pub struct Shelves {
     pub seasons: Vec<ShelfRef>,
     /// Большие первыми.
     pub genres: Vec<ShelfRef>,
-    /// Самые популярные франшизы, у которых есть страница; все остальные — по адресу.
-    pub franchises: Vec<ShelfRef>,
     /// Сезон, который идёт сейчас, и следующий, если премьеры уже известны.
     pub fresh: Vec<ShelfRef>,
+    pub years: Option<YearSpan>,
 }
 
 impl Shelves {
@@ -139,7 +139,8 @@ impl Shelves {
         let list = match kind {
             ShelfKind::Genre => &self.genres,
             ShelfKind::Season => &self.seasons,
-            ShelfKind::Franchise => &self.franchises,
+            // франшиз сотни, их страницы находит номер (`franchise`)
+            ShelfKind::Franchise => return None,
         };
         list.iter().find(|s| s.slug == slug)
     }
@@ -238,105 +239,24 @@ pub async fn shelves(
             slug: s.slug(),
             name: s.name(),
             titles,
+            group: None,
         })
         .collect();
     let today = Season::at((now + Duration::hours(3)).date_naive()).slug();
     Ok(Shelves {
-        franchises: if media.is_anime() {
-            franchise::top(db).await?
-        } else {
-            Vec::new()
-        },
         fresh: fresh(&seasons, &today),
         seasons,
         genres: genres
             .into_iter()
-            .map(|(slug, name, titles)| ShelfRef { slug, name, titles })
+            .map(|(slug, name, titles)| ShelfRef {
+                group: Some(GenreGroup::of(&slug)),
+                slug,
+                name,
+                titles,
+            })
             .collect(),
+        years: rows::years(db, media).await?,
     })
-}
-
-#[derive(sqlx::FromRow)]
-struct Row {
-    #[sqlx(flatten)]
-    title: TitleBriefRow,
-    aired_on: Option<NaiveDate>,
-    genres: Vec<String>,
-}
-
-/// Колонки [`ShelfTitle`] для тайтла с псевдонимом `t`.
-macro_rules! shelf_cols {
-    () => {
-        concat!(
-            title_brief_cols!("t"),
-            ", t.aired_on, array(select g.name_ru from catalog.title_genres x join catalog.genres g on g.id = x.genre_id
-               where x.title_id = t.id and not g.is_adult order by g.id limit 3) as genres"
-        )
-    };
-}
-
-pub(super) use not_a_clip;
-pub(super) use shelf_cols;
-
-/// Лучшие тайтлы жанра. Оценка тянется к средней по жанру тем сильнее, чем меньше людей следит за тайтлом: иначе первыми стояли бы редкости с
-/// десятком оценок. От франшизы — один тайтл, иначе половину полки займут сезоны одного сериала.
-async fn best_of_genre(db: &PgPool, media: MediaType, slug: &str) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(concat!(
-        "with pool as (
-           select t.id, coalesce(-f.franchise_id, t.id) as family, coalesce(t.members, 0)::float8 as members, t.score::float8 as score
-           from catalog.genres g join catalog.title_genres tg on tg.genre_id = g.id join catalog.titles t on t.id = tg.title_id
-           left join catalog.franchise_titles f on f.title_id = t.id
-           where replace(g.code, '_', '-') = $2 and not g.is_adult and t.score > 0 and ",
-        visible_media!("t", "$1"),
-        " and ",
-        not_a_clip!(),
-        "), mean as (select avg(members) + 1 as members, avg(score) as score from pool),
-         rated as (select p.id, p.family, (p.members * p.score + m.members * m.score) / (p.members + m.members) as rating from pool p, mean m),
-         best as (select distinct on (family) id, rating from rated order by family, rating desc, id)
-         select ",
-        shelf_cols!(),
-        " from best b join catalog.titles t on t.id = b.id order by b.rating desc, t.id limit $3"
-    ))
-    .bind(media.as_str())
-    .bind(slug)
-    .bind(GENRE_LIMIT)
-    .fetch_all(db)
-    .await
-}
-
-/// Премьеры сезона, самые отслеживаемые первыми.
-async fn premieres(db: &PgPool, season: Season) -> Result<Vec<Row>, sqlx::Error> {
-    let (from, to) = season.days();
-    sqlx::query_as(concat!(
-        "select ",
-        shelf_cols!(),
-        " from catalog.titles t where t.aired_on >= $1 and t.aired_on < $2 and extract(doy from t.aired_on) <> 1 and ",
-        visible!("t"),
-        " and ",
-        not_a_clip!(),
-        " order by t.members desc nulls last, t.id limit $3"
-    ))
-    .bind(from)
-    .bind(to)
-    .bind(SEASON_LIMIT)
-    .fetch_all(db)
-    .await
-}
-
-async fn popular(db: &PgPool, media: MediaType) -> Result<Vec<Row>, sqlx::Error> {
-    sqlx::query_as(concat!(
-        "select ",
-        shelf_cols!(),
-        " from catalog.titles t where ",
-        visible_media!("t", "$1"),
-        " and ",
-        not_a_clip!(),
-        " order by t.members desc nulls last, t.id limit $2"
-    ))
-    .bind(media.as_str())
-    .bind(ROOT_LIMIT)
-    .fetch_all(db)
-    .await
 }
 
 /// Полка по адресу; `known` — полки раздела. Полки с таким адресом нет — `None`, и база не спрашивается: перебор адресов ничего не стоит.
@@ -355,35 +275,27 @@ pub async fn shelf(
         };
     }
     let (rows, entry) = match &address.shelf {
-        None => (popular(db, media).await?, None),
+        None => (
+            rows::followed(db, media, &[], None, ROOT_LIMIT).await?,
+            None,
+        ),
         Some((kind, slug)) => {
             let Some(entry) = known.has(*kind, slug) else {
                 return Ok(None);
             };
             let rows = match (kind, Season::parse(slug)) {
-                (ShelfKind::Genre, _) => best_of_genre(db, media, slug).await?,
-                (ShelfKind::Season, Some(season)) => premieres(db, season).await?,
+                (ShelfKind::Genre, _) => {
+                    rows::best(db, media, std::slice::from_ref(slug), GENRE_LIMIT).await?
+                }
+                (ShelfKind::Season, Some(season)) => {
+                    rows::followed(db, media, &[], Some(season.into()), PERIOD_LIMIT).await?
+                }
                 _ => return Ok(None),
             };
             (rows, Some(entry))
         }
     };
-    let mut items: Vec<ShelfTitle> = rows
-        .into_iter()
-        .map(|r| ShelfTitle {
-            title: r.title.into(),
-            aired_on: r.aired_on,
-            genres: r.genres,
-            side: false,
-        })
-        .collect();
-    personal::decorate_briefs(
-        db,
-        cfg,
-        VIEWER,
-        items.iter_mut().map(|i| &mut i.title).collect(),
-    )
-    .await?;
+    let items = rows::finish(db, cfg, rows).await?;
     let kind = address.shelf.as_ref().map(|s| s.0);
     let words = Words::of(address, entry, known, &items, now);
     Ok(Some(CatalogShelf {
@@ -447,6 +359,7 @@ mod tests {
             slug: slug.into(),
             name: slug.into(),
             titles: 10,
+            group: None,
         });
         let slugs =
             |today| -> Vec<String> { fresh(&seasons, today).into_iter().map(|s| s.slug).collect() };

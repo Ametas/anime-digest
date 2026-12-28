@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import type { Media } from '../media';
+import { type Choice, selectionQuery } from './choice';
 import { shelfPath } from './paths';
 
 /** Полки меняются раз в несколько минут, а нужны на многих страницах. */
@@ -23,14 +24,31 @@ export function useShelves(media: Media) {
 }
 
 /** Полка по адресу страницы (`anime/genre/fantasy`). */
-export function useShelf(address: string) {
+export function useShelf(address: string, enabled = true) {
   return useQuery({
     queryKey: ['shelf', address],
+    enabled,
     retry: (count, error) => !(error instanceof ApiError && error.status === 404) && count < 2,
     staleTime: STALE,
     queryFn: async ({ signal }) => {
       const { data, error } = await createSiteClient().GET('/v1/public/shelf', { signal, params: { query: { address } } });
       if (!data) throw error ?? new Error('shelf');
+      return data;
+    },
+  });
+}
+
+/** Подборка по жанрам и периоду; пока ничего не выбрано, не запрашивается. */
+export function useSelection(media: Media, choice: Choice, enabled: boolean) {
+  const query = { media, ...selectionQuery(choice) };
+  return useQuery({
+    queryKey: ['shelf', 'selection', query],
+    enabled,
+    staleTime: STALE,
+    retry: (count, error) => !(error instanceof ApiError && error.status === 400) && count < 2,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/public/selection', { signal, params: { query } });
+      if (!data) throw error ?? new Error('selection');
       return data;
     },
   });

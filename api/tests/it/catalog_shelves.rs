@@ -381,10 +381,78 @@ async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
     let view = json(&app, &format!("/v1/public/franchises/{big}")).await;
     assert_eq!(view["page"], real.as_str());
     assert!(json(&app, &format!("/v1/public/franchises/{small}")).await["page"].is_null());
-    let known = json(&app, "/v1/public/shelves?media=anime").await;
-    assert_eq!(slugs(&known["franchises"]), [real.as_str()]);
     let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
     assert!(xml.contains(&format!(
         "<loc>https://neksa.example/anime/franchise/{real}</loc>"
     )));
+}
+
+/// Подборка: жанры вместе, период выхода; один сезон в ней тот же, что на своей странице, а чужие условия не принимаются.
+#[sqlx::test]
+async fn guests_pick_titles_by_genres_and_a_release_period(db: PgPool) {
+    let (app, t) = stand(db).await;
+    sqlx::query(
+        "with g as (insert into catalog.genres (code, name_ru) values ('drama', 'Драма') returning id)
+         insert into catalog.title_genres (title_id, genre_id) select x, g.id from g, unnest($1::bigint[]) x",
+    )
+    .bind(&t[..12])
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    for (id, day) in [
+        (t[0], "2025-12-28"),
+        (t[1], "2020-01-01"),
+        (t[2], "2020-07-10"),
+    ] {
+        sqlx::query("update catalog.titles set aired_on = $2::date where id = $1")
+            .bind(id)
+            .bind(day)
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    // тринадцатая драма: только этот жанр, поэтому вместе с повседневностью её нет
+    sqlx::query("delete from catalog.title_genres x using catalog.genres g where g.id = x.genre_id and g.code = 'slice_of_life' and x.title_id = $1")
+        .bind(t[11])
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let pick = async |query: &str| json(&app, &format!("/v1/public/selection?{query}")).await;
+
+    let known = json(&app, "/v1/public/shelves?media=anime").await;
+    assert_eq!(
+        known["years"],
+        serde_json::json!({"from": 2020, "to": 2025})
+    );
+    assert_eq!(known["genres"][0]["group"], "genre");
+
+    let both = pick("genres=slice-of-life,drama").await;
+    assert_eq!(both["caption"], "11 тайтлов");
+    assert!(!ids(&both).contains(&t[11]) && !ids(&both).contains(&t[12]));
+
+    let fall = json(&app, "/v1/public/shelf?address=anime/season/fall-2025").await;
+    assert_eq!(
+        ids(&fall),
+        ids(&pick("period=2025-10..2025-12").await),
+        "28 декабря — уже зима"
+    );
+    assert_eq!(
+        ids(&pick("genres=drama&period=2020-01..2020-12").await),
+        [t[2], t[1]],
+        "известен только год — он в периоде целиком"
+    );
+    assert_eq!(ids(&pick("period=2020-01..2020-06").await), [] as [i64; 0]);
+    for bad in [
+        "genres=nope",
+        "genres=a,b,c,d,e,f,g",
+        "period=2020",
+        "period=2021-01..2020-01",
+    ] {
+        let path = format!("/v1/public/selection?{bad}");
+        assert_eq!(
+            get(&app, &path, IP).await.0,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
 }
