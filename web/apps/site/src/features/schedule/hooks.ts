@@ -1,28 +1,36 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfile } from '../session';
-import { type IsoDay, type Scope, todayIn } from './model';
+import { addDays, type IsoDay, type Scope, todayIn } from './model';
 
 /** Расписание за окно дней (включительно): свои тайтлы или весь каталог; дни режет API по часовому поясу пользователя. */
-export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine') {
+export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine', enabled = true) {
   return useQuery({
     queryKey: ['schedule', scope, from, to],
+    enabled,
     queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/me/schedule', { params: { query: { from, to, scope } }, signal })).data!,
     staleTime: 60_000,
   });
 }
 
-/** Открытое расписание недели: одно на всех, время московское, вход не нужен. */
-export function useOpenWeek() {
-  return useQuery({
-    queryKey: ['schedule', 'open'],
+/**
+ * Неделя для экрана: у вошедшего — свои тайтлы или весь каталог, у гостя (`open`) — открытое расписание каталога по московскому времени. `first` и `last` —
+ * крайние недели, открытые гостю.
+ */
+export function useWeek(from: IsoDay, scope: Scope, open: boolean) {
+  const own = useSchedule(from, addDays(from, 6), scope, !open);
+  const common = useQuery({
+    queryKey: ['schedule', 'open', from],
+    enabled: open,
     staleTime: 5 * 60_000,
     queryFn: async ({ signal }) => {
-      const { data, error } = await createSiteClient().GET('/v1/public/schedule', { signal });
+      const { data, error } = await createSiteClient().GET('/v1/public/schedule', { signal, params: { query: { from } } });
       if (!data) throw error ?? new Error('schedule');
       return data;
     },
   });
+  const { isPending, isError } = open ? common : own;
+  return { isPending, isError, data: open ? common.data?.schedule : own.data, first: common.data?.first, last: common.data?.last };
 }
 
 /** Пояс пользователя и его «сегодня»; пока профиль не пришёл — `null` (без профиля день не определить: пояс браузера мог бы дать чужой день). */

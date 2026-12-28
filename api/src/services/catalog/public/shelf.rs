@@ -1,5 +1,5 @@
 //! Открытые полки каталога: разделы (`/anime`, `/manga`), сезоны (`/anime/season/winter-2027`) и жанры (`/anime/genre/fantasy`). По ним тайтлы находят
-//! из поиска: «аниме зимы 2027», «лучшее фэнтези». Франшизы с порядком просмотра (`/anime/franchise/…`) — в `franchise`. Заголовок и вступление пишет API, одни и те же для сайта и для HTML поисковикам (`shelf_page`).
+//! из поиска: «аниме зимы 2027», «лучшее фэнтези». Франшизы с порядком просмотра (`/anime/franchise/…`) — в `franchise`. Заголовок и подпись пишет API, одни и те же для сайта и для HTML поисковикам (`shelf_page`).
 
 use std::collections::HashMap;
 
@@ -176,7 +176,15 @@ pub struct CatalogShelf {
     pub name: String,
     /// Заголовок страницы.
     pub title: String,
-    pub intro: String,
+    /// Короткая подпись рядом: «87 премьер», «топ-100 из 2808».
+    pub caption: Option<String>,
+    /// Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать.
+    pub approximate: bool,
+    /// Заголовок и описание для выдачи поисковика; на странице их нет.
+    #[serde(skip)]
+    pub page_title: String,
+    #[serde(skip)]
+    pub description: String,
     /// Сколько тайтлов каталога подходит; показаны могут быть не все.
     pub total: i64,
     pub items: Vec<ShelfTitle>,
@@ -383,7 +391,10 @@ pub async fn shelf(
         slug: address.shelf.as_ref().map(|s| s.1.clone()),
         name: entry.map_or_else(|| "Каталог".into(), |e| e.name.clone()),
         title: words.title,
-        intro: words.intro,
+        caption: words.caption,
+        approximate: false,
+        page_title: words.page_title,
+        description: words.description,
         total: entry.map_or_else(
             || i64::try_from(items.len()).unwrap_or_default(),
             |e| e.titles,

@@ -2,29 +2,32 @@ import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { WeekPage } from '.';
 
-afterEach(() => vi.unstubAllGlobals());
+// среда; по Москве уже четверг
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-30T21:30:00Z') }));
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
-it('гость видит все дни недели: время по Москве, озвучка, ссылка на тайтл и вход вместо дневника', async () => {
-  const title = { id: 5, name: 'Фрирен', name_orig: 'Frieren', slug: 'frieren', kind: 'tv', year: 2026, release_status: 'ongoing', episodes_aired: 3, sources: [] };
-  const week = {
-    title: 'Расписание аниме на неделю', intro: 'Вступление.',
-    schedule: {
-      from: '2026-12-27', to: '2027-01-02', timezone: 'Europe/Moscow', approximate: false,
-      days: [
-        { date: '2026-12-27', items: [{ title, kind: 'dub_ru', episode: 3, at: '2026-12-27T15:30:00Z', precision: 'exact' }] },
-        { date: '2026-12-28', items: [] },
-      ],
-    },
-  };
+const day = (date: string, items: object[] = []) => ({ date, items });
+const title = { id: 5, name: 'Фрирен', name_orig: 'Frieren', slug: 'frieren', kind: 'tv', year: 2026, release_status: 'ongoing', episodes_aired: 3, sources: [] };
+
+it('гость видит тот же календарь: неделя по дням, сегодня выбрано, стрелки листают до края, карточка ведёт на тайтл', async () => {
+  const asked: (string | null)[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
-    const ok = new URL((input as Request).url).pathname === '/api/v1/public/schedule';
-    return new Response(JSON.stringify(ok ? week : { status: 401, title: 'x', type: 'x', code: 'unauthorized' }), { status: ok ? 200 : 401, headers: { 'content-type': ok ? 'application/json' : 'application/problem+json' } });
+    const url = new URL((input as Request).url);
+    const from = url.searchParams.get('from');
+    if (url.pathname !== '/api/v1/public/schedule') return new Response('{}', { status: 401, headers: { 'content-type': 'application/problem+json' } });
+    asked.push(from);
+    const first = from === '2026-12-28';
+    const days = first
+      ? [day('2026-12-28'), day('2026-12-29'), day('2026-12-30'), day('2026-12-31', [{ title, kind: 'dub_ru', episode: 3, at: '2026-12-31T15:30:00Z', precision: 'exact' }]), day('2027-01-01'), day('2027-01-02'), day('2027-01-03')]
+      : [day('2027-01-04')];
+    return new Response(JSON.stringify({ first: '2026-12-28', last: '2027-01-04', schedule: { from, to: from, timezone: 'Europe/Moscow', approximate: false, days } }), { status: 200, headers: { 'content-type': 'application/json' } });
   });
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
   render(
@@ -34,13 +37,20 @@ it('гость видит все дни недели: время по Москв
       </QueryClientProvider>
     </I18nextProvider>,
   );
-  expect(await screen.findByRole('heading', { level: 1, name: /Расписание аниме/ })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'воскресенье, 27 декабря' })).toBeInTheDocument();
-  const slot = within(screen.getByRole('listitem'));
+  expect(screen.getByRole('heading', { level: 1, name: 'Расписание' })).toBeInTheDocument();
+  expect(screen.getByText('время московское')).toBeInTheDocument();
+  const card = await screen.findByRole('link', { name: 'Фрирен' });
+  expect(card).toHaveAttribute('href', '/anime/5-frieren');
+  expect(screen.getAllByRole('tab')).toHaveLength(7);
+  expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('31');
+  const slot = within(card.closest('li')!);
   expect(slot.getByText('18:30')).toBeInTheDocument();
-  expect(slot.getByText('озвучка')).toBeInTheDocument();
-  expect(slot.getByRole('link', { name: 'Фрирен' })).toHaveAttribute('href', '/anime/5-frieren');
   expect(slot.queryByRole('button')).toBeNull();
-  expect(screen.getByText('В этот день серий нет')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Собрать своё расписание' })).toBeInTheDocument();
+  // своих тайтлов у гостя нет, выбирать «Моё / Всё» не из чего
+  expect(screen.queryByText('Моё')).toBeNull();
+
+  expect(screen.getByRole('button', { name: 'Предыдущая неделя' })).toBeDisabled();
+  await userEvent.click(screen.getByRole('button', { name: 'Следующая неделя' }));
+  await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Следующая неделя' })).toBeDisabled());
+  expect(asked).toEqual(['2026-12-28', '2027-01-04']);
 });

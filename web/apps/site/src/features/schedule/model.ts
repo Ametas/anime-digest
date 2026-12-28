@@ -7,6 +7,9 @@ export type ScheduleItem = components['schemas']['ScheduleItem'];
 export const SCOPES = ['mine', 'catalog'] as const;
 export type Scope = (typeof SCOPES)[number];
 
+/** Пояс открытого расписания: оно одно на всех, и дни API режет по нему же (`schedule::PUBLIC_ZONE`). */
+export const OPEN_ZONE = 'Europe/Moscow';
+
 /** Календарный день `YYYY-MM-DD` как строка: даты расписания приходят днями пользователя, и пояс браузера в них не участвует. */
 export type IsoDay = string;
 

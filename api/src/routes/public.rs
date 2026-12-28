@@ -8,6 +8,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, header},
     response::{IntoResponse, Response},
 };
+use chrono::NaiveDate;
 use serde::Deserialize;
 use utoipa::IntoParams;
 
@@ -272,21 +273,34 @@ pub async fn shelf(
     ))
 }
 
-/// Расписание недели по всему каталогу без входа: вчера и шесть дней вперёд, время московское.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct WeekQuery {
+    /// Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд.
+    pub from: Option<NaiveDate>,
+}
+
+/// Неделя расписания по всему каталогу без входа, с понедельника, время московское.
 #[utoipa::path(
     get,
     path = "/v1/public/schedule",
     operation_id = "get_public_schedule",
     tag = "public",
+    params(WeekQuery),
     responses(
         (status = 200, body = PublicWeek),
+        (status = 400, description = "Неделя за пределами открытых", body = Problem, content_type = "application/problem+json"),
         (status = 429, body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn week(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
+pub async fn week(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(q): ApiQuery<WeekQuery>,
+) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::week_json(&state).await?,
+        public::week_json(&state, q.from).await?,
         "application/json",
     ))
 }

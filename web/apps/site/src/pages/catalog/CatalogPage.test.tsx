@@ -15,13 +15,13 @@ const item = (id: number, name: string) => ({
   title: { id, name, name_orig: name, slug: `t-${id}`, kind: 'tv', year: 2027, release_status: 'anons', episodes_aired: 0, sources: [] },
   aired_on: '2027-01-07', genres: ['Фэнтези', 'Экшен'],
 });
-const shelf = (extra: object) => ({ name: 'x', intro: 'Вступление от сервера.', total: 2, items: [item(1, 'Фрирен'), item(2, 'Берсерк')], ...extra });
+const shelf = (extra: object) => ({ name: 'x', approximate: false, total: 2, items: [item(1, 'Фрирен'), item(2, 'Берсерк')], ...extra });
 const answers: Record<string, unknown> = {
   '/v1/public/shelves?media=anime': { seasons: years, genres: [ref('fantasy', 'Фэнтези'), ref('drama', 'Драма')], fresh: years.slice(0, 1), franchises: [ref('7-titans', 'Титаны')] },
-  '/v1/public/shelf?address=anime%2Fseason%2Fwinter-2027': shelf({ kind: 'season', slug: 'winter-2027', title: 'Аниме зимы 2027: премьеры и даты выхода' }),
-  '/v1/public/shelf?address=anime%2Fgenre%2Ffantasy': shelf({ kind: 'genre', slug: 'fantasy', title: 'Фэнтези: лучшее аниме', total: 900 }),
+  '/v1/public/shelf?address=anime%2Fseason%2Fwinter-2027': shelf({ kind: 'season', slug: 'winter-2027', title: 'Аниме зимы 2027', caption: '87 премьер' }),
+  '/v1/public/shelf?address=anime%2Fgenre%2Ffantasy': shelf({ kind: 'genre', slug: 'fantasy', title: 'Фэнтези: лучшее аниме', caption: '2 из 900', total: 900 }),
   '/v1/public/shelf?address=anime': shelf({ title: 'Каталог аниме' }),
-  '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны: порядок просмотра', items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
+  '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны', caption: 'порядок просмотра: 1 часть', approximate: true, items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
 };
 
 function Where() {
@@ -47,11 +47,11 @@ async function open(path: string) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('открытый каталог', () => {
-  it('сезон: вступление, карточки с датой премьеры, ссылки на соседние сезоны и жанры', async () => {
+  it('сезон: подпись, карточки с датой премьеры и соседние сезоны, без лишних блоков', async () => {
     await open('/anime/season/winter-2027/');
     expect(await screen.findByRole('heading', { level: 1, name: /Аниме зимы 2027/ })).toBeInTheDocument();
-    expect(document.title).toBe('Аниме зимы 2027: премьеры и даты выхода');
-    expect(screen.getByText('Вступление от сервера.')).toBeInTheDocument();
+    expect(document.title).toBe('Аниме зимы 2027');
+    expect(screen.getByText('87 премьер')).toBeInTheDocument();
     expect(screen.getAllByText('Премьера 7 января')).toHaveLength(2);
     expect(screen.getByRole('link', { name: 'Фрирен' })).toHaveAttribute('href', '/anime/1-t-1');
     const seasons = await screen.findByRole('navigation', { name: 'Сезоны' });
@@ -59,16 +59,16 @@ describe('открытый каталог', () => {
     expect(within(seasons).getAllByRole('link')).toHaveLength(12);
     await userEvent.click(within(seasons).getByRole('button', { name: 'Ещё 2' }));
     expect(within(seasons).getAllByRole('link')).toHaveLength(14);
-    expect(screen.getByRole('link', { name: 'Драма' })).toHaveAttribute('href', '/anime/genre/drama');
+    expect(screen.queryByRole('navigation', { name: 'Жанры и темы' })).toBeNull();
     expect(await screen.findByRole('link', { name: 'Каталог аниме' })).toHaveAttribute('href', '/anime');
   });
 
-  it('жанр: места по порядку, жанры под карточкой и сколько всего', async () => {
+  it('жанр: места по порядку, сколько всего и соседние жанры', async () => {
     await open('/anime/genre/fantasy');
     const list = await screen.findByRole('list', { name: 'Фэнтези: лучшее аниме' });
-    expect(within(list).getAllByText('Фэнтези, Экшен')).toHaveLength(2);
     expect(within(list).getByText('2')).toBeInTheDocument();
-    expect(screen.getByText('Показаны 2 из 900.')).toBeInTheDocument();
+    expect(screen.getByText('2 из 900')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Драма' })).toHaveAttribute('href', '/anime/genre/drama');
   });
 
   it('раздел: сезоны и жанры сверху; выключенной манги нет', async () => {
@@ -84,7 +84,8 @@ describe('открытый каталог', () => {
     // новый адрес не запрашивали: заглушка на него ответила бы 404
     const main = await screen.findByRole('list', { name: 'Основная история' });
     expect(within(main).getByRole('link', { name: 'Титаны' })).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Дополнительно' })).getByRole('link', { name: 'Спецвыпуск' })).toBeInTheDocument();
+    expect(screen.getByText('деление приблизительное')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Спецвыпуски и побочные истории' })).getByRole('link', { name: 'Спецвыпуск' })).toBeInTheDocument();
   });
 
   it('незнакомый жанр — «такой страницы нет», а не вечная загрузка', async () => {

@@ -1,4 +1,5 @@
-//! Заголовок и вступление полки каталога: собственный текст страницы из данных списка, а не шаблон с одним подставленным словом.
+//! Слова полки каталога: короткие заголовок и подпись видны на странице, `page_title` и `description` — только в выдаче поисковика (`<title>`, `<meta>`).
+//! Пояснений на самих страницах нет (решение владельца 28.12.2026): список говорит сам за себя.
 
 use std::collections::HashMap;
 
@@ -12,7 +13,9 @@ use super::{
 
 pub(super) struct Words {
     pub title: String,
-    pub intro: String,
+    pub caption: Option<String>,
+    pub page_title: String,
+    pub description: String,
 }
 
 /// «A», «B» и «C».
@@ -67,7 +70,10 @@ impl Words {
                 };
                 Self {
                     title: format!("{}: {best}", entry.name),
-                    intro: format!(
+                    caption: (entry.titles > items.len() as i64)
+                        .then(|| format!("топ-{} из {}", items.len(), entry.titles)),
+                    page_title: format!("{}: {best} по оценкам", entry.name),
+                    description: format!(
                         "В каталоге {} {what} с меткой «{}». Здесь лучшие по оценкам зрителей с поправкой на популярность, от каждой франшизы — {}. Выше всех {top}.",
                         entry.titles,
                         entry.name,
@@ -94,13 +100,16 @@ impl Words {
                 if !top.is_empty() {
                     intro.push_str(&format!(" Популярнее всего {top}."));
                 }
+                let title = if anime {
+                    "Каталог аниме"
+                } else {
+                    "Каталог манги"
+                };
                 Self {
-                    title: if anime {
-                        "Каталог аниме".into()
-                    } else {
-                        "Каталог манги".into()
-                    },
-                    intro,
+                    title: title.into(),
+                    caption: None,
+                    page_title: format!("{title} по жанрам"),
+                    description: intro,
                 }
             }
         }
@@ -145,13 +154,20 @@ impl Words {
                 "Больше всего ждут и смотрят"
             }
         ));
+        let title = format!("Аниме {name_of}");
         Self {
-            title: if past {
-                format!("Аниме {name_of}: список сериалов и фильмов")
+            page_title: if past {
+                format!("{title}: список сериалов и фильмов")
             } else {
-                format!("Аниме {name_of}: премьеры и даты выхода")
+                format!("{title}: премьеры и даты выхода")
             },
-            intro,
+            title,
+            caption: Some(format!(
+                "{} {}",
+                entry.titles,
+                plural(entry.titles, "премьера", "премьеры", "премьер")
+            )),
+            description: intro,
         }
     }
 }
