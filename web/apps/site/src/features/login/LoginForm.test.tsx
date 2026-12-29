@@ -43,6 +43,7 @@ const config = (c: Call) => (c.path === '/v1/auth/telegram/config' ? json(200, {
 afterEach(() => {
   vi.unstubAllGlobals();
   window.sessionStorage.clear();
+  document.documentElement.lang = '';
 });
 
 describe('LoginForm', () => {
@@ -63,10 +64,26 @@ describe('LoginForm', () => {
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?from=login'));
     const login = calls.find((c) => c.path === '/v1/auth/telegram/login')!;
     expect(login.method).toBe('POST');
-    expect(login.body).toEqual({ state: 's1', fields: FIELDS });
+    expect(login.body).toEqual({ state: 's1', fields: FIELDS, language: 'ru' });
     expect(login.headers.get('x-requested-with')).toBe('anime-hub');
     expect(new URL(document.URL).hash).toBe('');
     expect(window.sessionStorage.getItem('ah:tg-login-state')).toBeNull();
+  });
+
+  it('с английской страницы Telegram возвращает на английскую', async () => {
+    document.documentElement.lang = 'en';
+    const { assign } = await renderForm('', config);
+    await userEvent.click(screen.getByRole('button', { name: site.login.button }));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce());
+    expect(new URL(assign.mock.calls[0]![0] as string).searchParams.get('return_to')).toBe(`${window.location.origin}/login.html?lang=en`);
+  });
+
+  it('язык страницы достаётся новому аккаунту: уходит вместе со входом', async () => {
+    document.documentElement.lang = 'en';
+    window.sessionStorage.setItem('ah:tg-login-state', 's1');
+    const { calls, replace } = await renderForm(`#tgAuthResult=${encode(FIELDS)}`, config);
+    await vi.waitFor(() => expect(replace).toHaveBeenCalled());
+    expect(calls.find((c) => c.path === '/v1/auth/telegram/login')?.body).toMatchObject({ language: 'en' });
   });
 
   it('отказ API показывает причину доступным сообщением, главная не открывается', async () => {

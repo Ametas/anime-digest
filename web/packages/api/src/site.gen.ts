@@ -2213,7 +2213,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Неделя расписания по всему каталогу без входа, с понедельника, время московское. */
+        /** Неделя расписания по всему каталогу без входа, с понедельника: по московскому времени, на английском — по UTC. */
         get: operations["get_public_schedule"];
         put?: never;
         post?: never;
@@ -4052,6 +4052,11 @@ export interface components {
             count: number;
             kind?: string | null;
         };
+        /**
+         * @description Язык открытых страниц.
+         * @enum {string}
+         */
+        Lang: "ru" | "en";
         /** @description Последняя официально вышедшая глава на английском. */
         LatestChapter: {
             /**
@@ -5386,6 +5391,8 @@ export interface components {
             fields: {
                 [key: string]: components["schemas"]["TelegramFieldValue"];
             };
+            /** @description Язык страницы, с которой входят: достаётся новому аккаунту. У того, кто уже есть, язык не меняется. */
+            language?: components["schemas"]["Lang"];
             /** @description Метка из `/v1/auth/telegram/config`: должна совпасть с cookie `__Host-login`. */
             state: string;
         };
@@ -10763,6 +10770,8 @@ export interface operations {
             query?: {
                 /** @description Только основная история (по умолчанию да): по признаку из каталога, источник не спрашиваем. */
                 main_only?: boolean;
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
             };
             header?: never;
             path: {
@@ -10829,7 +10838,10 @@ export interface operations {
     };
     get_public_home_page: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -10860,6 +10872,8 @@ export interface operations {
             query: {
                 /** @description Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`. */
                 address: string;
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
             };
             header?: never;
             path?: never;
@@ -10888,7 +10902,10 @@ export interface operations {
     };
     get_public_title_page: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
             header?: never;
             path: {
                 /** @description Раздел адреса; тайтл другого раздела — как отсутствующий */
@@ -10951,6 +10968,8 @@ export interface operations {
             query?: {
                 /** @description Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд. */
                 from?: string;
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
             };
             header?: never;
             path?: never;
@@ -10995,6 +11014,8 @@ export interface operations {
                 period?: string;
                 /** @description С какого места продолжить список. */
                 offset?: number;
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
             };
             header?: never;
             path?: never;
@@ -11042,6 +11063,8 @@ export interface operations {
             query: {
                 /** @description Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`. */
                 address: string;
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
             };
             header?: never;
             path?: never;
@@ -11079,6 +11102,8 @@ export interface operations {
         parameters: {
             query: {
                 media: components["schemas"]["MediaType"];
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
             };
             header?: never;
             path?: never;
@@ -11178,7 +11203,10 @@ export interface operations {
     };
     get_public_popular: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -11210,6 +11238,8 @@ export interface operations {
                 q: string;
                 /** @description Раздел, в котором ищем. */
                 media?: components["schemas"]["MediaType"];
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
             };
             header?: never;
             path?: never;
@@ -11245,7 +11275,10 @@ export interface operations {
     };
     get_public_title: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
             header?: never;
             path: {
                 /** @description id тайтла в каталоге */
@@ -11284,7 +11317,10 @@ export interface operations {
     };
     get_public_title_similar: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
             header?: never;
             path: {
                 /** @description id тайтла в каталоге */

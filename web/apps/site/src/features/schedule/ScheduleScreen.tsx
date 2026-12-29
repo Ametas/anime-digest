@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useStored } from '../../useStored';
 import { useGestureHint } from '../gestures';
 import { useToday, useWeek } from './hooks';
-import { addDays, type IsoDay, isOut, OPEN_ZONE, type ScheduleItem, SCOPES, todayIn, weekDays, weekStart } from './model';
+import { addDays, type IsoDay, isOut, openZone, type ScheduleItem, SCOPES, todayIn, weekDays, weekStart } from './model';
 import { Slot } from './Slot';
 import styles from './ScheduleScreen.module.css';
 
@@ -25,7 +25,7 @@ export function ScheduleScreen() {
 
 /** То же расписание без входа: весь каталог по московскому времени, карточки ведут на страницы тайтлов. */
 export function OpenScheduleScreen() {
-  return <Week open today={todayIn(OPEN_ZONE)} timeZone={OPEN_ZONE} />;
+  return <Week open today={todayIn(openZone())} timeZone={openZone()} />;
 }
 
 function Week({ today, timeZone, open = false }: { today: IsoDay; timeZone: string; open?: boolean }) {

@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use sqlx::PgPool;
 
 use super::{
-    super::{brief::TitleBriefRow, personal},
+    super::{brief::TitleBriefRow, language, personal},
     period::Span,
     shelf::{ShelfTitle, YearSpan},
 };
@@ -168,12 +168,20 @@ pub(super) async fn finish(
             status: None,
         })
         .collect();
-    personal::decorate_briefs(
-        db,
-        cfg,
-        viewer,
-        items.iter_mut().map(|i| &mut i.title).collect(),
-    )
-    .await?;
+    decorate(db, cfg, viewer, &mut items).await?;
     Ok((items, total))
+}
+
+/// Названия, оценки и постеры для `viewer` и жанры на его языке.
+pub(super) async fn decorate(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    viewer: i64,
+    items: &mut [ShelfTitle],
+) -> Result<(), ApiError> {
+    let titles = items.iter_mut().map(|i| &mut i.title).collect();
+    personal::decorate_briefs(db, cfg, viewer, titles).await?;
+    let lang = language::of_user(db, viewer).await?;
+    let genres = items.iter_mut().flat_map(|i| &mut i.genres).collect();
+    Ok(language::genres(db, &lang, genres).await?)
 }

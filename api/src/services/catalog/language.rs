@@ -4,19 +4,62 @@
 
 use std::collections::HashMap;
 
+use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
+use utoipa::ToSchema;
 
 use super::brief::TitleBrief;
 
 pub const RUSSIAN: &str = "ru";
 
-/// Язык профиля. Гостя в базе нет: открытые страницы пока русские.
+/// Язык открытых страниц.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Lang {
+    #[default]
+    Ru,
+    En,
+}
+
+impl Lang {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Ru => RUSSIAN,
+            Self::En => "en",
+        }
+    }
+
+    /// «Никто» с этим языком: им подписаны запросы открытых страниц, поэтому карточки, поиск и расписание для них строит тот же код, что и для
+    /// вошедших. Таких номеров в `hub.users` нет: там они положительные.
+    pub fn guest(self) -> i64 {
+        match self {
+            Self::Ru => 0,
+            Self::En => -1,
+        }
+    }
+
+    /// Язык человека, которого нет в базе.
+    pub fn of_guest(user_id: i64) -> Self {
+        if user_id == Self::En.guest() {
+            Self::En
+        } else {
+            Self::Ru
+        }
+    }
+
+    /// Язык по коду профиля: всё, кроме русского, читает английские тексты открытых ручек.
+    pub fn of_code(code: &str) -> Self {
+        if code == RUSSIAN { Self::Ru } else { Self::En }
+    }
+}
+
+/// Язык профиля, а у гостя — язык страницы.
 pub async fn of_user(db: &PgPool, user_id: i64) -> Result<String, sqlx::Error> {
     let found: Option<String> = sqlx::query_scalar("select language from hub.users where id = $1")
         .bind(user_id)
         .fetch_optional(db)
         .await?;
-    Ok(found.unwrap_or_else(|| RUSSIAN.into()))
+    Ok(found.unwrap_or_else(|| Lang::of_guest(user_id).as_str().into()))
 }
 
 /// Тексты тайтла на языке, кроме русского.

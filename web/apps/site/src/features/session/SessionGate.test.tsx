@@ -52,4 +52,22 @@ describe('SessionGate', () => {
     expect(mounts).toHaveBeenCalledTimes(1);
     expect(screen.getByText('гость')).toBeInTheDocument();
   });
+
+  it('вошедшего по английской ссылке для гостей переводит на его адрес', async () => {
+    window.history.replaceState(null, '', '/en/anime/7?x=1');
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/en/anime/7', search: '?x=1', hash: '', origin: window.location.origin, replace });
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ user_id: 1, language: 'ru' }), { headers: { 'content-type': 'application/json' } }));
+    const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient()}>
+          <SessionGate guest={<Guest />}><p>кабинет</p></SessionGate>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/anime/7?x=1'));
+    expect(screen.queryByText('кабинет')).toBeNull();
+    window.history.replaceState(null, '', '/');
+  });
 });

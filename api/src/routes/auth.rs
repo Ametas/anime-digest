@@ -31,6 +31,7 @@ use crate::{
     },
     error::{ApiError, Problem},
     services::{
+        catalog::language::Lang,
         users,
         visits::{self, actions::guest_of},
     },
@@ -78,6 +79,9 @@ pub struct TelegramLoginBody {
     /// Поля как есть (`id`, `first_name`, `username`, `photo_url`, `auth_date`, `hash`): подпись покрывает все присланные.
     #[schema(value_type = std::collections::HashMap<String, TelegramFieldValue>)]
     pub fields: BTreeMap<String, serde_json::Value>,
+    /// Язык страницы, с которой входят: достаётся новому аккаунту. У того, кто уже есть, язык не меняется.
+    #[serde(default)]
+    pub language: Lang,
 }
 
 /// Числовой id бота из токена (`123456:ABC…` → `123456`).
@@ -170,13 +174,14 @@ async fn sign_in(
     let now = chrono::Utc::now().timestamp();
     let login = telegram_login::verify(token, &fields, now).map_err(|e| rejected(e.code()))?;
 
-    open_session(state, &login).await
+    open_session(state, &login, body.language).await
 }
 
 /// Подпись проверена: заводит пользователя, если его ещё нет, и сессию. Второе значение — аккаунт только что создан.
 async fn open_session(
     state: &AppState,
     login: &telegram_login::TelegramLogin,
+    language: Lang,
 ) -> Result<(String, bool), ApiError> {
     let rejected = |reason| ApiError::LoginRejected { reason };
     let sessions = state.sessions();
@@ -191,6 +196,9 @@ async fn open_session(
             ApiError::AccountBlocked => rejected("disabled"),
             err => err,
         })?;
+    if created {
+        users::greet_in(&state.db, user_id, language).await?;
+    }
     let token = sessions.create(user_id, login.telegram_id).await?;
     Ok((token, created))
 }
@@ -307,7 +315,7 @@ pub async fn miniapp(
     {
         return Ok(no_content_cookies(vec![]));
     }
-    let (token, created) = open_session(&state, &login).await?;
+    let (token, created) = open_session(&state, &login, Lang::default()).await?;
     Ok(entered(&state, &headers, &token, created, vec![]).await)
 }
 

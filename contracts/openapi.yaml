@@ -7922,6 +7922,12 @@ paths:
         required: false
         schema:
           type: boolean
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -7960,6 +7966,13 @@ paths:
       - public
       summary: 'HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.'
       operationId: get_public_home_page
+      parameters:
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           description: HTML-фрагмент
@@ -7983,6 +7996,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           description: HTML-фрагмент или пустая строка
@@ -8019,6 +8038,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           description: HTML-фрагмент или пустая строка
@@ -8052,7 +8077,7 @@ paths:
     get:
       tags:
       - public
-      summary: Неделя расписания по всему каталогу без входа, с понедельника, время московское.
+      summary: 'Неделя расписания по всему каталогу без входа, с понедельника: по московскому времени, на английском — по UTC.'
       operationId: get_public_schedule
       parameters:
       - name: from
@@ -8062,6 +8087,12 @@ paths:
         schema:
           type: string
           format: date
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -8110,6 +8141,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -8145,6 +8182,12 @@ paths:
         required: true
         schema:
           type: string
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -8173,6 +8216,12 @@ paths:
         required: true
         schema:
           $ref: '#/components/schemas/MediaType'
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -8236,6 +8285,13 @@ paths:
       - public
       summary: Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
       operationId: get_public_popular
+      parameters:
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -8268,6 +8324,12 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/MediaType'
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -8298,6 +8360,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -8329,6 +8397,12 @@ paths:
         schema:
           type: integer
           format: int64
+      - name: lang
+        in: query
+        description: '`en` — английские названия, описания и слова; по умолчанию русские.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/Lang'
       responses:
         '200':
           content:
@@ -13410,6 +13484,12 @@ components:
           type:
           - string
           - 'null'
+    Lang:
+      type: string
+      description: Язык открытых страниц.
+      enum:
+      - ru
+      - en
     LatestChapter:
       type: object
       description: Последняя официально вышедшая глава на английском.
@@ -18058,6 +18138,9 @@ components:
             $ref: '#/components/schemas/TelegramFieldValue'
           propertyNames:
             type: string
+        language:
+          $ref: '#/components/schemas/Lang'
+          description: 'Язык страницы, с которой входят: достаётся новому аккаунту. У того, кто уже есть, язык не меняется.'
         state:
           type: string
           description: 'Метка из `/v1/auth/telegram/config`: должна совпасть с cookie `__Host-login`.'

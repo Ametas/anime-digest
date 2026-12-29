@@ -6,7 +6,7 @@ import { EntryPanel, FactTiles, TitleCover, useEntry, useEntryPreview, useOpenTi
 import { catalogPath } from '../catalog/paths';
 import { useAddToDiary } from '../search';
 import { mediaOf, withMedia } from '../media';
-import { LOGIN_PAGE } from '../session';
+import { loginPage } from '../session';
 import styles from './TitleScreen.module.css';
 import { EntryPanelSkeleton } from './TitleSkeleton';
 
@@ -36,7 +36,7 @@ function GuestActions() {
   const { t } = useTranslation('site');
   return (
     <div className={styles.add}>
-      <Button variant="fill" onClick={() => window.location.assign(LOGIN_PAGE)}>{t('guest.addToDiary')}</Button>
+      <Button variant="fill" onClick={() => window.location.assign(loginPage())}>{t('guest.addToDiary')}</Button>
       <span className={styles.hint}>{t('guest.why')}</span>
     </div>
   );

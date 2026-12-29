@@ -3,14 +3,14 @@
 
 use std::collections::HashMap;
 
-use anime_core::text::plural;
 use chrono::{DateTime, Duration, Utc};
 
 use super::{
-    super::season::Season,
+    super::{language::Lang, season::Season},
+    english,
     shelf::{Address, ShelfKind, ShelfRef, ShelfTitle, Shelves},
+    site::{Noun, Site, count},
 };
-use crate::services::providers::MediaType;
 
 pub(super) struct Words {
     pub title: String,
@@ -19,22 +19,11 @@ pub(super) struct Words {
     pub description: String,
 }
 
-/// Заголовок раздела.
-pub(super) fn root(media: MediaType) -> &'static str {
-    if media.is_anime() {
-        "Каталог аниме"
-    } else {
-        "Каталог манги"
-    }
-}
-
-/// «18 тайтлов».
-pub(super) fn shown(total: i64) -> String {
-    format!("{total} {}", plural(total, "тайтл", "тайтла", "тайтлов"))
-}
-
 /// «A», «B» и «C».
-fn names<'a>(list: impl Iterator<Item = &'a str>, quote: bool) -> String {
+fn names<'a>(lang: Lang, list: impl Iterator<Item = &'a str>, quote: bool) -> String {
+    if lang == Lang::En {
+        return english::names(list, quote);
+    }
     let list: Vec<String> = list
         .take(3)
         .map(|n| {
@@ -65,6 +54,7 @@ fn frequent(items: &[ShelfTitle]) -> Vec<&str> {
 
 impl Words {
     pub fn of(
+        site: Site,
         address: &Address,
         entry: Option<&ShelfRef>,
         known: &Shelves,
@@ -73,10 +63,20 @@ impl Words {
         now: DateTime<Utc>,
     ) -> Self {
         let anime = address.media.is_anime();
-        let top = names(items.iter().map(|i| i.title.name.as_str()), true);
+        let lang = site.lang;
+        let top = names(lang, items.iter().map(|i| i.title.name.as_str()), true);
         match (&address.shelf, entry) {
             (Some((ShelfKind::Season, slug)), Some(entry)) => {
-                Self::season(slug, entry, items, &top, now)
+                Self::season(lang, slug, entry, items, &top, now)
+            }
+            (Some((ShelfKind::Genre, _)), Some(entry)) if lang == Lang::En => {
+                let (title, page_title, description) = english::genre(address.media, entry, &top);
+                Self {
+                    title,
+                    caption: Some(count(lang, total, Noun::Title)),
+                    page_title,
+                    description,
+                }
             }
             (Some((ShelfKind::Genre, _)), Some(entry)) => {
                 let (best, what) = if anime {
@@ -86,7 +86,7 @@ impl Words {
                 };
                 Self {
                     title: format!("{}: {best}", entry.name),
-                    caption: Some(shown(total)),
+                    caption: Some(count(lang, total, Noun::Title)),
                     page_title: format!("{}: {best} по оценкам", entry.name),
                     description: format!(
                         "В каталоге {} {what} с меткой «{}». Здесь лучшие по оценкам зрителей с поправкой на популярность, от каждой франшизы — {}. Выше всех {top}.",
@@ -101,7 +101,7 @@ impl Words {
                 }
             }
             _ => {
-                let genres = names(known.genres.iter().map(|g| g.name.as_str()), false);
+                let genres = names(lang, known.genres.iter().map(|g| g.name.as_str()), false);
                 let what = if anime {
                     "Аниме по сезонам и жанрам"
                 } else {
@@ -115,7 +115,15 @@ impl Words {
                 if !top.is_empty() {
                     intro.push_str(&format!(" Популярнее всего {top}."));
                 }
-                let title = root(address.media);
+                let title = site.words().root(address.media);
+                if lang == Lang::En {
+                    return Self {
+                        title: title.into(),
+                        caption: None,
+                        page_title: format!("{title} by genre"),
+                        description: english::root(address.media, &genres, &top),
+                    };
+                }
                 Self {
                     title: title.into(),
                     caption: None,
@@ -127,6 +135,7 @@ impl Words {
     }
 
     fn season(
+        lang: Lang,
         slug: &str,
         entry: &ShelfRef,
         items: &[ShelfTitle],
@@ -136,27 +145,37 @@ impl Words {
         let season = Season::parse(slug);
         let name_of = season.map_or_else(|| entry.name.clone(), Season::name_of);
         let past = season < Some(Season::at((now + Duration::hours(3)).date_naive()));
-        let count = |kind: &str| {
+        let kind = |kind: &str| {
             items
                 .iter()
                 .filter(|i| i.title.kind.as_deref() == Some(kind))
                 .count() as i64
         };
-        let (tv, movies) = (count("tv"), count("movie"));
+        let (tv, movies) = (kind("tv"), kind("movie"));
+        let genres = names(lang, frequent(items).into_iter(), false);
+        let caption = Some(count(lang, entry.titles, Noun::Premiere));
+        if lang == Lang::En {
+            let (title, page_title, description) =
+                english::season(entry, past, (tv, movies), &genres, top);
+            return Self {
+                title,
+                caption,
+                page_title,
+                description,
+            };
+        }
         let mut intro = format!(
-            "{}: {} {}",
+            "{}: {}",
             entry.name,
-            entry.titles,
-            plural(entry.titles, "премьера", "премьеры", "премьер")
+            count(lang, entry.titles, Noun::Premiere)
         );
         if tv > 0 && movies > 0 {
             intro.push_str(&format!(
-                ", из них {tv} {} и {movies} {}",
-                plural(tv, "сериал", "сериала", "сериалов"),
-                plural(movies, "фильм", "фильма", "фильмов")
+                ", из них {} и {}",
+                count(lang, tv, Noun::Series),
+                count(lang, movies, Noun::Movie)
             ));
         }
-        let genres = names(frequent(items).into_iter(), false);
         intro.push_str(&format!(
             ". Чаще всего встречаются {genres}. {}: {top}.",
             if past {
@@ -173,11 +192,7 @@ impl Words {
                 format!("{title}: премьеры и даты выхода")
             },
             title,
-            caption: Some(format!(
-                "{} {}",
-                entry.titles,
-                plural(entry.titles, "премьера", "премьеры", "премьер")
-            )),
+            caption,
             description: intro,
         }
     }
@@ -189,7 +204,7 @@ mod tests {
 
     #[test]
     fn names_are_listed_like_in_speech() {
-        let list = |n: usize| names(["А", "Б", "В", "Г"].into_iter().take(n), true);
+        let list = |n: usize| names(Lang::Ru, ["А", "Б", "В", "Г"].into_iter().take(n), true);
         assert_eq!(list(4), "«А», «Б» и «В»");
         assert_eq!(list(1), "«А»");
         assert_eq!(list(0), "");

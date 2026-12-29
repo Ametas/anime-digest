@@ -1,4 +1,5 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
+import { pickLanguage } from '@anime-hub/i18n';
 import {
   clearHash,
   type LoginErrorCode,
@@ -10,9 +11,7 @@ import {
   telegramAuthUrl,
 } from '@anime-hub/shell';
 import { useCallback, useEffect, useState } from 'react';
-
-/** Страница, на которую Telegram возвращает браузер с подписанными полями. */
-const RETURN_PATH = '/login.html';
+import { loginPage } from '../session';
 
 type Phase =
   | { kind: 'idle' }
@@ -28,7 +27,7 @@ let current: Promise<Outcome> | null = null;
 
 async function submit(fields: TelegramFields): Promise<Outcome> {
   try {
-    await createSiteClient().POST('/v1/auth/telegram/login', { body: { state: takeLoginState(), fields } });
+    await createSiteClient().POST('/v1/auth/telegram/login', { body: { state: takeLoginState(), fields, language: pickLanguage(document.documentElement.lang) } });
     return { ok: true };
   } catch (error) {
     const code = error instanceof ApiError ? loginErrorFromProblem(error.status, { extra: error.extra }) : 'internal';
@@ -79,7 +78,7 @@ export function useTelegramLogin() {
       const { data } = await createSiteClient().GET('/v1/auth/telegram/config');
       if (!data) throw new Error('login config is empty');
       rememberLoginState(data.state);
-      window.location.assign(telegramAuthUrl(data.bot_id, window.location.origin, RETURN_PATH));
+      window.location.assign(telegramAuthUrl(data.bot_id, window.location.origin, loginPage()));
     } catch (error) {
       setPhase(error instanceof ApiError && error.status === 429 ? { kind: 'failed', code: 'rate' } : { kind: 'unavailable' });
     }

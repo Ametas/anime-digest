@@ -8,9 +8,13 @@ use super::{
     page::esc,
     pages,
     shelf::{self, ShelfKind, ShelfRef, Shelves},
+    site::Site,
     week,
 };
-use crate::{error::ApiError, services::providers::MediaType};
+use crate::{
+    error::ApiError,
+    services::{catalog::language::Lang, providers::MediaType},
+};
 
 /// XML карты сайта; `origin` — `https://host` сайта (адреса в карте обязаны быть абсолютными).
 pub async fn render(
@@ -24,8 +28,12 @@ pub async fn render(
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">"#,
     );
+    let url = |lang, path: &str| esc(&Site { origin, lang }.url(path));
+    // полки и главная есть на обоих языках, тайтлы — там, где о них есть что сказать
     let mut plain = |path: String| {
-        let _ = write!(xml, "<url><loc>{}{}</loc></url>", esc(origin), esc(&path));
+        for lang in [Lang::Ru, Lang::En] {
+            let _ = write!(xml, "<url><loc>{}</loc></url>", url(lang, &path));
+        }
     };
     plain("/".into());
     plain(format!("/{}", week::ADDRESS));
@@ -42,12 +50,14 @@ pub async fn render(
         plain(shelf::path(MediaType::Anime, ShelfKind::Franchise, &f.slug));
     }
     for p in pages {
-        let _ = write!(
-            xml,
-            "<url><loc>{}</loc><lastmod>{}</lastmod></url>",
-            esc(&format!("{origin}{}", p.path)),
-            p.updated_at.format("%Y-%m-%d")
-        );
+        for lang in &p.langs {
+            let _ = write!(
+                xml,
+                "<url><loc>{}</loc><lastmod>{}</lastmod></url>",
+                url(*lang, &p.path),
+                p.updated_at.format("%Y-%m-%d")
+            );
+        }
     }
     xml.push_str("</urlset>");
     Ok(xml)

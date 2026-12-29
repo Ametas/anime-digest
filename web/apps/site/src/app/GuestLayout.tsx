@@ -4,7 +4,8 @@ import { lazy, Suspense } from 'react';
 import { Link, Outlet, useLocation } from 'react-router';
 import { catalogPath } from '../features/catalog';
 import { SiteFooter } from '../features/docs';
-import { LOGIN_PAGE } from '../features/session';
+import { LanguageLink } from '../features/language';
+import { loginPage } from '../features/session';
 import { GuestNav } from './GuestNav';
 import styles from './Layout.module.css';
 
@@ -29,7 +30,8 @@ export function GuestLayout() {
             <Link to={catalogPath(pathname.startsWith('/manga') ? 'manga' : 'anime')} state={{ search: true }} viewTransition aria-label={t('catalog.search.link')}><SearchIcon /></Link>
           </Button>
         )}
-        <Button variant="fill" size="sm" onClick={() => window.location.assign(LOGIN_PAGE)}>{t('guest.login')}</Button>
+        <LanguageLink className={styles.language} />
+        <Button variant="fill" size="sm" onClick={() => window.location.assign(loginPage())}>{t('guest.login')}</Button>
       </header>
       <div className={styles.wrap}>
         <Outlet />

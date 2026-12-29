@@ -14,7 +14,7 @@ use super::{
 use crate::{
     auth::{AdminStatus, AuthContext},
     error::ApiError,
-    services::dubs::Dubs,
+    services::{catalog::language::Lang, dubs::Dubs},
 };
 
 /// Заблокированному пользователю любой пользовательский запрос отвечает отказом (единственное место правила: боты и сайт).
@@ -50,6 +50,16 @@ pub async fn ensure(
     // статус читаем отдельным запросом: строка, созданная функцией, в её же команде для соединения не видна
     ensure_not_blocked(db, user_id).await?;
     Ok((user_id, created))
+}
+
+/// Язык только что созданного человека: с какой страницы он пришёл, на той и продолжит. Потом язык меняет только он сам.
+pub async fn greet_in(db: &PgPool, user_id: i64, lang: Lang) -> Result<(), sqlx::Error> {
+    sqlx::query("update hub.users set language = $2 where id = $1")
+        .bind(user_id)
+        .bind(lang.as_str())
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 #[derive(Debug, Serialize, ToSchema)]

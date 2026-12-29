@@ -560,6 +560,24 @@ func (e InviteAnswer) Valid() bool {
 	}
 }
 
+// Defines values for Lang.
+const (
+	LangEn Lang = "en"
+	LangRu Lang = "ru"
+)
+
+// Valid indicates whether the value is a known member of the Lang enum.
+func (e Lang) Valid() bool {
+	switch e {
+	case LangEn:
+		return true
+	case LangRu:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Level.
 const (
 	LevelHistory Level = "history"
@@ -3862,6 +3880,9 @@ type KindCount struct {
 	Kind  *string `json:"kind"`
 }
 
+// Lang Язык открытых страниц.
+type Lang string
+
 // LatestChapter Последняя официально вышедшая глава на английском.
 type LatestChapter struct {
 	// At Когда источник её записал.
@@ -6205,6 +6226,9 @@ type TelegramLoginBody struct {
 	// Fields Поля как есть (`id`, `first_name`, `username`, `photo_url`, `auth_date`, `hash`): подпись покрывает все присланные.
 	Fields map[string]TelegramFieldValue `json:"fields"`
 
+	// Language Язык страницы, с которой входят: достаётся новому аккаунту. У того, кто уже есть, язык не меняется.
+	Language *Lang `json:"language,omitempty"`
+
 	// State Метка из `/v1/auth/telegram/config`: должна совпасть с cookie `__Host-login`.
 	State string `json:"state"`
 }
@@ -7440,12 +7464,30 @@ type GetScheduleParamsScope string
 type GetPublicFranchiseParams struct {
 	// MainOnly Только основная история (по умолчанию да): по признаку из каталога, источник не спрашиваем.
 	MainOnly *bool `form:"main_only,omitempty" json:"main_only,omitempty"`
+
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// GetPublicHomePageParams defines parameters for GetPublicHomePage.
+type GetPublicHomePageParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // GetPublicShelfPageParams defines parameters for GetPublicShelfPage.
 type GetPublicShelfPageParams struct {
 	// Address Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.
 	Address string `form:"address" json:"address"`
+
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// GetPublicTitlePageParams defines parameters for GetPublicTitlePage.
+type GetPublicTitlePageParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // GetPublicTitlePageParamsMedia defines parameters for GetPublicTitlePage.
@@ -7455,6 +7497,9 @@ type GetPublicTitlePageParamsMedia string
 type GetPublicScheduleParams struct {
 	// From Любой день нужной недели (`YYYY-MM-DD`); по умолчанию — текущая. Открыты восемь недель назад и четыре вперёд.
 	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // GetPublicSelectionParams defines parameters for GetPublicSelection.
@@ -7469,17 +7514,32 @@ type GetPublicSelectionParams struct {
 
 	// Offset С какого места продолжить список.
 	Offset *int64 `form:"offset,omitempty" json:"offset,omitempty"`
+
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // GetPublicShelfParams defines parameters for GetPublicShelf.
 type GetPublicShelfParams struct {
 	// Address Адрес страницы на сайте без первой черты: `anime`, `anime/season/winter-2027`, `manga/genre/fantasy`.
 	Address string `form:"address" json:"address"`
+
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // GetPublicShelvesParams defines parameters for GetPublicShelves.
 type GetPublicShelvesParams struct {
 	Media MediaType `form:"media" json:"media"`
+
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// GetPublicPopularParams defines parameters for GetPublicPopular.
+type GetPublicPopularParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // SearchPublicTitlesParams defines parameters for SearchPublicTitles.
@@ -7489,6 +7549,21 @@ type SearchPublicTitlesParams struct {
 
 	// Media Раздел, в котором ищем.
 	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
+
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// GetPublicTitleParams defines parameters for GetPublicTitle.
+type GetPublicTitleParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// GetPublicTitleSimilarParams defines parameters for GetPublicTitleSimilar.
+type GetPublicTitleSimilarParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
 // SiteChannelParams defines parameters for SiteChannel.
@@ -9956,7 +10031,7 @@ type ClientInterface interface {
 	// GetPublicHomePage HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
 	//
 	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
-	GetPublicHomePage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetPublicHomePage(ctx context.Context, params *GetPublicHomePageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicShelfPage HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
 	//
@@ -9967,14 +10042,14 @@ type ClientInterface interface {
 	// (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 	//
 	// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
-	GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, params *GetPublicTitlePageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicPlans Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
 	//
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlans(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicSchedule Неделя расписания по всему каталогу без входа, с понедельника, время московское.
+	// GetPublicSchedule Неделя расписания по всему каталогу без входа, с понедельника: по московскому времени, на английском — по UTC.
 	//
 	// Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
 	GetPublicSchedule(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10007,7 +10082,7 @@ type ClientInterface interface {
 	// GetPublicPopular Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
 	//
 	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
-	GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetPublicPopular(ctx context.Context, params *GetPublicPopularParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SearchPublicTitles Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
 	// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
@@ -10018,12 +10093,12 @@ type ClientInterface interface {
 	// GetPublicTitle Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 	//
 	// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
-	GetPublicTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetPublicTitle(ctx context.Context, id int64, params *GetPublicTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicTitleSimilar «С этим смотрят» без входа.
 	//
 	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
-	GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+	GetPublicTitleSimilar(ctx context.Context, id int64, params *GetPublicTitleSimilarParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetVisitChoice Считаются ли посещения этого браузера и сколько дней хранятся.
 	//
@@ -15373,8 +15448,8 @@ func (c *Client) GetIndexNowKey(ctx context.Context, reqEditors ...RequestEditor
 // GetPublicHomePage HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
 //
 // Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
-func (c *Client) GetPublicHomePage(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicHomePageRequest(c.Server)
+func (c *Client) GetPublicHomePage(ctx context.Context, params *GetPublicHomePageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicHomePageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -15404,8 +15479,8 @@ func (c *Client) GetPublicShelfPage(ctx context.Context, params *GetPublicShelfP
 // (Caddy тогда отвечает 404): ошибка подзапроса сломала бы шаблон.
 //
 // Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
-func (c *Client) GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicTitlePageRequest(c.Server, media, id)
+func (c *Client) GetPublicTitlePage(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, params *GetPublicTitlePageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitlePageRequest(c.Server, media, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -15431,7 +15506,7 @@ func (c *Client) GetPublicPlans(ctx context.Context, reqEditors ...RequestEditor
 	return c.Client.Do(req)
 }
 
-// GetPublicSchedule Неделя расписания по всему каталогу без входа, с понедельника, время московское.
+// GetPublicSchedule Неделя расписания по всему каталогу без входа, с понедельника: по московскому времени, на английском — по UTC.
 //
 // Corresponds with GET /v1/public/schedule (the `GetPublicSchedule` operationId).
 func (c *Client) GetPublicSchedule(ctx context.Context, params *GetPublicScheduleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15524,8 +15599,8 @@ func (c *Client) GetPublicSources(ctx context.Context, reqEditors ...RequestEdit
 // GetPublicPopular Популярные тайтлы каталога для гостевой главной (до 12, по числу отслеживающих).
 //
 // Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
-func (c *Client) GetPublicPopular(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicPopularRequest(c.Server)
+func (c *Client) GetPublicPopular(ctx context.Context, params *GetPublicPopularParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicPopularRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -15555,8 +15630,8 @@ func (c *Client) SearchPublicTitles(ctx context.Context, params *SearchPublicTit
 // GetPublicTitle Карточка тайтла без входа: каталог и наша разметка, без записи дневника и личных настроек (`entry` всегда `null`).
 //
 // Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
-func (c *Client) GetPublicTitle(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicTitleRequest(c.Server, id)
+func (c *Client) GetPublicTitle(ctx context.Context, id int64, params *GetPublicTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitleRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -15570,8 +15645,8 @@ func (c *Client) GetPublicTitle(ctx context.Context, id int64, reqEditors ...Req
 // GetPublicTitleSimilar «С этим смотрят» без входа.
 //
 // Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
-func (c *Client) GetPublicTitleSimilar(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewGetPublicTitleSimilarRequest(c.Server, id)
+func (c *Client) GetPublicTitleSimilar(ctx context.Context, id int64, params *GetPublicTitleSimilarParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitleSimilarRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -26684,6 +26759,18 @@ func NewGetPublicFranchiseRequest(server string, id int64, params *GetPublicFran
 
 		}
 
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -26726,7 +26813,7 @@ func NewGetIndexNowKeyRequest(server string) (*http.Request, error) {
 }
 
 // NewGetPublicHomePageRequest constructs an http.Request for the GetPublicHomePage method
-func NewGetPublicHomePageRequest(server string) (*http.Request, error) {
+func NewGetPublicHomePageRequest(server string, params *GetPublicHomePageParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -26742,6 +26829,33 @@ func NewGetPublicHomePageRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -26788,6 +26902,18 @@ func NewGetPublicShelfPageRequest(server string, params *GetPublicShelfPageParam
 			}
 		}
 
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -26803,7 +26929,7 @@ func NewGetPublicShelfPageRequest(server string, params *GetPublicShelfPageParam
 }
 
 // NewGetPublicTitlePageRequest constructs an http.Request for the GetPublicTitlePage method
-func NewGetPublicTitlePageRequest(server string, media GetPublicTitlePageParamsMedia, id int64) (*http.Request, error) {
+func NewGetPublicTitlePageRequest(server string, media GetPublicTitlePageParamsMedia, id int64, params *GetPublicTitlePageParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -26833,6 +26959,33 @@ func NewGetPublicTitlePageRequest(server string, media GetPublicTitlePageParamsM
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -26901,6 +27054,18 @@ func NewGetPublicScheduleRequest(server string, params *GetPublicScheduleParams)
 		if params.From != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -27000,6 +27165,18 @@ func NewGetPublicSelectionRequest(server string, params *GetPublicSelectionParam
 
 		}
 
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -27050,6 +27227,18 @@ func NewGetPublicShelfRequest(server string, params *GetPublicShelfParams) (*htt
 			}
 		}
 
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -27098,6 +27287,18 @@ func NewGetPublicShelvesRequest(server string, params *GetPublicShelvesParams) (
 			for _, qp := range strings.Split(queryFrag, "&") {
 				rawQueryFragments = append(rawQueryFragments, qp)
 			}
+		}
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
 		}
 
 		if encoded := queryValues.Encode(); encoded != "" {
@@ -27169,7 +27370,7 @@ func NewGetPublicSourcesRequest(server string) (*http.Request, error) {
 }
 
 // NewGetPublicPopularRequest constructs an http.Request for the GetPublicPopular method
-func NewGetPublicPopularRequest(server string) (*http.Request, error) {
+func NewGetPublicPopularRequest(server string, params *GetPublicPopularParams) (*http.Request, error) {
 	var err error
 
 	serverURL, err := url.Parse(server)
@@ -27185,6 +27386,33 @@ func NewGetPublicPopularRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -27243,6 +27471,18 @@ func NewSearchPublicTitlesRequest(server string, params *SearchPublicTitlesParam
 
 		}
 
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -27258,7 +27498,7 @@ func NewSearchPublicTitlesRequest(server string, params *SearchPublicTitlesParam
 }
 
 // NewGetPublicTitleRequest constructs an http.Request for the GetPublicTitle method
-func NewGetPublicTitleRequest(server string, id int64) (*http.Request, error) {
+func NewGetPublicTitleRequest(server string, id int64, params *GetPublicTitleParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -27283,6 +27523,33 @@ func NewGetPublicTitleRequest(server string, id int64) (*http.Request, error) {
 		return nil, err
 	}
 
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
@@ -27292,7 +27559,7 @@ func NewGetPublicTitleRequest(server string, id int64) (*http.Request, error) {
 }
 
 // NewGetPublicTitleSimilarRequest constructs an http.Request for the GetPublicTitleSimilar method
-func NewGetPublicTitleSimilarRequest(server string, id int64) (*http.Request, error) {
+func NewGetPublicTitleSimilarRequest(server string, id int64, params *GetPublicTitleSimilarParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -27315,6 +27582,33 @@ func NewGetPublicTitleSimilarRequest(server string, id int64) (*http.Request, er
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -30285,7 +30579,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
-	GetPublicHomePageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error)
+	GetPublicHomePageWithResponse(ctx context.Context, params *GetPublicHomePageParams, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error)
 
 	// GetPublicShelfPageWithResponse HTML полки каталога и расписания для оболочки сайта (Caddy): части — через `<!--body-->`. Нет такой полки — пустой ответ, как у страницы тайтла.
 	//
@@ -30300,7 +30594,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
-	GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
+	GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, params *GetPublicTitlePageParams, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error)
 
 	// GetPublicPlansWithResponse Тарифы витрины без входа: цены, срок и значения фич (те же, что `/v1/plans`).
 	//
@@ -30309,7 +30603,7 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/plans (the `GetPublicPlans` operationId).
 	GetPublicPlansWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPlansResponse, error)
 
-	// GetPublicScheduleWithResponse Неделя расписания по всему каталогу без входа, с понедельника, время московское.
+	// GetPublicScheduleWithResponse Неделя расписания по всему каталогу без входа, с понедельника: по московскому времени, на английском — по UTC.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -30356,7 +30650,7 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
-	GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error)
+	GetPublicPopularWithResponse(ctx context.Context, params *GetPublicPopularParams, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error)
 
 	// SearchPublicTitlesWithResponse Поиск по разделу каталога без входа: до 48 видимых тайтлов, только по базе — без обращений к внешним источникам.
 	// Лимит — 30 поисков в минуту с IP; одинаковые запросы отдаются из кеша.
@@ -30371,14 +30665,14 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
-	GetPublicTitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleResponse, error)
+	GetPublicTitleWithResponse(ctx context.Context, id int64, params *GetPublicTitleParams, reqEditors ...RequestEditorFn) (*GetPublicTitleResponse, error)
 
 	// GetPublicTitleSimilarWithResponse «С этим смотрят» без входа.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
-	GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error)
+	GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, params *GetPublicTitleSimilarParams, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error)
 
 	// GetVisitChoiceWithResponse Считаются ли посещения этого браузера и сколько дней хранятся.
 	//
@@ -48993,8 +49287,8 @@ func (c *ClientWithResponses) GetIndexNowKeyWithResponse(ctx context.Context, re
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/public/pages/home (the `GetPublicHomePage` operationId).
-func (c *ClientWithResponses) GetPublicHomePageWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error) {
-	rsp, err := c.GetPublicHomePage(ctx, reqEditors...)
+func (c *ClientWithResponses) GetPublicHomePageWithResponse(ctx context.Context, params *GetPublicHomePageParams, reqEditors ...RequestEditorFn) (*GetPublicHomePageResponse, error) {
+	rsp, err := c.GetPublicHomePage(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -49020,8 +49314,8 @@ func (c *ClientWithResponses) GetPublicShelfPageWithResponse(ctx context.Context
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/public/pages/{media}/{id} (the `GetPublicTitlePage` operationId).
-func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error) {
-	rsp, err := c.GetPublicTitlePage(ctx, media, id, reqEditors...)
+func (c *ClientWithResponses) GetPublicTitlePageWithResponse(ctx context.Context, media GetPublicTitlePageParamsMedia, id int64, params *GetPublicTitlePageParams, reqEditors ...RequestEditorFn) (*GetPublicTitlePageResponse, error) {
+	rsp, err := c.GetPublicTitlePage(ctx, media, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -49041,7 +49335,7 @@ func (c *ClientWithResponses) GetPublicPlansWithResponse(ctx context.Context, re
 	return ParseGetPublicPlansResponse(rsp)
 }
 
-// GetPublicScheduleWithResponse Неделя расписания по всему каталогу без входа, с понедельника, время московское.
+// GetPublicScheduleWithResponse Неделя расписания по всему каталогу без входа, с понедельника: по московскому времени, на английском — по UTC.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -49124,8 +49418,8 @@ func (c *ClientWithResponses) GetPublicSourcesWithResponse(ctx context.Context, 
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/public/titles/popular (the `GetPublicPopular` operationId).
-func (c *ClientWithResponses) GetPublicPopularWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error) {
-	rsp, err := c.GetPublicPopular(ctx, reqEditors...)
+func (c *ClientWithResponses) GetPublicPopularWithResponse(ctx context.Context, params *GetPublicPopularParams, reqEditors ...RequestEditorFn) (*GetPublicPopularResponse, error) {
+	rsp, err := c.GetPublicPopular(ctx, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -49151,8 +49445,8 @@ func (c *ClientWithResponses) SearchPublicTitlesWithResponse(ctx context.Context
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
-func (c *ClientWithResponses) GetPublicTitleWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleResponse, error) {
-	rsp, err := c.GetPublicTitle(ctx, id, reqEditors...)
+func (c *ClientWithResponses) GetPublicTitleWithResponse(ctx context.Context, id int64, params *GetPublicTitleParams, reqEditors ...RequestEditorFn) (*GetPublicTitleResponse, error) {
+	rsp, err := c.GetPublicTitle(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
@@ -49164,8 +49458,8 @@ func (c *ClientWithResponses) GetPublicTitleWithResponse(ctx context.Context, id
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with GET /v1/public/titles/{id}/similar (the `GetPublicTitleSimilar` operationId).
-func (c *ClientWithResponses) GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error) {
-	rsp, err := c.GetPublicTitleSimilar(ctx, id, reqEditors...)
+func (c *ClientWithResponses) GetPublicTitleSimilarWithResponse(ctx context.Context, id int64, params *GetPublicTitleSimilarParams, reqEditors ...RequestEditorFn) (*GetPublicTitleSimilarResponse, error) {
+	rsp, err := c.GetPublicTitleSimilar(ctx, id, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}

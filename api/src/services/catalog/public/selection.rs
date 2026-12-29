@@ -6,11 +6,11 @@ use std::collections::HashMap;
 use sqlx::PgPool;
 
 use super::{
-    VIEWER,
+    super::language::{self, Lang},
     period::Span,
     shelf::{CatalogShelf, PAGE, ShelfKind, ShelfTitle, Shelves},
     shelf_rows::{self as rows, Part},
-    shelf_words,
+    site::{Noun, Site, count},
 };
 use crate::{
     error::ApiError,
@@ -106,7 +106,7 @@ async fn mark_diary(db: &PgPool, viewer: i64, items: &mut [ShelfTitle]) -> Resul
     Ok(())
 }
 
-/// Страница списка с места `offset`; `viewer` — для кого (гостю — [`VIEWER`]). Порядок — как у полок, чтобы список продолжался ровно с того места, где полка кончилась: одни жанры — лучшие по
+/// Страница списка с места `offset`; `viewer` — для кого (гостю — `Lang::guest`). Порядок — как у полок, чтобы список продолжался ровно с того места, где полка кончилась: одни жанры — лучшие по
 /// оценке, с периодом или совсем без условий — самые отслеживаемые.
 pub async fn selection(
     db: &PgPool,
@@ -130,16 +130,17 @@ pub async fn selection(
         rows::best(db, *media, genres, part).await?
     };
     let (mut items, total) = rows::finish(db, cfg, viewer, rows).await?;
-    if viewer != VIEWER {
+    if viewer > 0 {
         mark_diary(db, viewer, &mut items).await?;
     }
-    let title = shelf_words::root(*media);
+    let lang = Lang::of_code(&language::of_user(db, viewer).await?);
+    let title = Site { origin: "", lang }.words().root(*media);
     Ok(CatalogShelf {
         kind: None,
         slug: None,
         name: title.into(),
         title: title.into(),
-        caption: Some(shelf_words::shown(total)),
+        caption: Some(count(lang, total, Noun::Title)),
         approximate: false,
         page_title: String::new(),
         description: String::new(),

@@ -1,15 +1,15 @@
 // Гостевая главная для Caddy (`/` без сессии, директива `templates`): копия `index.html` сборки с готовым текстом лендинга. Поисковики и ИИ-боты,
 // которые не запускают скрипты, видят, что это за сайт; React потом рисует лендинг поверх. Тексты — из переводов сайта, второй копии нет;
 // то, что зависит от домена и базы (канонический адрес, превью, популярные тайтлы), подставляет API (`/v1/public/pages/home`).
-// Запуск после сборки: node scripts/home-shell.mjs [каталог сборки сайта]; пишет `home.html` рядом с `index.html`.
+// Запуск после сборки: node scripts/home-shell.mjs [каталог сборки сайта]; пишет `home.html` и английскую `home-en.html` рядом с `index.html`.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SCHEMA, SPLIT } from './anime-shell.mjs';
+import { LANG, SCHEMA, SPLIT } from './anime-shell.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 
-const INCLUDE = `{{$p := splitList "${SPLIT}" (httpInclude "/api/v1/public/pages/home")}}`;
+const include = (lang) => `{{$p := splitList "${SPLIT}" (httpInclude "/api/v1/public/pages/home?lang=${lang}")}}`;
 
 function esc(text) {
   if (typeof text !== 'string') throw new Error('в переводах лендинга нет нужной строки');
@@ -34,15 +34,17 @@ function text(l) {
   ].join('');
 }
 
-export function homeShell(index, landing) {
+export function homeShell(index, landing, lang = 'ru') {
   if (index.includes('{{')) throw new Error('в index.html уже есть «{{»: Caddy принял бы это за шаблон');
   if (!index.includes('<div id="root"></div>') || !/<title>[^<]*<\/title>/.test(index)) throw new Error('в index.html нет пустого корня или <title>');
   const title = esc(landing.meta.title);
   const about = esc(landing.meta.description);
   const head = `<title>${title}</title><meta name="description" content="${about}"><meta property="og:title" content="${title}"><meta property="og:description" content="${about}">`;
+  if (!index.includes(LANG)) throw new Error(`в index.html нет ${LANG}`);
   return index
+    .replace(LANG, `<html lang="${lang}">`)
     .replace(/<title>[^<]*<\/title>/, () => head)
-    .replace('</head>', () => `${INCLUDE}{{index $p 0}}</head>`)
+    .replace('</head>', () => `${include(lang)}{{index $p 0}}</head>`)
     .replace('<div id="root"></div>', () => `<div id="root"><article data-prerender>${text(landing)}</article></div>${SCHEMA}`);
 }
 
@@ -53,6 +55,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(`home-shell: нет ${index}`);
     process.exit(1);
   }
-  const { landing } = JSON.parse(readFileSync(join(here, '../apps/site/locales/ru/site.json'), 'utf8'));
-  writeFileSync(join(dist, 'home.html'), homeShell(readFileSync(index, 'utf8'), landing));
+  const html = readFileSync(index, 'utf8');
+  for (const [lang, file] of [['ru', 'home.html'], ['en', 'home-en.html']]) {
+    const { landing } = JSON.parse(readFileSync(join(here, `../apps/site/locales/${lang}/site.json`), 'utf8'));
+    writeFileSync(join(dist, file), homeShell(html, landing, lang));
+  }
 }

@@ -156,8 +156,9 @@
 	# Страница тайтла `/anime/{id}-{слово}` или `/manga/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
 	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/{раздел}/{id}`. В подзапрос
 	# идут только раздел и id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
-	# оболочку сайта с кодом 404 (экран «Такого тайтла нет»).
-	@title_page path_regexp title ^/(anime|manga)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
+	# оболочку сайта с кодом 404 (экран «Такого тайтла нет»). Английские страницы — те же адреса под `/en` (`docs/i18n-design.md`): приставка — первая
+	# группа, оболочка по ней выбирает язык.
+	@title_page path_regexp title ^/(en/)?(anime|manga)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
 	handle @title_page {
 		import app_csp
 		header Cache-Control "no-cache"
@@ -168,7 +169,7 @@
 	}
 
 	# Полка каталога: раздел `/anime`, сезон `/anime/season/winter-2027`, жанр `/manga/genre/fantasy`, франшиза `/anime/franchise/366-death-note`, и расписание недели `/anime/schedule`. Устроена как страница тайтла (`shelf.html`).
-	@shelf_page path_regexp shelf ^/(anime/schedule|(?:anime|manga)(?:/(?:genre|season|franchise)/[a-z0-9-]{1,80})?)/?$
+	@shelf_page path_regexp shelf ^/(en/)?(anime/schedule|(?:anime|manga)(?:/(?:genre|season|franchise)/[a-z0-9-]{1,80})?)/?$
 	handle @shelf_page {
 		import app_csp
 		header Cache-Control "no-cache"
@@ -190,6 +191,21 @@
 		header +Vary Cookie
 		root * /srv/site
 		rewrite * /home.html
+		templates
+		file_server
+	}
+
+	# Английская главная гостя: `/en`.
+	@guest_home_en {
+		path /en /en/
+		not header_regexp Cookie (^|;\s*)__Host-session=
+	}
+	handle @guest_home_en {
+		import app_csp
+		header Cache-Control "no-cache"
+		header +Vary Cookie
+		root * /srv/site
+		rewrite * /home-en.html
 		templates
 		file_server
 	}
@@ -256,7 +272,7 @@
 
 	# Приложение (SPA): index.html для экранов сайта. Список — маршруты из `app/routes.tsx` (сверяет `web/scripts/proxy-paths.test.mjs`): незнакомый
 	# адрес получает 404, иначе поисковик считал бы каждую опечатку настоящей страницей. Экраны личные, в выдаче им делать нечего.
-	@app path / /diary /schedule /recommendations /search /identify /stats /profile /friends /friends/* /settings /admin /admin/* /pro /privacy /sources
+	@app path / /en /en/ /en/privacy /en/sources /diary /schedule /recommendations /search /identify /stats /profile /friends /friends/* /settings /admin /admin/* /pro /privacy /sources
 	handle @app {
 		import app_csp
 		header Cache-Control "no-cache"
@@ -267,7 +283,7 @@
 	}
 
 	# Заготовки страниц под своими именами не отдаём: это копии `/` и страниц тайтлов, а в трёх из них — невыполненный шаблон.
-	@shells path /index.html /home.html /anime.html /shelf.html
+	@shells path /index.html /home.html /home-en.html /anime.html /shelf.html
 	handle @shells {
 		respond 404
 	}
@@ -284,8 +300,8 @@
 	# тайтла нет», с незнакомого сайт вернёт на главную. Файлам сборки оболочка не положена: под именем скрипта её запомнил бы браузер.
 	# Главная гостя без ответа API (код 5xx) — та же оболочка.
 	handle_errors {
-		@page_lost expression `{err.status_code} == 404 && !path('/', '/assets/*', '/admin/*')`
-		@home_lost expression `{err.status_code} >= 400 && path('/')`
+		@page_lost expression `{err.status_code} == 404 && !path('/', '/en', '/en/', '/assets/*', '/admin/*')`
+		@home_lost expression `{err.status_code} >= 400 && path('/', '/en', '/en/')`
 		handle @page_lost {
 			import app_csp
 			header Cache-Control "no-cache"
