@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
+use crate::services::catalog::language::Lang;
+
 /// Источники, которые есть только ради русской озвучки и русских данных: без неё в списках им делать нечего.
 pub const RU_SOURCES: [&str; 2] = ["anilibria", "yummyanime"];
 
@@ -39,7 +41,7 @@ impl Dubs {
     }
 }
 
-/// Предлагаем ли озвучку. Гостя в базе нет, а открытые страницы пока только русские — у него она есть.
+/// Предлагаем ли озвучку. Гостя в базе нет: на русских открытых страницах она есть, на английских — нет.
 pub async fn wanted(db: &PgPool, user_id: i64) -> Result<bool, sqlx::Error> {
     let found: Option<bool> = sqlx::query_scalar(concat!(
         "select ",
@@ -49,5 +51,5 @@ pub async fn wanted(db: &PgPool, user_id: i64) -> Result<bool, sqlx::Error> {
     .bind(user_id)
     .fetch_optional(db)
     .await?;
-    Ok(found.unwrap_or(true))
+    Ok(found.unwrap_or_else(|| Lang::of_guest(user_id) == Lang::Ru))
 }

@@ -19,7 +19,9 @@ use crate::{
     services::{
         billing::PlanInfo,
         catalog::{
-            TitleCard, public,
+            TitleCard,
+            language::Lang,
+            public,
             public::popular::PopularTitles,
             public::search::FoundTitles,
             public::shelf::{CatalogShelf, Shelves},
@@ -67,7 +69,7 @@ fn respond(body: Arc<str>, content_type: &'static str) -> Response {
     path = "/v1/public/titles/{id}",
     operation_id = "get_public_title",
     tag = "public",
-    params(("id" = i64, Path, description = "id тайтла в каталоге")),
+    params(("id" = i64, Path, description = "id тайтла в каталоге"), PageLang),
     responses(
         (status = 200, body = TitleCard),
         (status = 404, description = "Нет такого тайтла (или он скрыт, или 18+)", body = Problem, content_type = "application/problem+json"),
@@ -78,10 +80,11 @@ pub async fn title(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiPath(id): ApiPath<i64>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::card_json(&state, id).await?,
+        public::card_json(&state, id, l.lang).await?,
         "application/json",
     ))
 }
@@ -92,7 +95,7 @@ pub async fn title(
     path = "/v1/public/titles/{id}/similar",
     operation_id = "get_public_title_similar",
     tag = "public",
-    params(("id" = i64, Path, description = "id тайтла в каталоге")),
+    params(("id" = i64, Path, description = "id тайтла в каталоге"), PageLang),
     responses(
         (status = 200, body = SimilarTitles),
         (status = 429, body = Problem, content_type = "application/problem+json"),
@@ -102,10 +105,11 @@ pub async fn similar(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiPath(id): ApiPath<i64>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::similar_json(&state, id).await?,
+        public::similar_json(&state, id, l.lang).await?,
         "application/json",
     ))
 }
@@ -123,7 +127,7 @@ pub struct PublicFranchiseParams {
     path = "/v1/public/franchises/{id}",
     operation_id = "get_public_franchise",
     tag = "public",
-    params(("id" = i64, Path, description = "идентификатор франшизы каталога"), PublicFranchiseParams),
+    params(("id" = i64, Path, description = "идентификатор франшизы каталога"), PublicFranchiseParams, PageLang),
     responses(
         (status = 200, body = FranchiseView),
         (status = 404, body = Problem, content_type = "application/problem+json"),
@@ -135,10 +139,11 @@ pub async fn franchise(
     headers: HeaderMap,
     ApiPath(id): ApiPath<i64>,
     ApiQuery(p): ApiQuery<PublicFranchiseParams>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::franchise_json(&state, id, p.main_only.unwrap_or(true)).await?,
+        public::franchise_json(&state, id, p.main_only.unwrap_or(true), l.lang).await?,
         "application/json",
     ))
 }
@@ -153,6 +158,7 @@ pub async fn franchise(
     params(
         ("media" = inline(MediaType), Path, description = "Раздел адреса; тайтл другого раздела — как отсутствующий"),
         ("id" = i64, Path, description = "id тайтла в каталоге"),
+        PageLang,
     ),
     responses(
         (status = 200, description = "HTML-фрагмент или пустая строка", content_type = "text/html"),
@@ -163,9 +169,10 @@ pub async fn page(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiPath((media, id)): ApiPath<(MediaType, i64)>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
-    let body = public::page_html(&state, media, id)
+    let body = public::page_html(&state, media, id, l.lang)
         .await?
         .unwrap_or_else(|| Arc::from(""));
     Ok(respond(body, "text/html; charset=utf-8"))
@@ -177,15 +184,20 @@ pub async fn page(
     path = "/v1/public/pages/home",
     operation_id = "get_public_home_page",
     tag = "public",
+    params(PageLang),
     responses(
         (status = 200, description = "HTML-фрагмент", content_type = "text/html"),
         (status = 429, body = Problem, content_type = "application/problem+json"),
     )
 )]
-pub async fn home(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, ApiError> {
+pub async fn home(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiQuery(l): ApiQuery<PageLang>,
+) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::home_html(&state).await?,
+        public::home_html(&state, l.lang).await?,
         "text/html; charset=utf-8",
     ))
 }
@@ -222,7 +234,7 @@ pub struct ShelvesQuery {
     path = "/v1/public/shelves",
     operation_id = "get_public_shelves",
     tag = "public",
-    params(ShelvesQuery),
+    params(ShelvesQuery, PageLang),
     responses(
         (status = 200, body = Shelves),
         (status = 404, description = "Манга выключена", body = Problem, content_type = "application/problem+json"),
@@ -233,10 +245,11 @@ pub async fn shelves(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<ShelvesQuery>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::shelves_json(&state, q.media).await?,
+        public::shelves_json(&state, q.media, l.lang).await?,
         "application/json",
     ))
 }
@@ -248,13 +261,22 @@ pub struct ShelfQuery {
     pub address: String,
 }
 
+/// Язык открытых страниц.
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PageLang {
+    /// `en` — английские названия, описания и слова; по умолчанию русские.
+    #[serde(default)]
+    pub lang: Lang,
+}
+
 /// Полка каталога без входа: заголовок, вступление и тайтлы раздела, сезона или жанра.
 #[utoipa::path(
     get,
     path = "/v1/public/shelf",
     operation_id = "get_public_shelf",
     tag = "public",
-    params(ShelfQuery),
+    params(ShelfQuery, PageLang),
     responses(
         (status = 200, body = CatalogShelf),
         (status = 404, body = Problem, content_type = "application/problem+json"),
@@ -265,10 +287,11 @@ pub async fn shelf(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<ShelfQuery>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::shelf_json(&state, &q.address).await?,
+        public::shelf_json(&state, &q.address, l.lang).await?,
         "application/json",
     ))
 }
@@ -295,7 +318,7 @@ pub struct SelectionQuery {
     path = "/v1/public/selection",
     operation_id = "get_public_selection",
     tag = "public",
-    params(SelectionQuery),
+    params(SelectionQuery, PageLang),
     responses(
         (status = 200, body = CatalogShelf),
         (status = 400, description = "Незнакомый жанр, слишком много жанров или непонятный период", body = Problem, content_type = "application/problem+json"),
@@ -307,10 +330,11 @@ pub async fn selection(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<SelectionQuery>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::selection_json(&state, q.media, &q.genres, &q.period, q.offset).await?,
+        public::selection_json(&state, q.media, &q.genres, &q.period, q.offset, l.lang).await?,
         "application/json",
     ))
 }
@@ -322,13 +346,13 @@ pub struct WeekQuery {
     pub from: Option<NaiveDate>,
 }
 
-/// Неделя расписания по всему каталогу без входа, с понедельника, время московское.
+/// Неделя расписания по всему каталогу без входа, с понедельника: по московскому времени, на английском — по UTC.
 #[utoipa::path(
     get,
     path = "/v1/public/schedule",
     operation_id = "get_public_schedule",
     tag = "public",
-    params(WeekQuery),
+    params(WeekQuery, PageLang),
     responses(
         (status = 200, body = PublicWeek),
         (status = 400, description = "Неделя за пределами открытых", body = Problem, content_type = "application/problem+json"),
@@ -339,10 +363,11 @@ pub async fn week(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<WeekQuery>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::week_json(&state, q.from).await?,
+        public::week_json(&state, q.from, l.lang).await?,
         "application/json",
     ))
 }
@@ -353,7 +378,7 @@ pub async fn week(
     path = "/v1/public/pages/shelf",
     operation_id = "get_public_shelf_page",
     tag = "public",
-    params(ShelfQuery),
+    params(ShelfQuery, PageLang),
     responses(
         (status = 200, description = "HTML-фрагмент или пустая строка", content_type = "text/html"),
         (status = 429, body = Problem, content_type = "application/problem+json"),
@@ -363,9 +388,10 @@ pub async fn shelf_page(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<ShelfQuery>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
-    let body = public::shelf_html(&state, &q.address)
+    let body = public::shelf_html(&state, &q.address, l.lang)
         .await?
         .unwrap_or_else(|| Arc::from(""));
     Ok(respond(body, "text/html; charset=utf-8"))
@@ -377,6 +403,7 @@ pub async fn shelf_page(
     path = "/v1/public/titles/popular",
     operation_id = "get_public_popular",
     tag = "public",
+    params(PageLang),
     responses(
         (status = 200, body = PopularTitles),
         (status = 429, body = Problem, content_type = "application/problem+json"),
@@ -385,10 +412,11 @@ pub async fn shelf_page(
 pub async fn popular(
     State(state): State<AppState>,
     headers: HeaderMap,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     limit(&state, &headers).await?;
     Ok(respond(
-        public::popular_json(&state).await?,
+        public::popular_json(&state, l.lang).await?,
         "application/json",
     ))
 }
@@ -413,7 +441,7 @@ pub struct PublicSearchQuery {
     path = "/v1/public/titles/search",
     operation_id = "search_public_titles",
     tag = "public",
-    params(PublicSearchQuery),
+    params(PublicSearchQuery, PageLang),
     responses(
         (status = 200, body = FoundTitles),
         (status = 400, body = Problem, content_type = "application/problem+json"),
@@ -424,6 +452,7 @@ pub async fn search(
     State(state): State<AppState>,
     headers: HeaderMap,
     ApiQuery(q): ApiQuery<PublicSearchQuery>,
+    ApiQuery(l): ApiQuery<PageLang>,
 ) -> Result<Response, ApiError> {
     state
         .limiter
@@ -431,7 +460,7 @@ pub async fn search(
         .await?;
     let norm = public::search::normalized(&q.q)?;
     Ok(respond(
-        public::search_json(&state, q.media, &norm).await?,
+        public::search_json(&state, q.media, &norm, l.lang).await?,
         "application/json",
     ))
 }

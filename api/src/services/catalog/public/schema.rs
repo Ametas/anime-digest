@@ -8,6 +8,7 @@ use std::fmt::Write;
 use super::{
     super::{card::TitleCard, excerpt},
     page::{SITE_NAME, esc, media_of, path},
+    site::Site,
 };
 
 const DESCRIPTION_CHARS: usize = 500;
@@ -34,9 +35,9 @@ fn kind(card: &TitleCard) -> &'static str {
 }
 
 /// Тайтл. Без адреса сайта разметки нет: ссылки в ней обязаны быть абсолютными. Клип — не сериал и не фильм, а `VideoObject` требует самого видео.
-pub fn title(card: &TitleCard, origin: &str) -> String {
+pub fn title(card: &TitleCard, site: Site) -> String {
     let kind = kind(card);
-    if origin.is_empty() || kind == "VideoObject" {
+    if site.origin.is_empty() || kind == "VideoObject" {
         return String::new();
     }
     let t = &card.title;
@@ -48,8 +49,9 @@ pub fn title(card: &TitleCard, origin: &str) -> String {
     link(
         &mut out,
         "url",
-        &format!("{origin}{}", path(media_of(card), t.id, &t.slug)),
+        &site.url(&path(media_of(card), t.id, &t.slug)),
     );
+    meta(&mut out, "inLanguage", site.lang.as_str());
     if let Some(d) = &t.description {
         meta(&mut out, "description", &excerpt::cut(d, DESCRIPTION_CHARS));
     }
@@ -74,8 +76,8 @@ pub fn title(card: &TitleCard, origin: &str) -> String {
 }
 
 /// Хлебные крошки от главной: в выдаче они заменяют адрес страницы. `crumbs` — название и путь.
-pub fn breadcrumbs(origin: &str, crumbs: &[(String, String)]) -> String {
-    if origin.is_empty() {
+pub fn breadcrumbs(site: Site, crumbs: &[(String, String)]) -> String {
+    if site.origin.is_empty() {
         return String::new();
     }
     let mut out = open("BreadcrumbList");
@@ -86,7 +88,7 @@ pub fn breadcrumbs(origin: &str, crumbs: &[(String, String)]) -> String {
         );
         meta(&mut out, "position", &(i + 1).to_string());
         meta(&mut out, "name", name);
-        link(&mut out, "item", &format!("{origin}{path}"));
+        link(&mut out, "item", &site.url(path));
         out.push_str("</div>");
     }
     out.push_str("</div>");
@@ -94,11 +96,11 @@ pub fn breadcrumbs(origin: &str, crumbs: &[(String, String)]) -> String {
 }
 
 /// Сам сайт: по этой разметке поисковик показывает название вместо домена.
-pub fn site(origin: &str) -> String {
+pub fn site(site: Site) -> String {
     let mut out = open("WebSite");
     meta(&mut out, "name", SITE_NAME);
-    link(&mut out, "url", &format!("{origin}/"));
-    meta(&mut out, "inLanguage", "ru");
+    link(&mut out, "url", &site.url("/"));
+    meta(&mut out, "inLanguage", site.lang.as_str());
     out.push_str("</div>");
     out
 }

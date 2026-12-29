@@ -94,6 +94,12 @@ impl Season {
         format!("{} {}", PARTS[self.part as usize].1, self.year)
     }
 
+    /// «Winter 2027».
+    pub fn english_name(self) -> String {
+        let word = PARTS[self.part as usize].0;
+        format!("{}{} {}", word[..1].to_uppercase(), &word[1..], self.year)
+    }
+
     /// «зимы 2027».
     pub fn name_of(self) -> String {
         format!("{} {}", PARTS[self.part as usize].2, self.year)
@@ -103,11 +109,9 @@ impl Season {
 impl TitleSeason {
     /// «Spring 2027»: так называем сезон всем, у кого язык не русский. Слова те же, что в адресе.
     pub fn in_english(&mut self) {
-        let Some(s) = Season::parse(&self.slug) else {
-            return;
-        };
-        let word = PARTS[s.part as usize].0;
-        self.name = format!("{}{} {}", word[..1].to_uppercase(), &word[1..], s.year);
+        if let Some(s) = Season::parse(&self.slug) {
+            self.name = s.english_name();
+        }
     }
 }
 

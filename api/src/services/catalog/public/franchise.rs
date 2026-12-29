@@ -1,14 +1,14 @@
 //! Открытая страница франшизы: в каком порядке смотреть. Основная история и дополнительное — раздельно, внутри — по порядку выхода.
 //! Деление — тот же признак, что у экрана франшизы в дневнике (`story::is_side`); источник не спрашиваем, где признака нет, решает вид тайтла.
 
-use anime_core::text::plural;
 use sqlx::PgPool;
 
 use super::{
-    super::{brief::TitleBriefRow, personal},
-    VIEWER,
+    super::{brief::TitleBriefRow, language::Lang},
+    english,
     shelf::{CatalogShelf, ShelfKind, ShelfRef, ShelfTitle},
-    shelf_rows::{not_a_clip, shelf_cols},
+    shelf_rows::{self, not_a_clip, shelf_cols},
+    site::{Noun, count},
 };
 use crate::{
     error::ApiError,
@@ -82,6 +82,7 @@ pub async fn shelf(
     db: &PgPool,
     cfg: &ProvidersConfig,
     id: i64,
+    lang: Lang,
 ) -> Result<Option<CatalogShelf>, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "select ",
@@ -125,13 +126,7 @@ pub async fn shelf(
     if items.iter().all(|i| i.side) {
         items.iter_mut().for_each(|i| i.side = false);
     }
-    personal::decorate_briefs(
-        db,
-        cfg,
-        VIEWER,
-        items.iter_mut().map(|i| &mut i.title).collect(),
-    )
-    .await?;
+    shelf_rows::decorate(db, cfg, lang.guest(), &mut items).await?;
     let name = items[primary(items.iter().map(|i| i.title.kind.as_deref()))]
         .title
         .name
@@ -140,10 +135,10 @@ pub async fn shelf(
         kind: Some(ShelfKind::Franchise),
         slug: Some(slug),
         title: name.clone(),
-        caption: Some(caption(&items, &minutes)),
+        caption: Some(caption(&items, &minutes, lang)),
         approximate,
-        page_title: format!("{name}: порядок просмотра"),
-        description: description(&name, &items),
+        page_title: format!("{name}: {}", order(lang).to_lowercase()),
+        description: description(&name, &items, lang),
         name,
         total: items.len() as i64,
         items,
@@ -151,33 +146,34 @@ pub async fn shelf(
 }
 
 /// «Порядок просмотра: 6 частей, 87 серий, 34 часа» — по основной истории.
-fn caption(items: &[ShelfTitle], minutes: &[i64]) -> String {
+fn caption(items: &[ShelfTitle], minutes: &[i64], lang: Lang) -> String {
     let main = || items.iter().zip(minutes).filter(|(i, _)| !i.side);
-    let count = main().count() as i64;
+    let parts = main().count() as i64;
     let episodes: i64 = main()
         .map(|(i, _)| i64::from(i.title.episodes_total.unwrap_or(0)))
         .sum();
     let hours = (main().map(|(_, m)| m).sum::<i64>() + 30) / 60;
-    let mut text = format!(
-        "порядок просмотра: {count} {}",
-        plural(count, "часть", "части", "частей")
-    );
-    if episodes > count {
-        text.push_str(&format!(
-            ", {episodes} {}",
-            plural(episodes, "серия", "серии", "серий")
-        ));
+    let mut facts = vec![count(lang, parts, Noun::Part)];
+    if episodes > parts {
+        facts.push(count(lang, episodes, Noun::Episode));
     }
     if hours > 0 {
-        text.push_str(&format!(
-            ", {hours} {}",
-            plural(hours, "час", "часа", "часов")
-        ));
+        facts.push(count(lang, hours, Noun::Hour));
     }
-    text
+    format!("{}: {}", order(lang).to_lowercase(), facts.join(", "))
 }
 
-fn description(name: &str, items: &[ShelfTitle]) -> String {
+fn order(lang: Lang) -> &'static str {
+    match lang {
+        Lang::Ru => "Порядок просмотра",
+        Lang::En => "Watch order",
+    }
+}
+
+fn description(name: &str, items: &[ShelfTitle], lang: Lang) -> String {
+    if lang == Lang::En {
+        return english::franchise(name, items);
+    }
     let year = |t: &ShelfTitle| t.title.year.map(|y| format!(" ({y})")).unwrap_or_default();
     let first = items.iter().find(|i| !i.side);
     let start = first

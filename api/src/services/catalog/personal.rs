@@ -52,11 +52,15 @@ pub async fn load(db: &PgPool, cfg: &ProvidersConfig, user_id: i64) -> Result<Pe
     .bind(user_id)
     .fetch_optional(db)
     .await?;
-    let (pref, lang, ru_dubs) = row.unwrap_or((None, None, true));
+    let (pref, lang, ru_dubs) = row.unwrap_or((
+        None,
+        None,
+        language::Lang::of_guest(user_id) == language::Lang::Ru,
+    ));
     let personal = Personal {
         preferred: None,
-        // гостя в базе нет: открытые страницы русские
-        lang: lang.unwrap_or_else(|| language::RUSSIAN.into()),
+        // гостя в базе нет: его язык — язык страницы
+        lang: lang.unwrap_or_else(|| language::Lang::of_guest(user_id).as_str().into()),
         ru_dubs,
     };
     let preferred =

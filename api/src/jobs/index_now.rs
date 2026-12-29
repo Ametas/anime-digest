@@ -8,10 +8,13 @@ use anyhow::{Result, ensure};
 use serde_json::json;
 use sqlx::PgPool;
 
-use crate::services::catalog::public::{index_now_key, pages};
+use crate::services::catalog::{
+    language::Lang,
+    public::{index_now_key, pages, site::Site},
+};
 
 const ENDPOINT: &str = "https://api.indexnow.org/indexnow";
-/// Адресов за прогон. Протокол берёт до 10 000, но весь каталог разом похож на спам; популярные уходят первыми.
+/// Тайтлов за прогон (адресов до двух на тайтл, по языкам). Протокол берёт до 10 000, но весь каталог разом похож на спам; популярные уходят первыми.
 const PER_RUN: usize = 1000;
 pub const INTERVAL: Duration = Duration::from_secs(3600);
 
@@ -49,7 +52,16 @@ impl IndexNow {
         }
         let urls: Vec<String> = fresh
             .iter()
-            .map(|p| format!("{}{}", self.site, p.path))
+            .flat_map(|p| {
+                let url = |lang: &Lang| {
+                    Site {
+                        origin: &self.site,
+                        lang: *lang,
+                    }
+                    .url(&p.path)
+                };
+                p.langs.iter().map(url)
+            })
             .collect();
         let body = json!({
             "host": self.site.trim_start_matches("https://"),

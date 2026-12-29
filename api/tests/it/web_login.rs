@@ -129,6 +129,19 @@ impl TestApp {
         .await
     }
 
+    /// Вход с английской страницы.
+    async fn callback_from_english(&self, tg_id: i64) -> Resp {
+        let state = self.begin_login().await;
+        let cookie = format!("__Host-login={state}");
+        let fields = signed_fields(HUB_TOKEN, tg_id, now());
+        let body = json!({ "state": state, "fields": fields, "language": "en" });
+        let mut extra = marker().to_vec();
+        extra.push(("x-forwarded-for", "203.0.113.6"));
+        let path = "/v1/auth/telegram/login";
+        self.web(Method::POST, path, Some(&cookie), &extra, Some(body))
+            .await
+    }
+
     async fn login_with(
         &self,
         state: &str,
@@ -323,6 +336,25 @@ async fn a_genuine_login_creates_the_user_and_a_working_session(pool: PgPool) {
         app.count("select count(*) from hub.identities where provider = 'telegram' and external_id = '4242'").await,
         1
     );
+}
+
+/// Пришёл с английской страницы впервые — сайт английский; у того, кто уже есть, язык остаётся его.
+#[sqlx::test]
+async fn a_new_account_speaks_the_language_of_the_page_it_came_from(pool: PgPool) {
+    let (app, _tg) = app_with_telegram(pool).await;
+    app.user_id(4243).await;
+    for (tg_id, language) in [(4242, "en"), (4243, "ru")] {
+        let r = app.callback_from_english(tg_id).await;
+        assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
+        let found: String = sqlx::query_scalar(
+            "select u.language from hub.users u join hub.identities i on i.user_id = u.id where i.external_id = $1",
+        )
+        .bind(tg_id.to_string())
+        .fetch_one(&app.pool)
+        .await
+        .unwrap();
+        assert_eq!(found, language, "{tg_id}");
+    }
 }
 
 #[sqlx::test]

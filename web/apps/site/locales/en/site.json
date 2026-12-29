@@ -914,7 +914,7 @@
     "count_other": "{{count}} episodes",
     "now": "now {{time}}",
     "swipe": "Swipe to move between days",
-    "openCaption": "Moscow time"
+    "openCaption": "UTC time"
   },
   "look": {
     "soon": "Soon",
@@ -1405,7 +1405,7 @@
     }
   },
   "guest": {
-    "login": "Sign in with Telegram",
+    "login": "Sign in",
     "addToDiary": "Add to diary",
     "why": "Sign in with Telegram for a diary, ratings and picks that fit your taste",
     "nav": {
@@ -1815,6 +1815,9 @@
       "lead": "The catalog, the schedule and the chapter lists are put together by other projects. These are the ones the site uses now. Thank you to everyone behind them.",
       "loading": "Loading the list of sources…",
       "error": "Couldn't load the list of sources.",
+      "names": {
+        "wikipedia": "Wikipedia"
+      },
       "use": {
         "shikimori": "The anime and manga catalog: names, descriptions, genres, covers, scores, relations and Japanese air times.",
         "anilibria": "When the Russian dub of an episode comes out.",

@@ -34,6 +34,7 @@ mod dub;
 mod editorial;
 mod editorial_pins;
 mod editorial_rubrics;
+mod english_pages;
 mod franchise_flags;
 mod franchises;
 mod friends;

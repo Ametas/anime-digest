@@ -6,13 +6,11 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::{
-    super::{
-        MAX_QUERY_CHARS, MIN_QUERY_CHARS,
-        brief::{TitleBrief, TitleBriefRow},
-        local_search, personal,
-    },
-    VIEWER,
+use super::super::{
+    MAX_QUERY_CHARS, MIN_QUERY_CHARS,
+    brief::{TitleBrief, TitleBriefRow},
+    language::Lang,
+    local_search, personal,
 };
 use crate::{
     error::ApiError,
@@ -50,8 +48,9 @@ pub async fn search(
     cfg: &ProvidersConfig,
     media: MediaType,
     norm: &str,
+    lang: Lang,
 ) -> Result<FoundTitles, ApiError> {
-    let ids: Vec<i64> = local_search(db, VIEWER, media, norm, LIMIT, 0)
+    let ids: Vec<i64> = local_search(db, lang.guest(), media, norm, LIMIT, 0)
         .await?
         .into_iter()
         .map(|i| i.id)
@@ -74,6 +73,6 @@ pub async fn search(
         .into_iter()
         .map(|r| TitleBrief::from(r.title))
         .collect();
-    personal::decorate_briefs(db, cfg, VIEWER, items.iter_mut().collect()).await?;
+    personal::decorate_briefs(db, cfg, lang.guest(), items.iter_mut().collect()).await?;
     Ok(FoundTitles { items })
 }

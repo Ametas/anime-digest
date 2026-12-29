@@ -1,7 +1,7 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { queryOptions, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useProfile } from '../session';
-import { addDays, type IsoDay, OPEN_ZONE, type Scope, todayIn, weekStart } from './model';
+import { addDays, type IsoDay, openZone, type Scope, todayIn, weekStart } from './model';
 
 /** Расписание за окно дней (включительно): свои тайтлы или весь каталог; дни режет API по часовому поясу пользователя. */
 export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine', enabled = true) {
@@ -14,7 +14,7 @@ export function useSchedule(from: IsoDay, to: IsoDay, scope: Scope = 'mine', ena
 }
 
 /** Запрос открытой недели; без `from` — текущей по московскому времени. */
-export function openWeekQuery(from: IsoDay = weekStart(todayIn(OPEN_ZONE))) {
+export function openWeekQuery(from: IsoDay = weekStart(todayIn(openZone()))) {
   return queryOptions({
     queryKey: ['schedule', 'open', from],
     staleTime: 5 * 60_000,

@@ -11,7 +11,7 @@ function lines(node: unknown, path = ''): [string, string][] {
 }
 const slots = (text: string) => [...new Set(text.match(/\{\{\w+\}\}/g))].sort().join();
 /** Есть только в английском: по-русски эти слова приходят из API. */
-const FROM_API = /^(tagNames|plan\.feature\.recommend|awards\.rule)\./;
+const FROM_API = /^(tagNames|plan\.feature\.recommend|awards\.rule|docs\.sources\.names)\./;
 
 describe.each([['site', ru, en], ['common', commonRu, commonEn]])('английский словарь: %s', (_, russian, english) => {
   const from = new Map(lines(russian));

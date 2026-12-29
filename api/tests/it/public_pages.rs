@@ -407,6 +407,21 @@ async fn search_engines_hear_about_new_and_changed_pages_once(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(job.run(&app.pool, true).await.unwrap(), 1);
+    // появилось английское описание — у тайтла стало две страницы
+    sqlx::query("insert into catalog.title_texts (title_id, lang, description, source) values ($1, 'en', repeat('A story. ', 30), 'kitsu')")
+        .bind(full)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(job.run(&app.pool, true).await.unwrap(), 1);
+    let last: serde_json::Value = serde_json::from_str(&mock.seen()[3].body).unwrap();
+    assert_eq!(
+        last["urlList"],
+        serde_json::json!([
+            format!("https://neksa.example/anime/{full}-monster"),
+            format!("https://neksa.example/en/anime/{full}-monster")
+        ])
+    );
 
     let sent: serde_json::Value = serde_json::from_str(&mock.seen()[1].body).unwrap();
     assert_eq!(sent["host"], "neksa.example");

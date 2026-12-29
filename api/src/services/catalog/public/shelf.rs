@@ -9,11 +9,16 @@ use sqlx::PgPool;
 use utoipa::ToSchema;
 
 use super::{
-    super::{brief::TitleBrief, season::Season},
-    VIEWER, franchise,
+    super::{
+        brief::TitleBrief,
+        language::{self, Lang},
+        season::Season,
+    },
+    franchise,
     genre_group::GenreGroup,
     shelf_rows::{self as rows, Part, not_a_clip},
     shelf_words::Words,
+    site::Site,
 };
 use crate::{
     error::ApiError,
@@ -202,9 +207,10 @@ pub async fn shelves(
     db: &PgPool,
     media: MediaType,
     now: DateTime<Utc>,
+    lang: Lang,
 ) -> Result<Shelves, sqlx::Error> {
     // 18+ жанров нет ни в списке, ни в адресе; `shikimori_…` — жанр, названия которого мы не знаем
-    let genres: Vec<(String, String, i64)> = sqlx::query_as(concat!(
+    let mut genres: Vec<(String, String, i64)> = sqlx::query_as(concat!(
         "select replace(g.code, '_', '-'), g.name_ru, count(*)
          from catalog.genres g join catalog.title_genres tg on tg.genre_id = g.id join catalog.titles t on t.id = tg.title_id
          where not g.is_adult and g.code ~ '^[a-z0-9_]{1,60}$' and g.code not like 'shikimori%' and ",
@@ -217,6 +223,8 @@ pub async fn shelves(
     .bind(MIN_GENRE)
     .fetch_all(db)
     .await?;
+    let names = genres.iter_mut().map(|g| &mut g.1).collect();
+    language::genres(db, lang.as_str(), names).await?;
     let mut seasons: HashMap<Season, i64> = HashMap::new();
     if media.is_anime() {
         let days: Vec<(NaiveDate, i64)> = sqlx::query_as(concat!(
@@ -243,7 +251,10 @@ pub async fn shelves(
         .into_iter()
         .map(|(s, titles)| ShelfRef {
             slug: s.slug(),
-            name: s.name(),
+            name: match lang {
+                Lang::Ru => s.name(),
+                Lang::En => s.english_name(),
+            },
             titles,
             group: None,
         })
@@ -271,12 +282,13 @@ pub async fn shelf(
     cfg: &ProvidersConfig,
     address: &Address,
     known: &Shelves,
+    site: Site<'_>,
     now: DateTime<Utc>,
 ) -> Result<Option<CatalogShelf>, ApiError> {
     let media = address.media;
     if let Some((ShelfKind::Franchise, _)) = &address.shelf {
         return match address.franchise_id().filter(|_| media.is_anime()) {
-            Some(id) => franchise::shelf(db, cfg, id).await,
+            Some(id) => franchise::shelf(db, cfg, id, site.lang).await,
             None => Ok(None),
         };
     }
@@ -314,13 +326,13 @@ pub async fn shelf(
             (rows, Some(entry))
         }
     };
-    let (items, total) = rows::finish(db, cfg, VIEWER, rows).await?;
+    let (items, total) = rows::finish(db, cfg, site.lang.guest(), rows).await?;
     let kind = address.shelf.as_ref().map(|s| s.0);
-    let words = Words::of(address, entry, known, &items, total, now);
+    let words = Words::of(site, address, entry, known, &items, total, now);
     Ok(Some(CatalogShelf {
         kind,
         slug: address.shelf.as_ref().map(|s| s.1.clone()),
-        name: entry.map_or_else(|| "Каталог".into(), |e| e.name.clone()),
+        name: entry.map_or_else(|| site.words().catalog.into(), |e| e.name.clone()),
         title: words.title,
         caption: words.caption,
         approximate: false,

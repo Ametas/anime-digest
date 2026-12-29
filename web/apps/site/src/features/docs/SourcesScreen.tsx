@@ -25,7 +25,7 @@ export function SourcesScreen() {
       {sources.data && (
         <Panel>
           <dl className={styles.sources}>
-            {sources.data.map((s) => (
+            {sources.data.map((s) => ({ ...s, name: t(`docs.sources.names.${s.code}`, { defaultValue: s.name }) })).map((s) => (
               <div key={s.code}>
                 <dt>{s.url ? <ExternalLink href={s.url}>{s.name}</ExternalLink> : s.name}</dt>
                 <dd>{t(`docs.sources.use.${s.code}`, { defaultValue: '' })}</dd>

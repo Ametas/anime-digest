@@ -4,12 +4,10 @@ use serde::Serialize;
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::{
-    super::{
-        brief::{TitleBrief, TitleBriefRow},
-        personal,
-    },
-    VIEWER,
+use super::super::{
+    brief::{TitleBrief, TitleBriefRow},
+    language::Lang,
+    personal,
 };
 use crate::{error::ApiError, services::providers::ProvidersConfig};
 
@@ -27,7 +25,11 @@ struct Row {
     title: TitleBriefRow,
 }
 
-pub async fn list(db: &PgPool, cfg: &ProvidersConfig) -> Result<PopularTitles, ApiError> {
+pub async fn list(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    lang: Lang,
+) -> Result<PopularTitles, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "select ",
         title_brief_cols!("t"),
@@ -42,6 +44,6 @@ pub async fn list(db: &PgPool, cfg: &ProvidersConfig) -> Result<PopularTitles, A
         .into_iter()
         .map(|r| TitleBrief::from(r.title))
         .collect();
-    personal::decorate_briefs(db, cfg, VIEWER, items.iter_mut().collect()).await?;
+    personal::decorate_briefs(db, cfg, lang.guest(), items.iter_mut().collect()).await?;
     Ok(PopularTitles { items })
 }

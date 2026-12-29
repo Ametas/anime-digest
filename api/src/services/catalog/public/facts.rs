@@ -1,33 +1,33 @@
 //! Факты тайтла предложениями и правило, какие страницы отдавать поисковикам. Поисковики и ИИ-ответы цитируют законченную фразу («вышло 8 из 12
 //! серий, следующая — 31 декабря»), а не плитки с числами.
 
-use anime_core::text::{day_month, plural};
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
+use anime_core::text::plural;
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 
-use super::super::card::{TitleCard, TitleDetails};
+use super::{
+    super::{
+        card::{TitleCard, TitleDetails},
+        language::Lang,
+    },
+    english,
+    site::{self, Noun, count},
+};
 
 /// Описание короче этого (в знаках) страницу не наполняет.
 const ENOUGH_CHARS: usize = 200;
 
-/// «31 декабря 2026»; первое января источники ставят, когда знают только год, — тогда «2026 год».
-pub(super) fn full_date(day: NaiveDate) -> String {
-    if day.ordinal() == 1 {
-        format!("{} год", day.year())
-    } else {
-        format!("{} {}", day_month(day), day.year())
-    }
+fn full_date(day: NaiveDate) -> String {
+    site::full_date(Lang::Ru, day)
 }
 
-fn episodes(n: i32) -> String {
-    format!("{n} {}", plural(n.into(), "серия", "серии", "серий"))
-}
-
-/// Что с тайтлом сейчас: анонс, выходит или завершён, сколько вышло и когда продолжение. Даты — по московскому времени.
-pub fn status(card: &TitleCard, now: DateTime<Utc>) -> String {
+/// Что с тайтлом сейчас: анонс, выходит или завершён, сколько вышло и когда продолжение. Даты русской страницы — по московскому времени.
+pub fn status(card: &TitleCard, now: DateTime<Utc>, lang: Lang) -> String {
     let t = &card.title;
-    match t.manga {
-        Some(_) => manga_status(t),
-        None => anime_status(t, now),
+    match (lang, t.manga.is_some()) {
+        (Lang::Ru, true) => manga_status(t),
+        (Lang::Ru, false) => anime_status(t, now),
+        (Lang::En, true) => english::manga_status(t),
+        (Lang::En, false) => english::anime_status(t, now),
     }
 }
 
@@ -60,7 +60,7 @@ fn anime_status(t: &TitleDetails, now: DateTime<Utc>) -> String {
             (n, _) => format!(
                 "Выходит сейчас: {} {}.",
                 plural(n.into(), "вышла", "вышли", "вышло"),
-                episodes(n)
+                count(Lang::Ru, n.into(), Noun::Episode)
             ),
         },
         _ => match t.aired_on {
@@ -126,12 +126,5 @@ mod tests {
         );
         assert!(page(0, false, true));
         assert!(!page(0, false, false));
-    }
-
-    #[test]
-    fn the_first_of_january_means_only_the_year_is_known() {
-        let day = |y, m, d| full_date(NaiveDate::from_ymd_opt(y, m, d).unwrap());
-        assert_eq!(day(2027, 1, 1), "2027 год");
-        assert_eq!(day(2026, 12, 31), "31 декабря 2026");
     }
 }

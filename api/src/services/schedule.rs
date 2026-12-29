@@ -9,7 +9,7 @@
 //! Тайтлы 18+ и скрытые не показываются (`visible!`). «Только основная история» здесь не применяется: это фильтр состава франшизы,
 //! а в расписании — записи, которые человек сам добавил.
 
-use chrono::{DateTime, Days, NaiveDate, Utc};
+use chrono::{DateTime, Days, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
@@ -17,6 +17,7 @@ use utoipa::ToSchema;
 use super::{
     catalog::{
         brief::{TitleBrief, TitleBriefRow},
+        language::Lang,
         personal,
     },
     diary::Status,
@@ -187,16 +188,22 @@ pub async fn get(
     collect(db, cfg, (user_id, timezone), (from, to), kind, scope).await
 }
 
-/// Открытое расписание одно на всех, поэтому и пояс у него один.
-pub const PUBLIC_ZONE: &str = "Europe/Moscow";
+/// Открытое расписание одно на всех, поэтому и пояс у него один: у русских страниц московский, у английских UTC.
+pub fn public_zone(lang: Lang) -> (&'static str, Duration) {
+    match lang {
+        Lang::Ru => ("Europe/Moscow", Duration::hours(3)),
+        Lang::En => ("UTC", Duration::zero()),
+    }
+}
 
 /// Неделя расписания каталога ни для кого, с дня `from`: страница `/anime/schedule`.
 pub async fn public_week(
     db: &PgPool,
     cfg: &ProvidersConfig,
     from: NaiveDate,
+    lang: Lang,
 ) -> Result<Schedule, ApiError> {
-    let viewer = (0, PUBLIC_ZONE.to_owned());
+    let viewer = (lang.guest(), public_zone(lang).0.to_owned());
     let window = (from, from + Days::new(6));
     collect(db, cfg, viewer, window, None, ScheduleScope::Catalog).await
 }
