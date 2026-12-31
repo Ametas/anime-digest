@@ -6,12 +6,13 @@
 **«Дневник просмотра»**: каталог аниме с синхронизацией из источников (Shikimori, AniList, MyAnimeList, AniLiberty, Annict — любые из них или ни один) и поиском, записи со статусами и прогрессом,
 статистика, импорт списка (Shikimori, Kitsu, YummyAnime, файл MAL XML) и бот. Остальные боты (календарь, сейю и т. д.) пока заглушки, отвечают `pong`.
 Устройство хаба — [`docs/hub-design.md`](docs/hub-design.md), дневника — [`docs/diary-design.md`](docs/diary-design.md).
-[Истории и достижения](docs/stories.md) · [Передача пилота достижений](docs/achievements-handoff.md) · [Голосовой ввод](docs/voice-input.md)
+[Истории и достижения](docs/stories.md) · [Передача пилота достижений](docs/achievements-handoff.md) · [Голосовой ввод](docs/voice-input.md) · [Запуск TinyASR](docs/voice-input.md#запуск-и-откат)
 
 ```
 anime-hub/
 ├── contracts/openapi.yaml   # генерируется из Rust — источник истины
 ├── api/                     # Rust: axum, sqlx; бинарники api, worker, openapi
+├── asr/                     # TinyASR для голосового ввода, опциональный профиль speech
 ├── bots/
 │   ├── _template/           # шаблон Go-бота (с общим middleware хаба)
 │   ├── hub/                 # бот-хаб: меню, тариф, Pro, друзья, настройки, платежи
