@@ -6,7 +6,7 @@ import { CoveragePanel } from './CoveragePanel';
 import { FeaturesPanel } from './FeaturesPanel';
 import { ProvidersPanel } from './ProvidersPanel';
 import { VibixPanel } from './VibixPanel';
-import { QuarantinePanel } from './QuarantinePanel';
+import { QuarantineScreen } from './QuarantineScreen';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -22,10 +22,14 @@ describe('каталог в админке', () => {
     expect(within(mal).getByText('политика не допускает')).toBeInTheDocument();
     expect(within(mal).getByRole('switch', { name: 'Источник mal' })).toBeDisabled();
     const shiki = within(table).getByRole('row', { name: /shikimori/ });
-    expect(shiki).toHaveTextContent('timeout');
+    expect(shiki).toHaveTextContent('работает');
     // сегодня воркер 5, пользователи 2; за семь дней воркер 5 + 6×1 = 11, пользователи 2
-    expect(shiki).toHaveTextContent('5 / 2');
-    expect(shiki).toHaveTextContent('11 / 2');
+    expect(within(shiki).getAllByRole('cell')[3]).toHaveTextContent(/^7$/);
+    await userEvent.click(within(shiki).getByRole('button', { name: 'shikimori' }));
+    expect(await screen.findByText(/^timeout/)).toBeInTheDocument();
+    expect(screen.getByText('5 / 2')).toBeInTheDocument();
+    expect(screen.getByText('11 / 2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Очистить источник/ })).toBeInTheDocument();
   });
 
   it('переключатель источника: выключение уходит в API, ответ обновляет таблицу, «Как в .env» снимает переключатель', async () => {
@@ -39,7 +43,7 @@ describe('каталог в админке', () => {
       }
       return undefined;
     });
-    await renderApp(<ProvidersPanel />);
+    await renderApp(<ProvidersPanel />, '/catalog?p=kitsu');
     const toggle = await screen.findByRole('switch', { name: 'Источник kitsu' });
     expect(toggle).toBeChecked();
     await userEvent.click(toggle);
@@ -53,29 +57,33 @@ describe('каталог в админке', () => {
     expect(screen.queryByText('в .env: включён')).toBeNull();
   });
 
-  it('карантин: пустой список и закрытие случая', async () => {
+  it('карантин: запись, похожие тайтлы и оба решения', async () => {
     const items = [{
       id: 3, provider: 'annict', external_id: 'x1', kind: 'ambiguous_match', detail: 'два кандидата', status: 'open', candidates: [], created_at: '2026-12-04T10:00:00Z',
       source: { name: 'Название от источника', name_orig: 'Source record', kind: 'tv', year: 2020, episodes_total: 12, url: 'https://example.org/t/x1', age_rating: null, cross_ids: ['mal:999'] },
       candidate_titles: [{ title_id: 7, name: 'Известный', name_orig: 'Known', kind: 'tv', year: 2019 }],
     }];
-    const calls = stubApi((c) => (c.path === '/v1/admin/catalog/quarantine' ? { body: { items, open_total: 1 } } : c.path === '/v1/admin/catalog/quarantine/3/ignore' ? { status: 204 } : undefined));
-    await renderApp(<QuarantinePanel />);
+    const calls = stubApi((c) => (c.path === '/v1/admin/catalog/quarantine' ? { body: { items, open_total: 1 } } : c.path === '/v1/admin/catalog/quarantine/3/ignore' || c.path === '/v1/admin/catalog/pins' ? { status: 204 } : undefined));
+    await renderApp(<QuarantineScreen />);
     expect(await screen.findByText('два кандидата')).toBeInTheDocument();
     // что пришло от источника и с чем конфликтует
-    expect(screen.getByText('Название от источника')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Название от источника' })).toBeInTheDocument();
     expect(screen.getByText('Source record')).toBeInTheDocument();
     expect(screen.getByText(/tv · 2020 · 12 эп\./)).toBeInTheDocument();
     expect(screen.getByText('mal:999')).toBeInTheDocument();
-    expect(screen.getByText(/#7 Известный \(2019\)/)).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Похоже на тайтлы каталога' })).toHaveTextContent('Известный#7 · tv · 2019');
     expect(screen.getByText('неоднозначно')).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: 'Игнорировать' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Это он: Известный' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/catalog/pins')?.body).toMatchObject({ title_id: 7, provider: 'annict', external_id: 'x1' }));
+    const skip = screen.getByRole('button', { name: 'Пропустить' });
+    await vi.waitFor(() => expect(skip).toBeEnabled());
+    await userEvent.click(skip);
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/admin/catalog/quarantine/3/ignore')).toBe(true));
   });
 
   it('карантин без случаев говорит об этом', async () => {
     stubApi((c) => (c.path === '/v1/admin/catalog/quarantine' ? { body: { items: [], open_total: 0 } } : undefined));
-    await renderApp(<QuarantinePanel />);
+    await renderApp(<QuarantineScreen />);
     expect(await screen.findByText('Открытых случаев нет.')).toBeInTheDocument();
   });
 

@@ -35,7 +35,7 @@ function Week({ channel, schedule }: { channel: Channel; schedule: ChannelSchedu
   const navigate = useNavigate();
   const save = useSaveSchedule(channel);
   const posts = useWholeHistory(true).data ?? [];
-  const wide = useMedia('(min-width: 90rem)');
+  const wide = useMedia('(min-width: 100rem)');
   const narrow = useMedia('(max-width: 60rem)');
   const [draft, setDraft] = useState<SchedulePlan | null>(null);
   const [picked, setPicked] = useState<Place | null>(null);

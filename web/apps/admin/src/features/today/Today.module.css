@@ -31,7 +31,7 @@
 .slot[data-done] { color: var(--muted); }
 
 /* четыре главных числа делят ширину поровну */
-.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: 12px; }
+.numbers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(11rem, calc(50% - 6px)), 1fr)); gap: 12px; }
 
 .service { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
 

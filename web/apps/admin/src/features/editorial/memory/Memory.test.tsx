@@ -2,7 +2,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../../test-utils';
-import { MemorySheet } from './MemorySheet';
+import { MemoryScreen } from './MemoryScreen';
 import type { MascotMemory } from './useMemory';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -18,7 +18,7 @@ const memory: MascotMemory = {
 
 it('видно, что получит каждый маскот, а лишний пост можно забыть', async () => {
   const calls = stubApi((c) => ({ body: c.method === 'POST' ? { ...memory, posts: [{ ...memory.posts[0], forgotten: true }] } : memory }));
-  await renderApp(<MemorySheet channel="anime" open onOpenChange={() => {}} />);
+  await renderApp(<MemoryScreen />);
   const aya = within(await screen.findByRole('listitem', { name: 'Ая' }));
   expect(aya.getByText('+740 знаков к запросу')).toBeInTheDocument();
   expect(aya.getByText('Может ответить на пост: Кай, «Новости».')).toBeInTheDocument();

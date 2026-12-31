@@ -110,7 +110,7 @@ function useVersion(rubric: Rubric, path: '/v1/admin/editorial/withdraw' | '/v1/
     mutationFn: async ({ id, revision }: Pick<EditorialPost, 'id' | 'revision'>) =>
       (await adminApi.POST(path, { body: { id, revision }, params: params(rubric) })).data!,
     onSuccess: useUpdate(),
-    onError: () => client.invalidateQueries({ queryKey: rubricKey(rubric), exact: true }),
+    onError: () => Promise.all([rubricKey(rubric), historyKey].map((queryKey) => client.invalidateQueries({ queryKey, exact: true }))),
   });
 }
 

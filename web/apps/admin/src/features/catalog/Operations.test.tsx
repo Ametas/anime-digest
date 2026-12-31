@@ -1,7 +1,9 @@
+import { Accordion } from '@anime-hub/ui';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
+import { OperationPanel } from './OperationPanel';
 import { OperationsPanel } from './OperationsPanel';
 import { isFilled, OPERATIONS } from './operations';
 
@@ -56,12 +58,12 @@ describe('ручные операции каталога', () => {
 
   it('очистка источника отправляет повтор кода как confirm', async () => {
     const calls = stubApi((c) => (c.path === '/v1/admin/catalog/providers/mal/purge' ? { body: { rebuilt_titles: 3 } } : undefined));
-    await renderApp(<OperationsPanel />);
+    // код известен из карточки источника: вводят только его повтор
+    await renderApp(<Accordion type="single" collapsible><OperationPanel op={OPERATIONS.find((o) => o.key === 'purge')!} preset={{ code: 'mal' }} /></Accordion>);
     await open('Очистить источник');
-    const purge = form('Очистить источник');
-    const [code, confirm] = Array.from(purge.querySelectorAll('input')) as HTMLInputElement[];
-    await userEvent.type(code!, 'mal');
-    await userEvent.type(confirm!, 'mal');
+    const fields = form('Очистить источник').querySelectorAll('input');
+    expect(fields).toHaveLength(1);
+    await userEvent.type(fields[0]!, 'mal');
     await userEvent.click(screen.getByRole('button', { name: 'Очистить' }));
     await userEvent.click(screen.getByRole('button', { name: 'Подтвердите: выполнить' }));
     await vi.waitFor(() => expect(calls.find((c) => c.path === '/v1/admin/catalog/providers/mal/purge')?.body).toEqual({ confirm: 'mal' }));
@@ -83,9 +85,11 @@ describe('ручные операции каталога', () => {
     await renderApp(<OperationsPanel />);
     await open('Закрепить соответствие');
     expect(screen.getByRole('form', { name: 'Закрепить соответствие' })).toBeInTheDocument();
-    await open('Очистить источник');
+    await open('Вынуть тайтл из франшизы');
     expect(screen.queryByRole('form', { name: 'Закрепить соответствие' })).toBeNull();
-    expect(screen.getByRole('form', { name: 'Очистить источник' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'Вынуть тайтл из франшизы' })).toBeInTheDocument();
+    // необратимая очистка лежит в карточке источника, а не среди правок связей
+    expect(screen.queryByRole('button', { name: /Очистить источник/ })).toBeNull();
   });
 
   it('isFilled: необязательное поле можно оставить пустым', () => {

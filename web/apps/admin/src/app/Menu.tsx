@@ -93,12 +93,13 @@ export function TopMenu({ place, counts, onFind }: MenuProps) {
   if (path !== place.page.path) { setPath(place.page.path); setOpen(false); }
   const tabs = useRef<HTMLElement>(null);
   useSlider(tabs, "[aria-current='page']", place.page.key);
-  // вкладок больше, чем помещается: выбранная всегда видна
+  // вкладок больше, чем помещается: выбранная всегда видна, и когда рядом с соседними появились числа
+  const here = totalOf(place.section, counts);
   useEffect(() => {
     const row = tabs.current;
     const on = row?.querySelector<HTMLElement>("[aria-current='page']");
     if (row && on && row.scrollWidth > row.clientWidth) row.scrollTo({ left: on.offsetLeft - 16, behavior: 'smooth' });
-  }, [place.page.key]);
+  }, [place.page.key, here]);
   const waiting = SECTIONS.filter((s) => s !== place.section).reduce((sum, s) => sum + totalOf(s, counts), 0);
   return (
     <div className={styles.top}>
