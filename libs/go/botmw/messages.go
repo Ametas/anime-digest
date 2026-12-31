@@ -21,6 +21,15 @@ func init() {
 		"mw.private_only":        "Я работаю только в личных сообщениях.",
 		"mw.rate_limited":        "Слишком много запросов. Подождите минуту и попробуйте снова.",
 	})
+	i18n.Register("en", map[string]string{
+		"mw.btn_buy_pro":         "⭐ Get Pro",
+		"mw.btn_open_hub":        "Open the hub",
+		"mw.limit_exhausted":     "You've reached the limit: {feature} ({used} of {limit} used). Pro has higher limits.",
+		"mw.limit_exhausted_any": "You've reached the limit: {feature}. Pro has higher limits.",
+		"mw.feature_unavailable": "Your plan doesn't include this feature ({feature}). It comes with Pro.",
+		"mw.private_only":        "I only work in private chats.",
+		"mw.rate_limited":        "Too many requests. Wait a minute and try again.",
+	})
 }
 
 // BuyProKeyboard — клавиатура с кнопкой «Купить Pro»: ведёт в бота-хаба через deep link с контекстом
@@ -52,7 +61,7 @@ func extraString(ae *apiclient.APIError, key string) string {
 
 // LimitExhausted — текст и кнопка для ошибки `limit_exceeded`.
 func (m *Middleware) LimitExhausted(ctx context.Context, lang string, ae *apiclient.APIError) (string, *models.InlineKeyboardMarkup) {
-	feature := extraString(ae, "feature")
+	feature := FeatureName(lang, extraString(ae, "feature"))
 	text := i18n.T(lang, "mw.limit_exhausted_any", "feature", feature)
 	if limit, ok := extraInt(ae, "limit"); ok {
 		used, _ := extraInt(ae, "used")
@@ -63,7 +72,7 @@ func (m *Middleware) LimitExhausted(ctx context.Context, lang string, ae *apicli
 
 // FeatureUnavailable — текст и кнопка для ошибки `feature_disabled`.
 func (m *Middleware) FeatureUnavailable(ctx context.Context, lang string, ae *apiclient.APIError) (string, *models.InlineKeyboardMarkup) {
-	return i18n.T(lang, "mw.feature_unavailable", "feature", extraString(ae, "feature")), m.BuyProKeyboard(ctx, lang)
+	return i18n.T(lang, "mw.feature_unavailable", "feature", FeatureName(lang, extraString(ae, "feature"))), m.BuyProKeyboard(ctx, lang)
 }
 
 // Sender — то, что нужно для отправки сообщений (его реализует *bot.Bot).

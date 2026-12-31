@@ -29,6 +29,8 @@ const MINUTE_UNITS: &[&str] = &[
     "minute",
     "minutes",
 ];
+/// Связки, которые ничего не меняют: «1 hour and 25 minutes», «an hour».
+const FILLERS: &[&str] = &["и", "and", "an"];
 /// Слова, означающие «в момент выхода».
 const EXACT_WORDS: &[&str] = &[
     "0",
@@ -39,6 +41,9 @@ const EXACT_WORDS: &[&str] = &[
     "вовремя",
     "now",
     "exact",
+    "ontime",
+    "atrelease",
+    "rightaway",
 ];
 
 #[derive(Debug, PartialEq)]
@@ -140,6 +145,7 @@ fn fold(toks: &[Tok]) -> Option<f64> {
                 seen_minute = true;
                 seen_unit = true;
             }
+            Tok::Word(w) if FILLERS.contains(&w.as_str()) => {}
             _ => return None,
         }
     }
@@ -172,6 +178,9 @@ mod tests {
             "час 25",
             "1:25",
             "1h25m",
+            "1 hour 25 minutes",
+            "1 hour and 25 min",
+            "an hour and 25 minutes",
             "1 час 25 мин",
             "85",
             "85 мин",
@@ -190,8 +199,15 @@ mod tests {
         assert_eq!(ok("45 минут"), 45);
         assert_eq!(ok("1ч34м"), 94);
         assert_eq!(ok("  ЧАС  30  "), 90);
-        for s in ["0", "сразу", "в момент выхода", "точно", "в момент"]
-        {
+        for s in [
+            "0",
+            "on time",
+            "at release",
+            "сразу",
+            "в момент выхода",
+            "точно",
+            "в момент",
+        ] {
             assert_eq!(ok(s), 0, "{s}");
         }
         assert_eq!(ok("0м"), 0);
@@ -203,7 +219,7 @@ mod tests {
     #[test]
     fn garbage_and_out_of_range_values_are_rejected_with_a_hint() {
         for s in [
-            "", "   ", "abc", "м", "1ч 2ч", "30м 1ч", "1 2", "3ч1м", "-5", "5м5м", "1ч:",
+            "", "   ", "abc", "м", "1ч 2ч", "30м 1ч", "1 2", "3ч1м", "-5", "5м5м", "1ч:", "and",
         ] {
             // «3ч1м» (3 часа 1 минута) выходит за предел; остальное не разбирается
             let r = parse_lead(s);

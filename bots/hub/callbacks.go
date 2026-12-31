@@ -23,6 +23,7 @@ const (
 	actSettings = "set"     // настройки
 	actTZ       = "tz"      // tz — список, tz:<IANA> — выбрать, tz:other — ввести вручную
 	actLang     = "lang"    // lang — список, lang:<код> — выбрать
+	actDubs     = "dub"     // dub — список, dub:<auto|ru|none> — русская озвучка
 	actDigest   = "dt"      // dt — список, dt:<HH:MM> — выбрать
 	actQuiet    = "qh"      // qh — список, qh:<HHMM>-<HHMM> / qh:off
 	actNotif    = "nt"      // nt:1 / nt:0
@@ -67,7 +68,7 @@ func parseCallback(data string) (callback, bool) {
 		cb.Args = []string{rest}
 	}
 	switch action {
-	case actMenu, actBots, actPlan, actPro, actBuy, actCancel, actResume, actFriends, actSettings, actTZ, actLang, actDigest, actQuiet, actNotif, actHelp, actSupport, actThread:
+	case actMenu, actBots, actPlan, actPro, actBuy, actCancel, actResume, actFriends, actSettings, actTZ, actLang, actDubs, actDigest, actQuiet, actNotif, actHelp, actSupport, actThread:
 		return cb, true
 	}
 	return callback{}, false

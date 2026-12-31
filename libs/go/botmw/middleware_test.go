@@ -12,6 +12,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/i18n"
 )
 
 type fakeAPI struct {
@@ -23,6 +24,7 @@ type fakeAPI struct {
 	bots    []apiclient.BotInfo
 	botsErr error
 	botsN   int
+	lang    string
 }
 
 func (f *fakeAPI) BotState(ctx context.Context, req apiclient.BotStateRequest) (*apiclient.BotState, error) {
@@ -34,7 +36,7 @@ func (f *fakeAPI) BotState(ctx context.Context, req apiclient.BotStateRequest) (
 	if f.err != nil {
 		return nil, f.err
 	}
-	return &apiclient.BotState{BotCode: "diary", Status: "active"}, nil
+	return &apiclient.BotState{BotCode: "diary", Status: "active", Language: f.lang}, nil
 }
 
 func (f *fakeAPI) Bots(context.Context) ([]apiclient.BotInfo, error) {
@@ -82,8 +84,29 @@ func TestEveryMessageTouchesTheUserAndPassesRequestIDAndUser(t *testing.T) {
 	if api.calls[0].DisplayName == nil || *api.calls[0].DisplayName != "Анна Ли" {
 		t.Errorf("имя из Telegram должно уходить в API: %+v", api.calls[0].DisplayName)
 	}
-	if sess.Lang != "ru" && sess.Lang != "en" || sess.IsStart || sess.State == nil || sess.RequestID != api.reqIDs[0] {
+	if sess.IsStart || sess.State == nil || sess.RequestID != api.reqIDs[0] {
 		t.Errorf("сессия: %+v", sess)
+	}
+}
+
+// Язык Telegram у человека английский (message), но бот говорит на языке профиля: сам язык не переключается.
+func TestTheLanguageComesFromTheProfileAndNotFromTelegram(t *testing.T) {
+	for profile, want := range map[string]string{"en": "en", "ru": "ru", "": "ru", "xx": "ru"} {
+		if sess, _ := run(newMW(&fakeAPI{lang: profile}), message(1, "hi")); sess.Lang != want {
+			t.Errorf("профиль %q: %q, нужен %q", profile, sess.Lang, want)
+		}
+	}
+	if sess, _ := run(newMW(&fakeAPI{lang: "en", err: errors.New("down")}), message(1, "hi")); sess.Lang != "ru" {
+		t.Errorf("API не ответил: %q", sess.Lang)
+	}
+}
+
+func TestEnglishTextsAreComplete(t *testing.T) {
+	if gaps := i18n.Gaps("en"); len(gaps) != 0 {
+		t.Errorf("английские тексты: %v", gaps)
+	}
+	if FeatureName("en", "diary.import") != "list import" || FeatureName("ru", "some.key") != "some.key" {
+		t.Error("названия функций тарифа")
 	}
 }
 

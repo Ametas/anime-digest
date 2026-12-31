@@ -155,7 +155,7 @@ func (b *Bot) applyFranchiseSource(ctx context.Context, s *botmw.Session, cur ms
 	if res.Missing > 0 {
 		key = "diary.franchise_source_partial"
 	}
-	return i18n.T(s.Lang, key, "titles", titlesOf(res.Updated), "source", sourceName(sources, code))
+	return i18n.T(s.Lang, key, "titles", titlesOf(s.Lang, res.Updated), "source", sourceName(sources, code))
 }
 
 // entryView рисует карточку из ответа дневника; completed_now → поздравление и сетка оценки.

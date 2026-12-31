@@ -59,7 +59,7 @@ func (b *Bot) startImport(ctx context.Context, s *botmw.Session, m *models.Messa
 	job, err := b.api.ImportStart(ctx, media, source, nick)
 	if err != nil {
 		if apiclient.IsCode(err, "invalid_payload") {
-			b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick", "source", importSourceName(source)),
+			b.render(ctx, s, cur, View{Text: i18n.T(s.Lang, "diary.import_bad_nick", "source", importSourceName(s.Lang, source)),
 				Rows: [][]Button{row(btn(i18n.T(s.Lang, "diary.btn_cancel"), actImport))}})
 			return // ожидание ника сохраняется
 		}

@@ -48,15 +48,27 @@ func plural(n int, one, few, many string) string {
 	return many
 }
 
+// counted — «3 часа», «1 hour»: число со словом. Формы русского слова — для 1, 2 и 5, английского — единственное и множественное число.
+func counted(lang string, n int, ru [3]string, en [2]string) string {
+	word := plural(n, ru[0], ru[1], ru[2])
+	if lang != i18n.Default {
+		word = en[1]
+		if n == 1 {
+			word = en[0]
+		}
+	}
+	return fmt.Sprintf("%d %s", n, word)
+}
+
 // humanMinutes — «15 минут», «1 час 25 минут», «3 часа».
-func humanMinutes(n int) string {
+func humanMinutes(lang string, n int) string {
 	h, m := n/60, n%60
 	var parts []string
 	if h > 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", h, plural(h, "час", "часа", "часов")))
+		parts = append(parts, counted(lang, h, [3]string{"час", "часа", "часов"}, [2]string{"hour", "hours"}))
 	}
 	if m > 0 || h == 0 {
-		parts = append(parts, fmt.Sprintf("%d %s", m, plural(m, "минуту", "минуты", "минут")))
+		parts = append(parts, counted(lang, m, [3]string{"минуту", "минуты", "минут"}, [2]string{"minute", "minutes"}))
 	}
 	return strings.Join(parts, " ")
 }
@@ -66,7 +78,7 @@ func leadText(lang string, minutes int32) string {
 	if minutes == 0 {
 		return i18n.T(lang, "diary.notify_lead_exact")
 	}
-	return i18n.T(lang, "diary.notify_lead_before", "when", humanMinutes(int(minutes)))
+	return i18n.T(lang, "diary.notify_lead_before", "when", humanMinutes(lang, int(minutes)))
 }
 
 // ---------- подменю тайтла ----------
@@ -146,7 +158,7 @@ func (b *Bot) askLead(ctx context.Context, s *botmw.Session, cur msgRef, id int6
 	return ""
 }
 
-// saveLead: пришёл текст времени. Разбор делает API: непонятный текст — подсказка формата из его ответа, ожидание сохраняется.
+// saveLead: пришёл текст времени. Разбор делает API: непонятный текст — подсказка формата, ожидание сохраняется.
 func (b *Bot) saveLead(ctx context.Context, s *botmw.Session, m *models.Message, fsm FSM, text string) {
 	b.screen().Forget(ctx, s.ChatID, m.ID)
 	cur := b.liveOr(ctx, s, fsm.MsgID)
@@ -160,7 +172,7 @@ func (b *Bot) saveLead(ctx context.Context, s *botmw.Session, m *models.Message,
 					b.render(ctx, s, cur, b.failView(s, serr, "m"))
 					return
 				}
-				b.render(ctx, s, cur, leadPromptView(s.Lang, st, strconv.FormatInt(fsm.TitleID, 10), fsm.Back, ae.Detail))
+				b.render(ctx, s, cur, leadPromptView(s.Lang, st, strconv.FormatInt(fsm.TitleID, 10), fsm.Back, i18n.T(s.Lang, "diary.notify_lead_bad")))
 				return
 			case "feature_disabled":
 				_ = b.store.ClearFSM(ctx, s.TelegramID)

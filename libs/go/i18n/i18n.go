@@ -4,8 +4,12 @@ package i18n
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Default — язык по умолчанию и запасной для недостающих ключей.
@@ -50,7 +54,7 @@ func Supported(lang string) bool {
 	return ok
 }
 
-// Lang приводит языковой код Telegram (`en`, `ru`, `en-US`...) к поддерживаемому языку.
+// Lang приводит код языка (`en`, `ru`, `en-US`...) к поддерживаемому.
 func Lang(code string) string {
 	short := strings.ToLower(code)
 	if i := strings.IndexAny(short, "-_"); i > 0 {
@@ -60,6 +64,76 @@ func Lang(code string) string {
 		return short
 	}
 	return Default
+}
+
+// Find — сообщение только на этом языке, без запасного русского: ok=false — перевода нет. Для слов, которые по-русски приходят из API, а на других
+// языках лежат в каталоге (названия ботов, функции тарифа).
+func Find(lang, key string) (msg string, ok bool) {
+	mu.RLock()
+	defer mu.RUnlock()
+	msg, ok = catalogs[lang][key]
+	return msg, ok
+}
+
+// Date — дата словами языка: «02.12.2026» по-русски, «2 Dec 2026» на остальных (цифрами её читают по-разному).
+func Date(lang string, t time.Time) string {
+	if lang == Default {
+		return t.Format("02.01.2006")
+	}
+	return t.Format("2 Jan 2006")
+}
+
+// Day — то же без года.
+func Day(lang string, t time.Time) string {
+	if lang == Default {
+		return t.Format("02.01")
+	}
+	return t.Format("2 Jan")
+}
+
+var (
+	slot     = regexp.MustCompile(`\{[a-z_]+\}`)
+	cyrillic = regexp.MustCompile(`\p{Cyrillic}`)
+)
+
+// Gaps — чем каталог языка расходится с русским: нет ключа, ключ лишний, другие подстановки, русские буквы. У готового перевода список пуст, это
+// проверяют тесты ботов. extra — ключи, которые так и задуманы: их не смотрим.
+func Gaps(lang string, extra ...string) []string {
+	mu.RLock()
+	defer mu.RUnlock()
+	skip := map[string]bool{}
+	for _, k := range extra {
+		skip[k] = true
+	}
+	slots := func(s string) string {
+		found := slot.FindAllString(s, -1)
+		sort.Strings(found)
+		return strings.Join(slices.Compact(found), "")
+	}
+	var out []string
+	for k, base := range catalogs[Default] {
+		msg, ok := catalogs[lang][k]
+		switch {
+		case skip[k]:
+		case !ok:
+			out = append(out, k+": нет перевода")
+		case slots(base) != slots(msg):
+			out = append(out, k+": другие подстановки")
+		}
+	}
+	for k, msg := range catalogs[lang] {
+		if skip[k] {
+			continue
+		}
+		if _, ok := catalogs[Default][k]; !ok {
+			out = append(out, k+": нет в русском каталоге")
+		}
+		if cyrillic.MatchString(msg) {
+			out = append(out, k+": русские буквы")
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // T возвращает сообщение по ключу. params — пары «имя, значение»: подставляются в `{имя}`.

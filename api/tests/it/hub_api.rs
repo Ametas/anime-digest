@@ -401,6 +401,11 @@ async fn bot_state_tracks_start_block_unblock_and_throttles_seen(pool: PgPool) {
         r.body
     );
     assert_eq!(r.body["bot_code"], "diary");
+    assert_eq!(r.body["language"], "ru", "бот говорит на языке профиля");
+    sqlx::query("update hub.users set language = 'en'")
+        .execute(&app.pool)
+        .await
+        .unwrap();
     assert_eq!(app.events("user.started_bot").await, 1);
 
     // повторный seen в пределах минуты не пишет last_seen_at
@@ -411,6 +416,7 @@ async fn bot_state_tracks_start_block_unblock_and_throttles_seen(pool: PgPool) {
         .post("/v1/me/bot-state", TOK_DIARY, u, state("seen"))
         .await;
     assert_eq!(a.body["last_seen_at"], b.body["last_seen_at"]);
+    assert_eq!(b.body["language"], "en");
 
     // блокировка: событие один раз, повтор не плодит событий
     let r = app
