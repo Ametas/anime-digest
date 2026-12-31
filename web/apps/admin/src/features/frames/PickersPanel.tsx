@@ -1,7 +1,7 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Panel, Select, SettingRow, toast } from '@anime-hub/ui';
 import { useArenaSettings } from '../arena';
-import { type FramePickers, useSetPickers } from './hooks';
+import { type FramePickers, useFrameTest, useSetPickers } from './hooks';
 
 /** «Как показала проверка» и «без второй»: у пустой строки в `Select` роль подсказки. */
 const AUTO = 'auto';
@@ -39,4 +39,10 @@ export function PickersPanel({ pickers }: { pickers: FramePickers }) {
       </SettingRow>
     </Panel>
   );
+}
+
+/** То же для экрана моделей: выбор грузится сам, без набора кадров на экране. */
+export function FramePickersPanel() {
+  const q = useFrameTest();
+  return q.data ? <PickersPanel pickers={q.data.pickers} /> : null;
 }

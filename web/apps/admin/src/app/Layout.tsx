@@ -1,47 +1,49 @@
-import { useTranslation } from '@anime-hub/i18n';
-import { Button, PageHeader, Segmented } from '@anime-hub/ui';
-import { useEffect, useRef } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router';
-import { AdminGate, LogoutButton, useAdminMe } from '../features/session';
+import { resetRise, useAmbient, useEnterAnimation, useMedia } from '@anime-hub/ui';
+import { useCallback, useState } from 'react';
+import { Outlet, useLocation } from 'react-router';
+import { AdminGate } from '../features/session';
+import { useCounts } from '../features/today';
 import { isEmbedded } from '../embedded';
 import { ADMIN_BUNDLE_MARKER } from '../marker';
+import { placeOf } from '../shared/sections';
+import { Finder, useFindKey } from './Finder';
 import styles from './Layout.module.css';
-import { pathOf, SECTIONS, sectionOf } from './sections';
+import { SideMenu, TopMenu } from './Menu';
 
-function Header() {
-  const { t } = useTranslation('admin');
-  const me = useAdminMe();
-  return <PageHeader title={t('title')} caption={me.data ? <>{t('session.as', { name: me.data.name })} {!isEmbedded() && <Button size="sm" onClick={() => window.location.assign('/')}>{t('session.toSite')}</Button>}{' '}<LogoutButton /></> : undefined} />;
+/** Часы декора (круги у живых точек, блик полос). Внутри сайта их уже ведёт он сам, вторые удвоили бы скорость. */
+function Ambient() {
+  useAmbient();
+  return null;
 }
 
-function Nav() {
-  const { t } = useTranslation('admin');
-  const navigate = useNavigate();
-  const section = sectionOf(useLocation().pathname);
-  const box = useRef<HTMLDivElement>(null);
-  // на узком экране ряд разделов прокручивается: выбранный раздел всегда виден
-  useEffect(() => {
-    const on = box.current?.querySelector<HTMLElement>('[data-state="on"]');
-    if (on && box.current && box.current.scrollWidth > box.current.clientWidth) box.current.scrollTo({ left: on.offsetLeft - 16, behavior: 'smooth' });
-  }, [section]);
+function Shell() {
+  const { pathname } = useLocation();
+  const [seen, setSeen] = useState<string | null>(null);
+  // очередь появления блоков нового экрана начинается с нуля до того, как они смонтируются
+  if (seen !== pathname) { setSeen(pathname); resetRise(); }
+  useEnterAnimation(pathname);
+  const narrow = useMedia('(max-width: 60rem)');
+  const counts = useCounts();
+  const place = placeOf(pathname);
+  const [finding, setFinding] = useState(false);
+  const find = useCallback(() => setFinding(true), []);
+  useFindKey(find);
+  const Menu = narrow ? TopMenu : SideMenu;
   return (
-    <div className={styles.nav} ref={box}>
-      <Segmented aria-label={t('nav.label')} value={section} options={SECTIONS.map((s) => ({ value: s, label: t(`nav.${s}`) }))} onValueChange={(s) => void navigate(pathOf(s))} />
+    <div className={styles.wrap}>
+      <Menu place={place} counts={counts} onFind={find} />
+      <Outlet />
+      <Finder open={finding} onOpenChange={setFinding} />
+      {!isEmbedded() && <Ambient />}
     </div>
   );
 }
 
-/** Каркас всех разделов за админской сессией: шапка, переключатель разделов и сам раздел. Метка бандла нужна `bundle-guard`. */
+/** Каркас всех экранов за админской сессией: меню разделов, поиск и сам экран. Метка бандла нужна `bundle-guard`. */
 export function Layout() {
   return (
     <div className={isEmbedded() ? `${styles.main} ${styles.embedded}` : styles.main} data-bundle={ADMIN_BUNDLE_MARKER}>
-      <div className={styles.wrap}>
-        <AdminGate>
-          <Header />
-          <Nav />
-          <Outlet />
-        </AdminGate>
-      </div>
+      <AdminGate><Shell /></AdminGate>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Chip, DataTable, EmptyState, Panel, Placeholder, SearchField, SkeletonRows, Stat, useDebounce } from '@anime-hub/ui';
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { ChipRow } from '../../shared/ChipRow';
 import { Cluster } from '../../shared/Cluster';
 import { Tiles } from '../../shared/Tiles';
@@ -15,7 +15,8 @@ export function PaymentsScreen() {
   const { dateTime, number } = useFormat();
   const [text, setText] = useState('');
   const [status, setStatus] = useState<PaymentStatus>('all');
-  const [anomaly, setAnomaly] = useState(false);
+  const [params] = useSearchParams();
+  const [anomaly, setAnomaly] = useState(params.get('anomaly') === '1');
   const navigate = useNavigate();
   const q = useDebounce(text.trim(), 300);
   const list = usePayments(q, status, anomaly);

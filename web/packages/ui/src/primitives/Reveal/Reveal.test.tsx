@@ -12,6 +12,15 @@ describe('Reveal', () => {
     expect(screen.queryByText('Состав франшизы')).toBeNull();
   });
 
+  it('`still`: открытый с начала не выезжает, а закрывается и открывается как обычно', () => {
+    const { container, rerender } = render(<Reveal open still>Состав</Reveal>);
+    expect(container.firstElementChild).toHaveAttribute('data-open');
+    rerender(<Reveal open={false} still>Состав</Reveal>);
+    expect(screen.queryByText('Состав')).toBeNull();
+    rerender(<Reveal open still>Состав</Reveal>);
+    expect(container.firstElementChild).not.toHaveAttribute('data-open');
+  });
+
   it('при «уменьшить движение» сообщает об открытии и закрытии сразу', async () => {
     const onOpened = vi.fn();
     const onExited = vi.fn();
@@ -39,7 +48,8 @@ describe('Reveal', () => {
     const end = () => fireEvent.transitionEnd(block, { propertyName: 'grid-template-rows' });
     end();
     expect(onOpened).toHaveBeenCalledTimes(1);
-    rerender(<Reveal open={false} onOpened={onOpened} onExited={onExited}>Состав</Reveal>);
+    // содержимое снаружи уже убрали, но пока блок сворачивается, оно на экране
+    rerender(<Reveal open={false} onOpened={onOpened} onExited={onExited}>{null}</Reveal>);
     expect(screen.getByText('Состав')).toBeInTheDocument();
     end();
     expect(screen.queryByText('Состав')).toBeNull();

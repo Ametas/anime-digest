@@ -7,15 +7,16 @@ import { isFilled, type Operation, type Values } from './operations';
 import styles from './Operations.module.css';
 
 /** Одна ручная операция — пункт списка: заголовок и пояснение видны всегда, форма открывается по нажатию. Опасная просит подтверждения вторым нажатием: правка полей сбрасывает подтверждение. */
-export function OperationPanel({ op }: { op: Operation }) {
+export function OperationPanel({ op, preset }: { op: Operation; /** Поля, известные заранее: в форме их нет. */ preset?: Values }) {
   const { t } = useTranslation('admin');
   const qc = useQueryClient();
-  const [values, setValues] = useState<Values>({});
+  const [typed, setValues] = useState<Values>({});
+  const values = { ...typed, ...preset };
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const base = `catalog.ops.${op.key}`;
 
-  const edit = (key: string, value: string) => { setValues({ ...values, [key]: value }); setArmed(false); };
+  const edit = (key: string, value: string) => { setValues({ ...typed, [key]: value }); setArmed(false); };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -53,7 +54,7 @@ export function OperationPanel({ op }: { op: Operation }) {
           </Button>
         }
       >
-        {op.fields.map((f) => (
+        {op.fields.filter((f) => preset?.[f.key] === undefined).map((f) => (
           <Field key={f.key} label={t(`catalog.ops.field.${f.key}`)} inputMode={f.kind === 'number' ? 'numeric' : undefined} value={values[f.key] ?? ''} onChange={(e) => edit(f.key, e.target.value)} />
         ))}
       </FormGrid>

@@ -1,2 +1,2 @@
-export { FramesLink } from './FramesLink';
 export { FramesScreen } from './FramesScreen';
+export { FramePickersPanel } from './PickersPanel';

@@ -1,21 +1,16 @@
 import { useFormat, useTranslation } from '@anime-hub/i18n';
 import { Badge, DataTable, Panel, SkeletonRows, SkeletonTiles, Stat } from '@anime-hub/ui';
-import { useQuery } from '@tanstack/react-query';
-import { adminApi } from '../../api';
 import { ScreenGrid } from '../../shared/ScreenGrid';
 import { CspReports } from './CspReports';
 import { Tiles } from '../../shared/Tiles';
 import styles from './SystemScreen.module.css';
+import { useSystem } from './useSystem';
 
 /** Раздел «База и система»: версия и аптайм API, размер базы и крупнейшие таблицы, миграции, очередь событий, Redis, нарушения CSP сайта. Плотная раскладка, обновляется раз в 15 секунд. */
 export function SystemScreen() {
   const { t } = useTranslation('admin');
   const { number, bytes, span, dateTime } = useFormat();
-  const q = useQuery({
-    queryKey: ['admin', 'system'],
-    queryFn: async () => (await adminApi.GET('/v1/admin/system')).data!,
-    refetchInterval: 15_000,
-  });
+  const q = useSystem();
   if (q.isPending) {
     return (
       <>

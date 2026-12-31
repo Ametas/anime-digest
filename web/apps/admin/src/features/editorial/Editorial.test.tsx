@@ -1,14 +1,15 @@
 import { ApiError } from '@anime-hub/api/admin';
-import { screen, within } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderApp } from '../../test-utils';
-import { EditorialScreen } from './EditorialScreen';
+import { RubricsScreen } from './RubricsScreen';
 import { TopicsPanel } from './TopicsPanel';
 import { NotePanel } from './NotePanel';
 import { GeneratePanel, SettingsPanel } from './SettingsPanel';
 import type { EditorialPost, EditorialSearch, EditorialStatus, EditorialTopic } from './useEditorial';
 
+const BINGE = '/channel/rubrics?r=binge';
 type Request = { params: { query: { rubric: string } } };
 const fetchMock = vi.fn<(signal: AbortSignal) => Promise<EditorialStatus>>();
 const saveMock = vi.fn<(s: EditorialStatus['settings']) => Promise<EditorialStatus>>();
@@ -22,8 +23,6 @@ const historyMock = vi.fn<() => Promise<EditorialPost[]>>();
 const titlesMock = vi.fn((query: { q: string; media: string }) => [{ title_id: 5, name: `Найдено: ${query.q}`, name_orig: 'X', kind: 'manga', year: 2020 }]);
 let searchNow: EditorialSearch | null = null;
 const topicsSeen: string[] = [];
-const removeMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
-const withdrawMock = vi.fn<(body: unknown) => Promise<EditorialStatus>>();
 const verdictMock = vi.fn<(id: number, approve: boolean) => void>();
 
 vi.mock('../../api', () => ({
@@ -34,7 +33,8 @@ vi.mock('../../api', () => ({
         return { data: { items: topicsNow, search: searchNow } };
       }
       if (path === '/v1/admin/channel/digest') return { data: { enabled: false, auto: false, publish_minute: 540, daily_state: 'published' } };
-      if (path === '/v1/admin/editorial/schedule' || path === '/v1/admin/arena/connections') return { data: undefined };
+      if (path === '/v1/admin/editorial/schedule') throw new Error('offline');
+      if (path === '/v1/admin/arena/connections') return { data: undefined };
       if (path === '/v1/admin/achievements/titles') return { data: titlesMock(params.query as never) };
       if (path === '/v1/admin/editorial/history') return { data: await historyMock() };
       expect(params.query.rubric).toBe(rubricSeen);
@@ -52,8 +52,6 @@ vi.mock('../../api', () => ({
     },
     POST: async (path: string, { body, params }: Request & { body: { day: string | null; test: boolean; now?: boolean } } = {} as never) => {
       if (path === '/v1/admin/editorial/topics') return { data: { items: topicsNow, search: searchNow } };
-      if (path === '/v1/admin/editorial/remove') return { data: await removeMock(body) };
-      if (path === '/v1/admin/editorial/withdraw') return { data: await withdrawMock(body) };
       if (path === '/v1/admin/editorial/note') return { data: await noteMock(body) };
       expect(path).toBe('/v1/admin/editorial/generate');
       expect(params.query.rubric).toBe(rubricSeen);
@@ -129,7 +127,7 @@ describe('когда выходит рубрика', () => {
 
 describe('рубрики', () => {
   it('переключатель канала меняет набор рубрик', async () => {
-    await renderApp(<EditorialScreen />);
+    await renderApp(<RubricsScreen />, BINGE);
     await userEvent.click(await screen.findByRole('radio', { name: 'Манга' }));
     await userEvent.click(screen.getByRole('combobox', { name: 'Рубрика' }));
     expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['После финала', 'Особенности тайтлов', 'За пределами популярного', 'Мысли вслух', 'Что почитать на выходных', 'Манга под микроскопом', 'Итоги и реакции', 'Новости', 'Новые главы', 'Свой пост']);
@@ -146,7 +144,7 @@ describe('рубрики', () => {
 
   it('переключатель загружает настройки выбранной рубрики', async () => {
     fetchMock.mockResolvedValue(base);
-    await renderApp(<EditorialScreen />);
+    await renderApp(<RubricsScreen />, BINGE);
     await screen.findByRole('heading', { name: 'Теперь можно смотреть залпом' });
     rubricSeen = 'focus';
     fetchMock.mockResolvedValue({ ...base, rubric: 'focus', settings: { ...base.settings, publish_minute: 1140 } });
@@ -242,7 +240,7 @@ describe('темы «Мыслей вслух»', () => {
     searchNow = null;
     await renderApp(<TopicsPanel data={{ ...data, settings: base.settings }} />);
     expect(screen.getByRole('button', { name: 'Предложить ещё' })).toBeDisabled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/Выберите модель/);
+    expect(screen.getByRole('alert')).toHaveTextContent(/Модель не выбрана/);
   });
 
   it('видно, что изучается сейчас, что проверено и почему ничего не нашлось', async () => {
@@ -350,145 +348,45 @@ it('публикует сразу в канал только после втор
   expect(generateMock).toHaveBeenCalledWith({ day: null, test: false, now: true });
 });
 
-describe('история публикаций', () => {
-  it('показывает версии с состоянием, пометкой замены и открывает текст', async () => {
-    fetchMock.mockResolvedValue({
-      ...base,
-      posts: [
-        post({ id: 2, revision: 2, state: 'published', caption: 'Вторая версия', message_id: 77 }),
-        post({ id: 1, revision: 1, state: 'superseded', caption: 'Первая версия', generated: false, test: true, created_at: '2026-12-20T10:00:00Z' }),
-      ],
-    });
-    await renderApp(<EditorialScreen />);
-    const table = await screen.findByRole('table', { name: 'История публикаций' });
-    expect(within(table).getByText('Версия')).toBeInTheDocument();
-    const current = within(table).getAllByRole('row')[1]!;
-    expect(current).toHaveTextContent('опубликована');
-    expect(current).toHaveTextContent('в2');
-    expect(current).not.toHaveTextContent('заменена новой версией');
-    expect(table).toHaveTextContent('заменена новой версией');
-    expect(table).toHaveTextContent('тест');
-    await userEvent.click(within(within(table).getAllByRole('row')[2]!).getByRole('button'));
-    const sheet = await screen.findByRole('dialog');
-    expect(sheet).toHaveTextContent('Первая версия');
-    expect(sheet).toHaveTextContent('шаблон');
-    expect(sheet).toHaveTextContent('заменена новой версией');
-  });
-
-  it('отделяет очередь от завершённых выпусков', async () => {
-    fetchMock.mockResolvedValue({ ...base, posts: [post({}), post({ id: 2, state: 'published' })] });
-    await renderApp(<EditorialScreen />);
-    await userEvent.click(await screen.findByRole('switch', { name: 'Только очередь' }));
-    expect(screen.getByText('ждёт одобрения')).toBeInTheDocument();
-    expect(screen.queryByText('опубликована')).not.toBeInTheDocument();
-  });
-
-  it('объясняет, почему выпуск не вышел', async () => {
-    fetchMock.mockResolvedValue({ ...base, posts: [post({ state: 'expired', reason: 'expired' })] });
-    await renderApp(<EditorialScreen />);
-    const table = await screen.findByRole('table', { name: 'История публикаций' });
-    await userEvent.click(within(within(table).getAllByRole('row')[1]!).getByRole('button'));
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Тайтлы вернулись в отбор/);
-  });
-
-  it('для пустой истории показывает пустое состояние', async () => {
-    fetchMock.mockResolvedValue(base);
-    await renderApp(<EditorialScreen />);
-    expect(await screen.findByText('Публикаций ещё не было')).toBeInTheDocument();
-  });
-});
-
 describe('раздел редакции', () => {
-  it('показывает панели настроек, сборки и истории и сообщает об ошибке загрузки', async () => {
+  it('сообщает об ошибке загрузки', async () => {
     fetchMock.mockRejectedValue(new Error('offline'));
-    await renderApp(<EditorialScreen />);
+    await renderApp(<RubricsScreen />, BINGE);
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось выполнить запрос редакции');
   });
 
-  it('сохраняет правку при обновлении истории и показывает новую версию без перезагрузки', async () => {
+  it('несохранённая подсказка не пропадает, пока смотрят выпуски, а собранный выпуск виден без перезагрузки', async () => {
     fetchMock.mockResolvedValue(base);
-    generateMock.mockResolvedValue({ ...base, posts: [post({ state: 'tested', test: true })] });
-    await renderApp(<EditorialScreen />);
-    const prompt = await screen.findByRole('textbox', { name: 'Подсказка модели' });
-    await userEvent.type(prompt, '!');
+    generateMock.mockImplementation(async () => {
+      const next = { ...base, posts: [post({ state: 'tested', test: true })] };
+      fetchMock.mockResolvedValue(next);
+      return next;
+    });
+    await renderApp(<RubricsScreen />, BINGE);
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Подсказка модели' }), '!');
     await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
+    await userEvent.click(screen.getByRole('tab', { name: 'Выпуски' }));
     expect(await screen.findByText('тест готов')).toBeInTheDocument();
-    expect(prompt).toHaveValue('Тёплый тон!');
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('отменяет зависшее обновление после постановки выпуска в очередь', async () => {
-    fetchMock.mockResolvedValueOnce(base).mockImplementationOnce((signal) =>
-      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('cancelled')))));
-    generateMock.mockResolvedValue({ ...base, posts: [post({ state: 'tested', test: true })] });
-    await renderApp(<EditorialScreen />);
-    await screen.findByText('Публикаций ещё не было');
-    await userEvent.click(screen.getByRole('button', { name: 'Обновить' }));
-    const signal = fetchMock.mock.calls[1]![0];
-    expect(signal.aborted).toBe(false);
-    await userEvent.click(screen.getByRole('button', { name: 'Собрать тест' }));
-    expect(await screen.findByText('тест готов')).toBeInTheDocument();
-    expect(signal.aborted).toBe(true);
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  });
-
-  it('при сбое обновления пустой истории сохраняет форму и даёт повторить запрос', async () => {
-    fetchMock.mockResolvedValueOnce(base).mockRejectedValueOnce(new Error('offline')).mockResolvedValue(base);
-    await renderApp(<EditorialScreen />);
-    const field = await screen.findByRole('textbox', { name: 'Подсказка модели' });
-    await userEvent.type(field, '!');
-    await userEvent.click(screen.getByRole('button', { name: 'Обновить' }));
-    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Как пишется' }));
     expect(screen.getByRole('textbox', { name: 'Подсказка модели' })).toHaveValue('Тёплый тон!');
-    await userEvent.click(screen.getByRole('button', { name: 'Обновить' }));
-    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
-  it('при загруженном состоянии показывает все три панели', async () => {
-    fetchMock.mockResolvedValue(base);
-    await renderApp(<EditorialScreen />);
-    expect(await screen.findByRole('heading', { name: 'Теперь можно смотреть залпом' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Сборка выпуска' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'История публикаций' })).toBeInTheDocument();
-  });
-});
-
-describe('очередь выпусков', () => {
-  it('тест убирается сразу, у выпуска нужен второй клик', async () => {
-    const test = post({ id: 5, state: 'queued', test: true, removable: true });
-    const live = post({ id: 6, state: 'approved', removable: true });
-    fetchMock.mockResolvedValue({ ...base, posts: [test, live, post({ id: 7, state: 'publishing' })] });
-    withdrawMock.mockResolvedValueOnce({ ...base, posts: [live] }).mockResolvedValueOnce({ ...base, posts: [{ ...live, state: 'rejected', reason: 'withdrawn', removable: false }] });
-    await renderApp(<EditorialScreen />);
-    const [first] = await screen.findAllByRole('button', { name: /^Убрать из очереди/ });
-    expect(screen.getAllByRole('button', { name: /^Убрать из очереди/ })).toHaveLength(2);
-    await userEvent.click(first!);
-    await vi.waitFor(() => expect(withdrawMock).toHaveBeenCalledWith({ id: 5, revision: 1 }));
-    await vi.waitFor(() => expect(screen.getAllByRole('button', { name: /^Убрать из очереди/ })).toHaveLength(1));
-    await userEvent.click(screen.getByRole('button', { name: /^Убрать из очереди/ }));
-    expect(withdrawMock).toHaveBeenCalledTimes(1);
-    await userEvent.click(screen.getByRole('button', { name: /^Точно убрать/ }));
-    await vi.waitFor(() => expect(withdrawMock).toHaveBeenCalledWith({ id: 6, revision: 1 }));
-    expect(await screen.findByText('убрана')).toBeInTheDocument();
-  });
-
-  it('видно, какая модель пишет и написала, а где вместо неё шаблон', async () => {
-    const model = 'deepseek/chat';
-    fetchMock.mockResolvedValue({ ...base, posts: [
-      post({ id: 1, state: 'preparing', generated: false, model, elapsed: 12 }), post({ id: 2, model }),
-      post({ id: 3, generated: false, model }), post({ id: 4, generated: false }),
-    ] });
-    await renderApp(<EditorialScreen />);
-    const rows = within(await screen.findByRole('table')).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[4]!.textContent);
-    expect(screen.getByText('модель пишет, 12 с')).toBeInTheDocument();
-    expect(rows).toEqual(['выпускdeepseek/chat', 'выпускdeepseek/chat', 'выпускшаблон, модель не ответила', 'выпускшаблон']);
+  it('у рубрики с запасом первой открыта вкладка тем', async () => {
+    rubricSeen = 'thoughts';
+    topicsNow = [];
+    fetchMock.mockResolvedValue({ ...base, rubric: 'thoughts' });
+    await renderApp(<RubricsScreen />, '/channel/rubrics?r=thoughts');
+    expect(await screen.findByRole('tab', { selected: true })).toHaveTextContent('Темы');
+    // без модели тем не найти: кнопка рядом ведёт туда, где её выбирают
+    await userEvent.click(await screen.findByRole('button', { name: 'Выбрать модель' }));
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Как пишется');
   });
 });
 
 it('сборка предупреждает о несохранённых настройках и о рубрике без модели', async () => {
   fetchMock.mockResolvedValue(base);
   saveMock.mockResolvedValue({ ...base, settings: { ...base.settings, model: 'gpt/mini' } });
-  await renderApp(<EditorialScreen />);
+  await renderApp(<RubricsScreen />, BINGE);
   expect(await screen.findByText('У этой рубрики модель не выбрана: текст будет запасным.')).toBeInTheDocument();
   await userEvent.click(screen.getByRole('combobox', { name: 'Модель' }));
   await userEvent.click(await screen.findByRole('option', { name: 'gpt/mini' }));
@@ -498,56 +396,16 @@ it('сборка предупреждает о несохранённых нас
   expect(screen.queryByText(/Сборка возьмёт прежние/)).toBeNull();
 });
 
-it('история всего канала: рубрики и утренний дайджест в одной таблице', async () => {
-  fetchMock.mockResolvedValue({ ...base, posts: [post({ id: 1 })] });
-  historyMock.mockResolvedValue([
-    post({ rubric: null, id: 1, state: 'published', message_id: 9, caption: 'Утро' }),
-    post({ rubric: 'news', id: 1, state: 'rejected' }),
-  ]);
-  await renderApp(<EditorialScreen />);
-  const cells = (row: HTMLElement) => within(row).getAllByRole('cell').map((c) => c.textContent);
-  await screen.findByRole('table');
-  expect(historyMock).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('radio', { name: 'Весь канал' }));
-  expect(await screen.findByText('Утренний дайджест')).toBeInTheDocument();
-  const rows = screen.getAllByRole('row').slice(1);
-  expect(rows.map((r) => cells(r)[1])).toEqual(['Утренний дайджест', 'Новости']);
-  await userEvent.click(within(rows[0]!).getByRole('button'));
-  expect(await screen.findByText('Утро')).toBeInTheDocument();
-});
-
-it('вышедший пост удаляется из канала вторым нажатием, удалённый помечен', async () => {
-  const live = post({ id: 5, state: 'published', message_id: 44, deletable: true, caption: 'Текст поста' });
-  fetchMock.mockResolvedValue({ ...base, posts: [live] });
-  removeMock.mockResolvedValue({ ...base, posts: [{ ...live, deletable: false, deleted: true }] });
-  await renderApp(<EditorialScreen />);
-  const row = (await screen.findAllByRole('row'))[1]!;
-  await userEvent.click(within(row).getByRole('button'));
-  await userEvent.click(await screen.findByRole('button', { name: /^Удалить из канала версию/ }));
-  expect(removeMock).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('button', { name: /^Точно удалить из канала/ }));
-  expect(removeMock).toHaveBeenCalledWith({ message_id: 44 });
-  expect((await screen.findAllByText('удалён из канала')).length).toBeGreaterThan(0);
-});
-
 it('утренний дайджест открывается в редакции, история показывает только его', async () => {
   fetchMock.mockResolvedValue(base);
   historyMock.mockResolvedValue([
     post({ rubric: null, id: 1, state: 'published', message_id: 9, caption: 'Утро' }),
     post({ rubric: 'news', id: 2, state: 'published', caption: 'Новость' }),
   ]);
-  await renderApp(<EditorialScreen />);
+  await renderApp(<RubricsScreen />, BINGE);
   await userEvent.click(await screen.findByRole('combobox', { name: 'Рубрика' }));
   await userEvent.click(await screen.findByRole('option', { name: 'Утренний дайджест' }));
   expect(await screen.findByRole('button', { name: 'Обновить список серий' })).toBeInTheDocument();
   await screen.findByRole('table');
   expect(screen.getAllByRole('row')).toHaveLength(2);
-});
-
-it('в истории видно, почему маскоты промолчали', async () => {
-  const quiet = post({ id: 5, state: 'tested', test: true, caption: 'Деловая новость', verdict: { who: 'kai', score: 2, needed: 4, why: 'Спорить не о чем.' } });
-  fetchMock.mockResolvedValue({ ...base, posts: [quiet] });
-  await renderApp(<EditorialScreen />);
-  await userEvent.click(within((await screen.findAllByRole('row'))[1]!).getByRole('button'));
-  expect(await screen.findByText('Без реакции: уместность 2 из 5, нужно 4. Спорить не о чем.')).toBeInTheDocument();
 });

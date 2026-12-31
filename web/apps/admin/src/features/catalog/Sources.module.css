@@ -1,0 +1,10 @@
+.state { display: inline-flex; align-items: center; }
+
+.bars { width: 7rem; }
+
+/* переключатель в строке: выше растянутой кнопки открытия */
+.above { position: relative; z-index: 1; }
+
+.card { display: grid; gap: 14px; }
+
+.override { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; color: var(--warn); font-size: 0.8125rem; }

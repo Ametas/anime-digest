@@ -1,6 +1,6 @@
 import { ApiError } from '@anime-hub/api/admin';
 import { useTranslation } from '@anime-hub/i18n';
-import { Accordion, AccordionItem, Badge, Button, EmptyState, ExternalLink, Panel, SkeletonRows, toast } from '@anime-hub/ui';
+import { Accordion, AccordionItem, Badge, Button, EmptyState, ExternalLink, LiveList, Panel, SkeletonRows, toast } from '@anime-hub/ui';
 import { Cluster } from '../../shared/Cluster';
 import styles from './Editorial.module.css';
 import { type EditorialSearch, type EditorialStatus, type EditorialTopic, type Rubric, searching, useDecideTopic, useEditorialBusy, useMoreTopics, useTopics, twin } from './useEditorial';
@@ -45,7 +45,7 @@ function TopicRow({ topic, rubric }: { topic: EditorialTopic; rubric: Rubric }) 
   const decide = useDecideTopic(rubric);
   const settle = (approve: boolean) => decide.mutate({ id: topic.id, approve }, { onError: () => toast.error(t('editorial.error')) });
   return (
-    <li className={styles.topic}>
+    <div className={styles.topic}>
       <AccordionItem value={String(topic.id)} title={
         <Cluster>
           {topic.question}
@@ -69,12 +69,12 @@ function TopicRow({ topic, rubric }: { topic: EditorialTopic; rubric: Rubric }) 
         <Button size="sm" variant="outline" disabled={busy} aria-label={t('editorial.topics.rejectOne', { topic: topic.question })}
           onClick={() => settle(false)}>{t('editorial.topics.reject')}</Button>
       </Cluster>
-    </li>
+    </div>
   );
 }
 
 /** Запас тем рубрики: предлагает модель, решает владелец. Темы на одобрение приходят и в чат модерации. */
-export function TopicsPanel({ data }: { data: EditorialStatus }) {
+export function TopicsPanel({ data, onModel }: { data: EditorialStatus; /** Перейти к выбору модели: без неё тем не будет. */ onModel?: () => void }) {
   const { t } = useTranslation('admin');
   const busy = useEditorialBusy();
   const q = useTopics(data.rubric);
@@ -88,6 +88,7 @@ export function TopicsPanel({ data }: { data: EditorialStatus }) {
       <p className={styles.hint}>{t(`editorial.topics.hint.${twin(data.rubric)}`)}</p>
       {noModel && <p className={styles.warn} role="alert">{t('editorial.topics.noModel')}</p>}
       <Cluster>
+        {noModel && onModel && <Button onClick={onModel}>{t('editorial.topics.toModel')}</Button>}
         <Button variant="outline" disabled={busy || noModel || waiting} loading={more.isPending || waiting}
           onClick={() => more.mutate(undefined, { onError: (e) => toast.error(t(e instanceof ApiError && e.status === 409 ? 'editorial.topics.enough' : 'editorial.error')) })}>{t('editorial.topics.more')}</Button>
       </Cluster>
@@ -95,11 +96,9 @@ export function TopicsPanel({ data }: { data: EditorialStatus }) {
       {q.isPending && <SkeletonRows rows={3} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('editorial.error')}</p>}
       {q.data && topics.length === 0 && <EmptyState title={t('editorial.topics.empty')} />}
-      {topics.length > 0 && (
+      {q.data && (
         <Accordion type="single" collapsible asChild>
-          <ul className={styles.topics} aria-label={t('editorial.topics.title')}>
-            {topics.map((topic) => <TopicRow key={topic.id} topic={topic} rubric={data.rubric} />)}
-          </ul>
+          <LiveList aria-label={t('editorial.topics.title')} items={topics.map((topic) => ({ key: String(topic.id), node: <TopicRow topic={topic} rubric={data.rubric} /> }))} />
         </Accordion>
       )}
     </Panel>

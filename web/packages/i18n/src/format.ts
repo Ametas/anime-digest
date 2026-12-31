@@ -18,6 +18,11 @@ export function useFormat() {
     time: (d: Date | string | number, timeZone?: string) => new Intl.DateTimeFormat(lng, { hour: '2-digit', minute: '2-digit', timeZone }).format(new Date(d)),
     /** День недели коротко («пн»); дата `YYYY-MM-DD` читается как календарный день, без сдвига пояса. */
     weekday: (isoDay: string) => new Intl.DateTimeFormat(lng, { weekday: 'short', timeZone: 'UTC' }).format(new Date(`${isoDay}T00:00:00Z`)),
+    /** «Среда» с заглавной: заголовок дня недели из даты `YYYY-MM-DD`. */
+    weekdayName: (isoDay: string) => {
+      const name = new Intl.DateTimeFormat(lng, { weekday: 'long', timeZone: 'UTC' }).format(new Date(`${isoDay}T00:00:00Z`));
+      return name.charAt(0).toLocaleUpperCase(lng) + name.slice(1);
+    },
     /** «4 дек.» из календарного дня `YYYY-MM-DD`. */
     dayMonth: (isoDay: string) => new Intl.DateTimeFormat(lng, { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${isoDay}T00:00:00Z`)),
     /** «дек. 26» — месяц и год для подписей столбиков из `YYYY-MM[-DD]`. */

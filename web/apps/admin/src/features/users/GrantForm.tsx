@@ -4,7 +4,7 @@ import { type FormEvent, useState } from 'react';
 import { useGrant } from './useUser';
 
 /** Выдача Pro вручную: срок в днях и обязательная причина (уходит в аудит вместе с IP и номером запроса). */
-export function GrantForm({ telegramId }: { telegramId: number }) {
+export function GrantForm({ telegramId, onDone }: { telegramId: number; onDone?: () => void }) {
   const { t } = useTranslation('admin');
   const grant = useGrant(telegramId);
   const [days, setDays] = useState('30');
@@ -15,7 +15,7 @@ export function GrantForm({ telegramId }: { telegramId: number }) {
     e.preventDefault();
     grant.mutate(
       { plan_code: 'pro', days: Number(days), reason: reason.trim() },
-      { onSuccess: () => { setReason(''); toast.success(t('users.grant.done')); }, onError: () => toast.error(t('users.grant.failed')) },
+      { onSuccess: () => { setReason(''); toast.success(t('users.grant.done')); onDone?.(); }, onError: () => toast.error(t('users.grant.failed')) },
     );
   };
 

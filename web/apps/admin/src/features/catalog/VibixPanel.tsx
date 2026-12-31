@@ -1,7 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, FormGrid, Panel, SkeletonRows, Switch, toast } from '@anime-hub/ui';
+import { Button, Field, FormGrid, Panel, SettingRow, SkeletonRows, Switch, toast } from '@anime-hub/ui';
 import { useState } from 'react';
-import { Cluster } from '../../shared/Cluster';
 import { useSaveVibixSettings, useVibixSettings } from './hooks';
 
 export function VibixPanel() {
@@ -17,6 +16,12 @@ export function VibixPanel() {
     <Panel title={t('catalog.vibix.title')} flow>
       {q.isPending && <SkeletonRows rows={2} aria-label={t('common.loading')} />}
       {q.isError && <p role="alert">{t('catalog.error')}</p>}
+      {form && (
+        <SettingRow title={t('catalog.vibix.enabled')}>
+          <Switch aria-label={t('catalog.vibix.enabled')} checked={form.enabled} disabled={save.isPending}
+            onCheckedChange={(enabled) => setDraft({ ...form, enabled })} />
+        </SettingRow>
+      )}
       {form && (
         <FormGrid
           aria-label={t('catalog.vibix.title')}
@@ -35,11 +40,6 @@ export function VibixPanel() {
             </>
           }
         >
-          <Cluster>
-            <Switch aria-label={t('catalog.vibix.enabled')} checked={form.enabled} disabled={save.isPending}
-              onCheckedChange={(enabled) => setDraft({ ...form, enabled })} />
-            {t('catalog.vibix.enabled')}
-          </Cluster>
           <Field label={t('catalog.vibix.size')} type="number" min={1} max={100} required disabled={save.isPending}
             value={form.size} onChange={(e) => setDraft({ ...form, size: e.target.value })} />
           <Field label={t('catalog.vibix.interval')} type="number" min={30} max={86400} required disabled={save.isPending}

@@ -1,9 +1,13 @@
-.reveal { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-slow) var(--out), opacity var(--dur) var(--out); }
+.reveal { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows var(--dur-slow) var(--out), opacity var(--dur) var(--out); }
 
 .reveal[data-open] { grid-template-rows: 1fr; opacity: 1; }
 
-.inner { min-height: 0; overflow: hidden; }
+.inner { min-width: 0; min-height: 0; overflow: hidden; }
+
+.reveal[data-settled] > .inner { overflow: visible; }
 
 @media (prefers-reduced-motion: reduce) {
   .reveal { transition: none; }
+
+  .reveal[data-open] > .inner { overflow: visible; }
 }

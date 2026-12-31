@@ -1,0 +1,8 @@
+.list { position: relative; margin: 0; padding: 0; list-style: none; }
+
+.item { position: relative; }
+
+.item + .item { border-top: 1px solid var(--line); }
+
+/* последний кадр сворачивания: у пустого пункта линии уже нет */
+.item:empty { border: 0; }

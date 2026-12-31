@@ -1,49 +1,67 @@
-import { AwardPanel } from './AwardPanel';
 import { useFormat, useTranslation } from '@anime-hub/i18n';
-import { Badge, Button, EmptyState, Panel, SkeletonRows } from '@anime-hub/ui';
-import { useNavigate } from 'react-router';
+import { Badge, Button, Dot, EmptyState, Panel, Reveal, SkeletonRows, Tabs, TabsList, TabsPages, TabsTrigger } from '@anime-hub/ui';
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Cluster } from '../../shared/Cluster';
 import { Facts } from '../../shared/Facts';
+import { AwardPanel } from './AwardPanel';
 import { BlockPanel } from './BlockPanel';
 import { GrantForm } from './GrantForm';
 import { PaymentsTable } from './PaymentsTable';
 import { SubscriptionsTable } from './SubscriptionsTable';
 import { useUser } from './useUser';
 
-/** Карточка пользователя: профиль, подписки (с отзывом), выдача Pro, платежи и блокировка. */
+/** Карточка пользователя: профиль с действиями (их формы раскрываются по нажатию) и вкладки с подписками, платежами и наградами. */
 export function UserCard({ telegramId }: { telegramId: number }) {
   const { t } = useTranslation('admin');
   const { date } = useFormat();
   const user = useUser(telegramId);
-  const navigate = useNavigate();
+  const [action, setAction] = useState<'grant' | 'block' | null>(null);
+  const [tab, setTab] = useState<'subs' | 'payments' | 'awards'>('subs');
 
   if (user.isPending) return <SkeletonRows rows={6} aria-label={t('common.loading')} />;
   if (user.isError) return <p role="alert">{t('users.error')}</p>;
   if (user.data === null) return <EmptyState title={t('users.notFound')}>{t('users.notFoundHint')}</EmptyState>;
   const u = user.data;
 
+  const toggle = (next: 'grant' | 'block') => setAction(action === next ? null : next);
+  const done = () => setAction(null);
+  const blocked = u.status === 'blocked';
+
   return (
     <>
-      <Panel title={u.username ? `@${u.username}` : String(u.telegram_id)} aside={<Badge tone={u.plan.code === 'free' ? 'neutral' : 'pro'}>{u.plan.name}</Badge>}>
+      <Panel title={u.username ? `@${u.username}` : String(u.telegram_id)} aside={<Badge key={u.plan.code} tone={u.plan.code === 'free' ? 'neutral' : 'pro'}>{u.plan.name}</Badge>} flow>
         <Facts
           items={[
             { label: t('users.profile.id'), value: u.telegram_id },
             { label: t('users.profile.since'), value: date(u.created_at) },
             { label: t('users.profile.language'), value: u.language },
             { label: t('users.profile.timezone'), value: u.timezone },
-            { label: t('users.profile.status'), value: t(`users.status.${u.status}`, { defaultValue: u.status }) },
+            { label: t('users.profile.status'), value: <><Dot tone={blocked ? 'bad' : 'ok'} />{t(`users.status.${u.status}`, { defaultValue: u.status })}</> },
           ]}
         />
-        <Button size="sm" onClick={() => void navigate(`/visits?u=${u.telegram_id}&days=90`)}>{t('users.visits')}</Button>
+        <Cluster>
+          <Button size="sm" variant="fill" aria-expanded={action === 'grant'} onClick={() => toggle('grant')}>{t('users.grant.title')}</Button>
+          <Button size="sm" aria-expanded={action === 'block'} onClick={() => toggle('block')}>{t(blocked ? 'users.block.lift' : 'users.block.title')}</Button>
+          <Button asChild size="sm" variant="ghost"><Link to={`/visits?u=${u.telegram_id}&days=90`}>{t('users.visits')}</Link></Button>
+        </Cluster>
       </Panel>
-      <AwardPanel telegramId={u.telegram_id} timezone={u.timezone} created={u.created_at} />
-      <Panel title={t('users.subs.title')}>
-        {u.subscriptions.length > 0 ? <SubscriptionsTable telegramId={u.telegram_id} items={u.subscriptions} /> : <p>{t('users.subs.empty')}</p>}
-      </Panel>
-      <Panel title={t('users.grant.title')}><GrantForm telegramId={u.telegram_id} /></Panel>
-      <Panel title={t('users.payments.title')}>
-        {u.payments.length > 0 ? <PaymentsTable items={u.payments} /> : <p>{t('users.payments.empty')}</p>}
-      </Panel>
-      <BlockPanel telegramId={u.telegram_id} blocked={u.status === 'blocked'} reason={u.blocked_reason} since={u.blocked_at} />
+      <Reveal open={action !== null}>
+        {action === 'grant' && <Panel title={t('users.grant.title')}><GrantForm telegramId={u.telegram_id} onDone={done} /></Panel>}
+        {action === 'block' && <BlockPanel telegramId={u.telegram_id} blocked={blocked} reason={u.blocked_reason} since={u.blocked_at} onDone={done} />}
+      </Reveal>
+      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+        <TabsList aria-label={t('users.tabs')}>
+          <TabsTrigger value="subs">{t('users.subs.title')}</TabsTrigger>
+          <TabsTrigger value="payments">{t('users.payments.title')}</TabsTrigger>
+          <TabsTrigger value="awards">{t('common:awards.title')}</TabsTrigger>
+        </TabsList>
+        <TabsPages values={['subs', 'payments', 'awards']} value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+          {tab === 'subs' && <Panel>{u.subscriptions.length > 0 ? <SubscriptionsTable telegramId={u.telegram_id} items={u.subscriptions} /> : <EmptyState title={t('users.subs.empty')} />}</Panel>}
+          {tab === 'payments' && <Panel>{u.payments.length > 0 ? <PaymentsTable items={u.payments} /> : <EmptyState title={t('users.payments.empty')} />}</Panel>}
+          {tab === 'awards' && <AwardPanel telegramId={u.telegram_id} timezone={u.timezone} created={u.created_at} />}
+        </TabsPages>
+      </Tabs>
     </>
   );
 }

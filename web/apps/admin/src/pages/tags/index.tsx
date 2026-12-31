@@ -1,5 +1,6 @@
 import { TagsScreen } from '../../features/tags';
+import { Screen } from '../../shared/Screen';
 
 export function TagsPage() {
-  return <TagsScreen />;
+  return <Screen><TagsScreen /></Screen>;
 }

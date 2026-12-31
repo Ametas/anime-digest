@@ -8,6 +8,13 @@
 /* модель внутри ключа: сдвиг показывает вложенность */
 .nested { padding-inline-start: 18px; }
 
+/* на что ушли деньги: название, сумма и доля полосой */
+.top { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 0.8125rem; }
+
+.top li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+
+.bar { grid-column: 1 / -1; }
+
 /* модель и три цены в ряд; на узком экране название над полями */
 .price { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr)); align-items: end; gap: 10px 14px; margin-top: 14px; }
 
