@@ -73,7 +73,7 @@ func TestMenuHasTheSixSectionsAndMentionsWhereTheUserCameFrom(t *testing.T) {
 
 func TestPlanViewForFreeAndPaidUsers(t *testing.T) {
 	free := planView("ru", freeEnt(), "Europe/Moscow")
-	for _, want := range []string{"Free", "Оформите Pro", "Максимум записей в дневнике: 12 из 300", "diary.import: недоступно"} {
+	for _, want := range []string{"Free", "Оформите Pro", "Максимум записей в дневнике: 12 из 300", "импорт списка: недоступно"} {
 		if !strings.Contains(free.Text, want) {
 			t.Errorf("free: нет %q\n%s", want, free.Text)
 		}
@@ -155,7 +155,7 @@ func TestFriendsViewWithAndWithoutLinkAndReward(t *testing.T) {
 }
 
 func TestSettingsButtonsCarryAbsoluteTargetValues(t *testing.T) {
-	prof := &apiclient.Profile{Timezone: "Europe/Berlin", Settings: apiclient.Settings{DigestTime: "08:30", NotificationsEnabled: true, QuietFrom: p("22:00"), QuietTo: p("08:00")}}
+	prof := &apiclient.Profile{Dubs: apiclient.DubsAuto, Timezone: "Europe/Berlin", Settings: apiclient.Settings{DigestTime: "08:30", NotificationsEnabled: true, QuietFrom: p("22:00"), QuietTo: p("08:00")}}
 	v := settingsView("ru", prof, false)
 	for _, want := range []string{"Europe/Berlin", "08:30", "22:00–08:00", "Уведомления: включены"} {
 		if !strings.Contains(v.Text, want) {
@@ -225,7 +225,7 @@ func TestBotsViewListsLinks(t *testing.T) {
 // Каждая кнопка каждого экрана: callback_data не длиннее 64 байт и разбирается маршрутизатором; тексты берутся из каталога
 // (ключ вместо текста означает пропуск в переводе).
 func TestEveryScreenIsRenderableAndWithinTelegramLimits(t *testing.T) {
-	prof := &apiclient.Profile{Timezone: "Europe/Moscow", Settings: apiclient.Settings{DigestTime: "09:00", NotificationsEnabled: true}}
+	prof := &apiclient.Profile{Dubs: apiclient.DubsAuto, Timezone: "Europe/Moscow", Settings: apiclient.Settings{DigestTime: "09:00", NotificationsEnabled: true}}
 	views := map[string]View{
 		"menu": menuView("ru", "diary"), "bots": botsView("ru", []apiclient.BotInfo{{Name: "x", Url: p("https://t.me/x_bot")}}),
 		"plan free": planView("ru", freeEnt(), "UTC"), "plan pro": planView("ru", proEnt(true), "UTC"), "plan canceled": planView("ru", proEnt(false), "UTC"),

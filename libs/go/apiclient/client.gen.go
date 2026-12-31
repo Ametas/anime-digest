@@ -2056,7 +2056,10 @@ type BotReach string
 
 // BotState defines model for BotState.
 type BotState struct {
-	BotCode    string     `json:"bot_code"`
+	BotCode string `json:"bot_code"`
+
+	// Language Язык профиля: на нём бот и говорит.
+	Language   string     `json:"language"`
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
 	// Status `active`, `blocked` или `left`: можно ли писать пользователю от имени этого бота.

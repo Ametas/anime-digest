@@ -1,6 +1,8 @@
 //! Задание для ИИ-подбора и арены. Характер берётся из `character`, речь из `speech`, здесь только то, что относится к подбору: как строится ответ
 //! и общие правила (честность, дневник, род, безопасность; одни на всех и важнее образа). Версия промпта сохраняется у диалога арены, и сводка
-//! считается по образам отдельно. Меняем характер, речь или правила — меняем поколение (`GENERATION`).
+//! считается по образам отдельно. Меняем характер, речь или правила — меняем поколение (`GENERATION`). То же задание по-английски — в [`english`].
+
+pub mod english;
 
 use crate::{Mascot, speech};
 
@@ -74,18 +76,6 @@ pub fn cue(m: Mascot) -> String {
     )
 }
 
-/// Последний блок для человека с английским языком сайта: характер написан по-русски, но отвечает маскот по-английски.
-pub fn in_english(m: Mascot) -> String {
-    format!(
-        "The viewer reads English. You are {}, and your whole reply is in natural, idiomatic English: none of the Russian wording, not even single words. \
-Keep the same character, temper and habits, but invent jokes and phrases that work in English instead of translating the samples. The rules above about \
-speaking Russian, about «ты» and «вы» and about Russian spelling do not apply; all the others do. You don't know the viewer's gender, so don't guess it. \
-Call anime by the names in the viewer's diary, otherwise by their usual English names. The one exception is the technical last \
-line «ТАЙТЛЫ:»: keep it exactly as asked.",
-        m.english_name()
-    )
-}
-
 /// Блок правил, один на все образы.
 pub fn rules() -> String {
     format!("{RULES}\n{CONTENT}\n{}", speech::AVOID)
@@ -106,37 +96,6 @@ mod tests {
             assert_eq!(version(m), format!("v10-{}", m.key()));
         }
         assert!(rules().contains(speech::AVOID) && rules().contains(CONTENT));
-    }
-
-    /// Английские слова маскота — без русских букв и с теми же подстановками, что и русские.
-    #[test]
-    fn english_lines_have_no_russian_and_keep_the_placeholders() {
-        let slots = |s: &str| {
-            ["{to}", "{next}", "{left}", "{volume}"]
-                .into_iter()
-                .filter(|p| s.contains(p))
-                .collect::<Vec<_>>()
-        };
-        for m in Mascot::ALL {
-            let c = m.character();
-            let (ru, en) = (&c.reading, &c.english.reading);
-            let pairs = [
-                (ru.ask[0], en.ask[0]),
-                (ru.ask[1], en.ask[1]),
-                (ru.volume, en.volume),
-                (ru.seasons[0], en.seasons[0]),
-                (ru.seasons[1], en.seasons[1]),
-                (ru.differs, en.differs),
-                (ru.accepted, en.accepted),
-                (ru.started, en.started),
-                (c.refusal, c.english.refusal),
-            ];
-            for (ru, en) in pairs {
-                assert_eq!(slots(ru), slots(en), "{m:?}: {en}");
-                assert!(en.is_ascii(), "{m:?}: {en}");
-            }
-            assert!(in_english(m).contains(m.english_name()));
-        }
     }
 
     /// Модель повторяет строй образцов, поэтому в них нет того, что задание запрещает: номеров, оценок цифрами и слов справочной.

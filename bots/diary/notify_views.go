@@ -33,7 +33,7 @@ func chapterMenuView(lang string, of notifySubject, st *apiclient.TitleNotify, i
 	}
 	t.Add(i18n.T(lang, "diary.notify_row_series_manga"), state)
 	if of.Latest != nil {
-		t.Add(i18n.T(lang, "diary.notify_row_latest"), dubEpisode(of.Latest.Number)+" · "+of.Latest.At.Format("02.01.2006"))
+		t.Add(i18n.T(lang, "diary.notify_row_latest"), dubEpisode(of.Latest.Number)+" · "+i18n.Date(lang, of.Latest.At))
 	}
 	note := i18n.T(lang, "diary.notify_chapters_note")
 	v := View{Text: spa.FitText(t.Text()+"\n\n"+note, maxText), Rich: t.Rich() + spa.RichParagraph(note)}
@@ -110,7 +110,7 @@ func clockText(lang string, at time.Time, tz string, now time.Time) string {
 	if l.Format("2006-01-02") == n.Format("2006-01-02") {
 		return i18n.T(lang, "diary.notify_today_at", "time", l.Format("15:04"))
 	}
-	return i18n.T(lang, "diary.notify_date_at", "date", l.Format("02.01"), "time", l.Format("15:04"))
+	return i18n.T(lang, "diary.notify_date_at", "date", i18n.Day(lang, l), "time", l.Format("15:04"))
 }
 
 // seriesText — «серия 8» или, когда вышло сразу несколько серий одного тайтла, «серии 8 и 9» / «серии 8–10» / «серии 8, 10, 11».
@@ -148,7 +148,7 @@ func releaseNotifyView(d notifyData, now time.Time) View {
 		lang = "ru"
 	}
 	variant := int(d.DeliveryID % notifyVariants)
-	args := []any{"name", spa.Truncate(d.Name, 80), "series", seriesText(lang, d), "when", humanMinutes(d.MinutesBefore)}
+	args := []any{"name", spa.Truncate(d.Name, 80), "series", seriesText(lang, d), "when", humanMinutes(lang, d.MinutesBefore)}
 	key := "diary.notify_before_"
 	if d.Phase == "released" {
 		key = "diary.notify_released_"
@@ -217,10 +217,10 @@ func notifyAllView(lang string, subs *apiclient.Subscriptions, dubs *apiclient.D
 	}
 	limits := []string{}
 	if subs != nil {
-		limits = append(limits, i18n.T(lang, "diary.notify_all_series", "used", subs.Used, "limit", limitText(subs.Limit)))
+		limits = append(limits, i18n.T(lang, "diary.notify_all_series", "used", subs.Used, "limit", limitText(lang, subs.Limit)))
 	}
 	if dubs != nil {
-		limits = append(limits, i18n.T(lang, "diary.notify_all_dub", "used", dubs.Used, "limit", limitText(dubs.Limit)))
+		limits = append(limits, i18n.T(lang, "diary.notify_all_dub", "used", dubs.Used, "limit", limitText(lang, dubs.Limit)))
 	}
 	title := "diary.notify_all_title"
 	if dubs == nil {
@@ -276,9 +276,9 @@ func notifyAllView(lang string, subs *apiclient.Subscriptions, dubs *apiclient.D
 }
 
 // limitText — «из 15» или «без предела».
-func limitText(limit *int64) string {
+func limitText(lang string, limit *int64) string {
 	if limit == nil {
-		return i18n.T("ru", "diary.limit_none")
+		return i18n.T(lang, "diary.limit_none")
 	}
 	return strconv.FormatInt(*limit, 10)
 }

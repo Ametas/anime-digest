@@ -470,14 +470,14 @@ func franchiseSourceAskView(lang, sourceName string, offer *apiclient.FranchiseO
 	yes := btn(i18n.T(lang, "diary.btn_franchise_source_yes"), actFranchiseSource, strconv.FormatInt(offer.Id, 10), code, id, back)
 	yes.Style = stylePrimary
 	return View{
-		Text: i18n.T(lang, "diary.franchise_source_ask", "source", sourceName, "titles", titlesOf(offer.Titles)),
+		Text: i18n.T(lang, "diary.franchise_source_ask", "source", sourceName, "titles", titlesOf(lang, offer.Titles)),
 		Rows: [][]Button{row(yes), row(btn(i18n.T(lang, "diary.btn_franchise_source_no"), actTitle, id, back))},
 	}
 }
 
 // titlesOf — «у 1 тайтла», «у 3 тайтлов»: количество тайтлов в родительном падеже.
-func titlesOf(n int64) string {
-	return fmt.Sprintf("%d %s", n, plural(int(n), "тайтла", "тайтлов", "тайтлов"))
+func titlesOf(lang string, n int64) string {
+	return counted(lang, int(n), [3]string{"тайтла", "тайтлов", "тайтлов"}, [2]string{"title", "titles"})
 }
 
 // cardGridView — карточка с развёрткой номеров записей франшизы вместо обычных кнопок: номера идут по gridRowButtons в ряду (см. [pageGrid]),
