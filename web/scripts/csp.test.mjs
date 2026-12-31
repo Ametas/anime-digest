@@ -135,3 +135,14 @@ test('заголовки безопасности на месте: nosniff, за
     assert.ok(headers.includes(needle), `в secure_headers нет ${needle}`);
   }
 });
+
+test('микрофон доступен только самому сайту внутри оболочки приложения', () => {
+  assert.match(snippet('secure_headers'), /microphone=\(\)/);
+  assert.match(snippet('voice_permissions'), /header @voice_page Permissions-Policy "camera=\(\), microphone=\(self\), geolocation=\(\), payment=\(\), usb=\(\)"/);
+  assert.match(caddyfile, /@voice_page not path \/admin \/admin\/\*/);
+  assert.equal(caddyfile.match(/microphone=\(self\)/g)?.length, 1);
+  assert.equal(caddyfile.match(/import voice_permissions/g)?.length, 3);
+  for (const name of ['title_page', 'shelf_page', 'app']) {
+    assert.ok(caddyfile.includes(`handle @${name} {\n\t\timport app_csp\n\t\timport voice_permissions`));
+  }
+});

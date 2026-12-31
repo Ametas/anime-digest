@@ -1,0 +1,193 @@
+import { commonResources, createI18n } from '@anime-hub/i18n';
+import { UiProvider } from '@anime-hub/ui';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { I18nextProvider } from 'react-i18next';
+import { MemoryRouter } from 'react-router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import site from '../../../locales/ru/site.json';
+import { capture, toPcm } from './capture';
+import { VoiceInput, type Destination } from './VoiceInput';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
+function audio(...channels: number[][]) {
+  return {
+    numberOfChannels: channels.length, sampleRate: 16_000, length: channels[0]!.length,
+    getChannelData: (index: number) => Float32Array.from(channels[index]!),
+  } as AudioBuffer;
+}
+
+class Recorder {
+  state = 'inactive';
+  onstop?: () => void;
+  ondataavailable?: (event: { data: Blob }) => void;
+  start() { this.state = 'recording'; }
+  stop() {
+    this.state = 'inactive';
+    this.ondataavailable?.({ data: new Blob(['mock']) });
+    this.onstop?.();
+  }
+}
+
+function device() {
+  const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
+  const stream = { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
+  const getUserMedia = vi.fn(async () => stream);
+  vi.stubGlobal('isSecureContext', true);
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
+  vi.stubGlobal('MediaRecorder', Recorder);
+  vi.stubGlobal('OfflineAudioContext', class { async decodeAudioData() { return audio([1, -1]); } });
+  return { track, stream, getUserMedia };
+}
+
+const status = { languages: ['ru', 'en', 'uk'], max_seconds: 30, sample_rate_hz: 16000, requests_per_minute: 10 };
+const json = (v: unknown) => Response.json(v);
+const button = (name: string) => screen.findByRole('button', { name });
+
+async function setup(send = async () => json({ text: 'Фририн' }), note?: string) {
+  const mic = device();
+  const post = vi.fn<(request: Request) => Promise<Response>>(() => send());
+  vi.stubGlobal('fetch', (req: Request) => req.method === 'POST' ? post(req) : Promise.resolve(json(status)));
+  const apply = vi.fn();
+  const destination: Destination = note === undefined
+    ? { kind: 'search', min: 2, max: 100, apply }
+    : { kind: 'note', current: note, max: 1000, apply };
+  const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+  const view = render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={new QueryClient()}>
+        <UiProvider><MemoryRouter><VoiceInput {...destination} /></MemoryRouter></UiProvider>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+  const user = userEvent.setup();
+  await user.click(await button(note === undefined ? 'Голосовой поиск' : 'Продиктовать заметку'));
+  expect(mic.getUserMedia).not.toHaveBeenCalled();
+  const start = () => user.click(screen.getByRole('button', { name: 'Начать запись' }));
+  const finish = async () => user.click(await button('Остановить и распознать'));
+  return { ...mic, user, post, apply, start, finish, unmount: view.unmount };
+}
+
+const originalDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  if (originalDevices) Object.defineProperty(navigator, 'mediaDevices', originalDevices);
+  else Reflect.deleteProperty(navigator, 'mediaDevices');
+});
+
+describe('голосовой ввод', () => {
+  it('смешивает каналы, ограничивает длину и пишет signed PCM16LE', () => {
+    const data = toPcm(audio([1, -1, 0.5, 0, 0], [1, -1, 0, 0, 1]), 4);
+    expect([...new Uint8Array(data)]).toEqual([255, 127, 0, 128, 0, 32, 0, 0]);
+  });
+
+  it('по лимиту автоматически освобождает микрофон до декодирования', async () => {
+    const { track } = device();
+    vi.useFakeTimers();
+    const stopped = vi.fn(() => expect(track.stop).toHaveBeenCalled());
+    const recording = capture({ signal: new AbortController().signal, seconds: 30, rate: 16000, onStart: vi.fn(), onStop: stopped });
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(stopped).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await recording).byteLength).toBe(4);
+    expect(stopped).toHaveBeenCalledOnce();
+  });
+
+  it('не заменяет заметку пустым результатом', async () => {
+    const { start, finish, apply, post } = await setup(async () => json({ text: '  ' }), 'Заметка');
+    await start();
+    await finish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Речь не распознана');
+    expect(apply).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledOnce();
+  });
+
+  it('показывает время ожидания и не повторяет отправку при перегрузке', async () => {
+    const { start, finish, apply, post } = await setup(async () => new Response(null, { status: 429, headers: { 'Retry-After': '12' } }));
+    await start();
+    await finish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('через 12 с');
+    expect(post).toHaveBeenCalledOnce();
+    expect(apply).not.toHaveBeenCalled();
+  });
+
+  it('передаёт только PCM, поиск получает только проверенный текст', async () => {
+    const { user, track, post, start, finish, apply } = await setup();
+    await start();
+    expect(post).not.toHaveBeenCalled();
+    await finish();
+    const field = await screen.findByRole('textbox', { name: 'Расшифровка' });
+    expect(track.stop).toHaveBeenCalled();
+    const request = post.mock.calls[0]![0];
+    expect(request.url).toMatch(/\/api\/v1\/me\/speech\?lang=ru$/);
+    expect(request.headers.get('Content-Type')).toBe('application/octet-stream');
+    expect([...new Uint8Array(await request.arrayBuffer())]).toEqual([255, 127, 0, 128]);
+    expect(post).toHaveBeenCalledTimes(1);
+    await user.clear(field);
+    await user.type(field, 'Фрирен');
+    expect(apply).not.toHaveBeenCalled();
+    await user.click(await button('Найти'));
+    expect(apply).toHaveBeenCalledWith('Фрирен');
+  });
+
+  it('учитывает перенос при добавлении заметки и позволяет заменить текст', async () => {
+    const { user, start, finish, apply } = await setup(undefined, 'я'.repeat(994));
+    await start();
+    await finish();
+    expect(await button('Добавить к заметке')).toBeDisabled();
+    expect(apply).not.toHaveBeenCalled();
+    await user.click(await button('Заменить текст'));
+    expect(apply).toHaveBeenCalledWith('Фририн');
+  });
+
+  it('при отказе не отправляет звук и даёт отменить повторную запись', async () => {
+    const { getUserMedia, user, start, track, post } = await setup();
+    getUserMedia.mockRejectedValueOnce(new DOMException('denied', 'NotAllowedError'));
+    await start();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Нет доступа');
+    await start();
+    await user.click(await button('Отмена'));
+    await waitFor(() => expect(track.stop).toHaveBeenCalled());
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('останавливает микрофон, даже когда разрешение пришло после закрытия', async () => {
+    const { getUserMedia, stream, start, track, unmount, post } = await setup();
+    const pending = deferred<MediaStream>();
+    getUserMedia.mockReturnValueOnce(pending.promise);
+    await start();
+    unmount();
+    pending.resolve(stream);
+    await waitFor(() => expect(track.stop).toHaveBeenCalled());
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('потеря устройства прерывает запись без отправки', async () => {
+    const { start, track, post } = await setup();
+    await start();
+    await act(async () => { track.dispatchEvent(new Event('ended')); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Микрофон недоступен');
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('отменяет запрос, отбрасывает запоздалый результат и не повторяет отправку', async () => {
+    const pending = deferred<Response>();
+    const { user, start, finish, post, apply } = await setup(() => pending.promise);
+    await start();
+    await finish();
+    await waitFor(() => expect(post).toHaveBeenCalledOnce());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(post.mock.calls[0]![0].signal.aborted).toBe(true));
+    await act(async () => { pending.resolve(json({ text: 'не искать' })); });
+    expect(apply).not.toHaveBeenCalled();
+    expect(screen.queryByText('не искать')).toBeNull();
+    expect(post).toHaveBeenCalledOnce();
+  });
+});

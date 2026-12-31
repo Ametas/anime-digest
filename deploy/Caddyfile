@@ -25,14 +25,18 @@
 
 # Заголовки безопасности. COOP здесь нет: его задаёт политика страниц (`app_csp`), потому что общий блок применяется последним (в нём `-Server`).
 (secure_headers) {
+	header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer
-		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 		-Server
 	}
+}
+
+(voice_permissions) {
+	header @voice_page Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"
 }
 
 # Шлюз админки: пропускает дальше только действующую админскую сессию. Проверка — запрос в API (`/v1/auth/admin/verify`, он же продлевает простой
@@ -68,6 +72,9 @@
 	encode zstd gzip
 
 	import secure_headers
+
+	# Шторка дневника открывается поверх любого экрана сайта. Переходы внутри SPA не меняют права документа.
+	@voice_page not path /admin /admin/*
 
 	handle /health {
 		reverse_proxy api:8080
@@ -173,6 +180,7 @@
 	@title_page path_regexp title ^/(en/)?(anime|manga)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
 	handle @title_page {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		root * /srv/site
 		rewrite * /anime.html
@@ -184,6 +192,7 @@
 	@shelf_page path_regexp shelf ^/(en/)?(anime/schedule|(?:anime|manga)(?:/(?:genre|season|franchise)/[a-z0-9-]{1,80})?)/?$
 	handle @shelf_page {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		root * /srv/site
 		rewrite * /shelf.html
@@ -287,6 +296,7 @@
 	@app path / /en /en/ /en/privacy /en/sources /diary /schedule /recommendations /search /identify /stats /profile /friends /friends/* /settings /admin /admin/* /pro /privacy /sources
 	handle @app {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		header X-Robots-Tag "noindex"
 		root * /srv/site

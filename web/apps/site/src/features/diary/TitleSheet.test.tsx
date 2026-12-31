@@ -1,7 +1,7 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
@@ -22,7 +22,7 @@ interface Call { method: string; path: string; body: unknown }
 /** Ссылка «где смотрю» у записи 1: состояние фальшивого API (задаётся и читается тестами). */
 const link: { current: null | { url: string; host: string; status: string; updated_at: string }; reject: number | null } = { current: null, reject: null };
 
-function fakeApi(detail?: Promise<Response>, player = false) {
+function fakeApi(detail?: Promise<Response>, player = false, note?: string) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -33,7 +33,7 @@ function fakeApi(detail?: Promise<Response>, player = false) {
       case 'GET /v1/me/diary/links': return ok({ items: [], players: player ? [{ title_id: 1, season: 1, iframe_url: 'https://player.example/series/1' }] : [] });
       case 'GET /v1/me': return ok({ user_id: 1, timezone: 'UTC' });
       case 'GET /v1/me/diary/entries': return ok({ items: [entry] });
-      case 'GET /v1/me/diary/entries/1': return detail ?? ok(entry);
+      case 'GET /v1/me/diary/entries/1': return detail ?? ok({ ...entry, note });
       case 'GET /v1/me/diary/franchises/7': return ok(franchise);
       case 'GET /v1/catalog/sources': return ok({ default_source: 'shikimori', sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'anilibria', name: 'AniLiberty' }, { code: 'annict', name: 'Annict' }, { code: 'kitsu', name: 'Kitsu' }] });
       case 'GET /v1/catalog/titles/5': return ok({ dub_subscribed: false, dub_subscription_available: false, tags: [{ key: 'isekai', ru: 'Исекай', level: null }], levels: [{ key: 'darkness', ru: 'Мрачность', level: 3 }, { key: 'comedy', ru: 'Юмор', level: 1 }], title: { id: 5, score: 8.4, name: 'Новинка', name_orig: 'Shinkou', genres: ['Экшен', 'Комедия'], description: 'Короткое описание.', franchise_id: 7, episodes_aired: 0, episodes_total: 12, kind: 'tv', year: 2026, links: [], release_status: 'anons', upcoming: [{ episode: 1, at: '2026-12-13T14:30:00Z', estimated: false }, { episode: 2, at: '2026-12-20T14:30:00Z', estimated: true }], sources: [{ code: 'shikimori', name: 'Shikimori' }, { code: 'kitsu', name: 'Kitsu' }] } });
@@ -143,6 +143,34 @@ describe('шторка карточки тайтла', () => {
       const bodies = calls.filter((c) => c.method === 'PATCH').map((c) => c.body);
       expect(bodies).toEqual([{ status: 'completed' }, { progress: 7 }, { rating: 9 }]);
     });
+  });
+
+  it('заметка доступна без микрофона и отправляется только по кнопке сохранения', async () => {
+    const calls = fakeApi();
+    await renderAt('/?title=1');
+    const add = () => screen.findByRole('button', { name: 'Добавить заметку' });
+    const field = () => screen.getByRole('textbox', { name: 'Личная заметка' });
+    const save = () => screen.getByRole('button', { name: 'Сохранить заметку' });
+    await userEvent.click(await add());
+    expect(screen.queryByRole('button', { name: 'Продиктовать заметку' })).toBeNull();
+    fireEvent.change(field(), { target: { value: '★'.repeat(1001) } });
+    expect(save()).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Отмена' }));
+    expect(calls.some((c) => c.method === 'PATCH' || c.path === '/v1/me/speech')).toBe(false);
+    await userEvent.click(await add());
+    const text = '🌸'.repeat(1000);
+    fireEvent.change(field(), { target: { value: text } });
+    await userEvent.click(save());
+    await vi.waitFor(() => expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.body)).toEqual([{ note: text }]));
+  });
+
+  it('очищает личную заметку явным действием с note=null', async () => {
+    const calls = fakeApi(undefined, false, 'Старый текст');
+    await renderAt('/?title=1');
+    await userEvent.click(await screen.findByRole('button', { name: 'Изменить заметку' }));
+    await userEvent.clear(screen.getByRole('textbox', { name: 'Личная заметка' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Удалить заметку' }));
+    await vi.waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ note: null }));
   });
 
   it('«Убрать из дневника» удаляет запись и закрывает шторку', async () => {

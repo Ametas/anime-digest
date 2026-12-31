@@ -7,6 +7,7 @@ import { useAddFranchise } from '../diary/hooks';
 import { useOpenTitle } from '../diary/useOpenTitle';
 import { hasTouch } from '../gestures';
 import { MediaSwitch, useMedia, withMedia, wordsFor } from '../media';
+import { VoiceInput } from '../speech';
 import { ANYWHERE, useAddSourceFranchise, useAddToDiary, useSearch, useSources } from './hooks';
 import { CATALOG, type Group, type Hit, MAX_QUERY, MIN_QUERY } from './model';
 import { Results } from './Results';
@@ -106,11 +107,14 @@ export function SearchScreen({ children }: { /** Каталог: виден, п�
     <div>
       <MediaSwitch />
       {/* курсор сразу в строке; на сенсорном экране клавиатура закрыла бы каталог */}
-      <SearchField
-        focusOnMount={!hasTouch()}
-        label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')}
-        onKeyDown={(e) => { if (e.key === 'Enter' && trimmed.length >= MIN_QUERY) setForced(trimmed); }}
-      />
+      <div className={styles.searchBar}>
+        <SearchField
+          focusOnMount={!hasTouch()}
+          label={t('search.label')} clearLabel={t('search.clear')} shortcut="/" typer={examples} value={text} onValueChange={setText} maxLength={MAX_QUERY} placeholder={t('search.placeholder')}
+          onKeyDown={(e) => { if (e.key === 'Enter' && trimmed.length >= MIN_QUERY) setForced(trimmed); }}
+        />
+        <VoiceInput kind="search" min={MIN_QUERY} max={MAX_QUERY} apply={(query) => { setText(query); setForced(query); }} />
+      </div>
       {trimmed !== '' && (list.length > 0 || canGroup) && (
         <div className={styles.chips} role="group" aria-label={t('search.sources')}>
           {list.length > 0 && <Chip pressed={source === CATALOG} onPressedChange={() => setChosen(CATALOG)}>{t('search.catalog')}</Chip>}
