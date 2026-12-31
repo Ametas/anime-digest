@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { alias } from '@anime-hub/config/vite';
+import { alias, devProxy } from '@anime-hub/config/vite';
 import react from '@vitejs/plugin-react';
 import { searchForWorkspaceRoot } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -26,7 +26,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
-    proxy: { '/api': { target: 'http://127.0.0.1:8080', rewrite: (path) => path.replace(/^\/api/, '') } },
+    proxy: devProxy,
     // контуры маскотов лежат в общей библиотеке вне `web/` (их же берёт бот дайджеста): dev-серверу разрешаем читать только её
     fs: { allow: [searchForWorkspaceRoot(process.cwd()), MASCOTS_DIR] },
   },

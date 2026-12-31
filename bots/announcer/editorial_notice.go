@@ -9,7 +9,7 @@ import (
 	"github.com/go-telegram/bot"
 )
 
-// Причины приходят кодами из API (`services/editorial/recovery.rs`).
+// Причины приходят кодами из сервиса публикаций (`crates/publisher/src/services/editorial/recovery.rs`).
 var notices = map[string]string{
 	"preparation":        "Выпуск не собрался. Подробности в журнале API. Тайтлы вернулись в отбор, выпуск можно собрать заново.",
 	"delivery":           "Telegram несколько раз не принял сообщение. Проверьте права бота. Тайтлы вернулись в отбор, выпуск можно собрать заново.",

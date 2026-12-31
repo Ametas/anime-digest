@@ -45,7 +45,12 @@ func attachDigest(rt *botrun.Runtime, app *botrun.App) error {
 	if err != nil || manga > 0 || manga == chat || (manga != 0 && manga == channel) {
 		return errors.New("invalid MANGA_CHANNEL_ID")
 	}
-	d := digestTransport{chat, channel, manga, rt.API, rt.Redis, rt.Log}
+	// Очереди канала ведёт отдельный сервис: редакция и дайджест не зависят от api и наоборот.
+	publisher, err := apiclient.NewHub(config.Get("PUBLISHER_URL", "http://publisher:8080"), rt.Cfg.ServiceToken)
+	if err != nil {
+		return err
+	}
+	d := digestTransport{chat, channel, manga, publisher, rt.Redis, rt.Log}
 	options := app.Options
 	app.Options = func(extra ...bot.Option) []bot.Option {
 		return options(append(extra, bot.WithCallbackQueryDataHandler("morning:", bot.MatchTypePrefix, d.verdict))...)

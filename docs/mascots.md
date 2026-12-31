@@ -7,8 +7,8 @@
 | Кто он, примеры речи и ответов зрителю, как советует, что его цепляет, отношение к коллегам, приветствия, запасные реплики | [character/aya.rs](../api/crates/mascots/src/character/aya.rs), `rei.rs`, `yuki.rs`, `kai.rs`: один файл на маскота |
 | Общая манера речи и приметы машинного текста | [speech.rs](../api/crates/mascots/src/speech.rs) |
 | Задание для чата и арены: как строится ответ, честность, дневник | [chat.rs](../api/crates/mascots/src/chat.rs) |
-| Образцы и напоминание о роли в заданиях канала | [channel_role.rs](../api/src/services/channel_role.rs) |
-| Задания рубрик и дайджеста, правка черновика | `api/src/services/editorial`, `channel_digest`, [channel_style.rs](../api/src/services/channel_style.rs) |
+| Образцы и напоминание о роли в заданиях канала | [channel_role.rs](../api/crates/publisher/src/services/channel_role.rs) |
+| Задания рубрик и дайджеста, правка черновика | `api/crates/publisher/src/services/editorial`, `channel_digest`, [channel_style.rs](../api/crates/publisher/src/services/channel_style.rs) |
 | Реплики на сайте: приветствие в чате, подпись, достижения | `mascots` и `awards.lines` в [common.json](../web/packages/i18n/locales/ru/common.json) |
 | Пример ответа на гостевой главной | `landing.features.mascot.personas` в [site.json](../web/apps/site/locales/ru/site.json) |
 

@@ -1,4 +1,4 @@
-import { alias } from '@anime-hub/config/vite';
+import { alias, devProxy } from '@anime-hub/config/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
@@ -13,7 +13,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5174,
-    proxy: { '/api': { target: 'http://127.0.0.1:8080', rewrite: (path) => path.replace(/^\/api/, '') } },
+    proxy: devProxy,
   },
   // Шрифты и картинки только файлами, как у сайта: CSP без data: в font-src (docs/web-design.md, §6.5). Иначе маленькие шрифты молча не грузились.
   // Два входа: страница `/admin/` и модуль `embed.js` для оболочки сайта (`mountAdmin`). Имя модуля фиксировано (его знает сайт; Caddy не кеширует

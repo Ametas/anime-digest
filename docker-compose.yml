@@ -1,8 +1,8 @@
 name: anime-hub
 
 # Сети:
-#   core — postgres, redis, api, worker, боты (порты наружу не публикуются)
-#   edge — proxy и api (только он смотрит наружу)
+#   core — postgres, redis, api, publisher, worker, боты (порты наружу не публикуются)
+#   edge — proxy, api и publisher (только он смотрит наружу)
 networks:
   core:
   # Подсеть edge закреплена: за внешним прокси (свой Caddy на хосте) proxy видит его как шлюз этой сети, и TRUSTED_PROXIES указывает ровно
@@ -161,6 +161,35 @@ x-catalog-env: &catalog-env
   ANNICT_ATTRIBUTION_TEXT: ${ANNICT_ATTRIBUTION_TEXT:-}
   ANNICT_ATTRIBUTION_URL: ${ANNICT_ATTRIBUTION_URL:-}
 
+# Подключения языковых моделей: общие для API и сервиса публикаций.
+x-llm-env: &llm-env
+  # Ключ шифрования API и резервные настройки подключений до переноса через админку.
+  LLM_MASTER_KEY: ${LLM_MASTER_KEY:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  ARENA_ANTHROPIC_MODELS: ${ARENA_ANTHROPIC_MODELS:-}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-}
+  GEMINI_PRICE_IN: ${GEMINI_PRICE_IN:-}
+  GEMINI_PRICE_OUT: ${GEMINI_PRICE_OUT:-}
+  DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+  DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-}
+  DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-}
+  DEEPSEEK_PRICE_IN: ${DEEPSEEK_PRICE_IN:-}
+  DEEPSEEK_PRICE_OUT: ${DEEPSEEK_PRICE_OUT:-}
+  DEEPSEEK_THINKING: ${DEEPSEEK_THINKING:-}
+  DEEPSEEK_CONCURRENCY: ${DEEPSEEK_CONCURRENCY:-}
+  DEEPSEEK_RETRY_MS: ${DEEPSEEK_RETRY_MS:-}
+  LLM_TIMEOUT_SECS: ${LLM_TIMEOUT_SECS:-}
+  DEEPSEEK_REASONING_EFFORT: ${DEEPSEEK_REASONING_EFFORT:-}
+
+# Каналы и адрес сайта: нужны API (лента сайта) и сервису публикаций.
+x-channel-env: &channel-env
+  DIGEST_CHANNEL_ID: ${DIGEST_CHANNEL_ID:-}
+  MANGA_CHANNEL_ID: ${MANGA_CHANNEL_ID:-}
+  # Адрес сайта для ссылок в постах канала: SITE_PUBLIC_URL, а без него домен из SITE_ADDRESS.
+  SITE_ADDRESS: ${SITE_ADDRESS:-}
+  SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-}
+
 services:
   postgres:
     # Версия Postgres зафиксирована решением владельца: 18 (см. .claude/SPECS.md). Менять только с его согласия.
@@ -209,7 +238,7 @@ services:
       PORT: "8080"
       DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
       REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
-      <<: *catalog-env
+      <<: [*catalog-env, *llm-env, *channel-env]
       RUST_LOG: ${RUST_LOG:-info}
       # Подпись payload счетов Stars (HMAC): только API; ботам не отдаётся.
       PAYMENT_PAYLOAD_SECRET: ${PAYMENT_PAYLOAD_SECRET:?set PAYMENT_PAYLOAD_SECRET in .env}
@@ -243,31 +272,8 @@ services:
       IDENTIFY_USER_PER_DAY: ${IDENTIFY_USER_PER_DAY:-}
       IDENTIFY_TIMEOUT_SECS: ${IDENTIFY_TIMEOUT_SECS:-}
       IDENTIFY_CACHE_SECS: ${IDENTIFY_CACHE_SECS:-}
-      # Ключ шифрования API и резервные настройки подключений до переноса через админку.
-      LLM_MASTER_KEY: ${LLM_MASTER_KEY:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ARENA_ANTHROPIC_MODELS: ${ARENA_ANTHROPIC_MODELS:-}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-}
-      GEMINI_PRICE_IN: ${GEMINI_PRICE_IN:-}
-      GEMINI_PRICE_OUT: ${GEMINI_PRICE_OUT:-}
-      DIGEST_CHANNEL_ID: ${DIGEST_CHANNEL_ID:-}
-      MANGA_CHANNEL_ID: ${MANGA_CHANNEL_ID:-}
-      # Адрес сайта для ссылок в постах канала: SITE_PUBLIC_URL, а без него домен из SITE_ADDRESS.
-      SITE_ADDRESS: ${SITE_ADDRESS:-}
-      SITE_PUBLIC_URL: ${SITE_PUBLIC_URL:-}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-}
-      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-}
-      DEEPSEEK_PRICE_IN: ${DEEPSEEK_PRICE_IN:-}
-      DEEPSEEK_PRICE_OUT: ${DEEPSEEK_PRICE_OUT:-}
-      DEEPSEEK_THINKING: ${DEEPSEEK_THINKING:-}
-      DEEPSEEK_CONCURRENCY: ${DEEPSEEK_CONCURRENCY:-}
-      DEEPSEEK_RETRY_MS: ${DEEPSEEK_RETRY_MS:-}
       TAGS_LIVE_GROUP: ${TAGS_LIVE_GROUP:-}
       TAGS_GROUP_MAX_TOKENS: ${TAGS_GROUP_MAX_TOKENS:-}
-      LLM_TIMEOUT_SECS: ${LLM_TIMEOUT_SECS:-}
-      DEEPSEEK_REASONING_EFFORT: ${DEEPSEEK_REASONING_EFFORT:-}
       ARENA_DAILY_TURNS: ${ARENA_DAILY_TURNS:-}
       ARENA_MAX_OUTPUT_TOKENS: ${ARENA_MAX_OUTPUT_TOKENS:-}
       TAGS_DAILY_TITLES: ${TAGS_DAILY_TITLES:-}
@@ -354,6 +360,41 @@ services:
       retries: 5
       start_period: 15s
 
+  publisher:
+    # Редакция и утренний дайджест: свой образ и процесс, выкладывается и падает отдельно от api (docs/publisher.md).
+    image: anime-hub-publisher
+    build: { context: ./api, target: publisher, additional_contexts: { go_lib: ./libs/go }, args: { CARGO_PROFILE: "${API_CARGO_PROFILE:-release}" } }
+    restart: unless-stopped
+    networks: [core, edge]
+    environment:
+      PORT: "8080"
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      REDIS_URL: ${REDIS_URL:?set REDIS_URL in .env}
+      <<: [*catalog-env, *llm-env, *channel-env]
+      RUST_LOG: ${RUST_LOG:-info}
+      RATE_LIMIT_TOKEN_PER_MIN: ${RATE_LIMIT_TOKEN_PER_MIN:-6000}
+      RATE_LIMIT_WEB_PER_MIN: ${RATE_LIMIT_WEB_PER_MIN:-900}
+      EVENTS_STREAM_PREFIX: ${EVENTS_STREAM_PREFIX:-events}
+      # Ходят только announcer (X-Service-Token) и админка (сессия или админский токен).
+      SERVICE_TOKEN_ANNOUNCER: ${SERVICE_TOKEN_ANNOUNCER:?set SERVICE_TOKEN_ANNOUNCER in .env}
+      ADMIN_TOKEN_OPS: ${ADMIN_TOKEN_OPS:-}
+      BOT_MODERATION_TOKEN: ${BOT_MODERATION_TOKEN:-}
+      MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
+      TELEGRAM_API_URL: ${TELEGRAM_API_URL:-}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: { condition: service_healthy } # api применяет миграции; падение api потом publisher не останавливает
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "publisher", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
   proxy:
     build: { context: ., dockerfile: deploy/proxy.Dockerfile }
     profiles: [edge]
@@ -411,6 +452,8 @@ services:
     environment:
       <<: *bot-env
       BOT_NAME: announcer
+      # Ручки канала (редакция и дайджест) живут в отдельном сервисе.
+      PUBLISHER_URL: http://publisher:8080
       DIGEST_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.digest
       EDITORIAL_EVENTS_STREAM: ${EVENTS_STREAM_PREFIX:-events}.editorial
       MODERATION_CHAT_ID: ${MODERATION_CHAT_ID:-}
