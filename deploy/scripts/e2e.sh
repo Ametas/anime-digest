@@ -156,16 +156,16 @@ SQL
 adult_id=$(dc exec -T postgres sh -c 'psql -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<< "select id from catalog.titles where shikimori_id = 999000002")
 st=$(dc exec -T bot-diary sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"title_id\":$adult_id}' http://api:8080/v1/me/diary/entries 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)
 expect_status "18+ в дневник не добавляется" 404 "$st"
-# импорт закрыт флагом тарифа Free
+# импорт открыт и на Free (миграция 0089)
 st=$(dc exec -T bot-diary sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"source\":\"shikimori\",\"username\":\"x\"}' http://api:8080/v1/me/diary/imports 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)
-expect_status "импорт на Free закрыт (feature_disabled)" 403 "$st"
+expect_status "импорт на Free открыт" 202 "$st"
 
 echo "== 4б. Сервис публикаций: свои ручки, выкладывается и падает отдельно от API"
 pub_status() { # <хост> <путь> [доп. аргументы wget] — из контейнера announcer его токеном
   dc exec -T bot-announcer sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" ${3:-} http://$1:8080$2 2>&1" \
     | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1
 }
-poll="--header 'Content-Type: application/json' --post-data '{\"action\":\"poll\",\"channel\":0}'"
+poll="--header 'Content-Type: application/json' --post-data '{\"action\":\"poll\",\"channel\":0,\"id\":0,\"message_id\":0}'"
 st=$(pub_status publisher /v1/channel/digest "$poll")
 [[ "$st" == "200" || "$st" == "403" ]] && ok "очередь канала отвечает в publisher ($st)" || bad "очередь канала в publisher: '$st'"
 expect_status "в API этой ручки больше нет" 404 "$(pub_status api /v1/channel/digest "$poll")"
