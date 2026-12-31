@@ -113,10 +113,7 @@ pub async fn put_pickers(
 }
 
 /// Подключённые модели для слайдов: главная и вторая.
-pub(crate) async fn picker_models(
-    db: &PgPool,
-    llm: &Llm,
-) -> Result<[Option<ModelSpec>; 2], ApiError> {
+pub async fn picker_models(db: &PgPool, llm: &Llm) -> Result<[Option<ModelSpec>; 2], ApiError> {
     let p = pickers(db, llm).await?;
     let spec = |id: Option<String>| llm.config().model(&id?).cloned();
     Ok([spec(p.main), spec(p.second)])

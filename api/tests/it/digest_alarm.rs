@@ -3,9 +3,11 @@
 use super::channel_memory::{digest, morning};
 use anime_api::services::{
     catalog::ingest::ingest_events,
-    channel_digest::{self, DigestSettings, DigestTest, enqueue, refresh, save},
     llm::{Llm, LlmConfig},
     providers::{ScheduleEvent, ScheduleKind, TimePrecision},
+};
+use anime_publisher::services::channel_digest::{
+    self, DigestSettings, DigestTest, enqueue, refresh, save,
 };
 use chrono::{DateTime, Duration, Utc};
 use sqlx::{PgPool, postgres::PgListener};

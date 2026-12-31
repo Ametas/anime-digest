@@ -4,7 +4,7 @@ use std::time::Duration;
 /// Столько же принимает `digest-cover` (`digestcover.PosterLimit`).
 const LIMIT: usize = 5 * 1024 * 1024;
 
-pub(crate) fn client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
+pub fn client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(timeout)
@@ -26,12 +26,12 @@ fn known(url: &reqwest::Url) -> bool {
 }
 
 /// Картинка по адресу из каталога; `None` — адрес чужой, картинки нет или она слишком большая.
-pub(crate) async fn fetch(client: reqwest::Client, src: String) -> Option<Vec<u8>> {
+pub async fn fetch(client: reqwest::Client, src: String) -> Option<Vec<u8>> {
     fetch_from(client, src, None).await
 }
 
 /// То же, но доверяем ещё и адресу самого источника из настроек (`base`): картинки лежат рядом с его API.
-pub(crate) async fn fetch_from(
+pub async fn fetch_from(
     client: reqwest::Client,
     src: String,
     base: Option<&str>,

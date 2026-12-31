@@ -10,7 +10,7 @@ mod score;
 
 pub use ask::ask;
 pub use create::create;
-pub(crate) use pickers::picker_models;
+pub use pickers::picker_models;
 pub use pickers::{FramePickers, PutFramePickers, pickers, put_pickers};
 pub use score::FrameModelResult;
 

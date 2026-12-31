@@ -128,6 +128,21 @@ impl Config {
         Self::from_vars(std::env::vars())
     }
 
+    /// Настройки сервиса без платежей (`publisher`): секрет счетов ему не нужен и не выдаётся.
+    pub fn from_env_without_payments() -> Result<Self> {
+        let mut vars: Vec<(String, String)> = std::env::vars()
+            .filter(|(k, _)| k != "PAYMENT_PAYLOAD_SECRET")
+            .collect();
+        // ручек платежей в таком сервисе нет, значение нигде не используется; случайное, чтобы им нельзя было подписать счёт
+        let mut unused = [0u8; 32];
+        getrandom::fill(&mut unused).context("random")?;
+        vars.push((
+            "PAYMENT_PAYLOAD_SECRET".into(),
+            unused.iter().map(|b| format!("{b:02x}")).collect(),
+        ));
+        Self::from_vars(vars)
+    }
+
     pub fn from_vars(vars: impl IntoIterator<Item = (String, String)>) -> Result<Self> {
         let vars: Vec<(String, String)> = vars.into_iter().collect();
         let get = |key: &str| vars.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone());

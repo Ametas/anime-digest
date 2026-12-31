@@ -1602,10 +1602,8 @@ async fn shikimori_franchise_separates_the_main_story_by_sequel_chain_from_recap
 
 #[sqlx::test]
 async fn dub_history_fills_only_missing_episodes_and_unlocks_editorial(db: sqlx::PgPool) {
-    use anime_api::{
-        jobs::catalog::sync_dub_history,
-        services::editorial::{EditorialGenerate, EditorialRubric, generate},
-    };
+    use anime_api::jobs::catalog::sync_dub_history;
+    use anime_publisher::services::editorial::{EditorialGenerate, EditorialRubric, generate};
     use chrono::{Duration as Days, Utc};
     let mock = Mock::start().await;
     let now = Utc::now();

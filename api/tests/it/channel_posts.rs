@@ -5,11 +5,13 @@ use super::{
 };
 use anime_api::services::{
     channel_feed::{ChannelFeed, ChannelFeedQuery, feed},
-    channel_posts::{ChannelSeen, ChannelSync, ChannelWork, remove, sync},
     channel_titles,
     diary::Status,
-    editorial::*,
     providers::ProvidersConfig,
+};
+use anime_publisher::services::{
+    channel_posts::{ChannelSeen, ChannelSync, ChannelWork, remove, sync},
+    editorial::*,
 };
 use chrono::Utc;
 use sqlx::PgPool;

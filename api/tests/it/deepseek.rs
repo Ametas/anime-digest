@@ -148,7 +148,7 @@ async fn digest_prepares_before_delivery_with_slow_model(pool: sqlx::PgPool) {
         .execute(&pool)
         .await
         .unwrap();
-    use anime_api::services::channel_digest::{
+    use anime_publisher::services::channel_digest::{
         DigestRequest, DigestTest, enqueue, exchange, prepare_one, status,
     };
     let mock = Mock::start().await;

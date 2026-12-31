@@ -3,8 +3,7 @@ use crate::{
     error::ApiError,
     services::{
         catalog::brief::{TitleBrief, TitleBriefRow},
-        channel_reaction::Reaction,
-        editorial::EditorialRubric,
+        channel::{EditorialRubric, Reaction},
     },
 };
 use anime_mascots::Mascot;
@@ -187,7 +186,7 @@ fn split(caption: &str, author: Mascot, names: &[String]) -> (Option<String>, St
     if let Some((title, remark)) = first.split_once('\n') {
         return (Some(title.to_owned()), remark.to_owned());
     }
-    let (sign, _) = super::channel_voice::signature(author);
+    let (sign, _) = super::channel::signature(author);
     let mut text = rest.strip_suffix(&sign).unwrap_or(rest).trim_end();
     if let Some(at) = names
         .iter()

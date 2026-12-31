@@ -1,6 +1,6 @@
 //! Канал манги (`docs/manga/channel.md`): свои рубрики и адрес, общая очередь и модерация.
 use super::editorial::{CHANNEL, client, req};
-use anime_api::services::{channel_memory, editorial::*};
+use anime_publisher::services::{channel_memory, editorial::*};
 use chrono::{Duration, NaiveDate, TimeZone, Utc};
 use sqlx::PgPool;
 

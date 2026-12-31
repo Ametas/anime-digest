@@ -1,31 +1,19 @@
-//! Посты канала: сверка с ботом и лента для сайта.
+//! Посты канала: лента для сайта. Сверка с ботом — в сервисе публикаций.
 use crate::{
-    auth::{AuthContext, Principal},
+    auth::AuthContext,
     error::{ApiError, Problem},
-    http::extract::{ApiJson, ApiQuery},
+    http::extract::ApiQuery,
     services::{
+        channel,
         channel_feed::{self, ChannelFeed, ChannelFeedQuery},
-        channel_posts::{self, ChannelSync, ChannelWork},
         channel_titles::{self, DigestTitles},
-        editorial,
     },
     state::AppState,
 };
 use axum::{
-    Extension, Json,
+    Json,
     extract::{Path, State},
 };
-
-/// Бот сообщает, что нового и чего больше нет в канале, и берёт следующую порцию проверок и удалений.
-#[utoipa::path(post,path="/v1/channel/posts",operation_id="channel_sync",tag="bots",security(("service_token"=[])),request_body=ChannelSync,responses((status=200,body=ChannelWork),(status=403,body=Problem)))]
-pub async fn sync(
-    State(s): State<AppState>,
-    Extension(p): Extension<Principal>,
-    ApiJson(b): ApiJson<ChannelSync>,
-) -> Result<Json<ChannelWork>, ApiError> {
-    super::editorial::announcer(&s, &p, b.channel)?;
-    Ok(Json(channel_posts::sync(&s.db, b).await?))
-}
 
 /// Последние посты канала и свежий утренний дайджест.
 #[utoipa::path(
@@ -43,7 +31,7 @@ pub async fn feed(
     State(s): State<AppState>,
     ApiQuery(q): ApiQuery<ChannelFeedQuery>,
 ) -> Result<Json<ChannelFeed>, ApiError> {
-    let channel = editorial::channel(&s.config);
+    let channel = channel::channel(&s.config);
     Ok(Json(channel_feed::feed(&s.db, channel, q).await?))
 }
 
@@ -65,7 +53,7 @@ pub async fn digest_titles(
     ctx: AuthContext,
     Path(id): Path<i32>,
 ) -> Result<Json<DigestTitles>, ApiError> {
-    let channel = editorial::channel(&s.config);
+    let channel = channel::channel(&s.config);
     let cfg = s.providers.config();
     Ok(Json(
         channel_titles::get(&s.db, cfg, channel, ctx.user_id, id).await?,

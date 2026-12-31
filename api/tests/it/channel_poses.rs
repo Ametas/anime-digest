@@ -3,10 +3,8 @@ use super::{
     channel_memory::{PLAIN, morning},
     channel_reactions::edition,
 };
-use anime_api::services::{
-    editorial::prepare_one,
-    llm::{Llm, LlmConfig},
-};
+use anime_api::services::llm::{Llm, LlmConfig};
+use anime_publisher::services::editorial::prepare_one;
 use sqlx::PgPool;
 
 #[sqlx::test]

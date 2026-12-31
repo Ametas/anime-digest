@@ -19,23 +19,23 @@ use super::{
 };
 
 /// Источник кадров.
-pub(crate) const SOURCE: &str = "shikimori";
+pub const SOURCE: &str = "shikimori";
 /// Сколько кадров тайтла показываем модели.
-pub(crate) const FRAMES: usize = 12;
+pub const FRAMES: usize = 12;
 /// Сколько лучших кадров просим у модели.
-pub(crate) const BEST: usize = 3;
+pub const BEST: usize = 3;
 /// Меньше кадров выбирать не из чего.
-pub(crate) const MIN_FRAMES: usize = 6;
+pub const MIN_FRAMES: usize = 6;
 /// Размер кадра для модели: видно лица и смаз, а запрос из двенадцати кадров остаётся около мегабайта.
 const SIDE: (u32, u32) = (960, 540);
 /// Запас под размышления: у части моделей они не выключаются и входят в ответ.
 const MAX_TOKENS: u32 = 32_000;
 /// Дольше ответа не ждём.
-pub(crate) const PATIENCE: Duration = Duration::from_secs(300);
+pub const PATIENCE: Duration = Duration::from_secs(300);
 
 /// Кадр: снимок записи источника.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct Shot {
+pub struct Shot {
     pub id: String,
     /// Полный размер.
     pub url: String,
@@ -44,15 +44,15 @@ pub(crate) struct Shot {
 }
 
 /// Кадр и его уменьшенная копия в base64.
-pub(crate) type Loaded = (Shot, Arc<str>);
+pub type Loaded = (Shot, Arc<str>);
 
 /// Адрес API источника из настроек: картинкам с него доверяем.
-pub(crate) fn base(config: &ProvidersConfig) -> Option<String> {
+pub fn base(config: &ProvidersConfig) -> Option<String> {
     config.settings(SOURCE).map(|s| s.base_url.clone())
 }
 
 /// Кадры через равные промежутки, не больше [`FRAMES`]: подряд идущие часто из одной сцены.
-pub(crate) fn spread(shots: &[Screenshot]) -> Vec<Shot> {
+pub fn spread(shots: &[Screenshot]) -> Vec<Shot> {
     let count = shots.len().min(FRAMES);
     (0..count)
         .map(|i| &shots[i * shots.len() / count])
@@ -121,7 +121,7 @@ fn shrink(data: &[u8]) -> Option<String> {
 }
 
 /// Картинки для модели: скачаны, уменьшены, порядок прежний. Недоступный кадр пропускаем.
-pub(crate) async fn pictures(shots: &[Shot], base: Option<&str>) -> Vec<Loaded> {
+pub async fn pictures(shots: &[Shot], base: Option<&str>) -> Vec<Loaded> {
     let Ok(client) = images::client(Duration::from_secs(20)) else {
         return Vec::new();
     };
@@ -148,7 +148,7 @@ pub(crate) async fn pictures(shots: &[Shot], base: Option<&str>) -> Vec<Loaded> 
 
 /// Ответ модели о кадрах тайтла.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Choice {
+pub struct Choice {
     /// Лучшие, первый — самый удачный.
     pub best: Vec<String>,
     /// Показывать нельзя.
@@ -157,7 +157,7 @@ pub(crate) struct Choice {
 }
 
 /// Спрашивает модель, какие кадры лучшие. Порядок каждый раз случайный: иначе место в списке подменяло бы выбор.
-pub(crate) async fn choose(
+pub async fn choose(
     llm: &Llm,
     model: &ModelSpec,
     effort: Option<String>,
@@ -199,7 +199,7 @@ pub(crate) async fn choose(
 
 /// Кто выбрал кадр.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Picked {
+pub enum Picked {
     /// Обе модели назвали его среди лучших.
     Both,
     Main,
@@ -208,7 +208,7 @@ pub(crate) enum Picked {
 
 /// Кадр для слайда по ответам двух моделей. Главная решает, вторая подтверждает её выбор, заменяет, если та не ответила, и вместе с ней снимает кадры,
 /// которые показывать нельзя: хватает одного голоса.
-pub(crate) fn decide(main: Option<&Choice>, second: Option<&Choice>) -> Option<(String, Picked)> {
+pub fn decide(main: Option<&Choice>, second: Option<&Choice>) -> Option<(String, Picked)> {
     let banned: HashSet<&String> = [main, second]
         .into_iter()
         .flatten()

@@ -8,12 +8,10 @@ pub mod arena_frames;
 pub mod auth;
 pub mod auth_admin;
 pub mod catalog;
-pub mod channel_digest;
 pub mod channel_posts;
 pub mod csp;
 pub mod diary;
 pub mod discover;
-pub mod editorial;
 pub mod friends;
 pub mod identify;
 pub mod llm;
@@ -71,20 +69,57 @@ async fn not_found() -> ApiError {
     ApiError::NotFound("route not found".into())
 }
 
+/// Ручки по группам доступа: другой сервис (`crates/publisher`) приносит свои, а вход, права и журнал админки берёт здесь.
+#[derive(Default)]
+pub struct Protected {
+    /// Только боты (scope bot).
+    pub bot: Router<AppState>,
+    /// Админка (scope admin) с записью в журнал.
+    pub admin: Router<AppState>,
+}
+
+fn bot_scope(routes: Router<AppState>) -> Router<AppState> {
+    routes.route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope))
+}
+
+fn admin_scope(routes: Router<AppState>) -> Router<AppState> {
+    routes
+        .route_layer(middleware::from_fn_with_state(Scope::Admin, require_scope))
+        .route_layer(middleware::from_fn(crate::auth::admin_audit))
+}
+
+/// Вход по токену или сессии и учёт действий: общий слой всех ручек, где нужно знать, кто пришёл.
+fn signed_in(routes: Router<AppState>, state: &AppState) -> Router<AppState> {
+    routes
+        // действие считается после входа (кто это) и до ответа (удалось ли)
+        .route_layer(middleware::from_fn_with_state(state.clone(), count_action))
+        .layer(middleware::from_fn_with_state(state.clone(), authenticate))
+}
+
+/// Приложение отдельного сервиса: только его ручки, проверки живости и общие слои.
+pub fn service_router(state: AppState, own: Protected) -> Router {
+    let v1 = signed_in(bot_scope(own.bot).merge(admin_scope(own.admin)), &state);
+    let routes = Router::new()
+        .route("/health", get(system::health))
+        .route("/ready", get(system::ready))
+        .nest("/v1", v1);
+    finish(routes, state)
+}
+
 pub fn router(state: AppState) -> Router {
+    router_with(state, Protected::default())
+}
+
+/// API вместе с ручками других сервисов. В проде они живут в своих процессах, вместе их собирают интеграционные тесты.
+pub fn router_with(state: AppState, extra: Protected) -> Router {
     crate::services::admin_overview::mark_started();
     // Только боты (scope bot): служебные вызовы и привязка пользователя к боту. Сессии сайта сюда не пускаем.
     let bot_only_routes = Router::new()
         .route("/ping", get(system::ping))
-        .route("/channel/digest", post(channel_digest::exchange))
-        .route("/channel/posts", post(channel_posts::sync))
-        .route("/channel/editorial", post(editorial::exchange))
-        .route("/channel/editorial/topic", post(editorial::channel_topic))
-        .route("/channel/editorial/votes", post(editorial::channel_votes))
         .route("/events/test", post(system::test_event))
         .route("/me/bot-state", post(me::bot_state))
         .route("/bots/self", put(catalog::register_self))
-        .route_layer(middleware::from_fn_with_state(Scope::Bot, require_scope));
+        .merge(extra.bot);
 
     // Пользовательские эндпоинты: бот действует от имени пользователя (`X-On-Behalf-Of`) либо сам пользователь
     // по сессии сайта; личность в обоих случаях разбирает AuthContext.
@@ -469,36 +504,6 @@ pub fn router(state: AppState) -> Router {
         .route("/admin/passkeys/options", post(passkey::register_options))
         .route("/admin/passkeys/{id}", delete(passkey::remove))
         .route("/admin/system", get(admin_panel::system))
-        .route(
-            "/admin/channel/digest",
-            get(channel_digest::get).put(channel_digest::save),
-        )
-        .route("/admin/channel/digest/test", post(channel_digest::test))
-        .route(
-            "/admin/channel/digest/publish",
-            post(channel_digest::publish),
-        )
-        .route("/admin/channel/digest/update", post(channel_digest::update))
-        .route("/admin/editorial", get(editorial::get).put(editorial::save))
-        .route("/admin/editorial/generate", post(editorial::generate))
-        .route("/admin/editorial/note", post(editorial::note))
-        .route("/admin/editorial/history", get(editorial::history))
-        .route(
-            "/admin/editorial/schedule",
-            get(editorial::schedule).put(editorial::save_schedule),
-        )
-        .route("/admin/editorial/publish", post(editorial::publish))
-        .route(
-            "/admin/editorial/memory",
-            get(editorial::memory).post(editorial::forget),
-        )
-        .route("/admin/editorial/remove", post(editorial::remove))
-        .route("/admin/editorial/withdraw", post(editorial::withdraw))
-        .route(
-            "/admin/editorial/topics",
-            get(editorial::topics).post(editorial::more_topics),
-        )
-        .route("/admin/editorial/topics/{id}", put(editorial::topic))
         .route("/admin/csp-reports", get(csp::admin_list))
         .route("/admin/visits", get(visits::admin_list))
         .route("/admin/visits/report", get(visits::admin_report))
@@ -546,19 +551,17 @@ pub fn router(state: AppState) -> Router {
             "/admin/catalog/providers/{code}/purge",
             post(admin::catalog_purge),
         )
-        .route_layer(middleware::from_fn_with_state(Scope::Admin, require_scope))
-        .route_layer(middleware::from_fn(crate::auth::admin_audit));
+        .merge(extra.admin);
 
-    let v1 = Router::new()
-        .merge(bot_only_routes)
-        .merge(user_routes)
-        .merge(payment_routes)
-        .merge(moderation_routes)
-        .merge(support_routes)
-        .merge(admin_routes)
-        // действие считается после входа (кто это) и до ответа (удалось ли)
-        .route_layer(middleware::from_fn_with_state(state.clone(), count_action))
-        .layer(middleware::from_fn_with_state(state.clone(), authenticate));
+    let v1 = signed_in(
+        bot_scope(bot_only_routes)
+            .merge(user_routes)
+            .merge(payment_routes)
+            .merge(moderation_routes)
+            .merge(support_routes)
+            .merge(admin_scope(admin_routes)),
+        &state,
+    );
 
     // Вход на сайт: до сессии её ещё нет, поэтому мимо `authenticate`.
     let auth_routes = Router::new()
@@ -607,11 +610,17 @@ pub fn router(state: AppState) -> Router {
         )
         .route_layer(middleware::from_fn_with_state(state.clone(), count_action));
 
-    Router::new()
+    let routes = Router::new()
         .route("/health", get(system::health))
         .route("/ready", get(system::ready))
         .route("/openapi.json", get(system::openapi_json))
-        .nest("/v1", v1.merge(auth_routes).merge(public_routes))
+        .nest("/v1", v1.merge(auth_routes).merge(public_routes));
+    finish(routes, state)
+}
+
+/// Внешние слои любого сервиса: 404, журнал запросов без персональных данных, заголовки безопасности, идентификатор запроса.
+fn finish(routes: Router<AppState>, state: AppState) -> Router {
+    routes
         .fallback(not_found)
         .layer(
             TraceLayer::new_for_http()

@@ -3,7 +3,7 @@
 //! Список считается заново тем же запросом, что собирал выпуск: за день появляется озвучка и меняется время эфира, и к вечеру сайт точнее поста.
 use super::{
     catalog::{brief::TitleBrief, personal},
-    channel_digest, channel_feed,
+    channel, channel_feed,
     diary::Status,
     providers::ProvidersConfig,
 };
@@ -55,7 +55,7 @@ pub async fn get(
     .fetch_optional(db)
     .await?
     .ok_or_else(|| ApiError::NotFound("digest is not in the channel".into()))?;
-    let rows = channel_digest::schedule(&mut *db.acquire().await?, day).await?;
+    let rows = channel::schedule(&mut *db.acquire().await?, day).await?;
     let ids: Vec<i64> = rows.iter().map(|r| r.title_id).collect();
     let mut briefs = channel_feed::briefs(db, &ids).await?;
     let entries: Vec<(i64, String)> = sqlx::query_as(

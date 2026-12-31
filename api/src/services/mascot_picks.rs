@@ -6,7 +6,7 @@ use anime_mascots::Mascot;
 use sqlx::{PgConnection, PgPool};
 use std::collections::HashMap;
 
-use super::editorial::EditorialRubric;
+use super::channel::EditorialRubric;
 use crate::error::ApiError;
 
 /// Сколько дней после совета добавленное или начатое считается его заслугой. Личный совет помнят дольше, чем пост в ленте.

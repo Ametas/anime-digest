@@ -1,7 +1,5 @@
-use anime_api::services::{
-    editorial::*,
-    llm::{Llm, LlmConfig},
-};
+use anime_api::services::llm::{Llm, LlmConfig};
+use anime_publisher::services::editorial::*;
 use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 
