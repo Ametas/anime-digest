@@ -1,6 +1,6 @@
 export { CoveragePanel } from './CoveragePanel';
 export { FeaturesPanel } from './FeaturesPanel';
-export { OperationsPanel } from './OperationsPanel';
 export { ProvidersPanel } from './ProvidersPanel';
-export { QuarantinePanel } from './QuarantinePanel';
+export { QuarantineScreen } from './QuarantineScreen';
+export { useProviders } from './hooks';
 export { VibixPanel } from './VibixPanel';

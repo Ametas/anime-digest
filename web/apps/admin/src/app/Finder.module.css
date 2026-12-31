@@ -1,0 +1,7 @@
+.find { display: grid; gap: 14px; }
+
+.list { display: grid; margin: 0; padding: 0; list-style: none; }
+
+.item { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 12px; font-size: 0.875rem; --row-radius: var(--r-md); }
+
+.item > span { color: var(--muted); font-size: 0.75rem; text-align: right; }

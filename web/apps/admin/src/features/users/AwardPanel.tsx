@@ -84,13 +84,8 @@ function AwardList({ telegramId, timezone, created }: { telegramId: number; time
   );
 }
 
+/** Награды человека: запрашиваются, только когда вкладку открыли. */
 export function AwardPanel(props: Parameters<typeof AwardList>[0]) {
   const { t } = useTranslation('admin');
-  const [open, setOpen] = useState(false);
-  return (
-    <Panel title={t('common:awards.title')} flow>
-      <Button size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>{t(open ? 'awardAdmin.close' : 'awardAdmin.open')}</Button>
-      {open && <AwardList {...props} />}
-    </Panel>
-  );
+  return <Panel title={t('common:awards.title')} flow><AwardList {...props} /></Panel>;
 }

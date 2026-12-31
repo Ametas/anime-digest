@@ -1,0 +1,71 @@
+.side { position: sticky; top: 28px; display: flex; flex-direction: column; gap: 14px; align-self: start; min-width: 0; }
+
+.find { justify-content: flex-start; width: 100%; padding-inline: 12px; border-radius: var(--r-md); }
+
+.find svg { width: 16px; height: 16px; }
+
+.find kbd { margin-left: auto; color: var(--muted); font: inherit; font-size: 0.6875rem; }
+
+.nav { position: relative; isolation: isolate; display: grid; gap: 2px; }
+
+/* отметка выбранного экрана перетекает между пунктами (`useSlider`); пока подразделы раскрываются, она едет вместе с ними */
+.mark { position: absolute; z-index: -1; top: 0; left: 0; width: var(--sl-w, 0); height: var(--sl-h, 0); border-radius: var(--r-md); background: var(--deep); opacity: var(--sl-o, 0); translate: var(--sl-x, 0) var(--sl-y, 0); pointer-events: none; }
+
+[data-ready] > .mark { transition: translate var(--dur) var(--spring-soft), width var(--dur), height var(--dur), opacity var(--dur-fast); }
+
+.section, .page { display: flex; align-items: center; gap: 10px; color: var(--muted); text-decoration: none; transition: color var(--dur-fast); }
+
+.section { min-height: 40px; padding: 0 12px; border-radius: var(--r-md); font-size: 0.875rem; font-weight: 700; }
+
+.section[data-here], .page[aria-current] { color: var(--fg); }
+
+.icon { display: grid; flex: none; transition: color var(--dur), scale var(--dur) var(--spring); }
+
+.icon svg { width: 18px; height: 18px; }
+
+.section[data-here] .icon { color: var(--accent); }
+
+.pages { display: grid; grid-template-columns: minmax(0, 1fr); padding: 2px 0 8px 28px; }
+
+.page { min-height: 34px; padding: 0 12px; border-radius: var(--r-md); font-size: 0.8125rem; white-space: nowrap; }
+
+@media (hover: hover) {
+  .section:hover, .page:hover { color: var(--fg); }
+  .section:hover .icon { scale: 1.15; }
+}
+
+.count { margin-left: auto; color: var(--warn); font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums; animation: pop var(--dur-slow) var(--spring) backwards; }
+
+.strong { min-width: 20px; padding: 1px 6px; border-radius: var(--r-pill); background: var(--warn); color: var(--ink); text-align: center; }
+
+@keyframes pop { from { opacity: 0; scale: 0.4; } }
+
+.foot { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 0; }
+
+.top { display: grid; gap: 10px; min-width: 0; }
+
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+.where { font-weight: 700; }
+
+.where .icon { color: var(--accent); }
+
+.chevron { display: grid; transition: rotate var(--dur) var(--out); }
+
+.chevron[data-open] { rotate: 180deg; }
+
+.sheet { display: grid; padding: 6px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--s1); }
+
+.sheet .section { min-height: 46px; }
+
+.sheet .section[data-here] { background: var(--deep); }
+
+.sheet .foot { padding: 10px 6px 6px; }
+
+.tabs { position: relative; isolation: isolate; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+
+.tabs::-webkit-scrollbar { display: none; }
+
+.tabs .page { flex: none; min-height: 44px; font-size: 0.875rem; }
+
+.tabs .count { margin-left: 0; }

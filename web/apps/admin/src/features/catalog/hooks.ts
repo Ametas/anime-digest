@@ -1,12 +1,12 @@
 import type { components } from '@anime-hub/api/admin';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminApi } from '../../api';
 
 /** Здоровье источников: включён ли, состояние предохранителя, последняя ошибка. */
 export function useProviders() {
   return useQuery({
     queryKey: ['admin', 'providers'],
-    queryFn: async () => (await adminApi.GET('/v1/admin/catalog/providers')).data!,
+    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/catalog/providers', { signal })).data!,
     refetchInterval: 30_000,
   });
 }
@@ -15,7 +15,7 @@ export function useProviders() {
 export function useQuarantine() {
   return useQuery({
     queryKey: ['admin', 'quarantine'],
-    queryFn: async () => (await adminApi.GET('/v1/admin/catalog/quarantine', { params: { query: { status: 'open', limit: 50 } } })).data!,
+    queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/catalog/quarantine', { signal, params: { query: { status: 'open', limit: 50 } } })).data!,
   });
 }
 
@@ -23,7 +23,19 @@ export function useIgnoreQuarantine() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => adminApi.POST('/v1/admin/catalog/quarantine/{id}/ignore', { params: { path: { id } } }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['admin', 'quarantine'] }),
+    onSuccess: () => settled(qc),
+  });
+}
+
+/** Случай решён: обновляем список и число открытых в меню. */
+const settled = (qc: QueryClient) => Promise.all([qc.invalidateQueries({ queryKey: ['admin', 'quarantine'] }), qc.invalidateQueries({ queryKey: ['admin', 'overview'] })]);
+
+/** «Это он»: закрепляет запись источника за тайтлом каталога. Подходящий случай карантина API закрывает сам. */
+export function usePin() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { title_id: number; provider: string; external_id: string }) => adminApi.POST('/v1/admin/catalog/pins', { body: { ...body, note: null } }),
+    onSuccess: () => settled(qc),
   });
 }
 

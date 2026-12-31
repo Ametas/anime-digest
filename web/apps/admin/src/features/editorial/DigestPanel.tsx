@@ -1,7 +1,7 @@
 import { ApiError } from '@anime-hub/api/admin';
 import { useTranslation } from '@anime-hub/i18n';
 import { Badge, Button, Field, FormGrid, Panel, Select, SettingRow, SkeletonRows, toast } from '@anime-hub/ui';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Cluster } from '../../shared/Cluster';
 import { SureButton } from '../../shared/SureButton';
 import { DigestChoice } from '../models';
@@ -100,11 +100,21 @@ function TestPanel({ data }: { data: DigestStatus }) {
   );
 }
 
-/** Утренний дайджест: сегодняшний выпуск, расписание с моделью и тесты. */
-export function DigestPanel({ onSchedule }: { onSchedule: () => void }) {
+/** Состояние дайджеста один раз загружено: дальше решает, что из него показать. */
+function WithDigest({ children }: { children: (data: DigestStatus) => ReactNode }) {
   const { t } = useTranslation('admin');
   const q = useDigest();
   if (q.isPending) return <SkeletonRows rows={5} aria-label={t('common.loading')} />;
   if (!q.data) return <p role="alert">{t('digest.error')}</p>;
-  return <><TodayPanel data={q.data} /><SettingsPanel data={q.data} onSchedule={onSchedule} /><TestPanel data={q.data} /></>;
+  return <>{children(q.data)}</>;
+}
+
+/** Утренний дайджест: сегодняшний выпуск, расписание с моделью и тесты. */
+export function DigestPanel({ onSchedule }: { onSchedule: () => void }) {
+  return <WithDigest>{(data) => <><TodayPanel data={data} /><SettingsPanel data={data} onSchedule={onSchedule} /><TestPanel data={data} /></>}</WithDigest>;
+}
+
+/** Только запуск: сегодняшний выпуск и тест. Для сборки из списка выпусков. */
+export function DigestRun() {
+  return <WithDigest>{(data) => <><TodayPanel data={data} /><TestPanel data={data} /></>}</WithDigest>;
 }

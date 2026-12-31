@@ -48,7 +48,8 @@ describe('Reveal', () => {
     const end = () => fireEvent.transitionEnd(block, { propertyName: 'grid-template-rows' });
     end();
     expect(onOpened).toHaveBeenCalledTimes(1);
-    rerender(<Reveal open={false} onOpened={onOpened} onExited={onExited}>Состав</Reveal>);
+    // содержимое снаружи уже убрали, но пока блок сворачивается, оно на экране
+    rerender(<Reveal open={false} onOpened={onOpened} onExited={onExited}>{null}</Reveal>);
     expect(screen.getByText('Состав')).toBeInTheDocument();
     end();
     expect(screen.queryByText('Состав')).toBeNull();

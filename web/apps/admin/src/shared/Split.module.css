@@ -1,0 +1,13 @@
+.split { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 18px; min-width: 0; }
+
+@media (min-width: 75rem) {
+  .list { grid-template-columns: 17rem minmax(0, 1fr); }
+  .side { grid-template-columns: minmax(0, 1fr) 22rem; }
+  .side > .aside { position: sticky; top: 24px; }
+}
+
+.aside { min-width: 0; }
+
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; animation: card-in var(--dur) var(--out) backwards; }
+
+@keyframes card-in { from { opacity: 0; translate: 16px 0; } }

@@ -8,10 +8,11 @@ interface Props {
   blocked: boolean;
   reason?: string | null;
   since?: string | null;
+  onDone?: () => void;
 }
 
 /** Блокировка и разблокировка с обязательной причиной (уходит в аудит). Блокировка в два шага: заблокированный не пользуется ни ботами, ни сайтом. */
-export function BlockPanel({ telegramId, blocked, reason, since }: Props) {
+export function BlockPanel({ telegramId, blocked, reason, since, onDone }: Props) {
   const { t } = useTranslation('admin');
   const { date } = useFormat();
   const mutate = useBlock(telegramId);
@@ -25,7 +26,7 @@ export function BlockPanel({ telegramId, blocked, reason, since }: Props) {
     mutate.mutate(
       { block: !blocked, reason: clean },
       {
-        onSuccess: () => { setText(''); setArmed(false); toast.success(t(blocked ? 'users.block.unblocked' : 'users.block.blocked')); },
+        onSuccess: () => { setText(''); setArmed(false); toast.success(t(blocked ? 'users.block.unblocked' : 'users.block.blocked')); onDone?.(); },
         onError: () => { setArmed(false); toast.error(t('users.block.failed')); },
       },
     );

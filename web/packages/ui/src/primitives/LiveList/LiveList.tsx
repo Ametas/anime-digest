@@ -1,4 +1,4 @@
-import { type HTMLAttributes, memo, type ReactNode, type Ref, useState } from 'react';
+import { type HTMLAttributes, type ReactNode, type Ref, useState } from 'react';
 import { Reveal } from '../Reveal';
 import styles from './LiveList.module.css';
 
@@ -13,9 +13,6 @@ export interface LiveListProps extends Omit<HTMLAttributes<HTMLUListElement>, 'c
   items: readonly LiveItem[];
   ref?: Ref<HTMLUListElement>;
 }
-
-/** Уходящий пункт показывает то, что в нём было: данных о нём снаружи уже нет. */
-const Kept = memo(function Kept({ children }: { here: boolean; children: ReactNode }) { return children; }, (_, next) => !next.here);
 
 /** Порядок на экране: новые ключи по списку, а ушедшие остаются после своего прежнего соседа, пока сворачиваются. */
 export function mergeOrder(shown: readonly string[], now: readonly string[]): string[] {
@@ -46,7 +43,7 @@ export function LiveList({ items, className, ...rest }: LiveListProps) {
         return (
           <li key={key} className={styles.item} data-on={item?.on || undefined} inert={!item}>
             <Reveal open={item !== undefined} still={first.has(key)} onExited={() => setShown((s) => s.filter((k) => k !== key))}>
-              <Kept here={item !== undefined}>{item?.node}</Kept>
+              {item?.node}
             </Reveal>
           </li>
         );

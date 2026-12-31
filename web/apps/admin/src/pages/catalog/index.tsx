@@ -1,14 +1,6 @@
-import { CoveragePanel, FeaturesPanel, OperationsPanel, ProvidersPanel, QuarantinePanel, VibixPanel } from '../../features/catalog';
+import { ProvidersPanel, VibixPanel } from '../../features/catalog';
+import { Screen } from '../../shared/Screen';
 
 export function CatalogPage() {
-  return (
-    <>
-      <ProvidersPanel />
-      <VibixPanel />
-      <FeaturesPanel />
-      <CoveragePanel />
-      <QuarantinePanel />
-      <OperationsPanel />
-    </>
-  );
+  return <Screen><ProvidersPanel /><VibixPanel /></Screen>;
 }

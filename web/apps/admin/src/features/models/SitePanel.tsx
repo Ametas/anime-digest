@@ -17,7 +17,7 @@ export function SitePanel() {
   const options = models.map((m) => ({ value: m.model, label: m.model }));
   const onError = () => toast.error(t('arena.settings.failed'));
   return (
-    <Panel title={t('llm.site.title')} aside={t('llm.site.aside')}>
+    <Panel title={t('llm.site.title')}>
       <SettingRow title={t('llm.site.label')} hint={t(chosen ? 'llm.site.hint' : 'llm.siteMissing')}>
         <Select
           label={t('llm.site.label')}

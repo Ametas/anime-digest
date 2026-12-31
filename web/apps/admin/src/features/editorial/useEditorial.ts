@@ -16,7 +16,7 @@ export type EditorialTopics = Schema['EditorialTopics'];
 export type EditorialSearch = Schema['EditorialSearch'];
 
 /** Рубрика канала манги устроена как одноимённая у аниме: правила экрана у них общие. */
-export const twin = (rubric: Rubric) => rubric.replace(/^manga_/, '');
+export const twin = (rubric: string) => rubric.replace(/^manga_/, '');
 
 export const EDITORIAL_PROMPT_LIMIT = 1200;
 const key = ['admin', 'editorial'] as const;
@@ -35,8 +35,9 @@ function pace(posts: EditorialPost[] = []) {
   return posts.some((p) => states[p.state]?.poll === 'moderation') ? 30_000 : false;
 }
 
-export function useEditorial(rubric: Rubric) {
+export function useEditorial(rubric: Rubric, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: rubricKey(rubric),
     queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial', { signal, params: params(rubric) })).data!,
     refetchInterval: ({ state }) => {
@@ -148,6 +149,8 @@ function useTopicsUpdate(rubric: Rubric) {
   return async (data: EditorialTopics) => {
     await client.cancelQueries({ queryKey });
     client.setQueryData(queryKey, data);
+    // сколько тем ждёт решения, видно в неделе, в списке рубрик и в меню
+    void client.invalidateQueries({ queryKey: scheduleKey });
   };
 }
 

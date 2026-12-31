@@ -11,6 +11,7 @@ export function useSchedule(channel: Channel) {
     queryKey: [...scheduleKey, channel],
     queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial/schedule', { signal, params: params(channel) })).data!,
     staleTime: 60_000,
+    refetchInterval: 60_000,
   });
 }
 

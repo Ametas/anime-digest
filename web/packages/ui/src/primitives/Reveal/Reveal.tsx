@@ -1,10 +1,10 @@
-import { type ReactNode, type TransitionEvent, useEffect, useRef, useState } from 'react';
+import { memo, type ReactNode, type TransitionEvent, useEffect, useRef, useState } from 'react';
 import { reducedMotion } from '../../hooks/useReducedMotion';
 import styles from './Reveal.module.css';
 
 export interface RevealProps {
   open: boolean;
-  /** Что раскрывается. Остаётся в дереве, пока блок сворачивается. */
+  /** Что раскрывается. Остаётся на экране, пока блок сворачивается, даже если снаружи его уже убрали. */
   children: ReactNode;
   /** Раскрытие началось (блок ещё свёрнут): можно заранее прокрутить окно, не дожидаясь конца анимации. */
   onOpening?: () => void;
@@ -16,6 +16,9 @@ export interface RevealProps {
   still?: boolean;
   className?: string;
 }
+
+/** Пока блок сворачивается, в нём остаётся то, что было: снаружи этого содержимого уже может не быть. */
+const Kept = memo(function Kept({ children }: { open: boolean; children: ReactNode }) { return children; }, (_, next) => !next.open);
 
 /** Фазы блока: смонтирован свёрнутым → раскрывается → раскрыт → сворачивается → убран. */
 type Phase = 'entering' | 'open' | 'leaving' | 'closed';
@@ -78,7 +81,7 @@ export function Reveal({ open, children, onOpening, onOpened, onExited, still = 
   if (phase === 'closed') return null;
   return (
     <div className={className ? `${styles.reveal} ${className}` : styles.reveal} data-open={phase === 'open' || undefined} data-settled={(phase === 'open' && settled) || undefined} onTransitionEnd={onTransitionEnd}>
-      <div className={styles.inner}>{children}</div>
+      <div className={styles.inner}><Kept open={open}>{children}</Kept></div>
     </div>
   );
 }

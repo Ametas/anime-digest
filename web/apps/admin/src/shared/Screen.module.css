@@ -1,0 +1,7 @@
+.screen { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; min-width: 0; }
+
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; min-height: 44px; }
+
+.head h1 { font-size: 1.5rem; letter-spacing: -0.04em; }
+
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; color: var(--muted); font-size: 0.8125rem; }
