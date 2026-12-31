@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
-import { OverviewScreen } from './OverviewScreen';
+import { AllNumbers } from './AllNumbers';
 
 const day = (n: number, count: number) => ({ day: `2026-12-${String(n).padStart(2, '0')}`, count, stars: count * 10 });
 const OVERVIEW = {
@@ -16,7 +16,7 @@ afterEach(() => vi.unstubAllGlobals());
 describe('обзор', () => {
   it('показывает плитки пользователей, денег, каталога и графики', async () => {
     stubApi((c) => (c.path === '/v1/admin/overview' ? { body: OVERVIEW } : undefined));
-    await renderApp(<OverviewScreen />);
+    await renderApp(<AllNumbers />);
     // заголовки панелей есть и у заглушки загрузки: ждём настоящую плитку
     expect(await screen.findByText('Тайтлов в каталоге')).toBeInTheDocument();
     expect(screen.getByText('Деньги')).toBeInTheDocument();
@@ -26,7 +26,7 @@ describe('обзор', () => {
 
   it('пока сводка грузится, на месте плиток заглушки, а не пустота', async () => {
     stubApi((c) => (c.path === '/v1/admin/overview' ? { body: OVERVIEW, delay: 200 } : undefined));
-    await renderApp(<OverviewScreen />);
+    await renderApp(<AllNumbers />);
     expect(screen.getByRole('status', { name: 'Загрузка' })).toBeInTheDocument();
     expect(screen.getByText('Деньги')).toBeInTheDocument();
     expect(await screen.findByText('Тайтлов в каталоге')).toBeInTheDocument();
@@ -35,7 +35,7 @@ describe('обзор', () => {
 
   it('при ошибке API показывает сообщение', async () => {
     stubApi((c) => (c.path === '/v1/admin/overview' ? { status: 500, body: {} } : undefined));
-    await renderApp(<OverviewScreen />);
+    await renderApp(<AllNumbers />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Не удалось загрузить сводку.');
   });
 });

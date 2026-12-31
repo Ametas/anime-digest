@@ -2,8 +2,8 @@ package main
 
 import "github.com/ametas/anime-digest/libs/go/i18n"
 
-// Все тексты хаба лежат в каталоге под ключами `hub.*`: английский добавляется регистрацией `i18n.Register("en", ...)`
-// без правок обработчиков. Недостающие ключи берутся из русского.
+// Все тексты хаба лежат в каталоге под ключами `hub.*`: английский — texts_en.go. Недостающие ключи берутся из
+// русского.
 func init() {
 	i18n.Register("ru", map[string]string{
 		// навигация
@@ -99,6 +99,7 @@ func init() {
 		"hub.set_digest":      "Время дайджеста: {value}",
 		"hub.set_quiet":       "Тихие часы: {value}",
 		"hub.set_notif":       "Уведомления: {value}",
+		"hub.set_dubs":        "Русская озвучка: {value}",
 		"hub.quiet_off":       "выключены",
 		"hub.on":              "включены",
 		"hub.off":             "выключены",
@@ -107,7 +108,12 @@ func init() {
 		"hub.btn_quiet":       "🌙 Тихие часы",
 		"hub.btn_notif_on":    "🔔 Включить уведомления",
 		"hub.btn_notif_off":   "🔕 Выключить уведомления",
-		"hub.btn_lang":        "🌐 Язык",
+		"hub.btn_lang":        "🌐 Язык / Language",
+		"hub.btn_dubs":        "🎙 Русская озвучка",
+		"hub.dubs_title":      "Предлагать русскую озвучку?\n\nЭто серии с озвучкой в расписании, уведомления о них, плеер и русские источники.",
+		"hub.dubs_auto":       "Как язык",
+		"hub.dubs_ru":         "Показывать",
+		"hub.dubs_none":       "Не показывать",
 		"hub.tz_title":        "Выберите часовой пояс или введите название IANA (например, Europe/Berlin):",
 		"hub.btn_tz_other":    "✏️ Ввести вручную",
 		"hub.tz_prompt":       "Введите название часового пояса, например Europe/Berlin или Asia/Tokyo.",

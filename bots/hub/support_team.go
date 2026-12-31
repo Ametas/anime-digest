@@ -76,7 +76,7 @@ func personCard(u *models.User, p apiclient.SupportPerson) string {
 	}
 	return i18n.T(supportLang, "hub.support_card",
 		"name", html.EscapeString(personName(u)), "username", username, "id", u.ID,
-		"since", p.Since.Format("02.01.2006"), "plan", html.EscapeString(p.PlanName), "anime", p.Anime, "manga", p.Manga)
+		"since", i18n.Date(supportLang, p.Since), "plan", html.EscapeString(p.PlanName), "anime", p.Anime, "manga", p.Manga)
 }
 
 // topicKeys — кнопки карточки. Они несут решение («отметить», «вернуть»), поэтому повторное нажатие ничего не портит.

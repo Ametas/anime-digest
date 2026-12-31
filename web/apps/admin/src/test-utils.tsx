@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
 import admin from '../locales/ru/admin.json';
 
@@ -29,12 +29,14 @@ export function stubApi(handler: Handler): Call[] {
   return calls;
 }
 
+/** Маршрутизатор с данными, как в приложении: экраны с несохранёнными правками держат переход через `useBlocker`. */
 export async function renderApp(ui: ReactNode, route = '/') {
   const i18n = await createI18n({ ru: { ...commonResources.ru, admin } });
+  const router = createMemoryRouter([{ path: '*', element: ui }], { initialEntries: [route] });
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <UiProvider><MemoryRouter initialEntries={[route]}>{ui}</MemoryRouter></UiProvider>
+        <UiProvider><RouterProvider router={router} /></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
   );

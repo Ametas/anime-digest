@@ -34,7 +34,7 @@ func TestLimitExhaustedShowsUsageAndAButtonToTheHubWithContext(t *testing.T) {
 		t.Fatal("limit_exceeded должен обрабатываться")
 	}
 	m := tg.msgs[0]
-	if m.ChatID != int64(55) || !strings.Contains(m.Text, "diary.max_entries") || !strings.Contains(m.Text, "10 из 10") {
+	if m.ChatID != int64(55) || !strings.Contains(m.Text, "записи в дневнике") || !strings.Contains(m.Text, "10 из 10") {
 		t.Errorf("текст: %q", m.Text)
 	}
 	kb := m.ReplyMarkup.(*models.InlineKeyboardMarkup)

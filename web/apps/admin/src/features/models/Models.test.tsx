@@ -2,9 +2,10 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderApp, stubApi } from '../../test-utils';
-import { ModelsScreen } from './ModelsScreen';
+import { ConnectionsPanel } from './ConnectionsPanel';
 import { parsePrices } from './prices';
 import { costBuckets } from './spend';
+import { UsagePanel } from './UsagePanel';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -36,7 +37,7 @@ const save = () => userEvent.click(screen.getByRole('button', { name: 'Сохр�
 describe('подключения моделей', () => {
   it('первое подключение через Anthropic Messages с несколькими моделями и скрытым ключом', async () => {
     const calls = api([]);
-    await renderApp(<ModelsScreen />);
+    await renderApp(<><UsagePanel /><ConnectionsPanel /></>);
     await userEvent.click(await screen.findByRole('button', { name: 'Добавить подключение' }));
     await userEvent.click(screen.getByRole('combobox', { name: 'Формат запросов' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Anthropic Messages · x-api-key' }));
@@ -54,7 +55,7 @@ describe('подключения моделей', () => {
 
   it('название меняется, ключ при этом не требуется', async () => {
     const calls = api();
-    await renderApp(<ModelsScreen />);
+    await renderApp(<><UsagePanel /><ConnectionsPanel /></>);
     await edit();
     const name = screen.getByLabelText('Название подключения');
     await userEvent.clear(name);
@@ -72,7 +73,7 @@ describe('подключения моделей', () => {
 
   it('занятое имя и неполная цена не уходят в API', async () => {
     const calls = api([CHEAP, { ...CHEAP, id: 'main', from_env: true }]);
-    await renderApp(<ModelsScreen />);
+    await renderApp(<><UsagePanel /><ConnectionsPanel /></>);
     await userEvent.click((await screen.findAllByRole('button', { name: 'Изменить' }))[0]!);
     const name = screen.getByLabelText('Название подключения');
     await userEvent.clear(name);
@@ -88,7 +89,7 @@ describe('подключения моделей', () => {
 
   it('у встроенного подключения имя постоянное', async () => {
     api([{ ...CHEAP, id: 'gemini', protocol: 'gemini' }]);
-    await renderApp(<ModelsScreen />);
+    await renderApp(<><UsagePanel /><ConnectionsPanel /></>);
     await edit();
     expect(screen.getByLabelText('Название подключения')).toHaveAttribute('readonly');
   });
@@ -99,7 +100,7 @@ describe('расходы на модели', () => {
 
   it('по ключам с моделями внутри, по моделям и по задачам', async () => {
     api();
-    await renderApp(<ModelsScreen />);
+    await renderApp(<><UsagePanel /><ConnectionsPanel /></>);
     expect(await names('По ключам')).toEqual(['main · ключ …ffff', 'ds', 'cheap · ключ …a1b2', 'ds', 'ds-pro']);
     // цены нет: прочерк, а не ноль
     expect(within(screen.getByRole('table')).getAllByRole('row').at(-1)).toHaveTextContent('—');
@@ -113,7 +114,7 @@ describe('расходы на модели', () => {
 
   it('период уходит в запрос', async () => {
     const calls = api();
-    await renderApp(<ModelsScreen />);
+    await renderApp(<><UsagePanel /><ConnectionsPanel /></>);
     await userEvent.click(await screen.findByRole('radio', { name: '7 дней' }));
     await vi.waitFor(() => expect(calls.filter((c) => c.path.startsWith('/v1/admin/arena/usage'))).toHaveLength(2));
   });

@@ -69,7 +69,7 @@ type Session struct {
 	TelegramID int64
 	ChatID     int64
 	Username   string
-	Lang       string // язык интерфейса по языковому коду Telegram
+	Lang       string // язык из профиля (`docs/i18n-design.md`); язык самого Telegram на него не влияет
 	// Start заполнен, если апдейт — команда /start; IsStart показывает саму команду.
 	Start   StartParams
 	IsStart bool
@@ -193,7 +193,7 @@ func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 			TelegramID: a.user.ID,
 			ChatID:     a.chat,
 			Username:   a.user.Username,
-			Lang:       i18n.Lang(a.user.LanguageCode),
+			Lang:       i18n.Default, // API не ответил — язык неизвестен
 			RequestID:  newRequestID(update.ID),
 		}
 		ctx = apiclient.WithRequestID(apiclient.WithUser(ctx, s.TelegramID), s.RequestID)
@@ -234,6 +234,9 @@ func (m *Middleware) Wrap(next bot.HandlerFunc) bot.HandlerFunc {
 			m.cfg.Log.Warn("bot-state failed", "request_id", s.RequestID, "bot", m.cfg.BotCode, "event", string(req.Event), "err", err)
 		}
 		s.State = state
+		if state != nil {
+			s.Lang = i18n.Lang(state.Language)
+		}
 
 		if update.MyChatMember != nil {
 			return // обновление статуса — вся обработка

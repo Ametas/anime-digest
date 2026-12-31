@@ -1,6 +1,6 @@
 .columns { display: flex; align-items: stretch; gap: 8px; height: 11rem; margin: 0; padding: 0; list-style: none; }
 
-.col { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 6px; min-width: 0; text-align: center; }
+.col { position: relative; display: flex; flex: 1; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 6px; min-width: 0; text-align: center; }
 
 .value { flex: none; min-block-size: 1.2em; line-height: 1.2; color: inherit; font-size: 0.75rem; font-weight: 700; }
 
@@ -10,6 +10,15 @@
 .last .bar { background: var(--paper); opacity: 1; }
 
 .label { flex: none; overflow: hidden; color: inherit; font-size: 0.6875rem; opacity: 0.75; text-overflow: ellipsis; white-space: nowrap; }
+
+/* без подписей: столбики во всю высоту, текст остаётся скринридеру */
+.bare { gap: 3px; height: 2.25rem; }
+
+.bare .value, .bare .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+.bare .bar { block-size: calc(100% * var(--v)); background: var(--fill); opacity: 0.75; }
+
+.bare .last .bar { background: var(--accent); opacity: 1; }
 
 /* вход на экран: столбики вырастают снизу по очереди */
 @keyframes growY { from { transform: scaleY(0); } }

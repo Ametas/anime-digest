@@ -156,7 +156,7 @@ SQL
 adult_id=$(dc exec -T postgres sh -c 'psql -tA -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<< "select id from catalog.titles where shikimori_id = 999000002")
 st=$(dc exec -T bot-diary sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"title_id\":$adult_id}' http://api:8080/v1/me/diary/entries 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)
 expect_status "18+ в дневник не добавляется" 404 "$st"
-# импорт открыт и на Free (миграция 0089)
+# импорт открыт на всех тарифах (миграция 0089)
 st=$(dc exec -T bot-diary sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"source\":\"shikimori\",\"username\":\"x\"}' http://api:8080/v1/me/diary/imports 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)
 expect_status "импорт на Free открыт" 202 "$st"
 

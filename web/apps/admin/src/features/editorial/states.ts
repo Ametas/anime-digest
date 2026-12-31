@@ -26,3 +26,10 @@ export const states: Record<State, Presentation> = {
   expired: { tone: 'off', poll: null, dim: true },
   superseded: { tone: 'off', poll: null, dim: true },
 };
+
+/** Точка состояния: живая, пока сервер что-то делает с выпуском. Неизвестное состояние — пустая точка. */
+export function dotOf(state?: string | null): { tone: 'ok' | 'warn' | 'bad' | 'off' | 'accent'; live: boolean } {
+  const s = state ? states[state as State] : undefined;
+  if (!s) return { tone: 'off', live: false };
+  return { tone: s.tone === 'neutral' || s.tone === 'lav' ? 'accent' : s.tone, live: s.poll === 'processing' };
+}

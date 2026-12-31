@@ -62,8 +62,15 @@ pub struct Character {
     pub english: English,
 }
 
-/// Готовые слова маскота для человека с английским языком сайта: написаны заново в том же характере, а не переведены (`docs/i18n-design.md`).
+/// Тот же маскот по-английски, для человека с английским языком сайта: характер, образцы и готовые слова написаны заново, а не переведены
+/// (`docs/i18n-design.md`). Поля значат то же, что у [`Character`]; канал русский, поэтому его образцов здесь нет.
 pub struct English {
+    pub persona: &'static str,
+    pub samples: [&'static str; 4],
+    pub replies: [&'static str; 3],
+    pub advice: &'static str,
+    pub advises: &'static str,
+    pub cue: &'static str,
     pub refusal: &'static str,
     pub reading: Reading,
 }
@@ -101,6 +108,17 @@ impl Character {
     pub fn prompt(&self) -> String {
         format!(
             "{}\nТак ты говоришь о другом. Держи интонацию, а сами фразы и ситуации не повторяй:\n{}",
+            self.persona,
+            self.samples.join("\n")
+        )
+    }
+}
+
+impl English {
+    /// То же, что [`Character::prompt`], для английского чата.
+    pub fn prompt(&self) -> String {
+        format!(
+            "{}\nThis is how you talk about other things. Keep the tone, but don't reuse the phrases or the situations:\n{}",
             self.persona,
             self.samples.join("\n")
         )

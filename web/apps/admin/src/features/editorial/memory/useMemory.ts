@@ -7,11 +7,10 @@ type Schema = components['schemas'];
 export type MascotMemory = Schema['MascotMemory'];
 export type RememberedPost = Schema['RememberedPost'];
 
-export function useMemory(channel: Channel, enabled: boolean) {
+export function useMemory(channel: Channel) {
   return useQuery({
     queryKey: [...memoryKey, channel],
     queryFn: async ({ signal }) => (await adminApi.GET('/v1/admin/editorial/memory', { signal, params: { query: { channel } } })).data!,
-    enabled,
   });
 }
 

@@ -30,7 +30,7 @@ func importTarget(arg string) (apiclient.MediaType, string) {
 }
 
 // importSourceName — название источника для текстов (неизвестный код показывается как есть). У файла — родительный падеж: он стоит в «Импорт из …».
-func importSourceName(source string) string {
+func importSourceName(lang, source string) string {
 	switch source {
 	case "shikimori":
 		return "Shikimori"
@@ -43,7 +43,7 @@ func importSourceName(source string) string {
 	case "anilist":
 		return "AniList"
 	case importFileSource:
-		return "файла"
+		return i18n.T(lang, "diary.import_from_file")
 	}
 	return source
 }
@@ -97,7 +97,7 @@ func importFinished(j *apiclient.ImportJob) bool { return j.Status == "done" || 
 // importErrorText — понятный текст кода ошибки задачи; у «<источник>_unavailable» один текст на всех, неизвестный код — общий.
 // Текст для конкретного источника (`import_err_<код>_<источник>`) важнее общего: у файла «пустой список» значит другое, чем у профиля.
 func importErrorText(lang, code, nick, sourceCode string) string {
-	args := []any{"nick", nick, "source", importSourceName(sourceCode)}
+	args := []any{"nick", nick, "source", importSourceName(lang, sourceCode)}
 	for _, key := range []string{"diary.import_err_" + code + "_" + sourceCode, "diary.import_err_" + code} {
 		if text := i18n.T(lang, key, args...); text != key {
 			return text
@@ -113,7 +113,7 @@ func importErrorText(lang, code, nick, sourceCode string) string {
 func importView(lang string, j *apiclient.ImportJob, buyPro [][]Button) View {
 	id := j.Id.String()
 	nick := spa.Truncate(j.Username, 40)
-	source := importSourceName(j.Source)
+	source := importSourceName(lang, j.Source)
 	retry := importSourceAction(j.Source)
 	if j.Media == manga && j.Source != importFileSource {
 		retry = actImportManga

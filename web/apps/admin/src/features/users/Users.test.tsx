@@ -81,7 +81,8 @@ describe('пользователи: карточка', () => {
     await renderApp(<UsersScreen />, '/?u=555');
     expect(await screen.findByRole('heading', { name: '@neko' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Подписки' })).toBeInTheDocument();
-    expect(within(screen.getByRole('table', { name: 'Платежи' })).getByText('amount_mismatch')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'Платежи' }));
+    expect(within(await screen.findByRole('table', { name: 'Платежи' })).getByText('amount_mismatch')).toBeInTheDocument();
   });
 
   it('нет такого пользователя: сообщение, а не ошибка', async () => {
@@ -93,6 +94,7 @@ describe('пользователи: карточка', () => {
   it('выдача Pro требует причину и отправляет её в API', async () => {
     const calls = api(({ path }) => (path === '/v1/admin/users/555/subscriptions' ? { body: sub({ id: 8 }) } : undefined));
     await renderApp(<UsersScreen />, '/?u=555');
+    await userEvent.click(await screen.findByRole('button', { name: 'Выдать Pro' }));
     const submit = await screen.findByRole('button', { name: 'Выдать' });
     expect(submit).toBeDisabled();
     await userEvent.type(screen.getAllByLabelText('Причина (попадёт в аудит)')[0]!, 'компенсация');
@@ -100,6 +102,8 @@ describe('пользователи: карточка', () => {
     await vi.waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/admin/users/555/subscriptions')).toBe(true));
     expect(calls.find((c) => c.method === 'POST')?.body).toEqual({ plan_code: 'pro', days: 30, reason: 'компенсация' });
     expect(calls.find((c) => c.method === 'POST')?.headers.get('x-requested-with')).toBe('anime-hub');
+    // выдали: форма сворачивается
+    await vi.waitFor(() => expect(screen.queryByRole('form', { name: 'Выдать Pro' })).toBeNull());
   });
 
   it('отзыв подписки в два шага: первый клик только просит подтверждения', async () => {
@@ -116,6 +120,7 @@ describe('пользователи: блокировка', () => {
   it('блокировка требует причину и подтверждения вторым нажатием; правка причины сбрасывает подтверждение', async () => {
     const calls = api(({ path }) => (path === '/v1/admin/users/555/block' ? { body: { status: 'blocked', changed: true } } : undefined));
     await renderApp(<UsersScreen />, '/?u=555');
+    await userEvent.click(await screen.findByRole('button', { name: 'Блокировка' }));
     const panel = await screen.findByRole('form', { name: 'Блокировка' });
     const reason = within(panel).getByLabelText('Причина (попадёт в аудит)');
     const block = within(panel).getByRole('button', { name: 'Заблокировать' });
@@ -134,6 +139,7 @@ describe('пользователи: блокировка', () => {
   it('у заблокированного видны причина и дата, кнопка — «Разблокировать» без второго шага', async () => {
     const calls = api(({ path }) => (path === '/v1/admin/users/555/unblock' ? { body: { status: 'active', changed: true } } : undefined), view({ status: 'blocked', blocked_reason: 'спам', blocked_at: '2026-12-04T10:00:00Z' }));
     await renderApp(<UsersScreen />, '/?u=555');
+    await userEvent.click(await screen.findByRole('button', { name: 'Снять блокировку' }));
     const panel = await screen.findByRole('form', { name: 'Блокировка' });
     expect(screen.getByText(/Причина: спам/)).toBeInTheDocument();
     await userEvent.type(within(panel).getByLabelText('Причина (попадёт в аудит)'), 'ошибка');
@@ -157,7 +163,7 @@ it('награды в профиле запрашиваются при откр�
     return undefined;
   });
   await renderApp(<UsersScreen />, '/?u=555');
-  const show = await screen.findByRole('button', { name: 'Показать награды' });
+  const show = await screen.findByRole('tab', { name: 'Достижения' });
   expect(calls.some((c) => c.path === base)).toBe(false);
   await userEvent.click(show);
   for (const [label, action] of [['Выдать', 'grant'], ['Отозвать', 'revoke'], ['Вернуть авторасчёт', 'reset']]) {

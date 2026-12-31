@@ -24,4 +24,10 @@ describe('Columns', () => {
     const heights = [...container.querySelectorAll<HTMLElement>('li > span[aria-hidden]')].map((b) => b.style.getPropertyValue('--v'));
     expect(heights).toEqual(['0.9', '1']);
   });
+
+  it('невысокий график без видимых подписей, но скринридер их читает', () => {
+    render(<Columns bare aria-label="Регистрации" items={[{ key: 'a', label: '1 дек.', value: 3 }]} />);
+    expect(screen.getByRole('list', { name: 'Регистрации' }).className).toMatch(/bare/);
+    expect(screen.getByRole('listitem')).toHaveTextContent('31 дек.');
+  });
 });

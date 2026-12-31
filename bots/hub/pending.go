@@ -13,8 +13,10 @@ import (
 // PendingPayment — успешный платёж, который не удалось записать в API (недоступен, таймаут). Telegram не пришлёт апдейт
 // повторно, поэтому платёж сохраняется в Redis и повторяется фоном: запись в API идемпотентна по charge id.
 type PendingPayment struct {
-	UserID   int64                              `json:"user_id"`
-	ChatID   int64                              `json:"chat_id"`
+	UserID int64 `json:"user_id"`
+	ChatID int64 `json:"chat_id"`
+	// Lang — язык человека, чтобы ответить ему и после повтора; пусто у платежей, отложенных до появления поля.
+	Lang     string                             `json:"lang,omitempty"`
 	Attempts int                                `json:"attempts"`
 	Req      apiclient.SuccessfulPaymentRequest `json:"req"`
 }

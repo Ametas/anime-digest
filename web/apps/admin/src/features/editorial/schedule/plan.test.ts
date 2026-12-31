@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addTo, dayLoad, fromClock, isoDay, loadTone, moveTo, neighbours, onDay, replace, type RubricPlan, type SchedulePlan, standard, toClock, weekLoad } from './plan';
+import { addTo, dayLoad, fromClock, isoDay, loadTone, moveTo, needs, neighbours, onDay, replace, type RubricPlan, type SchedulePlan, standard, toClock, todaySlots, weekDates, weekLoad } from './plan';
 
 const rubric = (name: RubricPlan['rubric'], extra: Partial<RubricPlan> = {}): RubricPlan =>
   ({ rubric: name, mode: 'moderated', weekdays: [2], publish_minute: 1140, author: null, model: null, topics_target: 5, topics_auto: false, ...extra });
@@ -41,5 +41,25 @@ describe('план недели', () => {
     expect([toClock(545), fromClock('09:05'), fromClock('9')]).toEqual(['09:05', 545, null]);
     expect([isoDay('2026-12-21'), isoDay('2026-12-27')]).toEqual([1, 7]);
     expect([loadTone(3, 3), loadTone(20, 18), loadTone(4, 3)]).toEqual(['normal', 'warn', 'bad']);
+  });
+
+  it('даты недели через границу года', () => {
+    expect(weekDates('2026-12-31')).toEqual(['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']);
+    expect(weekDates('2027-01-03')[0]).toBe('2026-12-28');
+  });
+
+  it('план на сегодня: по времени, без выключенных, на паузе пусто', () => {
+    const p = plan([rubric('news', { publish_minute: 480 }), rubric('details', { mode: 'manual' }), rubric('hidden', { weekdays: [3] })]);
+    const o = { rubric: 'news' as const, needs_model: false, stock: null, proposed: null, search: null, today: 'waiting', standard_weekdays: [2], standard_minute: 840 };
+    const schedule = { today: '2026-12-22', day_load: 3, week_load: 18, published: [], models: [], authors: [], plan: p, outlook: [o] } as unknown as Parameters<typeof todaySlots>[0];
+    expect(todaySlots(schedule)).toEqual([{ code: 'news', minute: 480, state: 'waiting' }, { code: 'digest', minute: 540, state: null }]);
+    expect(todaySlots({ ...schedule, plan: { ...p, paused_until: '2026-12-22' } })).toEqual([]);
+  });
+
+  it('чего не хватает рубрике: модели, тем или решения владельца', () => {
+    const o = { rubric: 'thoughts' as const, needs_model: true, stock: 0, proposed: 2, search: null, today: null, standard_weekdays: [2], standard_minute: 840 };
+    expect(needs(rubric('thoughts'), o)).toMatchObject({ scheduled: true, model: true, proposed: 2, topics: false });
+    expect(needs(rubric('thoughts', { model: 'x', topics_auto: true }), { ...o, search: 'running' })).toMatchObject({ model: false, proposed: 0, topics: true, why: 'searching' });
+    expect(needs(rubric('thoughts', { mode: 'manual', model: 'x' }), o)).toMatchObject({ scheduled: false, topics: false });
   });
 });

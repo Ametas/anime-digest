@@ -323,6 +323,8 @@ pub struct BotState {
     /// `active`, `blocked` или `left`: можно ли писать пользователю от имени этого бота.
     pub status: String,
     pub last_seen_at: Option<DateTime<Utc>>,
+    /// Язык профиля: на нём бот и говорит.
+    pub language: String,
 }
 
 /// Как часто пишем last_seen_at при обычных сообщениях: не чаще раза в минуту на пару «пользователь × бот».
@@ -458,10 +460,15 @@ async fn bot_state_inner(
             }
         }
     };
+    let language = sqlx::query_scalar("select language from hub.users where id = $1")
+        .bind(ctx.user_id)
+        .fetch_one(&mut *tx)
+        .await?;
     tx.commit().await?;
     Ok(BotState {
         bot_code: ctx.bot_code.clone(),
         status,
         last_seen_at,
+        language,
     })
 }

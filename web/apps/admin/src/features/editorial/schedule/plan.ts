@@ -24,6 +24,12 @@ export function fromClock(text: string): number | null {
 
 const active = (p?: { mode: string } | null) => p != null && p.mode !== 'manual';
 
+/** Даты этой недели по дням ISO: понедельник, вторник… */
+export function weekDates(today: string): string[] {
+  const start = Date.parse(`${today}T00:00:00Z`) - (isoDay(today) - 1) * 86_400_000;
+  return WEEK.map((_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
+}
+
 /** Рубрики дня по времени выхода, вместе с выключенными. */
 export const onDay = (plan: SchedulePlan, day: number) =>
   plan.rubrics.filter((r) => r.weekdays.includes(day)).sort((a, b) => a.publish_minute - b.publish_minute || a.rubric.localeCompare(b.rubric));
@@ -31,6 +37,33 @@ export const onDay = (plan: SchedulePlan, day: number) =>
 /** Сколько публикаций выйдет в день: дайджест и включённые рубрики. */
 export const dayLoad = (plan: SchedulePlan, day: number) => Number(active(plan.digest)) + onDay(plan, day).filter(active).length;
 export const weekLoad = (plan: SchedulePlan) => WEEK.map(({ iso }) => dayLoad(plan, iso));
+
+/** Что выходит в канале сегодня, по времени: дайджест и включённые рубрики. На паузе не выходит ничего. */
+export function todaySlots({ plan, today, outlook }: ChannelSchedule): { code: Rubric | 'digest'; minute: number; state: string | null }[] {
+  if (paused(plan, today)) return [];
+  return [
+    ...(plan.digest && active(plan.digest) ? [{ code: 'digest' as const, minute: plan.digest.publish_minute, state: null }] : []),
+    ...onDay(plan, isoDay(today)).filter(active).map((r) => ({ code: r.rubric, minute: r.publish_minute, state: outlook.find((o) => o.rubric === r.rubric)?.today ?? null })),
+  ].sort((a, b) => a.minute - b.minute);
+}
+
+export const paused = (plan: SchedulePlan, today: string) => Boolean(plan.paused_until && plan.paused_until >= today);
+
+/** Чего не хватает рубрике, чтобы выйти: модели, тем в запасе или решения владельца по предложенным. */
+export function needs(r: RubricPlan, o?: RubricOutlook) {
+  const proposed = r.topics_auto ? 0 : o?.proposed ?? 0;
+  const scheduled = active(r) && r.weekdays.length > 0;
+  return {
+    scheduled,
+    model: Boolean(o?.needs_model) && !r.model,
+    /** Темы ждут решения владельца. */
+    proposed,
+    /** Без тем выпуску не из чего собраться. */
+    topics: o?.stock === 0 && active(r) && Boolean(r.model),
+    why: o?.search === 'queued' || o?.search === 'running' ? 'searching' as const
+      : proposed > 0 ? 'decide' as const : ['model', 'source', 'stopped'].includes(o?.search ?? '') ? 'broken' as const : 'soon' as const,
+  };
+}
 
 /** Соседи по дню, которые выходят почти одновременно с рубрикой. */
 export function neighbours(plan: SchedulePlan, day: number, rubric: RubricPlan): (Rubric | 'digest')[] {

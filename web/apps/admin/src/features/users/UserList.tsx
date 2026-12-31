@@ -7,10 +7,10 @@ import { USER_FILTERS, type UserFilter, useUserList } from './useUserList';
 const STATUS_TONE = { active: 'ok', blocked: 'bad', deleted: 'off' } as const;
 
 /** Список пользователей: поиск по Telegram id, имени и @нику, чипы фильтров со счётчиками, «Показать ещё». Выбор строки отдаёт Telegram id наружу. */
-export function UserList({ selected, onSelect }: { selected: number | null; onSelect: (telegramId: number) => void }) {
+export function UserList({ initial = '', selected, onSelect }: { /** С какого запроса начать. */ initial?: string; selected: number | null; onSelect: (telegramId: number) => void }) {
   const { t } = useTranslation('admin');
   const { date, number } = useFormat();
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initial);
   const [filter, setFilter] = useState<UserFilter>('all');
   const q = useDebounce(text.trim(), 300);
   const list = useUserList(q, filter);

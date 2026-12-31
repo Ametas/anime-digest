@@ -7,7 +7,7 @@ use sqlx::{FromRow, PgPool};
 use crate::{
     error::ApiError,
     services::{
-        catalog::language::RUSSIAN,
+        catalog::language::{self, RUSSIAN},
         recommend::taste::{self, TasteProfile},
     },
 };
@@ -30,46 +30,79 @@ struct Seen {
     rating: Option<i16>,
 }
 
-fn status_ru(status: &str) -> &'static str {
-    match status {
-        "completed" => "просмотрено",
-        "watching" => "смотрит сейчас",
-        "on_hold" => "отложено",
-        "dropped" => "брошено",
-        _ => "в планах",
-    }
+/// Слова профиля зрителя: по-русски для арены и русского сайта, по-английски для остальных.
+struct Words {
+    /// Просмотрено, смотрит, отложено, брошено.
+    statuses: [&'static str; 4],
+    rating: &'static str,
+    head: &'static str,
+    loved: &'static str,
+    disliked: &'static str,
+    scale: &'static str,
+    seen: &'static str,
+    /// Сколько записей не поместилось: `{n}`.
+    more: &'static str,
+    planned: &'static str,
+    tail: &'static str,
 }
 
-fn line(s: &Seen) -> String {
-    let year = s.year.map(|y| format!(" ({y})")).unwrap_or_default();
-    let rating = s
-        .rating
-        .map(|r| format!(", оценка {r}/10"))
-        .unwrap_or_default();
-    format!("- {}{year} — {}{rating}", s.name, status_ru(&s.status))
-}
+const RU: Words = Words {
+    statuses: ["просмотрено", "смотрит сейчас", "отложено", "брошено"],
+    rating: "оценка",
+    head: "Профиль зрителя (из его дневника).",
+    loved: "Любимые жанры, судя по оценкам",
+    disliked: "Жанры, которые не заходят",
+    scale: "Шкала оценок своя: «хорошо» здесь — верхняя часть собственных оценок зрителя, а не абстрактные 7 из 10.",
+    seen: "Уже смотрел или бросил (не предлагай):",
+    more: "…и ещё {n} записей с самыми низкими оценками или без них.",
+    planned: "В планах (ещё не смотрел):",
+    tail: "Дневник может быть неполным: в нём то, что удалось вспомнить. Если сомневаешься, знакомо ли зрителю какое-то аниме, лучше спроси.",
+};
 
-/// Профиль вкуса словами: любимые и нелюбимые жанры по его оценкам.
-fn taste_text(profile: &TasteProfile) -> String {
-    let names = |v: Vec<&taste::GenreWeight>| {
-        v.iter()
-            .map(|g| g.name.clone())
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let loved = names(profile.loved_genres(GENRES));
-    let disliked = names(profile.disliked_genres(GENRES / 2));
-    let mut out = String::new();
-    if !loved.is_empty() {
-        out.push_str(&format!("Любимые жанры, судя по оценкам: {loved}.\n"));
+const EN: Words = Words {
+    statuses: ["completed", "watching now", "on hold", "dropped"],
+    rating: "rated",
+    head: "The viewer's profile (from their diary).",
+    loved: "Favorite genres, judging by the ratings",
+    disliked: "Genres that don't work for them",
+    scale: "The rating scale is personal: \"good\" here means the upper part of the viewer's own ratings, not an abstract 7 out of 10.",
+    seen: "Already watched or dropped (don't recommend):",
+    more: "...and {n} more entries with the lowest ratings or none.",
+    planned: "In their plans (not watched yet):",
+    tail: "The diary may be incomplete: it holds what they managed to remember. If you doubt whether they know some anime, ask.",
+};
+
+impl Words {
+    fn line(&self, s: &Seen) -> String {
+        let year = s.year.map(|y| format!(" ({y})")).unwrap_or_default();
+        let rating = s
+            .rating
+            .map(|r| format!(", {} {r}/10", self.rating))
+            .unwrap_or_default();
+        // «в планах» сюда не попадает: у него свой список
+        let status = match s.status.as_str() {
+            "completed" => 0,
+            "watching" => 1,
+            "on_hold" => 2,
+            _ => 3,
+        };
+        format!("- {}{year} — {}{rating}", s.name, self.statuses[status])
     }
-    if !disliked.is_empty() {
-        out.push_str(&format!("Жанры, которые не заходят: {disliked}.\n"));
+
+    /// Профиль вкуса словами: любимые и нелюбимые жанры по оценкам.
+    fn taste(&self, profile: &TasteProfile, loved: &[String], disliked: &[String]) -> String {
+        let mut out = String::new();
+        for (title, names) in [(self.loved, loved), (self.disliked, disliked)] {
+            if !names.is_empty() {
+                out.push_str(&format!("{title}: {}.\n", names.join(", ")));
+            }
+        }
+        if profile.scale.is_relative() {
+            out.push_str(self.scale);
+            out.push('\n');
+        }
+        out
     }
-    if profile.scale.is_relative() {
-        out.push_str("Шкала оценок своя: «хорошо» здесь — верхняя часть собственных оценок зрителя, а не абстрактные 7 из 10.\n");
-    }
-    out
 }
 
 /// Блоки системной части: образ, общие правила, профиль владельца и напоминание о роли. Точка кэша стоит на последнем блоке.
@@ -117,30 +150,44 @@ pub async fn build(
     .bind(lang)
     .fetch_all(db)
     .await?;
-    let mut profile_text = String::from("Профиль зрителя (из его дневника).\n");
-    profile_text.push_str(&taste_text(&profile));
-    profile_text.push_str("\nУже смотрел или бросил (не предлагай):\n");
+    let names = |v: Vec<&taste::GenreWeight>| -> Vec<String> {
+        v.into_iter().map(|g| g.name.clone()).collect()
+    };
+    let mut loved = names(profile.loved_genres(GENRES));
+    let mut disliked = names(profile.disliked_genres(GENRES / 2));
+    language::genres(db, lang, loved.iter_mut().chain(&mut disliked).collect()).await?;
+    let words = if lang == RUSSIAN { &RU } else { &EN };
+    let mut profile_text = format!(
+        "{}\n{}\n{}\n",
+        words.head,
+        words.taste(&profile, &loved, &disliked),
+        words.seen
+    );
     for s in &seen {
-        profile_text.push_str(&line(s));
+        profile_text.push_str(&words.line(s));
         profile_text.push('\n');
     }
     if total > seen.len() as i64 {
-        profile_text.push_str(&format!(
-            "…и ещё {} записей с самыми низкими оценками или без них.\n",
-            total - seen.len() as i64
-        ));
+        let more = (total - seen.len() as i64).to_string();
+        profile_text.push_str(&words.more.replace("{n}", &more));
+        profile_text.push('\n');
     }
     if !planned.is_empty() {
-        profile_text.push_str("\nВ планах (ещё не смотрел):\n");
+        profile_text.push_str(&format!("\n{}\n", words.planned));
         for p in &planned {
             profile_text.push_str(&format!("- {p}\n"));
         }
     }
-    profile_text.push_str("\nДневник может быть неполным: в нём то, что удалось вспомнить. Если сомневаешься, знакомо ли зрителю какое-то аниме, лучше спроси.");
-    let cue = if lang == RUSSIAN {
-        chat::cue(persona)
+    profile_text.push_str(&format!("\n{}", words.tail));
+    let (block, rules, cue) = if lang == RUSSIAN {
+        (chat::block(persona), chat::rules(), chat::cue(persona))
     } else {
-        format!("{}\n\n{}", chat::cue(persona), chat::in_english(persona))
+        use chat::english;
+        (
+            english::block(persona),
+            english::rules(),
+            english::cue(persona),
+        )
     };
-    Ok(vec![chat::block(persona), chat::rules(), profile_text, cue])
+    Ok(vec![block, rules, profile_text, cue])
 }
