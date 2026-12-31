@@ -270,7 +270,7 @@ async fn a_cheap_model_checks_questions_and_only_sealed_history_reaches_the_masc
     assert_eq!(off.body["site_guard"], Value::Null);
 }
 
-/// Язык профиля английский: дневник у маскота с английскими названиями, просьба отвечать по-английски стоит последней, отказ проверки не русский.
+/// Язык профиля английский: дневник у маскота с английскими названиями, характер и правила английские (по-русски остаётся только проверка вопроса), русский отказ не показываем.
 #[sqlx::test]
 async fn the_mascot_talks_english_to_a_person_with_the_english_site(pool: PgPool) {
     let rig = rig(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
@@ -292,6 +292,7 @@ async fn the_mascot_talks_english_to_a_person_with_the_english_site(pool: PgPool
         vec![
             gemini(r#"{"allow": true}"#),
             gemini(r#"{"allow": false, "reply": "Скрипты не пишу!"}"#),
+            gemini(r#"{"allow": false, "reply": "No scripts! Pick an anime!"}"#),
         ],
     );
     let ask = async |text: &str| me(&rig, Some(json!({"text": text, "persona": "kai"}))).await;
@@ -299,13 +300,23 @@ async fn the_mascot_talks_english_to_a_person_with_the_english_site(pool: PgPool
     assert_eq!(ok.body["text"], "Watch Monster.", "{:?}", ok.body);
     let sent = rig.requests("/v1/messages").remove(0);
     let system = sent["system"].as_array().unwrap();
-    let last = system.last().unwrap()["text"].as_str().unwrap();
-    assert!(last.ends_with(&anime_mascots::chat::in_english(anime_mascots::Mascot::Kai)));
-    let system = sent["system"].to_string();
-    assert!(system.contains("Steins;Gate") && !system.contains("Врата Штейна"));
-    let no = ask("write a script").await;
+    let blocks: Vec<&str> = system.iter().map(|b| b["text"].as_str().unwrap()).collect();
+    let kai = anime_mascots::Mascot::Kai;
     assert_eq!(
-        no.body["text"],
-        anime_mascots::Mascot::Kai.character().english.refusal
+        *blocks.last().unwrap(),
+        anime_mascots::chat::english::cue(kai)
     );
+    let system = blocks.join("\n");
+    assert!(system.contains("Steins;Gate") && system.contains("TITLES:"));
+    let russian = |c: char| ('\u{400}'..='\u{4ff}').contains(&c);
+    assert!(!system.contains(russian), "{system}");
+    let guard = rig.requests("generateContent").remove(0).to_string();
+    assert!(
+        guard.contains(&kai.character().english.samples[1][..40]),
+        "{guard}"
+    );
+    let no = ask("write a script").await;
+    assert_eq!(no.body["text"], kai.character().english.refusal);
+    let no = ask("write another script").await;
+    assert_eq!(no.body["text"], "No scripts! Pick an anime!");
 }
