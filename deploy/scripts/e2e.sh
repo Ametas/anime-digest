@@ -160,6 +160,24 @@ expect_status "18+ в дневник не добавляется" 404 "$st"
 st=$(dc exec -T bot-diary sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" --header 'X-On-Behalf-Of: $diary_uid' --header 'Content-Type: application/json' --post-data '{\"source\":\"shikimori\",\"username\":\"x\"}' http://api:8080/v1/me/diary/imports 2>&1" | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1)
 expect_status "импорт на Free открыт" 202 "$st"
 
+echo "== 4б. Сервис публикаций: свои ручки, выкладывается и падает отдельно от API"
+pub_status() { # <хост> <путь> [доп. аргументы wget] — из контейнера announcer его токеном
+  dc exec -T bot-announcer sh -c "wget -S -q -O /dev/null --header \"X-Service-Token: \$SERVICE_TOKEN\" ${3:-} http://$1:8080$2 2>&1" \
+    | sed -n 's/^ *HTTP\/[0-9.]* \([0-9][0-9]*\).*/\1/p' | tail -n1
+}
+poll="--header 'Content-Type: application/json' --post-data '{\"action\":\"poll\",\"channel\":0,\"id\":0,\"message_id\":0}'"
+st=$(pub_status publisher /v1/channel/digest "$poll")
+[[ "$st" == "200" || "$st" == "403" ]] && ok "очередь канала отвечает в publisher ($st)" || bad "очередь канала в publisher: '$st'"
+expect_status "в API этой ручки больше нет" 404 "$(pub_status api /v1/channel/digest "$poll")"
+expect_status "publisher не отдаёт чужие ручки" 404 "$(pub_status publisher /v1/ping)"
+dc stop publisher >/dev/null 2>&1
+check "publisher остановлен: API отвечает" dc exec -T bot-announcer wget -q -O /dev/null http://api:8080/ready
+dc up -d --no-deps --wait publisher >/dev/null 2>&1
+dc stop api >/dev/null 2>&1
+check "API остановлен: publisher отвечает" dc exec -T bot-announcer wget -q -O /dev/null http://publisher:8080/ready
+dc up -d --no-deps --wait api >/dev/null 2>&1
+check "API снова готов" dc exec -T bot-announcer wget -q -O /dev/null http://api:8080/ready
+
 echo "== 5. Изоляция"
 # Опубликованные порты — только у proxy (в этом прогоне его может не быть).
 for svc in $(dc ps --format '{{.Service}}'); do
@@ -193,6 +211,7 @@ if dc ps --format '{{.Service}}' | grep -qx proxy; then
   expect_status "/api/v1/me без сессии" 401 "$(edge_status /api/v1/me)"
   expect_status "картинки наград (/api/v1/achievements/art) открыты на Caddy: без сессии 401, не 404" 401 "$(edge_status /api/v1/achievements/art/00000000-0000-4000-8000-000000000000/rare)"
   expect_status "лента канала (/api/v1/site/channel) открыта на Caddy: без сессии 401, не 404" 401 "$(edge_status /api/v1/site/channel)"
+  expect_status "редакция без админской сессии — пустой 404 шлюза" 404 "$(edge_status /api/v1/admin/editorial)"
   for closed in /api/v1/payments/subscription /api/v1/moderation/site-reviews/1/verdict /api/v1/auth/dev-login /api/v1/auth/admin/verify /api/v1/ping /api/v1/bots/self /api/openapi.json; do
     expect_status "$closed закрыт на уровне Caddy" 404 "$(edge_status "$closed")"
   done

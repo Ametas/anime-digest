@@ -1,6 +1,6 @@
 //! Закреп в теме модерации и судьба одобренного выпуска, который переписали: выходит только то, что одобрено сейчас.
 use super::editorial::{CHANNELS, create, poll, prepare, req, seed, send};
-use anime_api::services::editorial::*;
+use anime_publisher::services::editorial::*;
 use chrono::{Duration, Utc};
 use sqlx::PgPool;
 

@@ -8,9 +8,10 @@ use super::{
     brief::{TitleBrief, TitleBriefRow},
     personal,
 };
+use crate::sequel;
 use crate::{
     error::ApiError,
-    services::{diary::Status, editorial::sequel, providers::ProvidersConfig},
+    services::{diary::Status, providers::ProvidersConfig},
 };
 
 const POPULAR: i64 = 5;

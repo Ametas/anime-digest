@@ -7,7 +7,8 @@ use super::{
     manga_channel::{BOTH, MANGA, poll, shelf},
 };
 use crate::common::mock::{Mock, Reply};
-use anime_api::{jobs::catalog::sync_news, services::editorial::*};
+use anime_api::jobs::catalog::sync_news;
+use anime_publisher::services::editorial::*;
 use chrono::{Duration, Utc};
 use sqlx::PgPool;
 

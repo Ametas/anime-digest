@@ -5,8 +5,8 @@ use super::{
     editorial_rubrics::{model, reply},
 };
 use crate::common::{COVER, mock::Mock};
-use anime_api::services::{channel_digest, channel_memory, channel_posts, editorial::*};
 use anime_mascots::Mascot;
+use anime_publisher::services::{channel_digest, channel_memory, channel_posts, editorial::*};
 use sqlx::PgPool;
 
 async fn reactions(db: &PgPool, mode: &str) {

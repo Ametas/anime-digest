@@ -78,6 +78,10 @@ test('админка и её API идут только через шлюз admin
   const adminApi = caddyfile.match(/@admin_api path[^\n]*\n\s*handle @admin_api \{([\s\S]*?)\n\t\t\}/);
   assert.ok(adminApi, 'в Caddyfile нет блока админского API');
   assert.match(adminApi[1], /import admin_gate/);
+  const publisherApi = caddyfile.match(/@publisher_api path[^\n]*\n\s*handle @publisher_api \{([\s\S]*?)\n\t\t\}/);
+  assert.ok(publisherApi, 'в Caddyfile нет блока админского API сервиса публикаций');
+  assert.ok(publisherApi[1].indexOf('import admin_gate') >= 0 && publisherApi[1].indexOf('import admin_gate') < publisherApi[1].indexOf('reverse_proxy publisher'), 'ручки редакции идут только после шлюза');
+  assert.ok(caddyfile.indexOf('handle @publisher_api') < caddyfile.indexOf('handle @admin_api'), 'иначе пути редакции заберёт общий блок админки');
   // Код админки (модуль, стили, ресурсы) — только после шлюза; страницы /admin/* отдаёт оболочка сайта (см. `AdminHost`).
   const adminFiles = caddyfile.match(/@admin_files path ([^\n]*)\n\thandle @admin_files \{([\s\S]*?)\n\t\}/);
   assert.ok(adminFiles, 'в Caddyfile нет блока файлов админки');

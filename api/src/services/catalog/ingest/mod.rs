@@ -7,7 +7,7 @@
 //! и сеть не использует.
 
 use super::merge::{self, Current, Merged, Stored, genre_slug};
-use crate::services::channel_digest::schedule_changed;
+use crate::services::channel::schedule_changed;
 use crate::services::providers::{
     BadRecord, MediaType, NameKind, ProvidersConfig, ScheduleEvent, ScheduleKind, SourceTitle,
     TimePrecision,

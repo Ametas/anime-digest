@@ -12,7 +12,7 @@ import (
 	"github.com/go-telegram/bot/models"
 )
 
-// Канал ведёт API (`services/channel_posts.rs`), бот только сообщает, что в нём происходит. О новых постах людей и правках Telegram
+// Канал ведёт сервис публикаций (`crates/publisher/src/services/channel_posts.rs`), бот только сообщает, что в нём происходит. О новых постах людей и правках Telegram
 // присылает события, об удалении — нет, поэтому последние посты проверяем сами.
 const channelSyncEvery = 2 * time.Minute
 

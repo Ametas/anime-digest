@@ -2,6 +2,7 @@
 extern crate anime_core;
 
 pub mod auth;
+pub mod boot;
 pub mod config;
 pub mod db;
 pub mod error;

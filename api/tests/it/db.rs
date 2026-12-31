@@ -1869,7 +1869,7 @@ async fn external_id_origin_accepts_diary_add_and_rejects_unknown_values(pool: P
 
 #[sqlx::test]
 async fn morning_digest_separates_episodes_and_keeps_tests_private(pool: PgPool) {
-    use anime_api::services::channel_digest::{
+    use anime_publisher::services::channel_digest::{
         DigestRequest, DigestTest, enqueue, exchange, status,
     };
     let title = new_title(&pool, 987654).await;
@@ -1941,7 +1941,9 @@ async fn morning_digest_separates_episodes_and_keeps_tests_private(pool: PgPool)
 
 #[sqlx::test]
 async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool) {
-    use anime_api::services::channel_digest::{DigestRequest, DigestSettings, exchange_at, save};
+    use anime_publisher::services::channel_digest::{
+        DigestRequest, DigestSettings, exchange_at, save,
+    };
     let title = new_title(&pool, 987654).await;
     sqlx::query("update catalog.titles set synced_at=now() where id=$1")
         .bind(title)
@@ -1975,7 +1977,7 @@ async fn morning_digest_requires_approval_and_replaces_only_its_pin(pool: PgPool
     };
     assert!(run("poll", 0, "08:39").await.unwrap().task.is_none());
     let refresh = |clock: &str| {
-        anime_api::services::channel_digest::refresh(
+        anime_publisher::services::channel_digest::refresh(
             &pool,
             Some(-123),
             format!("2020-03-02T{clock}:00+03:00").parse().unwrap(),

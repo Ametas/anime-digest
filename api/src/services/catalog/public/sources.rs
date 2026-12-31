@@ -7,7 +7,7 @@ use crate::{
     config::Config,
     services::{
         catalog::{chapters, source_search::official_name},
-        editorial,
+        channel,
         providers::ProvidersConfig,
     },
 };
@@ -50,7 +50,7 @@ pub fn sources(config: &Config, cfg: &ProvidersConfig) -> Vec<PublicSource> {
     if cfg.identify.get() {
         out.push(item("tracemoe", "trace.moe", Some("https://trace.moe")));
     }
-    let channels = editorial::channels(config);
+    let channels = channel::channels(config);
     if channels.anime.is_some() || channels.manga.is_some() {
         out.push(item(
             "wikipedia",

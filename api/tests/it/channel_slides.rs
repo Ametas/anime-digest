@@ -4,9 +4,9 @@ use super::editorial::{CHANNEL, poll, req, send};
 use super::editorial_rubrics::shelf;
 use crate::common::COVER;
 use crate::common::mock::{Mock, Reply};
-use anime_api::services::editorial::*;
 use anime_api::services::llm::{Llm, LlmConfig};
 use anime_api::services::providers::Registry;
+use anime_publisher::services::editorial::*;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 

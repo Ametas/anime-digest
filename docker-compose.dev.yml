@@ -1,5 +1,5 @@
 # Dev-режим с hot reload: `make dev`.
-# api/worker пересобираются cargo-watch, боты — air. api доступен на localhost:8080.
+# api/publisher/worker пересобираются cargo-watch, боты — air. api доступен на localhost:8080.
 # Первая сборка долгая (компиляция зависимостей и cargo-watch), поэтому start_period большой.
 
 x-bot-dev: &bot-dev
@@ -66,6 +66,26 @@ services:
       - cargo_target:/cache
     healthcheck:
       test: ["CMD", "/cache/target/debug/worker", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 60
+      start_period: 600s
+
+  publisher:
+    build: { target: dev }
+    user: root
+    read_only: false
+    cap_drop: []
+    ports:
+      - "127.0.0.1:8081:8080"
+    working_dir: /app
+    command: ["cargo", "watch", "-x", "run --bin publisher"]
+    volumes:
+      - ./api:/app
+      - cargo_registry:/usr/local/cargo/registry
+      - cargo_target:/cache
+    healthcheck:
+      test: ["CMD", "/cache/target/debug/publisher", "healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 60

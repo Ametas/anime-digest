@@ -90,6 +90,18 @@
 			}
 		}
 
+		# Редакция и дайджест — отдельный сервис (`publisher`), вход тот же шлюз. Блок стоит раньше общего админского: иначе эти пути забрал бы api.
+		@publisher_api path /v1/admin/editorial /v1/admin/editorial/* /v1/admin/channel/*
+		handle @publisher_api {
+			route {
+				import admin_gate
+				reverse_proxy publisher:8080 {
+					header_up -X-Service-Token
+					header_up -X-On-Behalf-Of
+				}
+			}
+		}
+
 		# Админский API: только с действующей админской сессией, иначе пустой 404 (шлюз). API проверяет сессию ещё раз.
 		@admin_api path /v1/admin /v1/admin/*
 		handle @admin_api {

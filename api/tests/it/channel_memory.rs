@@ -4,7 +4,7 @@ use super::{
     editorial_rubrics::{model, reply},
 };
 use crate::common::{COVER, mock::Mock};
-use anime_api::services::{
+use anime_publisher::services::{
     channel_digest::{self, DigestRequest, DigestSettings, DigestTask},
     editorial::*,
 };

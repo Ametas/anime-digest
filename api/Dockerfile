@@ -34,9 +34,9 @@ RUN --mount=type=cache,id=anime-api-registry,target=/usr/local/cargo/registry,sh
 COPY . .
 RUN --mount=type=cache,id=anime-api-registry,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,id=anime-api-target,target=/app/target,sharing=locked \
-    cargo build --locked --profile "${CARGO_PROFILE}" --bin api --bin worker \
+    cargo build --locked --profile "${CARGO_PROFILE}" -p anime-api -p anime-publisher --bin api --bin worker --bin publisher \
     && mkdir -p /out \
-    && cp "target/${CARGO_PROFILE}/api" "target/${CARGO_PROFILE}/worker" /out/
+    && cp "target/${CARGO_PROFILE}/api" "target/${CARGO_PROFILE}/worker" "target/${CARGO_PROFILE}/publisher" /out/
 
 # ---------- dev: hot reload (docker-compose.dev.yml) ----------
 FROM chef AS dev
@@ -45,14 +45,24 @@ RUN cargo install cargo-watch --locked --version 8.5.3 && rm -rf /usr/local/carg
 ENV CARGO_TARGET_DIR=/cache/target
 CMD ["cargo", "watch", "-x", "run --bin api"]
 
-# ---------- runtime ----------
-# Без apt: CA-сертификаты берём из builder (понадобятся для HTTPS-запросов к Shikimori).
-FROM debian:bookworm-slim AS runtime
-COPY --from=cover /digest-cover /usr/local/bin/
+# ---------- base: общее для рабочих образов ----------
+# Без apt: CA-сертификаты берём из builder (понадобятся для HTTPS-запросов к Shikimori и моделям).
+FROM debian:bookworm-slim AS base
 RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
-COPY --from=builder /out/api /out/worker /usr/local/bin/
-USER app
 ENV PORT=8080
 EXPOSE 8080
+
+# ---------- publisher: редакция и дайджест, свой образ ----------
+# Отдельный образ, чтобы его выкладка не пересоздавала api и worker (docs/publisher.md).
+FROM base AS publisher
+COPY --from=cover /digest-cover /usr/local/bin/
+COPY --from=builder /out/publisher /usr/local/bin/
+USER app
+CMD ["publisher"]
+
+# ---------- runtime: api и worker (цель по умолчанию — последняя) ----------
+FROM base AS runtime
+COPY --from=builder /out/api /out/worker /usr/local/bin/
+USER app
 CMD ["api"]

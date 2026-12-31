@@ -1,8 +1,8 @@
 //! Отбор и пересборка вечерних рубрик редакции. Очередь, модерация и сбои — в `editorial.rs`.
 use super::editorial::{CHANNEL, CHANNELS, notices, poll, prepare, req, send};
 use crate::common::mock::{Mock, Reply};
-use anime_api::services::editorial::*;
 use anime_api::services::llm::{Llm, LlmConfig};
+use anime_publisher::services::editorial::*;
 use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 
@@ -1462,7 +1462,7 @@ async fn a_forced_edition_skips_moderation_and_does_not_count(db: PgPool) {
             .unwrap()
     };
     let before = taken().await;
-    let report = anime_api::services::channel_posts::ChannelSync {
+    let report = anime_publisher::services::channel_posts::ChannelSync {
         channel: CHANNEL,
         username: None,
         seen: vec![],
@@ -1470,7 +1470,7 @@ async fn a_forced_edition_skips_moderation_and_does_not_count(db: PgPool) {
         refused: vec![],
         claim: false,
     };
-    anime_api::services::channel_posts::sync(&db, report)
+    anime_publisher::services::channel_posts::sync(&db, report)
         .await
         .unwrap();
     assert_eq!(taken().await, before / 2);
@@ -1556,7 +1556,7 @@ async fn the_stock_fills_itself_and_remembers_old_topics(db: PgPool) {
 }
 
 async fn schedule_of(db: &PgPool) -> ChannelSchedule {
-    anime_api::services::editorial::schedule(
+    anime_publisher::services::editorial::schedule(
         db,
         &super::editorial::client(),
         EditorialChannel::Anime,

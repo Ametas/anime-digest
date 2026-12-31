@@ -4,7 +4,7 @@ use super::{
     editorial::{CHANNEL, CHANNELS, client, notices, poll, prepare, req, send},
     editorial_rubrics::{at, shelf},
 };
-use anime_api::services::{channel_digest, editorial::*};
+use anime_publisher::services::{channel_digest, editorial::*};
 use chrono::{Datelike, Duration, Utc};
 use sqlx::PgPool;
 

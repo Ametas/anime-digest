@@ -164,7 +164,7 @@ impl TestApp {
             recommend_cache: Default::default(),
         };
         Self {
-            router: routes::router(state),
+            router: routes::router_with(state, anime_publisher::routes::routes()),
             pool,
             redis,
             stream_prefix: config.stream_prefix.clone(),
@@ -410,10 +410,8 @@ pub struct Flags {
 pub const COVER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/it/common/digest-cover");
 
 pub async fn prepare_digest(pool: &sqlx::PgPool) {
-    use anime_api::services::{
-        channel_digest::prepare_one,
-        llm::{Llm, LlmConfig},
-    };
+    use anime_api::services::llm::{Llm, LlmConfig};
+    use anime_publisher::services::channel_digest::prepare_one;
     let client = Llm::new(LlmConfig::from_vars(&|_| None).unwrap());
     assert!(prepare_one(pool, &client, COVER, None).await.unwrap());
 }

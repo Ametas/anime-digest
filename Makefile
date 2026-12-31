@@ -23,6 +23,11 @@ env: .env ## Создать .env из .env.example со случайными с�
 up: .env ## Собрать и поднять всё (ждёт зелёных healthcheck)
 	$(DC) up -d --build --wait
 
+.PHONY: deploy
+deploy: .env ## Пересобрать и перезапустить один сервис, не трогая остальные (make deploy s=publisher)
+	@test -n "$(s)" || { echo "make deploy s=<сервис>"; exit 1; }
+	$(DC) up -d --build --no-deps --wait $(s)
+
 .PHONY: up-edge
 up-edge: .env ## То же + edge-прокси Caddy (порты 80/443)
 	$(DC) --profile edge up -d --build --wait
@@ -49,7 +54,7 @@ logs: ## Логи (make logs s=api — один сервис)
 
 .PHONY: gen
 gen: ## openapi.yaml из Rust → Go-клиент в libs/go/apiclient
-	cd api && cargo run -q --bin openapi > ../contracts/openapi.yaml
+	cd api && cargo run -q -p anime-publisher --bin openapi > ../contracts/openapi.yaml
 	cd deploy/codegen && GOWORK=off go tool oapi-codegen \
 		-config ../../libs/go/apiclient/oapi-codegen.yaml \
 		-o ../../libs/go/apiclient/client.gen.go ../../contracts/openapi.yaml
