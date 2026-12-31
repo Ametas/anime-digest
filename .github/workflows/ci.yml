@@ -24,6 +24,9 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: api
+      - name: ASR без загрузки модели
+        working-directory: asr
+        run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings && cargo test --locked
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --features db-tests -- -D warnings
       # Здесь нет PostgreSQL и Redis. Все интеграционные тесты запускает job db ниже.
@@ -176,7 +179,7 @@ jobs:
       - run: make env
       # В CI воркер не ходит в настоящий Shikimori: каталог для e2e кладётся прямо в базу.
       - run: echo "CATALOG_SYNC_ENABLED=false" >> .env
-      - run: docker compose --profile edge config -q
+      - run: docker compose --profile edge --profile speech config -q
       - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
       - run: make up
       - run: make e2e

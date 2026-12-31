@@ -120,6 +120,7 @@ pub struct Config {
     pub llm: LlmConfig,
     /// Поиск тайтла по кадру: адрес и ключ поискового сервиса, квота пользователя.
     pub identify: IdentifyConfig,
+    pub speech: crate::services::speech::SpeechClient,
     pub supported_languages: Vec<String>,
 }
 
@@ -279,6 +280,7 @@ impl Config {
             },
             llm: LlmConfig::from_vars(&get)?,
             identify: IdentifyConfig::from_lookup(&get)?,
+            speech: crate::services::speech::SpeechClient::new(get("ASR_BASE_URL"))?,
             supported_languages: get("SUPPORTED_LANGUAGES")
                 .filter(|v| !v.is_empty())
                 .map(|v| v.split(',').map(|s| s.trim().to_string()).collect())

@@ -1867,6 +1867,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/speech": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_speech_status"];
+        put?: never;
+        /** Распознать запись без сохранения. Тело — PCM signed 16-bit little-endian, моно 16 кГц, без заголовка. */
+        post: operations["transcribe_speech"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/usage/{key}": {
         parameters: {
             query?: never;
@@ -5033,6 +5050,15 @@ export interface components {
             source: string;
             status: components["schemas"]["SearchStatus"];
         };
+        SpeechStatus: {
+            languages: string[];
+            /** Format: int32 */
+            max_seconds: number;
+            /** Format: int32 */
+            requests_per_minute: number;
+            /** Format: int32 */
+            sample_rate_hz: number;
+        };
         /** @description То, что сайт спрашивал при каждом открытии отдельными запросами. Каждая часть совпадает с ответом своей ручки. */
         Start: {
             access?: components["schemas"]["AdminStatus"] | null;
@@ -5599,6 +5625,10 @@ export interface components {
             /** Format: int64 */
             title_id: number;
             url: string;
+        };
+        Transcript: {
+            /** @description Черновик. Пустая строка, если распознать речь не удалось. */
+            text: string;
         };
         UnnamedFriend: {
             /**
@@ -10200,6 +10230,112 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_speech_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeechStatus"];
+                };
+            };
+            /** @description Серверное распознавание выключено */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Сервис недоступен */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    transcribe_speech: {
+        parameters: {
+            query: {
+                /** @description Один код языка из ответа GET /v1/me/speech. */
+                lang: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Transcript"];
+                };
+            };
+            /** @description Неверный язык или формат записи */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Серверное распознавание выключено */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Слишком длинная запись */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Превышен лимит или занята очередь */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Сервис недоступен */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -26,6 +26,7 @@ pub mod recommend;
 pub mod recommend_ai;
 pub mod schedule;
 pub mod site;
+pub mod speech;
 pub mod stories;
 pub mod support;
 pub mod system;
@@ -274,6 +275,12 @@ pub fn router_with(state: AppState, extra: Protected) -> Router {
         )
         .route("/me/friends/{link_id}/prefs", put(friends::put_prefs))
         .route("/me/friends/{link_id}/block", post(friends::block))
+        .route(
+            "/me/speech",
+            get(speech::status)
+                .post(speech::transcribe)
+                .layer(DefaultBodyLimit::max(crate::services::speech::MAX_BYTES)),
+        )
         .route("/me/schedule", get(schedule::get))
         .route(
             "/me/identify",

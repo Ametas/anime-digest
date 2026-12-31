@@ -152,12 +152,14 @@ web-dev: web/node_modules ## Dev-сервер сайта на 127.0.0.1:5173 (/a
 
 .PHONY: fmt
 fmt: ## Форматирование Rust и Go
+	cd asr && cargo fmt
 	cd api && cargo fmt
 	gofmt -w libs bots
 
 .PHONY: lint
 lint: ## fmt --check, clippy, go vet, версия Postgres. Свой каталог у clippy: можно make -j2 -O lint test, они не ждут друг друга
 	@deploy/scripts/check-pg-version.sh
+	cd asr && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
 	cd api && cargo fmt --check && cargo clippy --target-dir target/clippy --all-targets --features db-tests -- -D warnings
 	@test -z "$$(gofmt -l libs bots)" || { gofmt -l libs bots; echo "gofmt: есть неотформатированные файлы"; exit 1; }
 	@for m in $(GO_MODS); do (cd $$m && echo "go vet $$m" && go vet ./...) || exit 1; done
@@ -165,11 +167,13 @@ lint: ## fmt --check, clippy, go vet, версия Postgres. Свой катал
 
 .PHONY: test
 test: ## Все тесты: Rust (в т.ч. API и worker на настоящих Postgres/Redis) и Go. Нужен Docker или DATABASE_URL + TEST_REDIS_URL
+	cd asr && cargo test --locked
 	@TEST_MODE=all deploy/scripts/test-db.sh
 	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-test $(WEB_ELSE)
 
 .PHONY: test-unit
 test-unit: ## Быстрые тесты без Docker: unit-тесты Rust и Go (интеграционный тест redisconsumer пропускается без TEST_REDIS_URL)
+	cd asr && cargo test --locked
 	cd api && cargo test
 	@for m in $(GO_MODS); do (cd $$m && echo "go test $$m" && go test -race ./...) || exit 1; done
 	@$(WEB_IF_PNPM) $(MAKE) --no-print-directory web-test $(WEB_ELSE)

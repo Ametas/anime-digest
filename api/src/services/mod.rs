@@ -42,6 +42,7 @@ pub mod referrals;
 pub mod schedule;
 pub mod shots;
 pub mod site;
+pub mod speech;
 pub mod stories;
 pub mod support;
 pub mod tags;
