@@ -2930,6 +2930,8 @@ export interface components {
         BotReach: "ok" | "never_started" | "blocked" | "left";
         BotState: {
             bot_code: string;
+            /** @description Язык профиля: на нём бот и говорит. */
+            language: string;
             /** Format: date-time */
             last_seen_at?: string | null;
             /** @description `active`, `blocked` или `left`: можно ли писать пользователю от имени этого бота. */

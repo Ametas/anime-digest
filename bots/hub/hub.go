@@ -292,7 +292,7 @@ func (h *Hub) onCallback(ctx context.Context, q *models.CallbackQuery) {
 		h.show(ctx, s, msgID, helpView(s.Lang, h.supportOn()))
 	case actSupport:
 		h.supportAction(ctx, s, q, msgID, cb.Arg(0))
-	case actSettings, actTZ, actLang, actDigest, actQuiet, actNotif:
+	case actSettings, actTZ, actLang, actDubs, actDigest, actQuiet, actNotif:
 		toast = h.settingsAction(ctx, s, msgID, cb)
 	}
 	h.answer(ctx, q.ID, toast)
@@ -411,6 +411,18 @@ func (h *Hub) settingsAction(ctx context.Context, s *botmw.Session, msgID int, c
 		s.Lang = i18n.Lang(arg)
 		h.showSettings(ctx, s, msgID)
 		return i18n.T(s.Lang, "hub.saved")
+	case actDubs:
+		choice := apiclient.Dubs(arg)
+		if !choice.Valid() {
+			h.show(ctx, s, msgID, dubsView(lang))
+			return ""
+		}
+		if _, err := h.api.PatchMe(ctx, apiclient.PatchProfile{Dubs: &choice}); err != nil {
+			h.show(ctx, s, msgID, simpleView(i18n.T(lang, "hub.settings_failed"), backTo(lang, actSettings)))
+			return ""
+		}
+		h.showSettings(ctx, s, msgID)
+		return i18n.T(lang, "hub.saved")
 	case actDigest:
 		if arg == "" {
 			h.show(ctx, s, msgID, digestView(lang))

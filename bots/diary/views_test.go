@@ -502,7 +502,7 @@ func TestImportSourceScreenOffersShikimoriKitsuAndTheInstructionForOtherSites(t 
 	for _, src := range importSources {
 		ask := importAskView("ru", src)
 		checkScreen(t, "import-ask-"+src, ask, maxText)
-		if !strings.Contains(ask.Text, importSourceName(src)) {
+		if !strings.Contains(ask.Text, importSourceName("ru", src)) {
 			t.Errorf("%s: в просьбе ввести ник нет названия сайта: %q", src, ask.Text)
 		}
 	}

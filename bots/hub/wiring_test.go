@@ -79,7 +79,7 @@ func wired(t *testing.T) (*bot.Bot, *Hub, *fakeAPI, *tgServer, *memPending) {
 	t.Helper()
 	tgs := newTGServer(t)
 	api := &fakeAPI{
-		profile: apiclient.Profile{UserId: 1, Language: "ru", Timezone: "Europe/Moscow", Settings: apiclient.Settings{DigestTime: "09:00", NotificationsEnabled: true}},
+		profile: apiclient.Profile{UserId: 1, Language: "ru", Timezone: "Europe/Moscow", Dubs: apiclient.DubsAuto, Settings: apiclient.Settings{DigestTime: "09:00", NotificationsEnabled: true}},
 		ent:     apiclient.Entitlements{Plan: apiclient.PlanState{Code: "free", Name: "Free"}},
 	}
 	pend := &memPending{}

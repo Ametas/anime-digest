@@ -2,7 +2,7 @@ package main
 
 import "github.com/ametas/anime-digest/libs/go/i18n"
 
-// Тексты бота. Ключи с префиксом `diary.`; язык добавляется вторым каталогом `i18n.Register("en", ...)`.
+// Тексты бота. Ключи с префиксом `diary.`; английские — texts_en.go.
 func init() {
 	i18n.Register("ru", map[string]string{
 		// меню
@@ -183,6 +183,7 @@ func init() {
 		"diary.notify_unsubscribed":      "Отписал. Больше не потревожу об этом тайтле.",
 		"diary.notify_cannot":            "Этот тайтл уже завершён: уведомлять не о чем.",
 		"diary.notify_lead_prompt":       "Сейчас уведомление приходит {lead}.\n\nВведите, за какое время до выхода серии его присылать. Пишите явно: 1 час 25 минут. Подойдёт и короче: 3ч, 1ч34м, час 25, 45 минут. Можно от 0 до 3 часов; 0 — ровно в момент выхода (тогда текст станет «Уже вышла»).",
+		"diary.notify_lead_bad":          "Не понял время. Примеры: 3ч, 1ч34м, час 25, 1 час 25 минут, 45 минут. От 0 до 3 часов (0 — точное время выхода).",
 		"diary.notify_before_0":          ":fire: «{name}»: {series} выйдет через {when}! Готовь чай и устраивайся поудобнее :tea:",
 		"diary.notify_before_1":          ":alarm: Тик-так! Через {when} — {series} «{name}». Не пропусти момент :sparkles:",
 		"diary.notify_before_2":          ":popcorn: Ещё чуть-чуть: «{name}», {series}, выходит через {when}. Самое время освободить вечер!",
@@ -299,6 +300,7 @@ func init() {
 		"diary.import_other":                  "Другие сайты. Прямого импорта оттуда нет, но список можно перенести на Shikimori и импортировать уже оттуда:\n\n• AnimeGO, AnimeLib, Anivox, AniLiberty — браузерное расширение «AnimeOn — экспорт списков аниме» (сторонняя разработка) выгружает список в формате Shikimori.\n• Anixart — в приложении «Экспорт закладок», затем сторонний скрипт anixart-to-shikimori (оценки там пересчитываются из пятибалльной шкалы приблизительно).\n• MyAnimeList и другие — у Shikimori есть импорт списка из файла в настройках аккаунта.\n\nПосле переноса откройте список на Shikimori для всех и нажмите кнопку ниже.",
 		"diary.import_bad_nick":               "Не похоже на ник. Введите ник на {source} ещё раз (без ссылок и пробелов по краям).",
 		"diary.import_running":                ":import: Импорт из {source} · {nick}",
+		"diary.import_from_file":              "файла",
 		"diary.import_loading":                "Загружаю список…",
 		"diary.import_progress":               "Обработано: {bar}",
 		"diary.import_counts":                 "Добавлено: {added} · уже были: {skipped} · 18+: {adult} · не найдено: {notfound}",

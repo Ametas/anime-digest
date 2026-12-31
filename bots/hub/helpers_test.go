@@ -443,7 +443,7 @@ const testUser = int64(777)
 func newTestHub() *testHub {
 	api := &fakeAPI{
 		profile: apiclient.Profile{
-			UserId: 1, Language: "ru", Timezone: "Europe/Moscow", ReferralCode: "abcdef0123",
+			UserId: 1, Language: "ru", Timezone: "Europe/Moscow", Dubs: apiclient.DubsAuto, ReferralCode: "abcdef0123",
 			Settings: apiclient.Settings{DigestTime: "09:00", NotificationsEnabled: true},
 		},
 		ent: apiclient.Entitlements{Plan: apiclient.PlanState{Code: "free", Name: "Free"}},

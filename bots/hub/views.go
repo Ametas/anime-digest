@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/ametas/anime-digest/libs/go/apiclient"
+	"github.com/ametas/anime-digest/libs/go/botmw"
 	"github.com/ametas/anime-digest/libs/go/i18n"
 	"github.com/ametas/anime-digest/libs/go/spa"
 )
@@ -29,12 +30,12 @@ func backTo(lang, action string) []Button {
 func toMenu(lang string) []Button { return row(btn(i18n.T(lang, "hub.btn_menu"), actMenu)) }
 
 // formatDate — дата в часовом поясе пользователя (при неизвестном поясе — UTC).
-func formatDate(t time.Time, tz string) string {
+func formatDate(lang string, t time.Time, tz string) string {
 	loc := time.UTC
 	if l, err := time.LoadLocation(tz); err == nil {
 		loc = l
 	}
-	return t.In(loc).Format("02.01.2006")
+	return i18n.Date(lang, t.In(loc))
 }
 
 func menuView(lang, from string) View {
@@ -49,6 +50,22 @@ func menuView(lang, from string) View {
 	}}
 }
 
+// botWords — название и описание бота. В реестре они русские, поэтому на другом языке берём свои, а чего нет в каталоге, не показываем.
+func botWords(lang string, b apiclient.BotInfo) (name, desc string) {
+	if lang == i18n.Default {
+		if b.Description != nil {
+			desc = *b.Description
+		}
+		return b.Name, desc
+	}
+	name, ok := i18n.Find(lang, "hub.bot_"+b.Code+"_name")
+	if !ok {
+		name = b.Code
+	}
+	desc, _ = i18n.Find(lang, "hub.bot_"+b.Code+"_desc")
+	return name, desc
+}
+
 func botsView(lang string, bots []apiclient.BotInfo) View {
 	if len(bots) == 0 {
 		return View{Text: i18n.T(lang, "hub.bots_empty"), Rows: [][]Button{toMenu(lang)}}
@@ -56,13 +73,13 @@ func botsView(lang string, bots []apiclient.BotInfo) View {
 	lines := []string{i18n.T(lang, "hub.bots_title")}
 	var buttons []Button
 	for _, b := range bots {
-		desc := ""
-		if b.Description != nil && *b.Description != "" {
-			desc = " — " + *b.Description
+		name, desc := botWords(lang, b)
+		if desc != "" {
+			desc = " — " + desc
 		}
-		lines = append(lines, i18n.T(lang, "hub.bots_line", "name", b.Name, "description", desc))
+		lines = append(lines, i18n.T(lang, "hub.bots_line", "name", name, "description", desc))
 		if b.Url != nil && *b.Url != "" {
-			buttons = append(buttons, urlBtn(b.Name, *b.Url))
+			buttons = append(buttons, urlBtn(name, *b.Url))
 		}
 	}
 	v := View{Text: strings.Join(lines, "\n")}
@@ -74,11 +91,12 @@ func botsView(lang string, bots []apiclient.BotInfo) View {
 	return v
 }
 
-func featureName(f apiclient.FeatureState) string {
-	if f.Description != nil && *f.Description != "" {
-		return *f.Description
+// featureName — название функции тарифа. Описания из базы русские и подробнее, на другом языке берём название по ключу.
+func featureName(lang, key string, description *string) string {
+	if lang == i18n.Default && description != nil && *description != "" {
+		return *description
 	}
-	return f.Key
+	return botmw.FeatureName(lang, key)
 }
 
 func ptr(v *int64) int64 {
@@ -107,7 +125,7 @@ func planView(lang string, ent *apiclient.Entitlements, tz string) View {
 	lines := []string{i18n.T(lang, "hub.plan_title", "plan", p.Name)}
 	switch {
 	case p.EndsAt != nil:
-		lines = append(lines, i18n.T(lang, "hub.plan_until", "date", formatDate(*p.EndsAt, tz)))
+		lines = append(lines, i18n.T(lang, "hub.plan_until", "date", formatDate(lang, *p.EndsAt, tz)))
 	case p.Code != "free":
 		lines = append(lines, i18n.T(lang, "hub.plan_perpetual"))
 	}
@@ -122,7 +140,7 @@ func planView(lang string, ent *apiclient.Entitlements, tz string) View {
 	if len(ent.Features) > 0 {
 		lines = append(lines, "", i18n.T(lang, "hub.plan_limits"))
 		for _, f := range ent.Features {
-			lines = append(lines, i18n.T(lang, "hub.feature_line", "name", featureName(f), "value", featureValue(lang, f)))
+			lines = append(lines, i18n.T(lang, "hub.feature_line", "name", featureName(lang, f.Key, f.Description), "value", featureValue(lang, f)))
 		}
 	}
 	v := View{Text: strings.Join(lines, "\n")}
@@ -140,10 +158,6 @@ func planView(lang string, ent *apiclient.Entitlements, tz string) View {
 
 // planFeatureLine — строка про фичу тарифа на витрине.
 func planFeatureLine(lang string, f apiclient.PlanFeature) string {
-	name := f.Key
-	if f.Description != nil && *f.Description != "" {
-		name = *f.Description
-	}
 	value := i18n.T(lang, "hub.val_on")
 	switch {
 	case !f.Enabled:
@@ -153,7 +167,7 @@ func planFeatureLine(lang string, f apiclient.PlanFeature) string {
 	case f.Kind == "limit":
 		value = fmt.Sprint(*f.Limit)
 	}
-	return i18n.T(lang, "hub.feature_line", "name", name, "value", value)
+	return i18n.T(lang, "hub.feature_line", "name", featureName(lang, f.Key, f.Description), "value", value)
 }
 
 // paidPlans — планы с ненулевой ценой в порядке витрины.
@@ -259,16 +273,32 @@ func settingsView(lang string, p *apiclient.Profile, languages bool) View {
 		i18n.T(lang, "hub.set_digest", "value", s.DigestTime),
 		i18n.T(lang, "hub.set_quiet", "value", quietValue(lang, s)),
 		i18n.T(lang, "hub.set_notif", "value", notif),
+		i18n.T(lang, "hub.set_dubs", "value", dubsLabel(lang, p.Dubs)),
 	}, "\n")
 	v := View{Text: text, Rows: [][]Button{
 		row(btn(i18n.T(lang, "hub.btn_tz"), actTZ)),
 		row(btn(i18n.T(lang, "hub.btn_digest"), actDigest), btn(i18n.T(lang, "hub.btn_quiet"), actQuiet)),
 		row(notifBtn),
+		row(btn(i18n.T(lang, "hub.btn_dubs"), actDubs)),
 	}}
 	if languages {
 		v.Rows = append(v.Rows, row(btn(i18n.T(lang, "hub.btn_lang"), actLang)))
 	}
 	v.Rows = append(v.Rows, toMenu(lang))
+	return v
+}
+
+// dubsChoices — выбор русской озвучки: как язык, показывать, не показывать.
+var dubsChoices = []apiclient.Dubs{apiclient.DubsAuto, apiclient.DubsRu, apiclient.DubsNone}
+
+func dubsLabel(lang string, d apiclient.Dubs) string { return i18n.T(lang, "hub.dubs_"+string(d)) }
+
+func dubsView(lang string) View {
+	v := View{Text: i18n.T(lang, "hub.dubs_title")}
+	for _, d := range dubsChoices {
+		v.Rows = append(v.Rows, row(btn(dubsLabel(lang, d), actDubs, string(d))))
+	}
+	v.Rows = append(v.Rows, backTo(lang, actSettings))
 	return v
 }
 
@@ -284,11 +314,29 @@ var commonTimezones = []tzOption{
 	{"Ташкент", "Asia/Tashkent"}, {"Тбилиси", "Asia/Tbilisi"}, {"UTC", "UTC"},
 }
 
+// То же для тех, кто читает не по-русски: пояса других стран, подписи английские.
+var worldTimezones = []tzOption{
+	{"Los Angeles", "America/Los_Angeles"}, {"Denver", "America/Denver"}, {"Chicago", "America/Chicago"},
+	{"New York", "America/New_York"}, {"São Paulo", "America/Sao_Paulo"}, {"UTC", "UTC"},
+	{"London", "Europe/London"}, {"Berlin", "Europe/Berlin"}, {"Kyiv", "Europe/Kiev"},
+	{"Moscow", "Europe/Moscow"}, {"Tbilisi", "Asia/Tbilisi"}, {"Dubai", "Asia/Dubai"},
+	{"India", "Asia/Kolkata"}, {"Jakarta", "Asia/Jakarta"}, {"Singapore", "Asia/Singapore"},
+	{"Manila", "Asia/Manila"}, {"Tokyo", "Asia/Tokyo"}, {"Sydney", "Australia/Sydney"},
+}
+
+func timezonesFor(lang string) []tzOption {
+	if lang == i18n.Default {
+		return commonTimezones
+	}
+	return worldTimezones
+}
+
 func timezoneView(lang string) View {
 	v := View{Text: i18n.T(lang, "hub.tz_title")}
-	for i := 0; i < len(commonTimezones); i += 3 {
+	zones := timezonesFor(lang)
+	for i := 0; i < len(zones); i += 3 {
 		var r []Button
-		for _, tz := range commonTimezones[i:min(i+3, len(commonTimezones))] {
+		for _, tz := range zones[i:min(i+3, len(zones))] {
 			r = append(r, btn(tz.Label, actTZ, tz.Name))
 		}
 		v.Rows = append(v.Rows, r)

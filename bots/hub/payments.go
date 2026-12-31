@@ -72,14 +72,21 @@ func (h *Hub) buy(ctx context.Context, s *botmw.Session, msgID int, planCode str
 	h.show(ctx, s, msgID, invoiceView(lang, inv, link))
 }
 
+// langOf — язык из профиля человека, от которого пришёл апдейт.
+func langOf(ctx context.Context) string {
+	if s := botmw.SessionFrom(ctx); s != nil {
+		return s.Lang
+	}
+	return i18n.Default
+}
+
 // ---------- pre-checkout ----------
 
 // onPreCheckout проверяет платёж на стороне API и отвечает Telegram в срок. Любая внутренняя ошибка = отказ:
 // деньги при этом не списываются, пользователь просто повторит.
 func (h *Hub) onPreCheckout(ctx context.Context, q *models.PreCheckoutQuery) {
-	lang := "ru"
+	lang := langOf(ctx)
 	if q.From != nil {
-		lang = i18n.Lang(q.From.LanguageCode)
 		ctx = apiclient.WithUser(ctx, q.From.ID)
 	}
 	apiCtx, cancel := context.WithTimeout(ctx, preCheckoutAPIBudget)
@@ -157,7 +164,7 @@ func (h *Hub) onSuccessfulPayment(ctx context.Context, m *models.Message) {
 	default:
 		// API недоступен: платёж не должен пропасть. В очередь на повтор, пользователю сообщаем, что активация чуть позже.
 		h.log.Error("recording payment failed, queued for retry", "request_id", s.RequestID, "charge_id", req.TelegramPaymentChargeId, "err", err)
-		pend := PendingPayment{UserID: s.TelegramID, ChatID: s.ChatID, Req: req}
+		pend := PendingPayment{UserID: s.TelegramID, ChatID: s.ChatID, Lang: s.Lang, Req: req}
 		if pushErr := h.pending.Push(ctx, pend); pushErr != nil {
 			h.log.Error("PAYMENT NOT RECORDED AND NOT QUEUED", "charge_id", req.TelegramPaymentChargeId, "amount", req.TotalAmount, "push_err", pushErr)
 		}
@@ -171,7 +178,7 @@ func (h *Hub) announcePayment(ctx context.Context, chatID int64, lang string, re
 	if sub := rec.Subscription; sub != nil {
 		date := ""
 		if sub.EndsAt != nil {
-			date = formatDate(*sub.EndsAt, h.timezone(ctx))
+			date = formatDate(lang, *sub.EndsAt, h.timezone(ctx))
 		}
 		switch {
 		case sub.EndsAt == nil:
@@ -209,14 +216,14 @@ func (h *Hub) retryPending(ctx context.Context) {
 		if p == nil {
 			return
 		}
-		callCtx := apiclient.WithUser(ctx, p.UserID)
+		callCtx, lang := apiclient.WithUser(ctx, p.UserID), i18n.Lang(p.Lang)
 		rec, err := h.api.RecordPayment(callCtx, p.Req)
 		switch {
 		case err == nil:
-			h.announcePayment(callCtx, p.ChatID, "ru", rec)
+			h.announcePayment(callCtx, p.ChatID, lang, rec)
 		case apiclient.IsCode(err, "payment_invalid"), apiclient.IsCode(err, "conflict"):
 			h.log.Error("PAYMENT NEEDS MANUAL REVIEW", "charge_id", p.Req.TelegramPaymentChargeId, "err", err)
-			h.notify(callCtx, p.ChatID, simpleView(i18n.T("ru", "hub.paid_manual"), nil))
+			h.notify(callCtx, p.ChatID, simpleView(i18n.T(lang, "hub.paid_manual"), nil))
 		default:
 			p.Attempts++
 			if p.Attempts >= maxPendingAttempts {
@@ -237,7 +244,7 @@ func (h *Hub) retryPending(ctx context.Context) {
 // либо очередное списание не прошло. Фиксируем в API (идемпотентно).
 func (h *Hub) onSubscription(ctx context.Context, u *models.BotSubscriptionUpdated) {
 	ctx = apiclient.WithUser(ctx, u.User.ID)
-	lang := i18n.Lang(u.User.LanguageCode)
+	lang := langOf(ctx)
 	var autoRenew bool
 	var reason string
 	switch u.State {
@@ -302,7 +309,7 @@ func (h *Hub) cancelAutoRenew(ctx context.Context, s *botmw.Session, msgID int, 
 		}
 		date := ""
 		if sub.Subscription.EndsAt != nil {
-			date = formatDate(*sub.Subscription.EndsAt, h.timezone(ctx))
+			date = formatDate(lang, *sub.Subscription.EndsAt, h.timezone(ctx))
 		}
 		h.show(ctx, s, msgID, cancelConfirmView(lang, date))
 		return ""

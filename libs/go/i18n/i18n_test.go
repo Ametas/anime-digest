@@ -3,6 +3,7 @@ package i18n
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTranslationFallbackAndParams(t *testing.T) {
@@ -41,5 +42,29 @@ func TestConflictsReportsKeysRegisteredTwiceWithDifferentText(t *testing.T) {
 	got := strings.Join(Conflicts(), ",")
 	if !strings.Contains(got, "zz:a") || strings.Contains(got, "zz:b") {
 		t.Errorf("конфликтует только a: %q", got)
+	}
+}
+
+func TestGapsNamesEverythingWrongWithATranslation(t *testing.T) {
+	Register(Default, map[string]string{"g.ok": "Привет, {name}", "g.lost": "Нет перевода", "g.slot": "Всего {n}", "g.ru": "Да", "g.team": "Своим"})
+	Register("gg", map[string]string{"g.ok": "Hi, {name}", "g.slot": "Total", "g.ru": "Yes, да", "g.extra": "?"})
+	got := strings.Join(Gaps("gg", "g.team"), "; ")
+	for _, want := range []string{"g.lost: нет перевода", "g.slot: другие подстановки", "g.ru: русские буквы", "g.extra: нет в русском каталоге"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("нет %q в %q", want, got)
+		}
+	}
+	if strings.Contains(got, "g.ok") || strings.Contains(got, "g.team") {
+		t.Errorf("лишнее: %q", got)
+	}
+}
+
+func TestDatesFollowTheLanguage(t *testing.T) {
+	at := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC)
+	if got := Date("ru", at) + " " + Day("ru", at); got != "02.12.2026 02.12" {
+		t.Errorf("ru: %q", got)
+	}
+	if got := Date("en", at) + ", " + Day("en", at); got != "2 Dec 2026, 2 Dec" {
+		t.Errorf("en: %q", got)
 	}
 }

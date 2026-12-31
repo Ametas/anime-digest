@@ -9970,9 +9970,13 @@ components:
       required:
       - bot_code
       - status
+      - language
       properties:
         bot_code:
           type: string
+        language:
+          type: string
+          description: 'Язык профиля: на нём бот и говорит.'
         last_seen_at:
           type:
           - string

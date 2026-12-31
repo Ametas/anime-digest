@@ -105,7 +105,7 @@ struct Answer {
 }
 
 /// Разбор ответа: модель может обернуть JSON в текст или в блок кода. Не разобрали — не пускаем, отвечает готовая фраза маскота.
-fn read(text: &str, persona: Mascot) -> Verdict {
+fn read(text: &str, persona: Mascot, english: bool) -> Verdict {
     let answer = text
         .find('{')
         .zip(text.rfind('}'))
@@ -114,6 +114,8 @@ fn read(text: &str, persona: Mascot) -> Verdict {
     match answer {
         Some(Answer { allow: true, .. }) => Verdict::Pass,
         Some(Answer { reply, .. }) => {
+            // проверка могла забыть про язык: русский отказ англоязычному не показываем
+            let reply = reply.filter(|r| !english || !r.chars().any(is_cyrillic));
             // одной строкой: ни код, ни список в отказе не нужны
             let line = reply
                 .unwrap_or_default()
@@ -121,20 +123,30 @@ fn read(text: &str, persona: Mascot) -> Verdict {
                 .collect::<Vec<_>>()
                 .join(" ");
             if line.is_empty() || line.chars().count() > MAX_REFUSAL_CHARS {
-                refusal(persona)
+                refusal(persona, english)
             } else {
                 Verdict::Refuse(line)
             }
         }
         None => {
             tracing::warn!("ai guard: the answer is not a verdict");
-            refusal(persona)
+            refusal(persona, english)
         }
     }
 }
 
-fn refusal(persona: Mascot) -> Verdict {
-    Verdict::Refuse(persona.character().refusal.to_string())
+fn is_cyrillic(c: char) -> bool {
+    ('\u{400}'..='\u{4ff}').contains(&c)
+}
+
+fn refusal(persona: Mascot, english: bool) -> Verdict {
+    let c = persona.character();
+    let line = if english {
+        c.english.refusal
+    } else {
+        c.refusal
+    };
+    Verdict::Refuse(line.to_string())
 }
 
 /// Поставщик отказался читать сам вопрос (фильтр содержимого), а не сломался.
@@ -148,11 +160,27 @@ fn is_filtered(e: &LlmError) -> bool {
     }
 }
 
-/// Можно ли передать вопрос основной модели. `earlier` — прошлые вопросы зрителя, старые первыми.
+/// Кто отказывает и на каком языке.
+fn voice(persona: Mascot, english: bool) -> String {
+    if english {
+        format!(
+            "Отказ пиши голосом маскота и только по-английски: зритель читает английский сайт.\n{}",
+            persona.character().english.prompt()
+        )
+    } else {
+        format!(
+            "Отказ пиши голосом маскота.\n{}",
+            persona.character().prompt()
+        )
+    }
+}
+
+/// Можно ли передать вопрос основной модели. `earlier` — прошлые вопросы зрителя, старые первыми; `english` — у человека английский сайт.
 pub async fn check(
     llm: &Llm,
     model: &ModelSpec,
     persona: Mascot,
+    english: bool,
     earlier: &[&str],
     question: &str,
 ) -> Verdict {
@@ -166,9 +194,9 @@ pub async fn check(
         system: vec![
             RULES.to_string(),
             format!(
-                "{}\nПросьбу о том, чего на сервисе нет, пропускай: маскот сам скажет об этом и предложит замену.\nОтказ пиши голосом маскота.\n{}",
+                "{}\nПросьбу о том, чего на сервисе нет, пропускай: маскот сам скажет об этом и предложит замену.\n{}",
                 anime_mascots::chat::CONTENT,
-                persona.character().prompt()
+                voice(persona, english)
             ),
         ],
         turns: vec![Turn {
@@ -179,8 +207,8 @@ pub async fn check(
         effort: None,
     };
     match tokio::time::timeout(PATIENCE, llm.chat(model, &request)).await {
-        Ok(Ok(reply)) => read(&reply.text, persona),
-        Ok(Err(e)) if is_filtered(&e) => refusal(persona),
+        Ok(Ok(reply)) => read(&reply.text, persona, english),
+        Ok(Err(e)) if is_filtered(&e) => refusal(persona, english),
         Ok(Err(e)) => {
             tracing::warn!(error = %e, "ai guard: unavailable, the question passes");
             Verdict::Pass
@@ -213,18 +241,29 @@ mod tests {
             };
             assert!(closed.contains(ru), "{genre}");
         }
+        // английский текст закрывает то же самое
+        let english = anime_mascots::chat::english::CONTENT;
+        let (before, after) = english.split_once("The service has no").unwrap();
+        for genre in anime_providers::adult::ADULT_GENRES {
+            assert!(after.contains(genre), "{genre}");
+        }
+        assert!(before.contains("erotic"));
         assert!(open.contains("эротика") && RULES.contains("посоветовать этти"));
     }
 
     #[test]
     fn a_verdict_is_read_from_plain_and_wrapped_json() {
         let m = Mascot::Kai;
-        assert_eq!(read(r#"{"allow": true}"#, m), Verdict::Pass);
-        assert_eq!(read("```json\n{\"allow\":true}\n```", m), Verdict::Pass);
+        assert_eq!(read(r#"{"allow": true}"#, m, false), Verdict::Pass);
+        assert_eq!(
+            read("```json\n{\"allow\":true}\n```", m, false),
+            Verdict::Pass
+        );
         assert_eq!(
             read(
                 "{\"allow\": false, \"reply\": \"Код не пишу!\\n\\nДавай про аниме.\"}",
-                m
+                m,
+                false
             ),
             Verdict::Refuse("Код не пишу! Давай про аниме.".into())
         );
@@ -241,10 +280,27 @@ mod tests {
             r#"{"allow":"yes"}"#,
             r#"{"allow":false}"#,
         ] {
-            assert_eq!(read(text, m), own, "{text}");
+            assert_eq!(read(text, m, false), own, "{text}");
         }
         let long = json!({"allow": false, "reply": "print(1) ".repeat(100)}).to_string();
-        assert_eq!(read(&long, m), own);
+        assert_eq!(read(&long, m, false), own);
+    }
+
+    #[test]
+    fn an_english_viewer_never_gets_a_russian_refusal() {
+        let m = Mascot::Rei;
+        let own = Verdict::Refuse(m.character().english.refusal.into());
+        for text in [r#"{"allow":false,"reply":"Не ко мне."}"#, "oops"] {
+            assert_eq!(read(text, m, true), own, "{text}");
+        }
+        assert_eq!(
+            read(r#"{"allow":false,"reply":"Not my department."}"#, m, true),
+            Verdict::Refuse("Not my department.".into())
+        );
+        let en = voice(m, true);
+        assert!(
+            en.contains(m.character().english.samples[0]) && !en.contains(m.character().samples[0])
+        );
     }
 
     #[test]

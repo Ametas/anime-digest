@@ -29,7 +29,7 @@ func TestHumanMinutesUsesRussianPlurals(t *testing.T) {
 		1: "1 минуту", 2: "2 минуты", 5: "5 минут", 11: "11 минут", 15: "15 минут", 21: "21 минуту", 30: "30 минут",
 		60: "1 час", 85: "1 час 25 минут", 120: "2 часа", 180: "3 часа", 125: "2 часа 5 минут",
 	} {
-		if got := humanMinutes(n); got != want {
+		if got := humanMinutes("ru", n); got != want {
 			t.Errorf("%d: %q, ожидалось %q", n, got, want)
 		}
 	}
@@ -180,16 +180,16 @@ func TestProEntersTheLeadTimeAsTextAndTheApiParsesIt(t *testing.T) {
 	}
 }
 
-func TestAnUnclearLeadKeepsWaitingAndShowsTheApiHint(t *testing.T) {
+func TestAnUnclearLeadKeepsWaitingAndShowsAHint(t *testing.T) {
 	b := newTestBot()
 	st := notifyFix(true)
 	st.Settings.CustomLeadAllowed = true
 	b.api.notifyState = st
 	b.press("nl:7:m", 50, false)
-	b.api.leadErr = &apiclient.APIError{Status: 400, Code: "invalid_payload", Detail: "Не понял время. Примеры: 3ч, 1ч34м"}
+	b.api.leadErr = &apiclient.APIError{Status: 400, Code: "invalid_payload", Detail: "unclear"}
 	b.say("когда-нибудь")
 	if !strings.Contains(b.tg.shownText(), "Не понял время. Примеры: 3ч, 1ч34м") {
-		t.Errorf("подсказка из ответа API: %q", b.tg.shownText())
+		t.Errorf("подсказка формата: %q", b.tg.shownText())
 	}
 	b.api.leadErr = nil
 	b.say("45 минут")
