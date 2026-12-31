@@ -12,6 +12,8 @@ export interface RevealProps {
   onOpened?: () => void;
   /** Блок свёрнут и убран из дерева. */
   onExited?: () => void;
+  /** Открытый с самого начала появляется уже раскрытым: выезжает только то, что открыли потом. */
+  still?: boolean;
   className?: string;
 }
 
@@ -26,12 +28,15 @@ const FALLBACK_MS = 800;
  * Монтируется свёрнутым и раскрывается на следующем кадре, поэтому анимация играет и при первом появлении; убирается из дерева после
  * сворачивания. Кнопка-открывалка у вызывающего (`aria-expanded`). При «уменьшить движение» фазы меняются без перехода.
  */
-export function Reveal({ open, children, onOpening, onOpened, onExited, className }: RevealProps) {
-  const [phase, setPhase] = useState<Phase>(open ? 'entering' : 'closed');
+export function Reveal({ open, children, onOpening, onOpened, onExited, still = false, className }: RevealProps) {
+  const [phase, setPhase] = useState<Phase>(!open ? 'closed' : still ? 'open' : 'entering');
+  // раскрылся до конца: содержимое больше не обрезаем, иначе срезались бы обводка фокуса и подсветка строк
+  const [settled, setSettled] = useState(still);
   const [wasOpen, setWasOpen] = useState(open);
   // смена `open` — следующая фаза определяется прямо в рендере (производное состояние), без эффекта
   if (open !== wasOpen) {
     setWasOpen(open);
+    setSettled(false);
     setPhase(open ? 'entering' : phase === 'closed' || reducedMotion() ? 'closed' : 'leaving');
   }
 
@@ -66,13 +71,13 @@ export function Reveal({ open, children, onOpening, onOpened, onExited, classNam
 
   const onTransitionEnd = (e: TransitionEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || e.propertyName !== 'grid-template-rows') return;
-    if (phase === 'open') callbacks.current.onOpened?.();
+    if (phase === 'open') { setSettled(true); callbacks.current.onOpened?.(); }
     if (phase === 'leaving') setPhase('closed');
   };
 
   if (phase === 'closed') return null;
   return (
-    <div className={className ? `${styles.reveal} ${className}` : styles.reveal} data-open={phase === 'open' || undefined} onTransitionEnd={onTransitionEnd}>
+    <div className={className ? `${styles.reveal} ${className}` : styles.reveal} data-open={phase === 'open' || undefined} data-settled={(phase === 'open' && settled) || undefined} onTransitionEnd={onTransitionEnd}>
       <div className={styles.inner}>{children}</div>
     </div>
   );

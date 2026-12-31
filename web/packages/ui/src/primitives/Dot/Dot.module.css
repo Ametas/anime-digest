@@ -1,0 +1,16 @@
+.dot { position: relative; display: inline-block; flex: none; width: 8px; height: 8px; margin-inline-end: 8px; border-radius: var(--r-round); background: var(--tone); box-sizing: border-box; transition: background-color var(--dur); }
+
+.ok { --tone: var(--ok); }
+.warn { --tone: var(--warn); }
+.bad { --tone: var(--bad); }
+.accent { --tone: var(--accent); }
+.off { --tone: transparent; border: 1.5px solid var(--muted); }
+
+/* время круга двигает общий счётчик декора (`useAmbient`): в скрытой вкладке он стоит */
+.wave { position: absolute; inset: 0; border-radius: var(--r-round); background: var(--tone); opacity: 0; animation: wave 1.8s var(--out) infinite; }
+
+@keyframes wave { from { opacity: 0.6; scale: 1; } to { opacity: 0; scale: 3; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .wave { display: none; }
+}
