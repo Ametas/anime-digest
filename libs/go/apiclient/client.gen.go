@@ -2429,6 +2429,9 @@ type Capabilities struct {
 
 // CatalogShelf Полка каталога; у страницы раздела нет ни `kind`, ни `slug`.
 type CatalogShelf struct {
+	// Answers Франшиза: с чего начать, что пропустить, сколько времени займёт. У остальных полок поля нет.
+	Answers *[]Answer `json:"answers,omitempty"`
+
 	// Approximate Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать.
 	Approximate bool `json:"approximate"`
 

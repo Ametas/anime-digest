@@ -8,7 +8,8 @@ import { LevelBars, ReadNext, TagBadges } from '../diary';
 import { shelfPath } from '../catalog/paths';
 import { useShelves } from '../catalog/hooks';
 import { mediaOf, wordsFor } from '../media';
-import { TitleAnswers } from './TitleAnswers';
+import { Answers } from './Answers';
+import { useAnswers } from './hooks';
 import styles from './TitleScreen.module.css';
 
 type Card = components['schemas']['TitleCard'];
@@ -85,11 +86,12 @@ function Details({ card }: { card: Card }) {
 export function TitleAbout({ card, guest }: { card: Card; guest: boolean }) {
   const { t } = useTranslation('site');
   const { title } = card;
+  const answers = useAnswers(title.id);
   return (
     <div className={styles.grid}>
       <div className={styles.main}>
         {title.description && <About text={title.description} credit={title.description_credit} />}
-        <TitleAnswers id={title.id} />
+        <Answers items={answers.data?.items} />
         <ReadNext card={card} heading="h2" className={styles.sec} />
         {(title.genres.length > 0 || card.tags.length > 0) && (
           <section className={styles.sec} aria-label={t('titlePage.genres')}>

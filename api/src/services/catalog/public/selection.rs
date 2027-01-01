@@ -141,6 +141,7 @@ pub async fn selection(
         name: title.into(),
         title: title.into(),
         caption: Some(count(lang, total, Noun::Title)),
+        answers: Vec::new(),
         approximate: false,
         page_title: String::new(),
         description: String::new(),

@@ -145,10 +145,9 @@ pub(super) fn season(
     (title, page, intro)
 }
 
-pub(super) fn franchise(name: &str, items: &[ShelfTitle]) -> String {
-    let start = items
-        .iter()
-        .find(|i| !i.side)
+/// `first` — с чего начинать; у франшизы из нескольких историй такого нет.
+pub(super) fn franchise(name: &str, parts: usize, first: Option<&ShelfTitle>) -> String {
+    let start = first
         .map(|f| {
             let year = f.title.year.map(|y| format!(" ({y})")).unwrap_or_default();
             format!(" Start with “{}”{year}.", f.title.name)
@@ -156,7 +155,7 @@ pub(super) fn franchise(name: &str, items: &[ShelfTitle]) -> String {
         .unwrap_or_default();
     format!(
         "How to watch “{name}” in order: all {} anime of the franchise by release date, with the main story kept apart from specials.{start}",
-        items.len()
+        parts
     )
 }
 

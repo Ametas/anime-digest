@@ -258,7 +258,7 @@ fn body(card: &TitleCard, around: &Around, site: Site, now: DateTime<Utc>) -> St
             let _ = write!(b, "<p>Synopsis by {}</p>", esc(who));
         }
     }
-    b.push_str(&answers::html(answers, site));
+    b.push_str(&answers::html(&answers.items, site));
     // жанр и сезон ведут на свои полки, если такая полка есть
     let genre = |name: &String| match known.genres.iter().find(|g| g.name == *name) {
         Some(g) => format!(
@@ -379,7 +379,7 @@ pub fn render(
         head(card, site, indexing, now),
         body(card, around, site, now),
         schema::title(card, series, site),
-        schema::questions(around.answers),
+        schema::questions(&around.answers.items),
         schema::breadcrumbs(site, &crumbs)
     )
 }

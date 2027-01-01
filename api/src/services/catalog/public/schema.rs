@@ -7,7 +7,7 @@ use std::fmt::Write;
 
 use super::{
     super::{card::TitleCard, excerpt},
-    answers::TitleAnswers,
+    answers::Answer,
     page::{SITE_NAME, esc, media_of, path},
     site::Site,
 };
@@ -133,12 +133,12 @@ pub fn list(site: Site, name: &str, items: impl Iterator<Item = (String, String)
 }
 
 /// Вопросы и ответы, которые стоят на странице текстом.
-pub fn questions(answers: &TitleAnswers) -> String {
-    if answers.items.is_empty() {
+pub fn questions(answers: &[Answer]) -> String {
+    if answers.is_empty() {
         return String::new();
     }
     let mut out = open("FAQPage");
-    for a in &answers.items {
+    for a in answers {
         nested(&mut out, "mainEntity", "Question");
         meta(&mut out, "name", &a.question);
         nested(&mut out, "acceptedAnswer", "Answer");

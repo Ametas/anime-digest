@@ -3,6 +3,7 @@
 use std::fmt::Write;
 
 use super::{
+    answers,
     page::{PAGE_SPLIT, cover, esc, link_list, path as title_path, social, source},
     schema,
     shelf::{Address, CatalogShelf, ShelfKind, ShelfRef, ShelfTitle, Shelves, path},
@@ -95,6 +96,7 @@ fn body(site: Site, address: &Address, shelf: &CatalogShelf, known: &Shelves) ->
         esc(&shelf.title),
         esc(shelf.caption.as_deref().unwrap_or_default())
     );
+    b.push_str(&answers::html(&shelf.answers, site));
     let (side, main): (Vec<_>, Vec<_>) = shelf.items.iter().partition(|i| i.side);
     if !side.is_empty() {
         let _ = write!(b, "<h2>{}</h2>", w.main_story);
@@ -160,8 +162,9 @@ pub fn render(site: Site, address: &Address, shelf: &CatalogShelf, known: &Shelv
         (t.name.clone(), title_path(address.media, t.id, &t.slug))
     });
     format!(
-        "{head}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}",
+        "{head}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}{}",
         body(site, address, shelf, known),
+        schema::questions(&shelf.answers),
         schema::list(site, &shelf.title, listed),
         schema::breadcrumbs(site, &crumbs)
     )
