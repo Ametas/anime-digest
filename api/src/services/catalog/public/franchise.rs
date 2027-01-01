@@ -1,11 +1,12 @@
 //! Открытая страница франшизы: в каком порядке смотреть. Основная история и дополнительное — раздельно, внутри — по порядку выхода.
 //! Деление — тот же признак, что у экрана франшизы в дневнике (`story::is_side`); источник не спрашиваем, где признака нет, решает вид тайтла.
 
+use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 
 use super::{
     super::{brief::TitleBriefRow, language::Lang},
-    english,
+    answers, english,
     shelf::{CatalogShelf, ShelfKind, ShelfRef, ShelfTitle},
     shelf_rows::{self, not_a_clip, shelf_cols},
     site::{Noun, count},
@@ -85,11 +86,12 @@ struct Row {
 pub(super) struct Parts {
     pub items: Vec<ShelfTitle>,
     /// Длительность каждой части целиком, минут.
-    minutes: Vec<i64>,
+    pub minutes: Vec<i64>,
     /// Деление частью угадано по виду: источник ещё не сообщил связи.
     pub approximate: bool,
-    /// Самая известная часть (сериал или фильм) — побочная: во франшизе несколько историй, и одного начала у неё нет.
-    pub many_stories: bool,
+    /// Номер самой известной части, если источник считает её побочной: во франшизе несколько историй («Хаос;Голова» и «Врата Штейна»), и одного начала у
+    /// неё нет. Тогда `side` — по виду: всё, что вышло сериалом и фильмом, равноправно.
+    pub many_stories: Option<usize>,
 }
 
 #[cfg(test)]
@@ -100,7 +102,7 @@ impl Parts {
             minutes: vec![0; items.len()],
             items,
             approximate: false,
-            many_stories: false,
+            many_stories: None,
         }
     }
 }
@@ -129,9 +131,11 @@ pub(super) async fn parts(
     let approximate = rows.iter().any(|r| r.side_story.is_none());
     let many_stories = rows
         .iter()
-        .filter(|r| is_main_kind(r.title.t_kind.as_deref()))
-        .max_by_key(|r| r.members)
-        .is_some_and(|r| r.side_story == Some(true));
+        .enumerate()
+        .filter(|(_, r)| is_main_kind(r.title.t_kind.as_deref()))
+        .max_by_key(|(_, r)| r.members)
+        .filter(|(_, r)| r.side_story == Some(true))
+        .map(|(i, _)| i);
     let minutes = rows
         .iter()
         .map(|r| {
@@ -142,7 +146,10 @@ pub(super) async fn parts(
     let mut items: Vec<ShelfTitle> = rows
         .into_iter()
         .map(|r| ShelfTitle {
-            side: is_side(r.side_story, r.title.t_kind.as_deref()),
+            side: is_side(
+                r.side_story.filter(|_| many_stories.is_none()),
+                r.title.t_kind.as_deref(),
+            ),
             status: None,
             title: r.title.into(),
             aired_on: r.aired_on,
@@ -168,29 +175,27 @@ pub async fn shelf(
     cfg: &ProvidersConfig,
     id: i64,
     lang: Lang,
+    now: DateTime<Utc>,
 ) -> Result<Option<CatalogShelf>, ApiError> {
-    let Parts {
-        items,
-        minutes,
-        approximate,
-        ..
-    } = parts(db, cfg, id, lang).await?;
-    if items.len() < PAGE_TITLES {
+    let all = parts(db, cfg, id, lang).await?;
+    if all.items.len() < PAGE_TITLES {
         return Ok(None);
     }
+    let items = &all.items;
     let main = &items[primary(items.iter().map(|i| i.title.kind.as_deref()))].title;
     let name = main.name.clone();
     Ok(Some(CatalogShelf {
         kind: Some(ShelfKind::Franchise),
         slug: Some(page_slug(id, &main.name_orig)),
         title: name.clone(),
-        caption: Some(caption(&items, &minutes, lang)),
-        approximate,
+        caption: Some(caption(items, &all.minutes, lang)),
+        answers: answers::of_franchise(&name, &all, lang, now),
+        approximate: all.approximate,
         page_title: format!("{name}: {}", order(lang).to_lowercase()),
-        description: description(&name, &items, lang),
+        description: description(&name, &all, lang),
         name,
         total: items.len() as i64,
-        items,
+        items: all.items,
     }))
 }
 
@@ -219,12 +224,14 @@ fn order(lang: Lang) -> &'static str {
     }
 }
 
-fn description(name: &str, items: &[ShelfTitle], lang: Lang) -> String {
+fn description(name: &str, all: &Parts, lang: Lang) -> String {
+    let items = &all.items;
+    // нескольким историям общего начала не назвать
+    let first = items.iter().find(|i| !i.side && all.many_stories.is_none());
     if lang == Lang::En {
-        return english::franchise(name, items);
+        return english::franchise(name, items.len(), first);
     }
     let year = |t: &ShelfTitle| t.title.year.map(|y| format!(" ({y})")).unwrap_or_default();
-    let first = items.iter().find(|i| !i.side);
     let start = first
         .map(|f| format!(" Начинать стоит с «{}»{}.", f.title.name, year(f)))
         .unwrap_or_default();

@@ -1,13 +1,12 @@
+import type { components } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
 import { useId } from 'react';
-import { useAnswers } from './hooks';
 import styles from './TitleScreen.module.css';
 
 /** Короткие ответы готовыми фразами из API (те же, что в HTML для поисковиков). Сказать нечего — блока нет. */
-export function TitleAnswers({ id }: { id: number }) {
+export function Answers({ items = [] }: { items?: components['schemas']['Answer'][] }) {
   const { t } = useTranslation('site');
   const heading = useId();
-  const items = useAnswers(id).data?.items ?? [];
   if (items.length === 0) return null;
   return (
     <section className={styles.sec} aria-labelledby={heading}>

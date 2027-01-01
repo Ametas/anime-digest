@@ -14,6 +14,7 @@ use super::{
         language::{self, Lang},
         season::Season,
     },
+    answers::Answer,
     franchise,
     genre_group::GenreGroup,
     shelf_rows::{self as rows, Part, not_a_clip},
@@ -190,6 +191,9 @@ pub struct CatalogShelf {
     pub title: String,
     /// Короткая подпись рядом: «87 премьер», «1420 тайтлов».
     pub caption: Option<String>,
+    /// Франшиза: с чего начать, что пропустить, сколько времени займёт. У остальных полок поля нет.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub answers: Vec<Answer>,
     /// Деление франшизы на основное и дополнительное частью угадано по виду: источник ещё не сообщил связи. Страница обязана это сказать.
     pub approximate: bool,
     /// Заголовок и описание для выдачи поисковика; на странице их нет.
@@ -288,7 +292,7 @@ pub async fn shelf(
     let media = address.media;
     if let Some((ShelfKind::Franchise, _)) = &address.shelf {
         return match address.franchise_id().filter(|_| media.is_anime()) {
-            Some(id) => franchise::shelf(db, cfg, id, site.lang).await,
+            Some(id) => franchise::shelf(db, cfg, id, site.lang, now).await,
             None => Ok(None),
         };
     }
@@ -335,6 +339,7 @@ pub async fn shelf(
         name: entry.map_or_else(|| site.words().catalog.into(), |e| e.name.clone()),
         title: words.title,
         caption: words.caption,
+        answers: Vec::new(),
         approximate: false,
         page_title: words.page_title,
         description: words.description,

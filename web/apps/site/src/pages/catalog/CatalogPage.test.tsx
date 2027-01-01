@@ -26,7 +26,7 @@ const answers: Record<string, unknown> = {
   '/v1/public/selection?media=anime&offset=2&genres=&period=': shelf({ title: 'Каталог аниме', total: 4, items: [item(2, 'Берсерк'), item(3, 'Монстр')] }),
   '/v1/public/titles/search?q=%D0%BD%D0%B0%D1%80%D1%83%D1%82%D0%BE&media=anime': { items: [item(9, 'Наруто').title] },
   '/v1/public/titles/search?q=zzz&media=anime': { items: [] },
-  '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны', caption: 'порядок просмотра: 1 часть', approximate: true, items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
+  '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны', caption: 'порядок просмотра: 1 часть', approximate: true, answers: [{ question: 'Что можно пропустить в «Титаны»?', answer: 'Спецвыпуск.' }], items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
 };
 
 function Where() {
@@ -167,6 +167,7 @@ describe('открытый каталог', () => {
   it('франшиза: основная история отдельно от дополнительного, чужое слово в адресе меняется на настоящее', async () => {
     await open('/anime/franchise/7-old');
     await vi.waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/anime/franchise/7-titans'));
+    expect(within(screen.getByRole('region', { name: 'Коротко о главном' })).getByRole('heading', { name: 'Что можно пропустить в «Титаны»?' })).toBeInTheDocument();
     // новый адрес не запрашивали: заглушка на него ответила бы 404
     const main = await screen.findByRole('list', { name: 'Основная история' });
     expect(within(main).getByRole('link', { name: 'Титаны' })).toBeInTheDocument();

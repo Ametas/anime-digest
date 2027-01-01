@@ -4,9 +4,12 @@
 //! Что сказать, решает этот файл ([`facts`]), словами — `ru` и `en`. Сайт и готовый HTML страницы берут один список.
 
 mod en;
+mod order;
 mod ru;
 #[cfg(test)]
 mod tests;
+
+pub(super) use order::of_franchise;
 
 use std::{fmt::Write, sync::Arc};
 
@@ -31,6 +34,9 @@ use crate::{
     services::{diary::groups::is_clip, providers::story::is_main_kind},
     state::AppState,
 };
+
+/// Сколько частей называем, остальные считаем: ответ должен остаться коротким.
+const NAMED: usize = 5;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Answer {
@@ -73,6 +79,22 @@ enum Place {
     Side,
 }
 
+/// Часть, которая идёт дальше; дата премьеры — только если она впереди.
+#[derive(Clone, Copy)]
+struct Next<'a> {
+    part: &'a ShelfTitle,
+    premiere: Option<NaiveDate>,
+}
+
+impl<'a> Next<'a> {
+    fn of(part: &'a ShelfTitle, today: NaiveDate) -> Self {
+        Self {
+            part,
+            premiere: part.aired_on.filter(|d| ahead(*d, today)),
+        }
+    }
+}
+
 /// Что можно сказать о тайтле, до слов.
 enum Fact<'a> {
     Size {
@@ -84,8 +106,8 @@ enum Fact<'a> {
     NextEpisode(Option<NaiveDate>),
     /// Ближайшее продолжение; если оно уже вышло — ещё и новая часть, которая выходит или анонсирована.
     Sequel {
-        next: Option<&'a ShelfTitle>,
-        fresh: Option<&'a ShelfTitle>,
+        next: Option<Next<'a>>,
+        fresh: Option<Next<'a>>,
     },
     Start {
         place: Place,
@@ -132,7 +154,7 @@ fn facts<'a>(
     let today = super::site::local_day(lang, now);
     // у франшизы из нескольких историй ни порядок, ни продолжение по каталогу не определить
     let parts = parts.filter(|p| p.items.len() > 1);
-    let unclear = parts.is_some_and(|p| p.many_stories);
+    let unclear = parts.is_some_and(|p| p.many_stories.is_some());
     let main: Vec<&ShelfTitle> = match parts {
         Some(p) => p.items.iter().filter(|i| !i.side).collect(),
         None => Vec::new(),
@@ -173,7 +195,11 @@ fn facts<'a>(
                 .filter(|_| next.is_some_and(|n| n.title.release_status == "released"));
             let here = parts.and_then(|p| p.items.iter().position(|i| i.title.id == t.id));
             if next.is_some() || !other_shows(here.unwrap_or(0)) {
-                found.push(Fact::Sequel { next, fresh });
+                let of = |part| Next::of(part, today);
+                found.push(Fact::Sequel {
+                    next: next.map(of),
+                    fresh: fresh.map(of),
+                });
             }
         }
         _ => {}
@@ -281,13 +307,13 @@ pub async fn json(state: &AppState, id: i64, lang: Lang) -> Result<Arc<str>, Api
 }
 
 /// Те же ответы в готовом HTML страницы.
-pub(super) fn html(answers: &TitleAnswers, site: Site) -> String {
+pub(super) fn html(answers: &[Answer], site: Site) -> String {
     let mut out = String::new();
-    if answers.items.is_empty() {
+    if answers.is_empty() {
         return out;
     }
     let _ = write!(out, "<section><h2>{}</h2>", site.words().answers);
-    for a in &answers.items {
+    for a in answers {
         let _ = write!(
             out,
             "<h3>{}</h3><p>{}</p>",

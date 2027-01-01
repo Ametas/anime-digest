@@ -390,6 +390,11 @@ async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
             && side.contains("Тайтл"),
         "{html}"
     );
+    assert!(
+        main.contains("<h3>В каком порядке смотреть «Титаны» и с чего начать?</h3><p>Начните с части «Титаны» (2013), дальше «Титаны 2» (2017).</p>")
+            && html.contains("https://schema.org/FAQPage"),
+        "{html}"
+    );
     let (_, _, title) = get(&app, &format!("/v1/public/pages/anime/{}", t[0]), IP).await;
     assert!(title.contains(&format!(
         r#"<a href="/anime/franchise/{real}">Титаны: порядок просмотра</a>"#
@@ -401,6 +406,23 @@ async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
     assert!(xml.contains(&format!(
         "<loc>https://neksa.example/anime/franchise/{real}</loc>"
     )));
+
+    // самая известная часть у источника побочная: это другая история той же франшизы, дополнением она не становится
+    for sql in [
+        "update catalog.franchise_titles set side_story = true where title_id = $1",
+        "update catalog.titles set members = 900000 where id = $1",
+    ] {
+        sqlx::query(sql)
+            .bind(t[1])
+            .execute(&app.pool)
+            .await
+            .unwrap();
+    }
+    let path = format!("/v1/public/shelf?address=anime/franchise/{big}&lang=en");
+    let many = json(&app, &path).await;
+    assert_eq!(many["items"][2]["side"], false);
+    let text = many["answers"][0]["answer"].as_str().unwrap();
+    assert!(text.contains("several separate stories"), "{text}");
 }
 
 /// Подборка: жанры вместе, период выхода; один сезон в ней тот же, что на своей странице, а чужие условия не принимаются.

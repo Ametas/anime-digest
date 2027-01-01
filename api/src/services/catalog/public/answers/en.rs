@@ -8,7 +8,8 @@ use super::{
         shelf::ShelfTitle,
         site::{self, Noun},
     },
-    Episodes, Fact, Place, Whole,
+    Episodes, Fact, NAMED, Next, Place, Whole,
+    order::{Order, Start},
 };
 
 fn count(n: i64, noun: Noun) -> String {
@@ -23,6 +24,19 @@ fn day(d: NaiveDate) -> String {
 fn part(t: &ShelfTitle) -> String {
     let year = t.title.year.map(|y| format!(" ({y})")).unwrap_or_default();
     format!("“{}”{year}", t.title.name)
+}
+
+const PROVISIONAL: &str =
+    " This order is provisional: how the parts connect is still being checked.";
+
+/// Первые части списка и сколько осталось.
+fn following(list: &[&ShelfTitle]) -> String {
+    let named: Vec<String> = list.iter().take(NAMED).map(|t| part(t)).collect();
+    let more = match list.len().saturating_sub(NAMED) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    format!("{}{more}", named.join(", "))
 }
 
 fn premiere(d: Option<NaiveDate>) -> String {
@@ -126,31 +140,31 @@ fn size(episodes: &Episodes, whole: Option<&Whole>) -> String {
     text
 }
 
-fn sequel(next: Option<&ShelfTitle>, fresh: Option<&ShelfTitle>) -> String {
+fn sequel(next: Option<Next>, fresh: Option<Next>) -> String {
     let Some(next) = next else {
         return "No sequel is listed in the catalog, and there is no date.".into();
     };
-    let mut text = match next.title.release_status.as_str() {
+    let mut text = match next.part.title.release_status.as_str() {
         "anons" => {
             return format!(
                 "A sequel has been announced: “{}”. {}",
-                next.title.name,
-                premiere(next.aired_on)
+                next.part.title.name,
+                premiere(next.premiere)
             );
         }
-        "ongoing" => return format!("Yes, it is airing now: {}.", part(next)),
-        _ => format!("Yes, it is already out: {}.", part(next)),
+        "ongoing" => return format!("Yes, it is airing now: {}.", part(next.part)),
+        _ => format!("Yes, it is already out: {}.", part(next.part)),
     };
     if let Some(f) = fresh {
         text.push(' ');
-        if f.title.release_status == "anons" {
+        if f.part.title.release_status == "anons" {
             text.push_str(&format!(
                 "A new part has been announced too: “{}”. {}",
-                f.title.name,
-                premiere(f.aired_on)
+                f.part.title.name,
+                premiere(f.premiere)
             ));
         } else {
-            text.push_str(&format!("A new part is airing now: {}.", part(f)));
+            text.push_str(&format!("A new part is airing now: {}.", part(f.part)));
         }
     }
     text
@@ -159,14 +173,9 @@ fn sequel(next: Option<&ShelfTitle>, fresh: Option<&ShelfTitle>) -> String {
 fn start(name: &str, place: &Place, first: &ShelfTitle, rest: &[&ShelfTitle]) -> String {
     match place {
         Place::First => {
-            let next: Vec<String> = rest.iter().take(3).map(|t| part(t)).collect();
-            let more = match rest.len().saturating_sub(3) {
-                0 => String::new(),
-                n => format!(" and {n} more"),
-            };
             format!(
-                "Right here: it is the first part of the main story. Then watch {}{more}.",
-                next.join(", ")
+                "Right here: it is the first part of the main story. Then watch {}.",
+                following(rest)
             )
         }
         Place::Later(n) => format!(
@@ -195,4 +204,84 @@ fn chapters(chapters: Option<i32>, volumes: Option<i32>, latest: Option<f64>) ->
         }
         (true, None) => "The number of chapters isn't known.".into(),
     }
+}
+
+/// “34 hours”; меньше полутора часов — “24 minutes”.
+fn time(minutes: i64) -> String {
+    match minutes {
+        ..90 => format!("{minutes} minutes"),
+        _ => count((minutes + 30) / 60, Noun::Hour),
+    }
+}
+
+/// Вопросы и ответы о порядке просмотра франшизы `name`.
+pub(super) fn order(name: &str, o: &Order) -> Vec<(String, String)> {
+    let begin = match &o.start {
+        Start::Story {
+            first,
+            rest,
+            approximate,
+        } => {
+            let mut text = format!("Start with {}", part(first));
+            if !rest.is_empty() {
+                text.push_str(&format!(", then watch {}", following(rest)));
+            }
+            text.push('.');
+            if *approximate {
+                text.push_str(PROVISIONAL);
+            }
+            text
+        }
+        Start::Many(known) => format!(
+            "The franchise tells several separate stories, so there is no single order. The best known part is {}.",
+            part(known)
+        ),
+    };
+    let mut all = vec![(
+        format!("What order should I watch “{name}” in, and where do I start?"),
+        begin,
+    )];
+    if let Some(extras) = &o.extras {
+        all.push((
+            format!("What can I skip in “{name}”?"),
+            if extras.is_empty() {
+                "Nothing: every part belongs to the main story.".into()
+            } else {
+                format!(
+                    "Specials and side stories, the plot is clear without them: {}.",
+                    following(extras)
+                )
+            },
+        ));
+    }
+    if let Some(main) = o.main_minutes {
+        let mut text = match o.start {
+            Start::Story { .. } => {
+                format!("The main story released so far takes about {}.", time(main))
+            }
+            Start::Many(_) => {
+                format!(
+                    "The series and movies released so far take about {}.",
+                    time(main)
+                )
+            }
+        };
+        if let Some(whole) = o.all_minutes.filter(|m| time(*m) != time(main)) {
+            text.push_str(&format!(" With all the extras, about {}.", time(whole)));
+        }
+        all.push((format!("How long does it take to watch “{name}”?"), text));
+    }
+    let more = match &o.coming {
+        None => "No new part is listed in the catalog, and there is no date.".into(),
+        Some(n) if n.part.title.release_status == "ongoing" => {
+            format!("A new part is airing now: {}.", part(n.part))
+        }
+        Some(n) => format!(
+            "A new part has been announced: “{}”. {}",
+            n.part.title.name,
+            premiere(n.premiere)
+        ),
+    };
+    all.push((format!("Will there be more “{name}”?"), more));
+    all
 }

@@ -4,7 +4,7 @@ import { Button, EmptyState, PageHeader, SearchField, Section, SkeletonCards, us
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { Media } from '../media';
-import { CoverCard, useDocumentTitle } from '../title';
+import { Answers, CoverCard, useDocumentTitle } from '../title';
 import { CatalogFilters } from './CatalogFilters';
 import { type Choice, choiceOf, isEmpty } from './choice';
 import { Found } from './Found';
@@ -50,7 +50,7 @@ function Parts({ shelf }: { shelf: Shelf }) {
 function Items({ media, shelf, choice }: { media: Media; shelf: Shelf; choice: Choice }) {
   const { t } = useTranslation('site');
   const more = useMore(media, choice, shelf.items.length);
-  if (shelf.kind === 'franchise') return <Parts shelf={shelf} />;
+  if (shelf.kind === 'franchise') return <><Answers items={shelf.answers} /><Parts shelf={shelf} /></>;
   const items = uniqueTitles([...shelf.items, ...(more.data?.pages.flatMap((p) => p.items) ?? [])]);
   const left = more.data ? more.hasNextPage : shelf.items.length < shelf.total;
   return (

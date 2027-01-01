@@ -2,7 +2,7 @@ use chrono::{DateTime, NaiveDate, Utc};
 
 use super::{
     super::super::{brief::TitleBrief, card::TitleDetails, language::Lang},
-    Parts, ShelfTitle, answers,
+    Parts, ShelfTitle, answers, of_franchise,
 };
 use crate::services::catalog::brief::MangaBrief;
 
@@ -179,7 +179,7 @@ fn a_franchise_of_several_stories_gets_no_order() {
         part(1, "tv", "released", Some("2008-10-07"), false),
         part(2, "tv", "released", Some("2011-04-06"), true),
     ]);
-    all.many_stories = true;
+    all.many_stories = Some(1);
     for i in [0, 1] {
         assert_eq!(
             said(&page(&all.items[i]), Some(&all), Lang::Ru),
@@ -223,4 +223,54 @@ fn manga_counts_chapters_and_clips_are_silent() {
     );
     let clip = page(&part(2, "pv", "released", Some("2009-09-09"), false));
     assert!(said(&clip, None, Lang::Ru).is_empty());
+}
+
+fn order(all: &Parts, lang: Lang) -> Vec<String> {
+    of_franchise("Saga", all, lang, now())
+        .into_iter()
+        .map(|a| a.answer)
+        .collect()
+}
+
+#[test]
+fn a_franchise_page_starts_with_the_order_the_extras_and_the_time() {
+    let mut all = saga();
+    all.minutes = vec![288, 120, 30, 288, 0];
+    assert_eq!(
+        order(&all, Lang::Ru),
+        [
+            "Начните с части «T1» (2019), дальше «T2» (2020), «T4» (2022), «T5» (2027).",
+            "Спецвыпуски и побочные истории, сюжет понятен и без них: «T3» (2021).",
+            "На вышедшую основную историю уйдёт около 12 часов.",
+            "Анонсирована новая часть: «T5». Премьера: 3 апреля 2027.",
+        ]
+    );
+    assert_eq!(
+        order(&all, Lang::En),
+        [
+            "Start with “T1” (2019), then watch “T2” (2020), “T4” (2022), “T5” (2027).",
+            "Specials and side stories, the plot is clear without them: “T3” (2021).",
+            "The main story released so far takes about 12 hours.",
+            "A new part has been announced: “T5”. Premieres: April 3, 2027.",
+        ]
+    );
+    // длительность вышедшей части неизвестна: время не называем
+    all.minutes[1] = 0;
+    assert_eq!(order(&all, Lang::Ru).len(), 3);
+}
+
+#[test]
+fn several_stories_are_named_as_such() {
+    let mut all = Parts::of(vec![
+        part(1, "tv", "released", Some("2008-10-07"), false),
+        part(2, "tv", "released", Some("2011-04-06"), false),
+    ]);
+    all.many_stories = Some(1);
+    assert_eq!(
+        order(&all, Lang::Ru),
+        [
+            "Во франшизе несколько отдельных историй, единого порядка у них нет. Самая известная часть: «T2» (2011).",
+            "Анонса в каталоге нет, дата неизвестна.",
+        ]
+    );
 }
