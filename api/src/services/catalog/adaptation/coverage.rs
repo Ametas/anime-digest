@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use chrono::{Datelike, NaiveDate};
 
 use super::arcs::Arcs;
+use crate::services::catalog::numbering::{Numbered, number};
 
 /// Аниме по этой манге: полноценный сериал, который уже начался. Порядок в срезе — по дате выхода.
 #[derive(Debug, Clone)]
@@ -158,73 +159,6 @@ fn segments(text: &str, arcs: &Arcs) -> Option<Vec<Segment>> {
     text.split(" / ").map(|t| segment(t, arcs)).collect()
 }
 
-/// Номер сезона и части тайтла.
-struct Numbered {
-    season: u32,
-    part: Option<u32>,
-    /// Номер назван в самом названии, а не выведен из порядка выхода.
-    explicit: bool,
-}
-
-/// Номер сезона из названия: «2nd Season», «Season 2», «II», «… 3» в конце.
-fn named_season(words: &[&str]) -> Option<u32> {
-    let ordinal = |w: &str| {
-        ["st", "nd", "rd", "th"]
-            .iter()
-            .find_map(|e| w.strip_suffix(e)?.parse().ok())
-    };
-    let pair = words.windows(2).find_map(|w| match w {
-        [n, "season"] => ordinal(n),
-        ["season", n] => n.parse().ok(),
-        _ => None,
-    });
-    pair.or_else(|| {
-        words.iter().skip(1).find_map(|w| match *w {
-            "ii" => Some(2),
-            "iii" => Some(3),
-            "iv" => Some(4),
-            _ => None,
-        })
-    })
-    .or_else(|| {
-        words
-            .iter()
-            .skip(1)
-            .last()
-            .filter(|w| w.len() == 1)?
-            .parse()
-            .ok()
-    })
-}
-
-/// Номер в названии важнее порядка выхода; часть («Part 2») остаётся в своём сезоне.
-fn number(seasons: &[Season]) -> Vec<Numbered> {
-    let mut last = 0;
-    seasons
-        .iter()
-        .map(|s| {
-            let name = s.name.to_lowercase();
-            let mut words: Vec<&str> = name.split([' ', ':']).filter(|w| !w.is_empty()).collect();
-            let part: Option<u32> = match words.as_slice() {
-                [.., "part" | "cour", n] => n.parse().ok(),
-                _ => None,
-            };
-            if part.is_some() {
-                words.truncate(words.len() - 2);
-            }
-            let named = named_season(&words);
-            let continues = part.is_some_and(|p| p > 1) && last > 0;
-            let season = named.unwrap_or(if continues { last } else { last + 1 });
-            last = season;
-            Numbered {
-                season,
-                part,
-                explicit: named.is_some(),
-            }
-        })
-        .collect()
-}
-
 /// Сведения для сопоставления: тайтл, его номер и можно ли этому номеру верить.
 struct Candidate<'a> {
     season: &'a Season,
@@ -265,7 +199,7 @@ fn is_final(s: &Season) -> bool {
 /// `total` — сколько сезонов знает источник. Номер, угаданный по порядку выхода, верен, только если сезонов столько же и у нас; первому сезону
 /// довольно того, что у нас их не меньше (более раннего просто нет).
 fn candidates(seasons: &[Season], total: u32) -> Vec<Candidate<'_>> {
-    let numbers = number(seasons);
+    let numbers = number(seasons.iter().map(|s| s.name.as_str()));
     let ours = numbers.iter().map(|n| n.season).max().unwrap_or(0);
     let named = numbers.iter().any(|n| n.explicit);
     let finals = seasons.iter().filter(|s| is_final(s)).count();

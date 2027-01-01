@@ -94,7 +94,7 @@ fn of_model(titles: &[StoredTitle], marks: &Marks, answers: &[Answer]) -> FrameM
             most += a.best.len().max(b.best.len());
         }
     }
-    r.steady = (most > 0).then(|| same as f64 / most as f64);
+    r.steady = (most > 0).then_some(same as f64 / most as f64);
     r.avg_latency_ms =
         (!latency.is_empty()).then(|| latency.iter().sum::<i64>() / latency.len() as i64);
     r

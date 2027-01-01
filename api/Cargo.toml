@@ -92,6 +92,7 @@ getrandom = { workspace = true }
 p256 = { workspace = true }
 ciborium = { workspace = true }
 image = { workspace = true }
+anime-commands = { path = "crates/commands" }
 anime-core = { path = "crates/core" }
 anime-llm = { path = "crates/llm" }
 anime-mascots = { path = "crates/mascots" }
@@ -136,6 +137,9 @@ opt-level = 1
 opt-level = 1
 
 [profile.fast.package.anime-tags]
+opt-level = 1
+
+[profile.fast.package.anime-commands]
 opt-level = 1
 
 [profile.fast.package.anime-mascots]

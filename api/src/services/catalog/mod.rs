@@ -19,6 +19,7 @@ pub mod franchise_link;
 pub mod ingest;
 pub mod language;
 pub mod merge;
+pub mod numbering;
 pub mod personal;
 pub mod public;
 pub mod season;
@@ -149,7 +150,7 @@ pub async fn apply_search_settings(
 /// Поиск: триграммное сходство по названиям (основное, оригинальное, синонимы), регистр и `ё/е` не важны.
 /// Ранг — наибольшая похожесть среди названий тайтла плюс небольшой бонус за популярность. Страница читается как `limit + 1`
 /// строк (без `count(*)`): лишняя строка говорит, что есть следующая.
-async fn local_search(
+pub async fn local_search(
     db: &PgPool,
     user_id: i64,
     media: MediaType,

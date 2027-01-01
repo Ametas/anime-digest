@@ -429,6 +429,21 @@ pub fn canonical_kind(raw: &str) -> Option<String> {
     Some(mapped.to_string())
 }
 
+/// Запись новостного раздела источника, привязанная к тайтлу.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewsItem {
+    pub id: i64,
+    pub title: String,
+    /// Текст без разметки источника.
+    pub body: String,
+    pub tags: Vec<String>,
+    /// Id тайтла в пространстве источника; вид тот, о котором спрашивали.
+    pub external_id: String,
+    pub comments: i32,
+    pub url: String,
+    pub at: DateTime<Utc>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -533,19 +548,4 @@ mod tests {
             assert!(!json.contains(forbidden), "{forbidden}");
         }
     }
-}
-
-/// Запись новостного раздела источника, привязанная к тайтлу.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NewsItem {
-    pub id: i64,
-    pub title: String,
-    /// Текст без разметки источника.
-    pub body: String,
-    pub tags: Vec<String>,
-    /// Id тайтла в пространстве источника; вид тот, о котором спрашивали.
-    pub external_id: String,
-    pub comments: i32,
-    pub url: String,
-    pub at: DateTime<Utc>,
 }

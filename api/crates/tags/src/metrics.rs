@@ -208,7 +208,7 @@ async fn agreement(db: &PgPool, run_id: i64, other: i64) -> Result<TagAgreement,
         with_run: other,
         common_titles: common,
         flags_jaccard: (jac_n > 0).then(|| jac / f64::from(jac_n)),
-        level_exact: (lv_n > 0).then(|| lv_same as f64 / lv_n as f64),
+        level_exact: (lv_n > 0).then_some(lv_same as f64 / lv_n as f64),
     })
 }
 
@@ -339,17 +339,18 @@ pub async fn run_metrics(
             .map(|(reason, count)| ErrorReason { reason, count })
             .collect(),
         unknown: totals.unknown,
-        avg_tags: (tagged > 0).then(|| tag_count as f64 / tagged as f64),
-        memory_share: (sourced > 0).then(|| memory as f64 / sourced as f64),
+        avg_tags: (tagged > 0).then_some(tag_count as f64 / tagged as f64),
+        memory_share: (sourced > 0).then_some(memory as f64 / sourced as f64),
         cost: totals.cost,
         cost_per_title: (totals.titles + totals.failed > 0)
             .then(|| totals.cost / (totals.titles + totals.failed) as f64),
         cache_share: {
             let all_input = totals.input + totals.cache_read + totals.cache_write;
-            (all_input > 0).then(|| totals.cache_read as f64 / all_input as f64)
+            (all_input > 0).then_some(totals.cache_read as f64 / all_input as f64)
         },
-        avg_input_tokens: (totals.titles > 0).then(|| totals.input as f64 / totals.titles as f64),
-        avg_output_tokens: (totals.titles > 0).then(|| totals.output as f64 / totals.titles as f64),
+        avg_input_tokens: (totals.titles > 0).then_some(totals.input as f64 / totals.titles as f64),
+        avg_output_tokens: (totals.titles > 0)
+            .then_some(totals.output as f64 / totals.titles as f64),
         reviewed_titles,
         tags_reviewed: ok + wrong,
         precision: (ok + wrong > 0).then(|| ok as f64 / (ok + wrong) as f64),

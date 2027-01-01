@@ -6,7 +6,7 @@
 **«Дневник просмотра»**: каталог аниме с синхронизацией из источников (Shikimori, AniList, MyAnimeList, AniLiberty, Annict — любые из них или ни один) и поиском, записи со статусами и прогрессом,
 статистика, импорт списка (Shikimori, Kitsu, YummyAnime, файл MAL XML) и бот. Остальные боты (календарь, сейю и т. д.) пока заглушки, отвечают `pong`.
 Устройство хаба — [`docs/hub-design.md`](docs/hub-design.md), дневника — [`docs/diary-design.md`](docs/diary-design.md).
-[Истории и достижения](docs/stories.md) · [Передача пилота достижений](docs/achievements-handoff.md) · [Голосовой ввод](docs/voice-input.md) · [Запуск TinyASR](docs/voice-input.md#запуск-и-откат)
+[Истории и достижения](docs/stories.md) · [Передача пилота достижений](docs/achievements-handoff.md) · [Голосовой ввод](docs/voice-input.md) · [Команды дневника](docs/voice-commands.md) · [Запуск TinyASR](docs/voice-input.md#запуск-и-откат)
 
 ```
 anime-hub/
@@ -423,7 +423,8 @@ docker compose up -d --build api bot-reminders
 дневника, словарь тегов), `anime-recommend` (правила подбора: вкус, сходство, порядок, пул, офлайн-оценка, «с этим смотрят»;
 страницы подбора с карточками каталога остались в приложении), `anime-tags` (разметка тегов моделью: промпт и разбор
 ответа, живые и пакетные прогоны, ручной импорт, проверка владельцем, метрики), `anime-providers` (клиенты источников метаданных, лимитер и
-выключатель в Redis) и `anime-llm` (клиенты языковых моделей). Отдельно стоит `anime-publisher` — не часть API, а
+выключатель в Redis), `anime-llm` (клиенты языковых моделей) и `anime-commands` (грамматика [команд дневника](docs/voice-commands.md)
+и сравнение названий). Отдельно стоит `anime-publisher` — не часть API, а
 свой сервис и образ: редакция рубрик и утренний дайджест ([docs/publisher.md](docs/publisher.md)).
 Компилятор проверяет крейт целиком в один поток, поэтому чем меньше главный крейт, тем быстрее пересборка после правки;
 в приложении они доступны под прежними путями (`services::providers`, `services::llm`, `services::recommend`, `services::tags`). Версии зависимостей —

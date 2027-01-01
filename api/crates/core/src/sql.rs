@@ -218,6 +218,20 @@ macro_rules! local_clock {
     };
 }
 
+/// SQL-предикат «полноценный сериал»: только такие тайтлы считаются сезонами. Фильмы, спешлы и короткие ролики — нет.
+#[macro_export]
+macro_rules! full_series {
+    ($t:literal) => {
+        concat!(
+            "(",
+            $t,
+            ".kind in ('tv', 'ona') and coalesce(",
+            $t,
+            ".duration_min, 24) >= 15)"
+        )
+    };
+}
+
 /// SQL-выражение «название тайтла на языке» (`t` — псевдоним `catalog.titles`, `lang` — параметр или колонка): русское лежит в тайтле, другие — в
 /// `title_texts` и `title_names`. Перевода нет — оригинал латиницей, а не русское название (`docs/i18n-design.md`).
 #[macro_export]

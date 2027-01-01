@@ -18,6 +18,7 @@ mod channel_reactions;
 mod channel_schedule;
 mod channel_slides;
 mod chapters;
+mod commands_find;
 mod common;
 mod csp_reports;
 mod db;
