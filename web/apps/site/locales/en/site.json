@@ -1,6 +1,29 @@
 {
   "title": "Neksa",
   "speech": {
+    "local": {
+      "title": "Speech recognition",
+      "server": "On server",
+      "device": "On device",
+      "default": "Neksa processes the recording on its server when you stop. You can install the model in this browser instead.",
+      "hint": "Audio stays in this browser. If the model is unavailable, you can still type. This choice applies to every account in this browser.",
+      "package": "TinyASR {{version}} · {{size}} MiB · Russian, English, Ukrainian.",
+      "missing": "Download the model to transcribe audio.",
+      "checking": "Checking installation…",
+      "installed": "Model installed.",
+      "install": "Download model",
+      "update": "Update model",
+      "reinstall": "Download again",
+      "remove": "Delete model",
+      "warm": "Load when the site opens",
+      "warmHint": "Prepare the installed model in advance. The microphone stays off.",
+      "unsupported": "On-device recognition is unavailable in this browser. No recording is sent to the server.",
+      "storage": "Could not update browser storage. Check available space and site permissions.",
+      "failed": "Could not install the model. Check your connection and try again.",
+      "preparing": "Preparing the model on your device…",
+      "recover": "Could not start the model. Download it again under Speech recognition in settings. No audio was sent.",
+      "disclosure": "On-device transcription, up to {{seconds}} seconds. Audio stays here. Only a confirmed search or a saved note goes to Neksa."
+    },
     "search": "Voice search",
     "note": "Dictate a note",
     "disclosure": "When you stop or after {{seconds}} seconds, Neksa will transcribe the recording on its server. Audio is not stored. You can review and edit the text.",
@@ -1912,7 +1935,8 @@
           "title": "Voice input",
           "items": [
             "Recording starts only when you choose to start it. If you cancel while recording, audio stays on your device.",
-            "When you stop or reach the time limit, Neksa processes audio in memory. Audio and draft transcripts are not stored. Cancelling after upload cannot recall the recording.",
+            "In on-device mode, your browser stores the model and processes audio locally. Audio stays on the device even if recognition fails. You can delete the model in settings.",
+            "In server mode, when you stop or reach the time limit, Neksa processes audio in memory. Audio and draft transcripts are not stored. Cancelling after upload cannot recall the recording.",
             "Search runs only after confirmation. A private note is stored in your diary only when you save it."
           ]
         },

@@ -146,3 +146,14 @@ test('микрофон доступен только самому сайту в�
     assert.ok(caddyfile.includes(`handle @${name} {\n\t\timport app_csp\n\t\timport voice_permissions`));
   }
 });
+
+test('только Worker локальной диктовки получает право компилировать WASM, без сети', () => {
+  const block = caddyfile.match(/handle \/speech\/v1\/recognizer\.js \{([\s\S]*?)\n\t\}/)?.[1];
+  assert.ok(block);
+  const csp = directives(block.match(/Content-Security-Policy "([^"]+)"/)[1]);
+  assert.deepEqual(csp['default-src'], ["'none'"]);
+  assert.deepEqual(csp['connect-src'], ["'none'"]);
+  assert.deepEqual(csp['script-src'], ["'wasm-unsafe-eval'"]);
+  assert.equal(caddyfile.match(/wasm-unsafe-eval/g)?.length, 1);
+  assert.match(caddyfile, /handle \/speech\/\* \{\s*import app_csp/);
+});

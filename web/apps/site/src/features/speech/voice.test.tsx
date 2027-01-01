@@ -8,6 +8,9 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { capture, toPcm } from './capture';
+import * as engine from './localEngine';
+import { serverRecognizer } from './recognizer';
+import { selectMode } from './preference';
 import { VoiceInput, type Destination } from './VoiceInput';
 
 function deferred<T>() {
@@ -53,7 +56,7 @@ const button = (name: string) => screen.findByRole('button', { name });
 async function setup(send = async () => json({ text: 'Фририн' }), note?: string) {
   const mic = device();
   const post = vi.fn<(request: Request) => Promise<Response>>(() => send());
-  vi.stubGlobal('fetch', (req: Request) => req.method === 'POST' ? post(req) : Promise.resolve(json(status)));
+  vi.stubGlobal('fetch', vi.fn((req: Request) => req.method === 'POST' ? post(req) : Promise.resolve(json(status))));
   const apply = vi.fn();
   const destination: Destination = note === undefined
     ? { kind: 'search', min: 2, max: 100, apply }
@@ -76,6 +79,8 @@ async function setup(send = async () => json({ text: 'Фририн' }), note?: s
 
 const originalDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 afterEach(() => {
+  vi.restoreAllMocks();
+  localStorage.removeItem('neksa.speech.mode');
   vi.useRealTimers();
   vi.unstubAllGlobals();
   if (originalDevices) Object.defineProperty(navigator, 'mediaDevices', originalDevices);
@@ -189,5 +194,62 @@ describe('голосовой ввод', () => {
     expect(apply).not.toHaveBeenCalled();
     expect(screen.queryByText('не искать')).toBeNull();
     expect(post).toHaveBeenCalledOnce();
+  });
+});
+
+describe('приватная диктовка', () => {
+  it('локальное распознавание не проверяет сервер и не передаёт ему запись или черновик', async () => {
+    selectMode('device');
+    vi.spyOn(engine, 'prepare').mockResolvedValue({} as Worker);
+    const local = vi.spyOn(engine.localRecognizer, 'transcribe').mockResolvedValue('Локальный результат');
+    const { user, start, finish, apply } = await setup();
+    await button('Начать запись');
+    await start();
+    await finish();
+    expect(await screen.findByRole('textbox', { name: 'Расшифровка' })).toHaveValue('Локальный результат');
+    expect(local).toHaveBeenCalledOnce();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(apply).not.toHaveBeenCalled();
+    await user.click(await button('Найти'));
+    expect(apply).toHaveBeenCalledWith('Локальный результат');
+  });
+
+  it('при сбое модели не делает повтор на сервере и не меняет заметку', async () => {
+    selectMode('warm');
+    vi.spyOn(engine, 'prepare').mockResolvedValue({} as Worker);
+    vi.spyOn(engine.localRecognizer, 'transcribe').mockRejectedValue(Error());
+    const { start, finish, apply } = await setup(undefined, 'Старая заметка');
+    await button('Начать запись');
+    await start();
+    await finish();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Звук не отправлен');
+    expect(apply).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('при утрате весов не запрашивает микрофон и не меняет режим', async () => {
+    selectMode('device');
+    vi.spyOn(engine, 'prepare').mockRejectedValue(Error());
+    const { getUserMedia } = await setup();
+    expect(await screen.findByText(/Не удалось запустить модель/)).toBeInTheDocument();
+    expect(getUserMedia).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(localStorage.getItem('neksa.speech.mode')).toBe('device');
+  });
+
+  it('перед отправкой повторно проверяет режим даже без события другой вкладки', async () => {
+    vi.stubGlobal('fetch', vi.fn());
+    localStorage.setItem('neksa.speech.mode', 'device');
+    await expect(serverRecognizer.transcribe(new ArrayBuffer(16), 'ru', new AbortController().signal)).rejects.toThrow();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('смена режима останавливает активную запись без отправки', async () => {
+    const { start, track, post } = await setup();
+    await start();
+    await button('Остановить и распознать');
+    act(() => selectMode('device'));
+    await waitFor(() => expect(track.stop).toHaveBeenCalled());
+    expect(post).not.toHaveBeenCalled();
   });
 });

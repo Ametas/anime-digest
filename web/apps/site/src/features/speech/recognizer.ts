@@ -1,17 +1,18 @@
 import { ApiError, createSiteClient, type components } from '@anime-hub/api/site';
 import { useQuery } from '@tanstack/react-query';
+import { mode } from './preference';
 import { CaptureError, supportsCapture } from './capture';
 
-export type SpeechStatus = components['schemas']['SpeechStatus'];
+export type SpeechStatus = Pick<components['schemas']['SpeechStatus'], 'languages' | 'sample_rate_hz' | 'max_seconds'>;
 
 export interface SpeechRecognizer {
   transcribe: (pcm: ArrayBuffer, lang: string, signal: AbortSignal) => Promise<string>;
 }
 
-export function useSpeechStatus() {
+export function useSpeechStatus(enabled: boolean) {
   return useQuery({
     queryKey: ['speech', 'status'],
-    enabled: supportsCapture(),
+    enabled: enabled && supportsCapture(),
     retry: false,
     staleTime: 60_000,
     refetchOnWindowFocus: false,
@@ -31,6 +32,8 @@ export function useSpeechStatus() {
 export const serverRecognizer: SpeechRecognizer = {
   async transcribe(pcm, lang, signal) {
     signal.throwIfAborted();
+    // В другой вкладке режим уже мог измениться до доставки события storage.
+    if (mode() !== 'server') throw Error();
     const { data } = await createSiteClient().POST('/v1/me/speech', {
       params: { query: { lang } },
       // Как при поиске по кадру, OpenAPI описывает поток байтов как number[].

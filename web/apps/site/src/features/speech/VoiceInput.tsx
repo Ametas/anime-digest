@@ -1,9 +1,13 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, MicrophoneIcon, Sheet, useSheetClosing } from '@anime-hub/ui';
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useLocation } from 'react-router';
-import { useSpeechStatus } from './recognizer';
+import { supportsCapture } from './capture';
+import { useMode, useRevision } from './preference';
+import { serverRecognizer, useSpeechStatus } from './recognizer';
 import { SpeechForm } from './SpeechForm';
+
+const DeviceForm = lazy(async () => ({ default: (await import('./DeviceForm')).DeviceForm }));
 
 export type Destination =
   | { kind: 'search'; min: number; max: number; apply: (text: string) => void }
@@ -11,22 +15,26 @@ export type Destination =
 
 export function VoiceInput(props: Destination) {
   const location = useLocation();
-  return <VoiceButton key={location.key} {...props} />;
+  const revision = useRevision();
+  return <VoiceButton key={location.key + ':' + revision} {...props} />;
 }
 
 function VoiceButton(props: Destination) {
   const { t } = useTranslation('site');
-  const status = useSpeechStatus();
+  const local = useMode() !== 'server';
+  const status = useSpeechStatus(!local);
   const closing = useSheetClosing();
   const [open, setOpen] = useState(false);
-  if (!status.data || closing) return null;
+  if (closing || !supportsCapture() || (!local && !status.data)) return null;
   const title = t(props.kind === 'search' ? 'speech.search' : 'speech.note');
   const close = () => setOpen(false);
   return (
     <>
       <Button size="icon" aria-label={title} title={title} aria-haspopup="dialog" onClick={() => setOpen(true)}><MicrophoneIcon /></Button>
       <Sheet open={open} onOpenChange={close} title={title} size="narrow" closeLabel={t('close', { ns: 'common' })}>
-        {open && <SpeechForm status={status.data} destination={props} close={close} />}
+        {open && (local
+          ? <Suspense fallback={<p role="status">{t('speech.local.preparing')}</p>}><DeviceForm destination={props} close={close} /></Suspense>
+          : <SpeechForm status={status.data!} destination={props} close={close} recognizer={serverRecognizer} />)}
       </Sheet>
     </>
   );

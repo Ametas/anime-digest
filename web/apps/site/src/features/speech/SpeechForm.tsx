@@ -3,14 +3,14 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button, Field, MicrophoneIcon, Progress, Select, useSheetClosing } from '@anime-hub/ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { capture } from './capture';
-import { serverRecognizer, speechError, type SpeechStatus } from './recognizer';
+import { type SpeechRecognizer, speechError, type SpeechStatus } from './recognizer';
 import type { Destination } from './VoiceInput';
 import styles from './Speech.module.css';
 
 type Stage = 'ready' | 'permission' | 'recording' | 'processing' | 'preview';
-interface Props { status: SpeechStatus; destination: Destination; close: () => void }
+interface Props { recognizer: SpeechRecognizer; local?: boolean; status: SpeechStatus; destination: Destination; close: () => void }
 
-function useRecording(status: SpeechStatus) {
+function useRecording({ status, recognizer, local }: Props) {
   const { t } = useTranslation('site');
   const [stage, setStage] = useState<Stage>('ready');
   const [error, setError] = useState('');
@@ -65,14 +65,18 @@ function useRecording(status: SpeechStatus) {
         },
         onStop: () => { window.clearInterval(timer); stop.current = undefined; setStage('processing'); },
       });
-      const result = await serverRecognizer.transcribe(pcm, lang, signal);
+      const result = await recognizer.transcribe(pcm, lang, signal);
       if (signal.aborted) return;
       if (result) { setText(result); setStage('preview'); }
       else { setError(t('speech.errors.empty')); setStage('ready'); }
     } catch (e) {
       if (signal.aborted) return;
-      setError(e instanceof ApiError && e.status === 429 && e.retryAfterSecs
-        ? t('speech.errors.wait', { seconds: e.retryAfterSecs }) : t(`speech.errors.${speechError(e)}`));
+      const reason = speechError(e);
+      if (e instanceof ApiError && e.status === 429 && e.retryAfterSecs) {
+        setError(t('speech.errors.wait', { seconds: e.retryAfterSecs }));
+      } else {
+        setError(t(local && reason === 'unavailable' ? 'speech.local.recover' : `speech.errors.${reason}`));
+      }
       setStage('ready');
     } finally {
       window.clearInterval(timer);
@@ -108,14 +112,15 @@ function Preview({ destination, value, edit, apply }: {
   );
 }
 
-export function SpeechForm({ status, destination, close }: Props) {
+export function SpeechForm(props: Props) {
+  const { status, destination, close, local } = props;
   const { t, i18n } = useTranslation('site');
-  const { stage, elapsed, error, text, setText, cancel, start, finish } = useRecording(status);
+  const { stage, elapsed, error, text, setText, cancel, start, finish } = useRecording(props);
   const [lang, setLang] = useState(() => status.languages.find((l) => l === i18n.language.split('-')[0]) ?? status.languages[0]!);
   const options = status.languages.map((value) => ({ value, label: t(`speech.languages.${value}`, { defaultValue: value }) }));
   return (
     <div className={styles.form}>
-      {stage === 'ready' && <p className={styles.hint}>{t('speech.disclosure', { seconds: status.max_seconds })}</p>}
+      {stage === 'ready' && <p className={styles.hint}>{t(local ? 'speech.local.disclosure' : 'speech.disclosure', { seconds: status.max_seconds })}</p>}
       {stage === 'ready' && <Select label={t('speech.language')} options={options} value={lang} onValueChange={setLang} />}
       <div className={styles.status} role="status">{stage !== 'ready' && t(`speech.stage.${stage}`)}</div>
       {stage === 'recording' && (

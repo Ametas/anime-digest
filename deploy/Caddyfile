@@ -273,6 +273,21 @@
 		}
 	}
 
+	# WASM разрешён только внутри выделенного обработчика. Даже он не отправляет запросов.
+	handle /speech/v1/recognizer.js {
+		header Content-Security-Policy "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; frame-ancestors 'none'"
+		header Cache-Control "no-cache"
+		root * /srv/site
+		file_server
+	}
+
+	handle /speech/* {
+		import app_csp
+		header Cache-Control "no-store"
+		root * /srv/site
+		file_server
+	}
+
 	# Файлы сборки: имя меняется вместе с содержимым, поэтому браузер хранит их год и не переспрашивает. `route` держит порядок как написано: раньше
 	# общий `no-cache` применялся последним, и каждое открытие страницы сверяло с сервером все полсотни файлов. Нет файла (вкладка во время
 	# выкладки) — 404 без хранения, а не оболочка сайта: её под именем скрипта браузер запомнил бы на год.
