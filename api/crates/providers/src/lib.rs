@@ -16,6 +16,7 @@ pub mod adult;
 pub mod anilibria;
 pub mod anilist;
 pub mod annict;
+pub mod cast;
 pub mod characters;
 pub mod config;
 pub mod gate;
@@ -288,6 +289,11 @@ pub trait Provider: Send + Sync {
         _ids: &[String],
     ) -> Result<Vec<characters::Person>, ProviderError> {
         Err(ProviderError::Unsupported("characters"))
+    }
+
+    /// Состав озвучки тайтла по его внешнему id.
+    async fn cast(&self, _call: Call, _id: &str) -> Result<Vec<cast::CastMember>, ProviderError> {
+        Err(ProviderError::Unsupported("cast"))
     }
 
     /// «С этим смотрят»: внешние id тайтлов, похожих на `external_id`, в порядке источника (самые похожие первыми). Пустой список — похожих нет.

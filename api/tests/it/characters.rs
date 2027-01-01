@@ -1,5 +1,5 @@
 //! Главные герои и сэйю (`docs/characters.md`): что собирает воркер и что отдают открытые ручки. Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
-use anime_api::jobs::catalog::sync_characters;
+use anime_api::jobs::catalog::{sync_cast, sync_characters};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -259,4 +259,112 @@ async fn a_character_has_its_own_page_linked_from_the_title_and_the_sitemap(db: 
             && !map.contains(&format!("/character/{secret}")),
         "{map}"
     );
+}
+
+/// Герой сериала 1 и его старой версии 2 с двумя голосами, у чужого героя голос один.
+async fn two_voices(db: &PgPool) -> Vec<i64> {
+    titles(db).await;
+    for sql in [
+        "insert into catalog.title_names (title_id, name, lang, kind) select id, 'ヒーロー', 'ja', 'synonym' from catalog.titles where shikimori_id = 1",
+        "insert into catalog.characters (provider, external_id, name, name_ja, checked_at) values ('shikimori', '10', 'Ken Hero', 'ケン・ヒーロー', now()), ('shikimori', '30', 'Mia', 'ミア', now())",
+        "insert into catalog.people (provider, external_id, name, name_ja)
+         values ('shikimori', '100', 'Old Voice', '古川 登志夫'), ('shikimori', '101', 'New Voice', '梶 裕貴')",
+        "insert into catalog.title_characters (title_id, character_id, rank)
+         select t.id, c.id, 0 from catalog.titles t join catalog.characters c on (t.shikimori_id, c.external_id) in ((1, '10'), (2, '10'), (3, '30'))",
+        "insert into catalog.character_voices (character_id, person_id, rank)
+         select c.id, p.id, 0 from catalog.characters c join catalog.people p on (c.external_id, p.external_id) in (('10', '100'), ('10', '101'), ('30', '100'))",
+    ] {
+        sqlx::query(sql).execute(db).await.unwrap();
+    }
+    sqlx::query_scalar("select id from catalog.characters order by external_id")
+        .fetch_all(db)
+        .await
+        .unwrap()
+}
+
+fn voices(list: &Value) -> Vec<&str> {
+    let voices = list["items"][0]["voices"].as_array().unwrap();
+    voices.iter().map(|v| v["name"].as_str().unwrap()).collect()
+}
+
+#[sqlx::test]
+async fn a_title_shows_only_the_voice_of_its_own_cast(db: PgPool) {
+    let heroes = two_voices(&db).await;
+    let (series, movie) = (title(&db, 1).await, title(&db, 2).await);
+    let mock = Mock::start().await;
+    let works = json!({"works": [
+        {"id": 70, "title": "ヒーロー 2期", "mal_anime_id": "777"},
+        {"id": 71, "title": "ヒーロー", "mal_anime_id": "1"},
+    ], "next_page": null});
+    mock.on("GET /v1/works", vec![reply(works), reply(json!({"works": [], "next_page": null}))])
+        .on(
+            "GET /v1/casts",
+            vec![reply(json!({"casts": [
+                {"id": 1, "name": "梶裕貴", "character": {"name": "ケン=ヒーロー"}, "person": {"name": "梶裕貴", "name_en": "Kaji, Yuuki"}},
+                {"id": 2, "name": "古川登志夫", "character": {"name": "ボス"}, "person": {"name": "古川登志夫", "name_en": ""}},
+            ], "next_page": null}))],
+        );
+    let reg = registry(&mock, "shikimori,annict", &[], &prefix()).await;
+    // у героя третьего тайтла голос один: о нём не спрашиваем
+    assert_eq!(sync_cast(&db, &reg).await.unwrap(), 2);
+    let casts: Vec<_> = mock
+        .seen()
+        .into_iter()
+        .filter(|r| r.path.contains("casts"))
+        .collect();
+    assert_eq!(casts.len(), 1);
+    assert_eq!(sync_cast(&db, &reg).await.unwrap(), 0, "всё проверено");
+
+    let app = TestApp::with_vars(db.clone(), &[]).await;
+    let own = read(&app, &format!("titles/{series}/characters")).await;
+    assert_eq!(voices(&own), ["New Voice"]);
+    // источник тайтла не знает: остаются все голоса
+    let unknown = read(&app, &format!("titles/{movie}/characters")).await;
+    assert_eq!(voices(&unknown).len(), 2);
+    let card = read(&app, &format!("characters/{}", heroes[0])).await;
+    let of = |name: &str| {
+        let all = card["voices"].as_array().unwrap();
+        all.iter().find(|v| v["name"] == name).unwrap().clone()
+    };
+    assert_eq!(of("New Voice")["title_ids"], json!([series]));
+    assert_eq!(of("Old Voice")["title_ids"], json!([]));
+    // старый голос озвучил этого героя только в фильме: его роль ведёт туда
+    let other = read(&app, &format!("characters/{}", heroes[1])).await;
+    assert_eq!(
+        other["voices"][0]["roles"][0]["title"]["id"], movie,
+        "{other}"
+    );
+}
+
+#[sqlx::test]
+async fn a_dead_cast_source_keeps_what_is_known(db: PgPool) {
+    two_voices(&db).await;
+    let series = title(&db, 1).await;
+    sqlx::query("insert into catalog.title_external_ids (title_id, provider, external_id) values ($1, 'annict', '71')")
+        .bind(series)
+        .execute(&db)
+        .await
+        .unwrap();
+    let mock = Mock::start().await;
+    mock.on(
+        "GET /v1/casts",
+        vec![
+            reply(json!({"casts": [{"id": 1, "character": {"name": "ケン・ヒーロー"}, "person": {"name": "梶 裕貴"}}], "next_page": null})),
+            Reply::status(500),
+        ],
+    )
+    .on("GET /v1/works", vec![reply(json!({"works": [], "next_page": null}))]);
+    let reg = registry(&mock, "shikimori,annict", &[], &prefix()).await;
+    sync_cast(&db, &reg).await.unwrap();
+    sqlx::query("update catalog.title_cast_state set checked_at = now() - interval '200 days'")
+        .execute(&db)
+        .await
+        .unwrap();
+    sync_cast(&db, &reg).await.unwrap();
+    let app = TestApp::with_vars(db.clone(), &[]).await;
+    let list = read(&app, &format!("titles/{series}/characters")).await;
+    assert_eq!(voices(&list), ["New Voice"]);
+    // без Annict задача ничего не делает
+    let off = registry(&mock, "shikimori", &[], &prefix()).await;
+    assert_eq!(sync_cast(&db, &off).await.unwrap(), 0);
 }
