@@ -6,6 +6,7 @@ import { loginPage } from '../../session/paths';
 import { SpeechSource, useSpeechMode, useSpeechRevision } from '../../speech';
 import { Composer } from './Composer';
 import { EXAMPLES } from './examples';
+import { MascotLine } from './MascotLine';
 import { Microphone } from './Microphone';
 import { Phrase } from './Phrase';
 import { QuestionCard } from './QuestionCard';
@@ -138,9 +139,10 @@ export function CommandWindow({ session, access, open, close }: { session: Sessi
           <Composer ref={composer} label={t(draft ? 'commands.input.fix' : saving.rows.length ? 'commands.input.more' : speech ? 'commands.input.startVoice' : 'commands.input.start')} value={text} max={access.max_chars} busy={state.busy === 'text'} disabled={blocked} listening={state.listening} check={check} change={(next) => { setText(next); if (!next) setCheck(false); }} send={() => void send(text.trim())}
             mic={speech && (
               <SpeechSource key={revision} mode={speech} fallback={(stage) => <MicrophoneOff stage={stage} />}>
-                {(setup) => <Microphone setup={setup} talk={talk} lang={state.lang} disabled={blocked || state.busy != null} heard={heard} check={spoken} />}
+                {(setup) => <Microphone setup={setup} talk={talk} lang={state.lang} disabled={blocked || state.busy != null} heard={heard} check={spoken} silent={session.reaction.silent} />}
               </SpeechSource>
             )} />
+          <MascotLine when="silence" session={session} mascot={access.mascot} />
           <p className={styles.hint}>{t(saving.busy ? 'commands.leaving' : pending ? 'commands.pending' : 'commands.forget')}</p>
         </div>
       )}>
@@ -149,6 +151,7 @@ export function CommandWindow({ session, access, open, close }: { session: Sessi
         <p role="status" className={styles.status}>{status}</p>
         {trouble && <p role="alert" className={styles.warn}>{trouble.seconds ? t('commands.trouble.wait', { seconds: trouble.seconds }) : t(`commands.trouble.${trouble.why}`)}</p>}
         {saving.rows.length > 0 && <SavedList saving={saving} saver={saver} talk={talk} />}
+        <MascotLine when="high_finish" session={session} mascot={access.mascot} />
         {saving.stop && pending && <Halted saving={saving} session={session} />}
         {cards.map((card) => ('row' in card
           ? <RowCard key={card.id} row={card.row} talk={talk} editing={state.editing === card.id} busy={state.busy != null || state.listening} locked={state.rewriting} />

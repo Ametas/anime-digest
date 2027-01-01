@@ -71,6 +71,28 @@ catalog or in somebody else's list, rewrite in your own voice.",
     )
 }
 
+/// Чего нет в словах маскота по-английски: того же, что запрещают задание чата и список примет.
+#[cfg(test)]
+pub(crate) fn machine_word(text: &str) -> Option<&'static str> {
+    let lower = text.to_lowercase();
+    [
+        " - ",
+        "--",
+        ";",
+        "not just",
+        "/10",
+        "option",
+        "title",
+        "1. ",
+        "journey ",
+        "truly",
+        "immersive",
+        "rollercoaster",
+    ]
+    .into_iter()
+    .find(|bad| lower.contains(bad))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,23 +119,7 @@ mod tests {
             let c = &m.character().english;
             let spoken = c.samples.iter().chain(&c.replies).chain([&c.advice]);
             for text in spoken {
-                let lower = text.to_lowercase();
-                for bad in [
-                    " - ",
-                    "--",
-                    ";",
-                    "not just",
-                    "/10",
-                    "option",
-                    "title",
-                    "1. ",
-                    "journey ",
-                    "truly",
-                    "immersive",
-                    "rollercoaster",
-                ] {
-                    assert!(!lower.contains(bad), "{m:?}: {bad:?} in {text:?}");
-                }
+                assert_eq!(machine_word(text), None, "{m:?}: {text:?}");
             }
             assert!((3..=6).contains(&c.advice.split("\n\n").count()), "{m:?}");
         }

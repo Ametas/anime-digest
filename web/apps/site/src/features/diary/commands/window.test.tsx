@@ -15,6 +15,8 @@ describe('окно команд дневника', () => {
     const { user, previews, writes } = await open([preview()]);
     await user.click(await button('«Ещё две серии Фрирен»'));
     expect(previews()).toHaveLength(0);
+    // фокус переходит в поле на следующем кадре
+    await waitFor(() => expect(screen.getByDisplayValue('Ещё две серии Фрирен')).toHaveFocus());
     await user.keyboard('{Enter}');
     const card = await screen.findByRole('region', { name: 'Фрирен' });
     expect(card).toHaveTextContent('14из 28+2');
