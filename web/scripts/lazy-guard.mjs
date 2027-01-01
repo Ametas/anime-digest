@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 /** Имена ленивых кусков в сборке (по файлу, с которого начинается кусок). */
-export const LAZY_CHUNKS = [/^festive-.*\.js$/, /^FestStrip-.*\.js$/, /^SheetContent-.*\.js$/, /^localEngine-.*\.js$/, /^DeviceForm-.*\.js$/];
+export const LAZY_CHUNKS = [/^festive-.*\.js$/, /^FestStrip-.*\.js$/, /^SheetContent-.*\.js$/, /^localEngine-.*\.js$/, /^DeviceSource-.*\.js$/];
 
 const PAGES = ['index.html', 'login.html'];
 
