@@ -5,6 +5,7 @@
 FROM node:22-alpine AS speech
 WORKDIR /repo/web
 COPY asr/licenses /repo/asr/licenses
+COPY asr/models /repo/asr/models
 COPY web/scripts/speech-assets.mjs scripts/
 COPY web/apps/site/src/features/speech/package-manifest.json apps/site/src/features/speech/
 RUN node scripts/speech-assets.mjs /out
