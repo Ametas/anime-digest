@@ -1,90 +1,12 @@
-import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, MicrophoneIcon, Progress, Select, useSheetClosing } from '@anime-hub/ui';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { capture } from './capture';
-import { type SpeechRecognizer, speechError, type SpeechStatus } from './recognizer';
+import { Button, Field, MicrophoneIcon, Progress, Select } from '@anime-hub/ui';
+import { useState } from 'react';
+import type { SpeechSetup } from './SpeechSource';
+import { useRecording } from './useRecording';
 import type { Destination } from './VoiceInput';
 import styles from './Speech.module.css';
 
-type Stage = 'ready' | 'permission' | 'recording' | 'processing' | 'preview';
-interface Props { recognizer: SpeechRecognizer; local?: boolean; status: SpeechStatus; destination: Destination; close: () => void }
-
-function useRecording({ status, recognizer, local }: Props) {
-  const { t } = useTranslation('site');
-  const [stage, setStage] = useState<Stage>('ready');
-  const [error, setError] = useState('');
-  const [text, setText] = useState('');
-  const [elapsed, setElapsed] = useState(0);
-  const active = useRef<AbortController | null>(null);
-  const stop = useRef<() => void>(undefined);
-  const closing = useSheetClosing();
-
-  useLayoutEffect(() => {
-    if (closing) active.current?.abort();
-    return () => active.current?.abort();
-  }, [closing]);
-
-  function cancel() {
-    active.current?.abort();
-    active.current = null;
-    stop.current = undefined;
-    setStage('ready');
-    setError('');
-    setText('');
-  }
-
-  useEffect(() => {
-    const hidden = () => { if (document.hidden && active.current) cancel(); };
-    document.addEventListener('visibilitychange', hidden);
-    window.addEventListener('pagehide', cancel);
-    return () => {
-      document.removeEventListener('visibilitychange', hidden);
-      window.removeEventListener('pagehide', cancel);
-    };
-  }, []);
-
-  async function start(lang: string) {
-    if (active.current) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    active.current = controller;
-    setStage('permission');
-    setError('');
-    setElapsed(0);
-    let timer: number | undefined;
-    signal.addEventListener('abort', () => window.clearInterval(timer), { once: true });
-    try {
-      const pcm = await capture({
-        signal, seconds: status.max_seconds, rate: status.sample_rate_hz,
-        onStart: (finish) => {
-          stop.current = finish;
-          setStage('recording');
-          const startTime = performance.now();
-          timer = window.setInterval(() => setElapsed(Math.floor((performance.now() - startTime) / 1000)), 250);
-        },
-        onStop: () => { window.clearInterval(timer); stop.current = undefined; setStage('processing'); },
-      });
-      const result = await recognizer.transcribe(pcm, lang, signal);
-      if (signal.aborted) return;
-      if (result) { setText(result); setStage('preview'); }
-      else { setError(t('speech.errors.empty')); setStage('ready'); }
-    } catch (e) {
-      if (signal.aborted) return;
-      const reason = speechError(e);
-      if (e instanceof ApiError && e.status === 429 && e.retryAfterSecs) {
-        setError(t('speech.errors.wait', { seconds: e.retryAfterSecs }));
-      } else {
-        setError(t(local && reason === 'unavailable' ? 'speech.local.recover' : `speech.errors.${reason}`));
-      }
-      setStage('ready');
-    } finally {
-      window.clearInterval(timer);
-      if (active.current === controller) { active.current = null; stop.current = undefined; }
-    }
-  }
-  return { stage, error, elapsed, text, setText, cancel, start, finish: () => stop.current?.() };
-}
+interface Props { setup: SpeechSetup; destination: Destination; close: () => void }
 
 function Preview({ destination, value, edit, apply }: {
   destination: Destination; value: string; edit: (text: string) => void; apply: (text: string) => void;
@@ -113,9 +35,14 @@ function Preview({ destination, value, edit, apply }: {
 }
 
 export function SpeechForm(props: Props) {
-  const { status, destination, close, local } = props;
+  const { setup, destination, close } = props;
+  const { status, local } = setup;
   const { t, i18n } = useTranslation('site');
-  const { stage, elapsed, error, text, setText, cancel, start, finish } = useRecording(props);
+  // распознанный текст ждёт проверки: дальше он уходит только по кнопке
+  const [text, setText] = useState<string>();
+  const { elapsed, error, start, finish, ...recording } = useRecording(setup, setText);
+  const stage = text == null ? recording.stage : 'preview';
+  const cancel = () => { recording.cancel(); setText(undefined); };
   const [lang, setLang] = useState(() => status.languages.find((l) => l === i18n.language.split('-')[0]) ?? status.languages[0]!);
   const options = status.languages.map((value) => ({ value, label: t(`speech.languages.${value}`, { defaultValue: value }) }));
   return (
@@ -130,7 +57,7 @@ export function SpeechForm(props: Props) {
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      {stage === 'preview' && <Preview destination={destination} value={text} edit={setText} apply={(result) => { destination.apply(result); close(); }} />}
+      {text != null && <Preview destination={destination} value={text} edit={setText} apply={(result) => { destination.apply(result); close(); }} />}
       <div className={styles.actions}>
         {stage === 'ready' && <Button variant="fill" onClick={() => void start(lang)}><MicrophoneIcon />{t('speech.start')}</Button>}
         {stage === 'recording' && <Button variant="fill" onClick={finish}>{t('speech.finish')}</Button>}
