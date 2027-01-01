@@ -1,4 +1,4 @@
-//! Загрузка списков «с этим смотрят» из Shikimori. Воркер понемногу грузит списки для тайтлов всех дневников ([`refresh`]), админка может загрузить
+//! Загрузка списков «с этим смотрят» из Shikimori. Воркер понемногу грузит списки всего каталога, тайтлы дневников первыми ([`refresh`]), админка может загрузить
 //! их сразу для своего дневника ([`start`]). Тайтлы франшиз дневника берутся целиком: у разных сезонов разные списки. Списки свежее `REFRESH_DAYS`
 //! не перезапрашиваются; запрос идёт классом воркера через общий лимитер источника. Хранятся только тайтлы, которые есть в нашем каталоге,
 //! с исходным местом в списке Shikimori.
@@ -195,13 +195,16 @@ pub async fn start(db: &PgPool, reg: &Registry, owner: i64) -> Result<CoWatchSta
     status(db, owner).await
 }
 
-/// Один прогон воркера: до `limit` тайтлов всех дневников без свежего списка — сначала никогда не загруженные, затем самые старые (среди равных — в случайном
-/// порядке, чтобы тайтл, на котором источник ошибается, не занимал прогон за прогоном). Возвращает, сколько списков сохранено. Без Shikimori — ничего.
+/// Один прогон воркера: до `limit` тайтлов без свежего списка. Сначала тайтлы всех дневников (никогда не загруженные, затем самые старые; среди равных —
+/// в случайном порядке, чтобы тайтл, на котором источник ошибается, не занимал прогон за прогоном), на них держится подбор. Оставшееся место — остальной
+/// каталог, самые известные первыми: его списки видны гостям на страницах тайтлов. Он ждёт, пока каталог наполнится: в списке остаётся только то, что уже есть
+/// в каталоге. Возвращает, сколько списков сохранено. Без Shikimori — ничего.
 pub async fn refresh(db: &PgPool, reg: &Registry, limit: i64) -> Result<usize, ApiError> {
     let Some(shiki) = reg.get("shikimori").filter(|_| reg.is_enabled("shikimori")) else {
         return Ok(0);
     };
-    let due: Vec<(i64, String)> = sqlx::query_as(concat!(
+    let limit = limit.clamp(1, 500);
+    let mut due: Vec<(i64, String)> = sqlx::query_as(concat!(
         "with scope as (",
         scope_sql!("true"),
         ")
@@ -212,9 +215,14 @@ pub async fn refresh(db: &PgPool, reg: &Registry, limit: i64) -> Result<usize, A
          limit $2"
     ))
     .bind(REFRESH_DAYS)
-    .bind(limit.clamp(1, 500))
+    .bind(limit)
     .fetch_all(db)
     .await?;
+    let room = limit - i64::try_from(due.len()).unwrap_or(limit);
+    if room > 0 {
+        let taken: Vec<i64> = due.iter().map(|(id, _)| *id).collect();
+        due.extend(due_in_catalog(db, MediaType::Anime, room, &taken).await?);
+    }
     Ok(fetch_all(db, shiki.as_ref(), MediaType::Anime, due, |_| {}).await)
 }
 
@@ -227,22 +235,41 @@ pub async fn refresh_manga(db: &PgPool, reg: &Registry, limit: i64) -> Result<us
     if !reg.config().manga.get() {
         return Ok(0);
     }
-    let due: Vec<(i64, String)> = sqlx::query_as(concat!(
+    let due = due_in_catalog(db, MediaType::Manga, limit.clamp(1, 500), &[]).await?;
+    Ok(fetch_all(db, shiki.as_ref(), MediaType::Manga, due, |_| {}).await)
+}
+
+/// Тайтлы всего каталога без свежего списка, кроме `taken`: никогда не загруженные первыми, среди них самые известные. Пока каталог раздела не наполнен — пусто.
+async fn due_in_catalog(
+    db: &PgPool,
+    media: MediaType,
+    limit: i64,
+    taken: &[i64],
+) -> Result<Vec<(i64, String)>, ApiError> {
+    // ключи ставит обход популярного (`jobs::catalog::popular_key`)
+    let filled = match media {
+        MediaType::Anime => "popular_page:filled",
+        MediaType::Manga => "shikimori:popular_manga_page:filled",
+    };
+    Ok(sqlx::query_as(concat!(
         "select t.id, x.external_id from catalog.titles t
-         join catalog.title_external_ids x on x.title_id = t.id and x.provider = 'shikimori' and x.media_type = 'manga'
+         join catalog.title_external_ids x on x.title_id = t.id and x.provider = 'shikimori' and x.media_type = $3
          left join catalog.title_similar_state st on st.title_id = t.id
-         where t.media_type = 'manga' and ",
+         where t.media_type = $3 and ",
         visible_any!("t"),
-        " and exists (select 1 from catalog.sync_state where key = 'shikimori:popular_manga_page:filled')
+        " and exists (select 1 from catalog.sync_state where key = $4)
           and (st.fetched_at is null or st.fetched_at <= now() - make_interval(days => $1))
+          and t.id <> all($5)
          order by st.fetched_at is not null, t.members desc, t.id
          limit $2"
     ))
     .bind(REFRESH_DAYS)
-    .bind(limit.clamp(1, 500))
+    .bind(limit)
+    .bind(media.as_str())
+    .bind(filled)
+    .bind(taken)
     .fetch_all(db)
-    .await?;
-    Ok(fetch_all(db, shiki.as_ref(), MediaType::Manga, due, |_| {}).await)
+    .await?)
 }
 
 /// Загружает списки по очереди и сообщает `report` о каждом тайтле; временный сбой (лимитер занят, 429, 5xx) повторяется до `ATTEMPTS` раз, остальные ошибки пишутся в ход загрузки и журнал
