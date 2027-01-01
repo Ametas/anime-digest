@@ -103,15 +103,56 @@ pub async fn create_with(
 }
 
 #[derive(FromRow)]
-pub(super) struct Locked {
-    pub(super) id: i64,
-    pub(super) status: Status,
-    pub(super) progress: i32,
-    pub(super) progress_volumes: i32,
-    pub(super) rating: Option<i16>,
-    pub(super) note: Option<String>,
-    pub(super) started_at: Option<DateTime<Utc>>,
-    pub(super) finished_at: Option<DateTime<Utc>>,
+struct StateRow {
+    id: i64,
+    status: Status,
+    progress: i32,
+    progress_volumes: i32,
+    rating: Option<i16>,
+    note: Option<String>,
+    started_at: Option<DateTime<Utc>>,
+    finished_at: Option<DateTime<Utc>>,
+    updated_at: DateTime<Utc>,
+}
+
+impl StateRow {
+    fn state(self) -> EntryState {
+        EntryState {
+            status: self.status,
+            progress: self.progress,
+            volumes: self.progress_volumes,
+            rating: self.rating,
+            note: self.note,
+            started_at: self.started_at,
+            finished_at: self.finished_at,
+        }
+    }
+}
+
+macro_rules! state_select {
+    ($lock:literal) => {
+        concat!(
+            "select id, status, progress, progress_volumes, rating, note, started_at, finished_at, updated_at from diary.entries
+             where user_id = $1 and title_id = $2",
+            $lock
+        )
+    };
+}
+
+/// Состояние записи, от которого считают правила, и её версия. Без блокировки: для предпросмотра.
+pub async fn state_of(
+    conn: &mut PgConnection,
+    user_id: i64,
+    title_id: i64,
+) -> Result<Option<(EntryState, DateTime<Utc>)>, ApiError> {
+    let row: Option<StateRow> = sqlx::query_as(state_select!(""))
+        .bind(user_id)
+        .bind(title_id)
+        .fetch_optional(conn)
+        .await?;
+    Ok(row
+        .map(|r| (r.updated_at, r.state()))
+        .map(|(at, s)| (s, at)))
 }
 
 pub async fn patch(
@@ -121,25 +162,15 @@ pub async fn patch(
     req: PatchEntry,
 ) -> Result<Entry, ApiError> {
     let mut tx = db.begin().await?;
-    let row: Locked = sqlx::query_as(
-        "select id, status, progress, progress_volumes, rating, note, started_at, finished_at from diary.entries
-         where user_id = $1 and title_id = $2 for update",
-    )
-    .bind(user_id)
-    .bind(title_id)
-    .fetch_optional(&mut *tx)
-    .await?
-    .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
+    let row: StateRow = sqlx::query_as(state_select!(" for update"))
+        .bind(user_id)
+        .bind(title_id)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
     let facts: TitleFacts = visibility::require_visible_any(&mut tx, title_id).await?;
-    let prev = EntryState {
-        status: row.status,
-        progress: row.progress,
-        volumes: row.progress_volumes,
-        rating: row.rating,
-        note: row.note,
-        started_at: row.started_at,
-        finished_at: row.finished_at,
-    };
+    let entry_id = row.id;
+    let prev = row.state();
     let patch = Patch {
         status: req.status,
         progress: req.progress,
@@ -161,7 +192,7 @@ pub async fn patch(
                 known_chapters = least(known_chapters, $3)
          where id = $1",
     )
-    .bind(row.id)
+    .bind(entry_id)
     .bind(s.status)
     .bind(s.progress)
     .bind(s.rating)
@@ -177,7 +208,7 @@ pub async fn patch(
         topic::DIARY_ENTRY_UPDATED,
         Some(user_id),
         event_data(
-            row.id,
+            entry_id,
             title_id,
             s,
             json!({"changes": changes_json(&out.changes)}),
@@ -189,7 +220,7 @@ pub async fn patch(
             &mut tx,
             topic::DIARY_ENTRY_COMPLETED,
             Some(user_id),
-            event_data(row.id, title_id, s, json!({"finished_at": s.finished_at})),
+            event_data(entry_id, title_id, s, json!({"finished_at": s.finished_at})),
         )
         .await?;
     }

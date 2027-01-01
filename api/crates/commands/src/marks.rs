@@ -244,7 +244,7 @@ impl Words {
         // «7,5 балла», «3-4 серии», «10000 серий»: такого числа не бывает, а взять его кусок было бы догадкой
         let odd = word.starts_with(|c: char| c.is_ascii_digit()) && tokens[at].number.is_none();
         if odd && tokens.get(at + 1).is_some_and(|t| self.is_unit(t)) {
-            return one(Mark::Refuse(Reason::Unknown));
+            return one(Mark::Refuse(Reason::Unclear));
         }
         let found = self.longest(tokens, at);
         if found.is_none() && self.not.contains(&word) {
@@ -347,7 +347,7 @@ fn apply(rule: Rule, number: Option<(Number, usize)>, tokens: &[Token]) -> Optio
             if digits && !(many && (2..=4).contains(&value?)) {
                 apply(*rule, number, tokens)
             } else {
-                one(Mark::Refuse(Reason::Unknown))
+                one(Mark::Refuse(Reason::Unclear))
             }
         }
         Rule::Loose => one(Mark::Number(number?.0)),

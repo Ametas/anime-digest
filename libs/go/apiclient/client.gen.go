@@ -224,6 +224,270 @@ func (e BreakerState) Valid() bool {
 	}
 }
 
+// Defines values for CommandAction.
+const (
+	Create           CommandAction = "create"
+	CreateFromSource CommandAction = "create_from_source"
+	Patch            CommandAction = "patch"
+)
+
+// Valid indicates whether the value is a known member of the CommandAction enum.
+func (e CommandAction) Valid() bool {
+	switch e {
+	case Create:
+		return true
+	case CreateFromSource:
+		return true
+	case Patch:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandChange.
+const (
+	CommandChangeProgress CommandChange = "progress"
+	CommandChangeRating   CommandChange = "rating"
+	CommandChangeStatus   CommandChange = "status"
+)
+
+// Valid indicates whether the value is a known member of the CommandChange enum.
+func (e CommandChange) Valid() bool {
+	switch e {
+	case CommandChangeProgress:
+		return true
+	case CommandChangeRating:
+		return true
+	case CommandChangeStatus:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandChoice.
+const (
+	CommandChoiceAired         CommandChoice = "aired"
+	CommandChoiceComplete      CommandChoice = "complete"
+	CommandChoiceDelta         CommandChoice = "delta"
+	CommandChoiceEpisode       CommandChoice = "episode"
+	CommandChoiceRating        CommandChoice = "rating"
+	CommandChoiceSkip          CommandChoice = "skip"
+	CommandChoiceStartWatching CommandChoice = "start_watching"
+	CommandChoiceStartZero     CommandChoice = "start_zero"
+	CommandChoiceTotal         CommandChoice = "total"
+)
+
+// Valid indicates whether the value is a known member of the CommandChoice enum.
+func (e CommandChoice) Valid() bool {
+	switch e {
+	case CommandChoiceAired:
+		return true
+	case CommandChoiceComplete:
+		return true
+	case CommandChoiceDelta:
+		return true
+	case CommandChoiceEpisode:
+		return true
+	case CommandChoiceRating:
+		return true
+	case CommandChoiceSkip:
+		return true
+	case CommandChoiceStartWatching:
+		return true
+	case CommandChoiceStartZero:
+		return true
+	case CommandChoiceTotal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandField.
+const (
+	CommandFieldDelta    CommandField = "delta"
+	CommandFieldProgress CommandField = "progress"
+	CommandFieldRating   CommandField = "rating"
+)
+
+// Valid indicates whether the value is a known member of the CommandField enum.
+func (e CommandField) Valid() bool {
+	switch e {
+	case CommandFieldDelta:
+		return true
+	case CommandFieldProgress:
+		return true
+	case CommandFieldRating:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandIssue.
+const (
+	NotInDiary           CommandIssue = "not_in_diary"
+	PlannedWithProgress  CommandIssue = "planned_with_progress"
+	ProgressAboveCeiling CommandIssue = "progress_above_ceiling"
+	ProgressNegative     CommandIssue = "progress_negative"
+	RatingOnPlanned      CommandIssue = "rating_on_planned"
+	RatingRange          CommandIssue = "rating_range"
+	SourcePlannedOnly    CommandIssue = "source_planned_only"
+	StaleEntry           CommandIssue = "stale_entry"
+)
+
+// Valid indicates whether the value is a known member of the CommandIssue enum.
+func (e CommandIssue) Valid() bool {
+	switch e {
+	case NotInDiary:
+		return true
+	case PlannedWithProgress:
+		return true
+	case ProgressAboveCeiling:
+		return true
+	case ProgressNegative:
+		return true
+	case RatingOnPlanned:
+		return true
+	case RatingRange:
+		return true
+	case SourcePlannedOnly:
+		return true
+	case StaleEntry:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandLang.
+const (
+	CommandLangEn CommandLang = "en"
+	CommandLangRu CommandLang = "ru"
+)
+
+// Valid indicates whether the value is a known member of the CommandLang enum.
+func (e CommandLang) Valid() bool {
+	switch e {
+	case CommandLangEn:
+		return true
+	case CommandLangRu:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandNotice.
+const (
+	Cancelled CommandNotice = "cancelled"
+	Kept      CommandNotice = "kept"
+	PressSave CommandNotice = "press_save"
+)
+
+// Valid indicates whether the value is a known member of the CommandNotice enum.
+func (e CommandNotice) Valid() bool {
+	switch e {
+	case Cancelled:
+		return true
+	case Kept:
+		return true
+	case PressSave:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandQuestionCode.
+const (
+	ChoosePart        CommandQuestionCode = "choose_part"
+	ChooseSeason      CommandQuestionCode = "choose_season"
+	ChooseTitle       CommandQuestionCode = "choose_title"
+	DeltaOrTotal      CommandQuestionCode = "delta_or_total"
+	EpisodeOrRating   CommandQuestionCode = "episode_or_rating"
+	NotFound          CommandQuestionCode = "not_found"
+	OngoingEnd        CommandQuestionCode = "ongoing_end"
+	RatingNeedsStatus CommandQuestionCode = "rating_needs_status"
+	RatingTarget      CommandQuestionCode = "rating_target"
+	RowTarget         CommandQuestionCode = "row_target"
+	StartFromZero     CommandQuestionCode = "start_from_zero"
+)
+
+// Valid indicates whether the value is a known member of the CommandQuestionCode enum.
+func (e CommandQuestionCode) Valid() bool {
+	switch e {
+	case ChoosePart:
+		return true
+	case ChooseSeason:
+		return true
+	case ChooseTitle:
+		return true
+	case DeltaOrTotal:
+		return true
+	case EpisodeOrRating:
+		return true
+	case NotFound:
+		return true
+	case OngoingEnd:
+		return true
+	case RatingNeedsStatus:
+		return true
+	case RatingTarget:
+		return true
+	case RowTarget:
+		return true
+	case StartFromZero:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandUnparsedCode.
+const (
+	Negated           CommandUnparsedCode = "negated"
+	NoAction          CommandUnparsedCode = "no_action"
+	NoTitle           CommandUnparsedCode = "no_title"
+	SharedRating      CommandUnparsedCode = "shared_rating"
+	TooMany           CommandUnparsedCode = "too_many"
+	Unclear           CommandUnparsedCode = "unclear"
+	UnsupportedBulk   CommandUnparsedCode = "unsupported_bulk"
+	UnsupportedDelete CommandUnparsedCode = "unsupported_delete"
+	UnsupportedManga  CommandUnparsedCode = "unsupported_manga"
+	UnsupportedNote   CommandUnparsedCode = "unsupported_note"
+)
+
+// Valid indicates whether the value is a known member of the CommandUnparsedCode enum.
+func (e CommandUnparsedCode) Valid() bool {
+	switch e {
+	case Negated:
+		return true
+	case NoAction:
+		return true
+	case NoTitle:
+		return true
+	case SharedRating:
+		return true
+	case TooMany:
+		return true
+	case Unclear:
+		return true
+	case UnsupportedBulk:
+		return true
+	case UnsupportedDelete:
+		return true
+	case UnsupportedManga:
+		return true
+	case UnsupportedNote:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Dubs.
 const (
 	DubsAuto Dubs = "auto"
@@ -2255,6 +2519,202 @@ type CodeBody struct {
 	Code string `json:"code"`
 }
 
+// CommandAccess Доступ к командам дневника и их границы.
+type CommandAccess struct {
+	// Languages Языки грамматики.
+	Languages []CommandLang `json:"languages"`
+
+	// Mascot Маскот дня: он говорит в окне команд.
+	Mascot            Mascot `json:"mascot"`
+	MaxChars          int    `json:"max_chars"`
+	MaxOptions        int    `json:"max_options"`
+	MaxRows           int    `json:"max_rows"`
+	RequestsPerMinute int32  `json:"requests_per_minute"`
+
+	// Voice Показывать ли микрофон. Ввод текстом доступен всегда.
+	Voice bool `json:"voice"`
+}
+
+// CommandAction defines model for CommandAction.
+type CommandAction string
+
+// CommandChange defines model for CommandChange.
+type CommandChange string
+
+// CommandChoice defines model for CommandChoice.
+type CommandChoice string
+
+// CommandDraft defines model for CommandDraft.
+type CommandDraft struct {
+	Field *CommandField `json:"field"`
+
+	// Focus Строка или вопрос, к которым относится реплика без названия.
+	Focus *string `json:"focus"`
+
+	// LastId Последний номер строки, который окно уже показывало, в том числе у сохранённых: новые строки получат следующие.
+	LastId    *int32           `json:"last_id"`
+	Questions *[]DraftQuestion `json:"questions,omitempty"`
+	Rows      *[]DraftRow      `json:"rows,omitempty"`
+}
+
+// CommandEdit Правка без разбора фразы: ровно одна из форм `select`, `set`, `query`, `choice` с `id` строки или вопроса либо `refresh` без `id`.
+type CommandEdit struct {
+	Choice *CommandChoice `json:"choice"`
+	Id     *string        `json:"id"`
+
+	// Query Уточнённое название; намерение сохраняется.
+	Query *string `json:"query"`
+
+	// Refresh Пересчёт без изменений.
+	Refresh *bool          `json:"refresh,omitempty"`
+	Select  *CommandTarget `json:"select"`
+	Set     *CommandIntent `json:"set"`
+
+	// Year Год к `query`.
+	Year *int32 `json:"year"`
+}
+
+// CommandField defines model for CommandField.
+type CommandField string
+
+// CommandIntent Что сделать с записью. Нет поля — не менять.
+type CommandIntent struct {
+	// Count «Посмотрел N серий», пока тайтл не выбран: прибавка это или итог, зависит от записи. Бывает только у вопросов.
+	Count *int32 `json:"count"`
+
+	// Delta Прибавить серий. Вместе с `progress` не бывает.
+	Delta *int32 `json:"delta"`
+
+	// Progress Номер серии.
+	Progress *int32 `json:"progress"`
+
+	// Rating `null` — снять оценку. Значение вне 1–10 приходит вместе с `issue: rating_range`.
+	Rating *int32  `json:"rating"`
+	Status *Status `json:"status"`
+}
+
+// CommandIssue defines model for CommandIssue.
+type CommandIssue string
+
+// CommandLang defines model for CommandLang.
+type CommandLang string
+
+// CommandNotice defines model for CommandNotice.
+type CommandNotice string
+
+// CommandOption Вариант вопроса; он же выбранный тайтл.
+type CommandOption struct {
+	DisplayName   string  `json:"display_name"`
+	EpisodesTotal *int32  `json:"episodes_total"`
+	ImageUrl      *string `json:"image_url"`
+	InDiary       *Status `json:"in_diary"`
+	Part          *int32  `json:"part"`
+	Progress      *int32  `json:"progress"`
+	Season        *int32  `json:"season"`
+	TitleId       int64   `json:"title_id"`
+	Year          *int32  `json:"year"`
+}
+
+// CommandPatch defines model for CommandPatch.
+type CommandPatch struct {
+	Progress *int32  `json:"progress"`
+	Rating   *int32  `json:"rating"`
+	Status   *Status `json:"status"`
+}
+
+// CommandPreview Черновик целиком. В дневнике ничего не изменилось.
+type CommandPreview struct {
+	Notice    *CommandNotice    `json:"notice"`
+	Questions []CommandQuestion `json:"questions"`
+	Rows      []CommandRow      `json:"rows"`
+	Unparsed  []CommandUnparsed `json:"unparsed"`
+}
+
+// CommandQuestion defines model for CommandQuestion.
+type CommandQuestion struct {
+	Choices []CommandChoice     `json:"choices"`
+	Code    CommandQuestionCode `json:"code"`
+	Id      string              `json:"id"`
+
+	// Intent Что сделать с записью. Нет поля — не менять.
+	Intent CommandIntent `json:"intent"`
+
+	// More Подошло больше, чем показано: предложить уточнить год.
+	More    bool            `json:"more"`
+	Options []CommandOption `json:"options"`
+
+	// Query Название, как его сказали.
+	Query *string  `json:"query"`
+	Rows  []string `json:"rows"`
+	Value *int32   `json:"value"`
+}
+
+// CommandQuestionCode defines model for CommandQuestionCode.
+type CommandQuestionCode string
+
+// CommandRow defines model for CommandRow.
+type CommandRow struct {
+	Action CommandAction  `json:"action"`
+	After  *CommandValues `json:"after"`
+	Before *CommandValues `json:"before"`
+
+	// Ceiling До какой серии можно отметить; `null` — неизвестно.
+	Ceiling *int32 `json:"ceiling"`
+
+	// Changed Пусто — «Уже так».
+	Changed []CommandChange `json:"changed"`
+
+	// DatesReset Дата начала или завершения сотрётся.
+	DatesReset    bool    `json:"dates_reset"`
+	DisplayName   string  `json:"display_name"`
+	EpisodesTotal *int32  `json:"episodes_total"`
+	ExternalId    *string `json:"external_id"`
+
+	// Id Уникален в окне и хранит порядок упоминания.
+	Id       string  `json:"id"`
+	ImageUrl *string `json:"image_url"`
+	Included bool    `json:"included"`
+
+	// Intent Что сделать с записью. Нет поля — не менять.
+	Intent CommandIntent `json:"intent"`
+	Issue  *CommandIssue `json:"issue"`
+	Part   *int32        `json:"part"`
+	Patch  *CommandPatch `json:"patch"`
+	Season *int32        `json:"season"`
+
+	// Source Вместе с `external_id` — только у `create_from_source`.
+	Source    *string    `json:"source"`
+	TitleId   *int64     `json:"title_id"`
+	UpdatedAt *time.Time `json:"updated_at"`
+	Year      *int32     `json:"year"`
+}
+
+// CommandTarget Тайтл каталога (`title_id`) либо запись источника (`source` и `external_id`).
+type CommandTarget struct {
+	ExternalId *string `json:"external_id"`
+	Source     *string `json:"source"`
+	TitleId    *int64  `json:"title_id"`
+}
+
+// CommandUnparsed Фрагмент последней фразы: полуинтервал в кодовых точках.
+type CommandUnparsed struct {
+	Code  CommandUnparsedCode `json:"code"`
+	End   int                 `json:"end"`
+	Start int                 `json:"start"`
+}
+
+// CommandUnparsedCode defines model for CommandUnparsedCode.
+type CommandUnparsedCode string
+
+// CommandValues defines model for CommandValues.
+type CommandValues struct {
+	Progress int32  `json:"progress"`
+	Rating   *int32 `json:"rating"`
+
+	// Status Статус записи дневника. В БД — `text` с `CHECK` (не `enum`).
+	Status Status `json:"status"`
+}
+
 // Connection defines model for Connection.
 type Connection struct {
 	Endpoint string `json:"endpoint"`
@@ -2584,6 +3044,43 @@ type DissolveResult struct {
 
 	// Titles Сколько тайтлов было во франшизе.
 	Titles int64 `json:"titles"`
+}
+
+// DraftOption defines model for DraftOption.
+type DraftOption struct {
+	TitleId int64 `json:"title_id"`
+}
+
+// DraftQuestion defines model for DraftQuestion.
+type DraftQuestion struct {
+	Code CommandQuestionCode `json:"code"`
+	Id   string              `json:"id"`
+
+	// Intent Что сделать с записью. Нет поля — не менять.
+	Intent CommandIntent `json:"intent"`
+	More   *bool         `json:"more,omitempty"`
+
+	// Options Показанные варианты в том же порядке.
+	Options *[]DraftOption `json:"options,omitempty"`
+	Query   *string        `json:"query"`
+	Rows    *[]string      `json:"rows,omitempty"`
+	Value   *int32         `json:"value"`
+}
+
+// DraftRow defines model for DraftRow.
+type DraftRow struct {
+	Before     *CommandValues `json:"before"`
+	ExternalId *string        `json:"external_id"`
+	Id         string         `json:"id"`
+
+	// Included Строка не исключена из сохранения.
+	Included bool `json:"included"`
+
+	// Intent Что сделать с записью. Нет поля — не менять.
+	Intent    CommandIntent `json:"intent"`
+	Source    *string       `json:"source"`
+	TitleId   *int64        `json:"title_id"`
+	UpdatedAt *time.Time    `json:"updated_at"`
 }
 
 // DubSubscribeResult defines model for DubSubscribeResult.
@@ -4506,6 +5003,18 @@ type PreCheckoutRequest struct {
 
 // PrefLevel Что выбрано для конкретного друга: уровень или «как у всех».
 type PrefLevel string
+
+// PreviewCommand Фраза или правка карточки. Ровно одно из `text` и `edit`.
+type PreviewCommand struct {
+	Draft *CommandDraft `json:"draft"`
+	Edit  *CommandEdit  `json:"edit"`
+
+	// Lang Язык грамматики. Названия приходят на языке профиля.
+	Lang CommandLang `json:"lang"`
+
+	// Text 1–500 символов.
+	Text *string `json:"text"`
+}
 
 // Problem Тело ошибки.
 type Problem struct {
@@ -7777,6 +8286,9 @@ type PatchMeJSONRequestBody = PatchProfile
 // BotStateJSONRequestBody defines body for BotState for application/json ContentType.
 type BotStateJSONRequestBody = BotStateRequest
 
+// PreviewDiaryCommandJSONRequestBody defines body for PreviewDiaryCommand for application/json ContentType.
+type PreviewDiaryCommandJSONRequestBody = PreviewCommand
+
 // CreateDiaryEntryJSONRequestBody defines body for CreateDiaryEntry for application/json ContentType.
 type CreateDiaryEntryJSONRequestBody = CreateEntry
 
@@ -9192,6 +9704,25 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/activity (the `DiaryActivity` operationId).
 	DiaryActivity(ctx context.Context, params *DiaryActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DiaryCommands Доступны ли команды дневника и с какими границами. Распознавание речи здесь не проверяется.
+	//
+	// Corresponds with GET /v1/me/diary/commands (the `DiaryCommands` operationId).
+	DiaryCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewDiaryCommandWithBody Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+	PreviewDiaryCommandWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PreviewDiaryCommand Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+	PreviewDiaryCommand(ctx context.Context, body PreviewDiaryCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListDubSubscriptions Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
 	//
@@ -13260,6 +13791,55 @@ func (c *Client) BotState(ctx context.Context, body BotStateJSONRequestBody, req
 // Corresponds with GET /v1/me/diary/activity (the `DiaryActivity` operationId).
 func (c *Client) DiaryActivity(ctx context.Context, params *DiaryActivityParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDiaryActivityRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DiaryCommands Доступны ли команды дневника и с какими границами. Распознавание речи здесь не проверяется.
+//
+// Corresponds with GET /v1/me/diary/commands (the `DiaryCommands` operationId).
+func (c *Client) DiaryCommands(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDiaryCommandsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewDiaryCommandWithBody Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+func (c *Client) PreviewDiaryCommandWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewDiaryCommandRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PreviewDiaryCommand Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+func (c *Client) PreviewDiaryCommand(ctx context.Context, body PreviewDiaryCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPreviewDiaryCommandRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -22336,6 +22916,73 @@ func NewDiaryActivityRequest(server string, params *DiaryActivityParams) (*http.
 	return req, nil
 }
 
+// NewDiaryCommandsRequest constructs an http.Request for the DiaryCommands method
+func NewDiaryCommandsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/commands"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPreviewDiaryCommandRequest calls the generic PreviewDiaryCommand builder with application/json body
+func NewPreviewDiaryCommandRequest(server string, body PreviewDiaryCommandJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPreviewDiaryCommandRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPreviewDiaryCommandRequestWithBody constructs an http.Request for the PreviewDiaryCommand method, with any body, and a specified content type
+func NewPreviewDiaryCommandRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/diary/commands/preview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListDubSubscriptionsRequest constructs an http.Request for the ListDubSubscriptions method
 func NewListDubSubscriptionsRequest(server string) (*http.Request, error) {
 	var err error
@@ -29719,6 +30366,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/me/diary/activity (the `DiaryActivity` operationId).
 	DiaryActivityWithResponse(ctx context.Context, params *DiaryActivityParams, reqEditors ...RequestEditorFn) (*DiaryActivityResponse, error)
+
+	// DiaryCommandsWithResponse Доступны ли команды дневника и с какими границами. Распознавание речи здесь не проверяется.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/diary/commands (the `DiaryCommands` operationId).
+	DiaryCommandsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiaryCommandsResponse, error)
+
+	// PreviewDiaryCommandWithBodyWithResponse Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+	PreviewDiaryCommandWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PreviewDiaryCommandResponse, error)
+
+	// PreviewDiaryCommandWithResponse Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+	PreviewDiaryCommandWithResponse(ctx context.Context, body PreviewDiaryCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewDiaryCommandResponse, error)
 
 	// ListDubSubscriptionsWithResponse Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
 	//
@@ -38392,6 +39060,137 @@ func (r DiaryActivityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DiaryActivityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DiaryCommandsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommandAccess
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DiaryCommandsResponse) GetJSON200() *CommandAccess {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DiaryCommandsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DiaryCommandsResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r DiaryCommandsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DiaryCommandsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DiaryCommandsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DiaryCommandsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PreviewDiaryCommandResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CommandPreview
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PreviewDiaryCommandResponse) GetJSON200() *CommandPreview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PreviewDiaryCommandResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PreviewDiaryCommandResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PreviewDiaryCommandResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r PreviewDiaryCommandResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r PreviewDiaryCommandResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PreviewDiaryCommandResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PreviewDiaryCommandResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PreviewDiaryCommandResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PreviewDiaryCommandResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -47754,6 +48553,45 @@ func (c *ClientWithResponses) DiaryActivityWithResponse(ctx context.Context, par
 	return ParseDiaryActivityResponse(rsp)
 }
 
+// DiaryCommandsWithResponse Доступны ли команды дневника и с какими границами. Распознавание речи здесь не проверяется.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/diary/commands (the `DiaryCommands` operationId).
+func (c *ClientWithResponses) DiaryCommandsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*DiaryCommandsResponse, error) {
+	rsp, err := c.DiaryCommands(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDiaryCommandsResponse(rsp)
+}
+
+// PreviewDiaryCommandWithBodyWithResponse Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+func (c *ClientWithResponses) PreviewDiaryCommandWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PreviewDiaryCommandResponse, error) {
+	rsp, err := c.PreviewDiaryCommandWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewDiaryCommandResponse(rsp)
+}
+
+// PreviewDiaryCommandWithResponse Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/diary/commands/preview (the `PreviewDiaryCommand` operationId).
+func (c *ClientWithResponses) PreviewDiaryCommandWithResponse(ctx context.Context, body PreviewDiaryCommandJSONRequestBody, reqEditors ...RequestEditorFn) (*PreviewDiaryCommandResponse, error) {
+	rsp, err := c.PreviewDiaryCommand(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePreviewDiaryCommandResponse(rsp)
+}
+
 // ListDubSubscriptionsWithResponse Мои подписки на выход русской озвучки и остаток лимита. `404`, если функция выключена (флаг или недопущенный источник озвучки).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -55447,6 +56285,110 @@ func ParseDiaryActivityResponse(rsp *http.Response) (*DiaryActivityResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDiaryCommandsResponse parses an HTTP response from a DiaryCommandsWithResponse call
+func ParseDiaryCommandsResponse(rsp *http.Response) (*DiaryCommandsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DiaryCommandsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommandAccess
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePreviewDiaryCommandResponse parses an HTTP response from a PreviewDiaryCommandWithResponse call
+func ParsePreviewDiaryCommandResponse(rsp *http.Response) (*PreviewDiaryCommandResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PreviewDiaryCommandResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CommandPreview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case rsp.StatusCode == 413:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

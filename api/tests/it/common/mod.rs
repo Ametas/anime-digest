@@ -28,6 +28,7 @@ use uuid::Uuid;
 pub mod admin_rig;
 pub mod admin_session;
 pub mod authenticator;
+pub mod commands;
 pub mod mock;
 pub mod shiki;
 pub mod tags;

@@ -74,7 +74,7 @@ pub const WORDS: Words = Words {
         ("в|во|из? весь|всего|целый? #o @сезон", Season),
         ("в|во|из? весь|целый? @сезон номер? #", Season),
         ("в|во|из? #c @сезон", CountOf(&Season)),
-        ("#c сезонов", Fixed(&[Refuse(Reason::Unknown)])),
+        ("#c сезонов", Fixed(&[Refuse(Reason::Unclear)])),
         ("весь|этот|целый @сезон", Fixed(&[Verb])),
         ("в|во|из? всю? #o @часть", Part),
         ("в|во|из? @часть номер? #", Part),
@@ -186,11 +186,11 @@ pub const WORDS: Words = Words {
         ),
         (
             "пересматриваю|пересмотрел~|пересмотреть|пересматривать|повторно|заново",
-            Fixed(&[Refuse(Reason::Unknown)]),
+            Fixed(&[Refuse(Reason::Unclear)]),
         ),
-        ("еще раз", Fixed(&[Refuse(Reason::Unknown)])),
-        ("с паузы", Fixed(&[Refuse(Reason::Unknown)])),
-        ("хочу досмотреть", Fixed(&[Refuse(Reason::Unknown)])),
+        ("еще раз", Fixed(&[Refuse(Reason::Unclear)])),
+        ("с паузы", Fixed(&[Refuse(Reason::Unclear)])),
+        ("хочу досмотреть", Fixed(&[Refuse(Reason::Unclear)])),
         // отрицание
         (
             "не надо|нужно|стоит|хочу|буду|успел~|смог|смогла|смогли|стал~|меняй|трогай",

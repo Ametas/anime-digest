@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use anime_commands::{
-    Mention, Name, Number,
+    Mention, Name, Number, Span,
     titles::{Level, compare},
 };
 use chrono::NaiveDate;
@@ -11,7 +11,8 @@ use sqlx::{FromRow, PgPool};
 
 use super::{
     Targets,
-    choose::{Ask, Choice, Title, by_number, choose},
+    choose::{self, Ask, Choice, Title, TitleOption, by_number, choose},
+    draft::What,
 };
 use crate::{
     error::ApiError,
@@ -120,6 +121,11 @@ impl<'a> Finder<'a> {
             .map(|(id, _)| *id)
             .collect();
         self.names.extend(names.into_iter().map(|(_, name)| name));
+        self.titles_of(&close, &ids).await
+    }
+
+    /// Видимые тайтлы вместе с остальными тайтлами их франшиз. `order` — порядок выдачи поиска.
+    async fn titles_of(&self, ids: &[i64], order: &[i64]) -> Result<Vec<Title>, ApiError> {
         let rows: Vec<Row> = sqlx::query_as(concat!(
             "select t.id, ft.franchise_id, ",
             title_name!("t", "$3"),
@@ -138,12 +144,12 @@ impl<'a> Finder<'a> {
             visible!("t"),
             " order by t.id"
         ))
-        .bind(&close)
+        .bind(ids)
         .bind(self.user_id)
         .bind(&self.lang)
         .fetch_all(self.db)
         .await?;
-        let rank = |id| ids.iter().position(|i| *i == id).unwrap_or(usize::MAX);
+        let rank = |id| order.iter().position(|i| *i == id).unwrap_or(usize::MAX);
         Ok(rows
             .into_iter()
             .map(|r| Title {
@@ -165,6 +171,49 @@ impl<'a> Finder<'a> {
                 progress: r.progress,
             })
             .collect())
+    }
+
+    /// Тайтлы по номерам из черновика: номер от клиента ещё не значит, что тайтл виден.
+    pub async fn describe(&self, ids: &[i64]) -> Result<Vec<TitleOption>, ApiError> {
+        Ok(choose::describe(&self.titles_of(ids, ids).await?, ids))
+    }
+
+    /// Сезоны франшизы, в которую входит тайтл.
+    pub async fn line(&self, id: i64) -> Result<Vec<TitleOption>, ApiError> {
+        Ok(choose::line(&self.titles_of(&[id], &[id]).await?, id))
+    }
+
+    /// Поиск по отдельному названию: уточнённому или из открытого вопроса.
+    pub async fn again(
+        &mut self,
+        query: &str,
+        season: Option<i32>,
+        part: Option<i32>,
+        year: Option<i32>,
+    ) -> Result<What, ApiError> {
+        let whole = Name {
+            text: query.to_owned(),
+            span: Span { start: 0, end: 0 },
+            bare: None,
+        };
+        let mention = Mention {
+            span: whole.span,
+            readings: vec![vec![whole]],
+            season,
+            part,
+            year,
+            steps: None,
+            status: None,
+            rating: None,
+            row: None,
+            number: None,
+        };
+        Ok(match self.mention(&mention).await? {
+            Targets::Found(found) if !found.is_empty() => found[0].what(),
+            _ => What::NotFound {
+                query: Some(query.to_owned()),
+            },
+        })
     }
 
     /// Тайтлы упоминания. Берётся первое прочтение, где по каждому названию есть полное совпадение или часть названия; нет такого —

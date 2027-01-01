@@ -1,14 +1,22 @@
 //! Команды дневника (`docs/voice-commands.md`): фраза → намерения и тайтлы. Здесь разбор грамматикой (`anime_commands`) встречается с каталогом.
 //! Ничего не записывает: ни записей, ни событий, ни самой фразы в журналах.
+//!
+//! Вход — [`preview`]: черновик из запроса ([`draft`]), реплика ([`hear`]) или правка ([`edit`]), пересчёт по правилам дневника ([`settle`]).
 
+pub mod access;
 pub mod choose;
+pub mod contract;
+mod draft;
+mod edit;
 pub mod find;
+mod hear;
 mod seasons;
+mod settle;
 
 use anime_commands::{Lang, Mention, Name, Parsed, Span, parse};
-use sqlx::PgPool;
 
-use crate::error::ApiError;
+use crate::{error::ApiError, state::AppState};
+use contract::{CommandLang, CommandPreview, MAX_CHARS, PreviewCommand};
 use find::{Finder, Target};
 
 /// Разобранная фраза с найденными тайтлами.
@@ -29,17 +37,41 @@ pub enum Targets {
     TooMany,
 }
 
+/// Посчитать черновик: что получится, если нажать «Записать». Дневник, каталог и история поиска не меняются.
+pub async fn preview(
+    state: &AppState,
+    user_id: i64,
+    req: PreviewCommand,
+) -> Result<CommandPreview, ApiError> {
+    let lang = match req.lang {
+        CommandLang::Ru => Lang::Ru,
+        CommandLang::En => Lang::En,
+    };
+    let opened = req.draft.is_some();
+    let mut draft = draft::Draft::open(state, user_id, req.draft.unwrap_or_default()).await?;
+    match (req.text, req.edit) {
+        (Some(text), None) if (1..=MAX_CHARS).contains(&text.trim().chars().count()) => {
+            draft.hear(&text, lang).await?;
+        }
+        (None, Some(edit)) if opened => draft.edit(edit).await?,
+        _ => {
+            return Err(ApiError::invalid(
+                "either text (1..500 characters) or edit with draft is needed",
+            ));
+        }
+    }
+    draft.settle().await
+}
+
 /// Понять фразу. Если команда забрала часть известного названия («Второй сезон любви»), фраза разбирается второй раз уже с ним.
 pub async fn understand(
-    db: &PgPool,
-    user_id: i64,
+    finder: &mut Finder<'_>,
     text: &str,
     lang: Lang,
 ) -> Result<Understood, ApiError> {
-    let mut finder = Finder::new(db, user_id).await?;
     let first = parse(text, lang, &[]);
-    let targets = targets(&mut finder, &first.mentions).await?;
-    let titles = swallowed(&mut finder, &first).await?;
+    let targets = targets(finder, &first.mentions).await?;
+    let titles = swallowed(finder, &first).await?;
     if titles.is_empty() {
         return Ok(Understood {
             parsed: first,
@@ -47,7 +79,7 @@ pub async fn understand(
         });
     }
     let parsed = parse(text, lang, &titles);
-    let targets = self::targets(&mut finder, &parsed.mentions).await?;
+    let targets = self::targets(finder, &parsed.mentions).await?;
     Ok(Understood { parsed, targets })
 }
 

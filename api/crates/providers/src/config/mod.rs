@@ -44,6 +44,12 @@ pub struct ProvidersConfig {
     pub speech_server: Switch,
     /// Распознавание в браузере (модель качает сам человек) включается только через админку.
     pub speech_device: Switch,
+    /// Команды дневника для администраторов чата модерации: закрытая проверка.
+    pub diary_commands_preview: Switch,
+    /// Команды дневника для всех.
+    pub diary_commands: Switch,
+    /// Микрофон в окне команд для всех, кому они доступны.
+    pub diary_commands_voice: Switch,
     /// Манга в каталоге и дневнике (по умолчанию выключена, пока экраны не готовы; `docs/manga/README.md`). Ключ функции `manga`.
     pub manga: Switch,
     /// Значение `MANGA_ENABLED` из `.env`.
@@ -146,6 +152,9 @@ impl ProvidersConfig {
             identify_default,
             speech_server: Switch::new(false),
             speech_device: Switch::new(false),
+            diary_commands_preview: Switch::new(false),
+            diary_commands: Switch::new(false),
+            diary_commands_voice: Switch::new(false),
             manga: Switch::new(manga_default),
             manga_default,
         })

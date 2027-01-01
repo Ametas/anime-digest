@@ -570,6 +570,21 @@ pub fn router_with(state: AppState, extra: Protected) -> Router {
         &state,
     );
 
+    // Слова человека не кешируем нигде, и ошибки входа тоже: слой снаружи `signed_in`.
+    let command_routes = signed_in(
+        Router::new()
+            .route("/me/diary/commands", get(diary::command_access))
+            .route(
+                "/me/diary/commands/preview",
+                post(diary::preview_command).layer(DefaultBodyLimit::max(
+                    crate::services::diary::commands::contract::MAX_BODY_BYTES,
+                )),
+            )
+            .route_layer(middleware::from_fn(require_user)),
+        &state,
+    )
+    .layer(middleware::from_fn(diary::no_store));
+
     // Вход на сайт: до сессии её ещё нет, поэтому мимо `authenticate`.
     let auth_routes = Router::new()
         .route("/auth/telegram/config", get(auth::login_config))
@@ -621,7 +636,12 @@ pub fn router_with(state: AppState, extra: Protected) -> Router {
         .route("/health", get(system::health))
         .route("/ready", get(system::ready))
         .route("/openapi.json", get(system::openapi_json))
-        .nest("/v1", v1.merge(auth_routes).merge(public_routes));
+        .nest(
+            "/v1",
+            v1.merge(command_routes)
+                .merge(auth_routes)
+                .merge(public_routes),
+        );
     finish(routes, state)
 }
 

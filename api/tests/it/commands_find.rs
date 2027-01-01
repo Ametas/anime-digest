@@ -3,147 +3,25 @@
 use anime_api::services::diary::commands::{
     Targets,
     choose::{Choice, TitleOption},
+    find::Finder,
     understand,
 };
 use anime_commands::Lang;
 use sqlx::PgPool;
 
-/// Тайтл каталога: номер, русское название, оригинальное, дата выхода, серии.
-type Row = (i64, &'static str, &'static str, &'static str, i32);
-
-const FRIEREN: Row = (
-    101,
-    "Провожающая в последний путь Фрирен",
-    "Sousou no Frieren",
-    "2023-09-29",
-    28,
-);
-const FRIEREN_2: Row = (
-    102,
-    "Провожающая в последний путь Фрирен 2",
-    "Sousou no Frieren 2nd Season",
-    "2026-01-16",
-    10,
-);
-const BATTLE: Row = (201, "Магическая битва", "Jujutsu Kaisen", "2020-10-03", 24);
-const BATTLE_2: Row = (
-    202,
-    "Магическая битва 2",
-    "Jujutsu Kaisen 2nd Season",
-    "2023-07-06",
-    23,
-);
-
-struct Stand {
-    db: PgPool,
-    user: i64,
-}
+use crate::common::commands::{BATTLE, FRIEREN, Stand};
 
 impl Stand {
-    async fn empty(db: PgPool) -> Self {
-        let user = sqlx::query_scalar("select hub.ensure_user('telegram', '77', null, null)")
-            .fetch_one(&db)
-            .await
-            .unwrap();
-        let stand = Self { db, user };
-        stand
-            .run("update hub.users set language = 'ru' where id = $1", user)
-            .await;
-        stand
-    }
-
-    async fn run(&self, sql: &'static str, id: i64) {
-        sqlx::query(sql).bind(id).execute(&self.db).await.unwrap();
-    }
-
-    async fn title(&self, (id, ru, orig, day, episodes): Row) {
-        sqlx::query(
-            "insert into catalog.titles (id, shikimori_id, name_ru, name_orig, kind, release_status, aired_on, episodes_total, episodes_aired, synced_at)
-             overriding system value values ($1, $1, nullif($2, ''), $3, 'tv', 'released', $4::date, $5, $5, now())",
-        )
-        .bind(id)
-        .bind(ru)
-        .bind(orig)
-        .bind(day.parse::<chrono::NaiveDate>().ok())
-        .bind(episodes)
-        .execute(&self.db)
-        .await
-        .unwrap();
-        for (name, kind) in [(ru, "main"), (orig, "orig")] {
-            if !name.is_empty() {
-                self.name(id, name, kind).await;
-            }
-        }
-    }
-
-    async fn name(&self, id: i64, name: &str, kind: &str) {
-        sqlx::query("insert into catalog.title_names (title_id, name, kind) values ($1, $2, $3)")
-            .bind(id)
-            .bind(name)
-            .bind(kind)
-            .execute(&self.db)
-            .await
-            .unwrap();
-    }
-
-    async fn franchise(&self, ids: &[i64]) {
-        sqlx::query(
-            "with f as (insert into catalog.franchises default values returning id)
-             insert into catalog.franchise_titles (title_id, franchise_id, side_story)
-             select unnest($1::bigint[]), id, false from f",
-        )
-        .bind(ids)
-        .execute(&self.db)
-        .await
-        .unwrap();
-    }
-
-    async fn watch(&self, id: i64, status: &str, progress: i32) {
-        sqlx::query(
-            "insert into diary.entries (user_id, title_id, status, progress) values ($1, $2, $3, $4)",
-        )
-        .bind(self.user)
-        .bind(id)
-        .bind(status)
-        .bind(progress)
-        .execute(&self.db)
-        .await
-        .unwrap();
-    }
-
-    /// Каталог и дневник из документа. Набор А — без 102 и 201, набор Б — полный.
-    async fn documented(db: PgPool, full: bool) -> Self {
-        let stand = Self::empty(db).await;
-        for row in [
-            FRIEREN,
-            BATTLE_2,
-            (303, "Ковбой Бибоп", "Cowboy Bebop", "1998-04-03", 26),
-            (304, "Моб Психо 100", "Mob Psycho 100", "2016-07-12", 12),
-            (305, "Ты и я", "Kimi to Boku.", "2011-10-04", 13),
-            (306, "Тестовый онгоинг", "Test Ongoing", "2026-10-01", 12),
-        ] {
-            stand.title(row).await;
-        }
-        stand
-            .name(101, "Frieren: Beyond Journey's End", "synonym")
-            .await;
-        if full {
-            stand.title(FRIEREN_2).await;
-            stand.title(BATTLE).await;
-            stand.franchise(&[101, 102]).await;
-            stand.franchise(&[201, 202]).await;
-            stand.watch(201, "completed", 24).await;
-        }
-        stand.watch(101, "watching", 12).await;
-        stand.watch(202, "watching", 18).await;
-        stand.watch(306, "watching", 5).await;
-        stand
-    }
-
     /// Что выбрано по фразе, строкой: «202 S2», «choose_season 101 S1, 102 S2», «not_found Запрос». Лишнее число — «#9».
     async fn ask(&self, text: &str) -> Vec<String> {
         let lang = if text.is_ascii() { Lang::En } else { Lang::Ru };
-        let got = understand(&self.db, self.user, text, lang).await.unwrap();
+        let got = understand(
+            &mut Finder::new(&self.db, self.user).await.unwrap(),
+            text,
+            lang,
+        )
+        .await
+        .unwrap();
         let mut out = Vec::new();
         for targets in got.targets {
             match targets {
@@ -181,7 +59,10 @@ fn show(query: &str, choice: &Choice) -> String {
         } => {
             let list: Vec<String> = options.iter().map(option).collect();
             let more = if *more { " и ещё" } else { "" };
-            format!("{} {}{more}", question.code(), list.join(", "))
+            {
+                let code = serde_json::to_value(question.code()).unwrap();
+                format!("{} {}{more}", code.as_str().unwrap(), list.join(", "))
+            }
         }
     }
 }
