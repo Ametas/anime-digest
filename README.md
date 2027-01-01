@@ -51,6 +51,7 @@ make e2e
 | Команда | Что делает |
 |---|---|
 | `make up` / `make up-edge` | поднять всё / то же с прокси Caddy (профиль `edge`, порты 80/443) |
+| `make up-asr` | поднять [распознавание речи](docs/voice-input.md#запуск-и-откат) (профиль `speech`); включается отдельно в админке |
 | `make dev` | dev-режим с hot reload (cargo-watch, air); api на `localhost:8080` |
 | `make down` / `make reset` | остановить / остановить и удалить тома |
 | `make logs s=api` | логи сервиса (без `s` — всех) |
