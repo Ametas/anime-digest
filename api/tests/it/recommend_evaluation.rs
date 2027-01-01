@@ -405,7 +405,10 @@ async fn the_worker_loads_co_watch_lists_for_every_diary(pool: PgPool) {
             .unwrap();
     let mut want = vec![mine, theirs];
     want.sort_unstable();
-    assert_eq!(fetched, want, "тайтл вне дневников не грузится");
+    assert_eq!(
+        fetched, want,
+        "каталог ещё не наполнен: тайтл вне дневников ждёт"
+    );
     let links: i64 =
         sqlx::query_scalar("select count(*) from catalog.title_similar where similar_id = any($1)")
             .bind([outside, mine])
@@ -422,4 +425,32 @@ async fn the_worker_loads_co_watch_lists_for_every_diary(pool: PgPool) {
         0
     );
     assert_eq!(shiki.count("/api/animes/"), requests);
+
+    // каталог наполнен: очередь доходит до остальных тайтлов, самые известные первыми
+    let lesser = rig.catalog_title(400, 10).await;
+    shiki.set_similar(300, &[100]);
+    sqlx::query("insert into catalog.sync_state (key, value) values ('popular_page:filled', '{}')")
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    for title in [outside, lesser] {
+        let loaded = co_watch_sync::refresh(&rig.app.pool, &rig.app.providers, 1)
+            .await
+            .unwrap();
+        assert_eq!(loaded, 1);
+        let last: i64 = sqlx::query_scalar(
+            "select title_id from catalog.title_similar_state order by fetched_at desc limit 1",
+        )
+        .fetch_one(&rig.app.pool)
+        .await
+        .unwrap();
+        assert_eq!(last, title);
+    }
+    let of_outside: Vec<i64> =
+        sqlx::query_scalar("select similar_id from catalog.title_similar where title_id = $1")
+            .bind(outside)
+            .fetch_all(&rig.app.pool)
+            .await
+            .unwrap();
+    assert_eq!(of_outside, [mine], "у тайтла вне дневников есть похожие");
 }
