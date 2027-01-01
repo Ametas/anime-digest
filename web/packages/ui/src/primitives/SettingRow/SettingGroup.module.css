@@ -1,0 +1,19 @@
+.group { display: flex; flex-direction: column; gap: 8px; min-width: 0; transition: opacity var(--dur); }
+
+.group + .group { margin-top: 24px; }
+
+.off { opacity: 0.4; }
+
+.title { margin: 0; padding: 0 4px; color: var(--muted); font-family: var(--body); font-size: 0.8125rem; font-weight: 500; letter-spacing: normal; }
+
+.card { overflow: hidden; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--s2); }
+
+.card > :nth-child(n + 2) { border-top: 1px solid var(--line); }
+
+.card:empty { display: none; }
+
+.warn { border-color: var(--warn); }
+
+.note { margin: 0; padding: 0 4px; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; text-wrap: pretty; }
+
+.error { color: var(--bad); }

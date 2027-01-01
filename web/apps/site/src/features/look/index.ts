@@ -1,6 +1,7 @@
 export { Festive, FestStrip, fireConfetti, LogoDeco, SeasonFx } from './lazy';
 export { LookEffects } from './LookEffects';
-export { LookSettings } from './LookSettings';
+export { LookSettings, LookSummary } from './LookSettings';
+export { MascotSettings } from './MascotSettings';
 export { MascotFigure } from './MascotFigure';
 export { MascotSign } from './MascotSign';
 export { useStageMascot } from './stage';

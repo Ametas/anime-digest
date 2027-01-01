@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useState } from 'react';
-import { ContrastIcon, MoonIcon, SunIcon } from '../../icons';
 import { ThemePicker } from './ThemePicker';
 
-const options = [{ value: 'light', label: 'Светлая', icon: <SunIcon /> }, { value: 'night', label: 'Тёмная', icon: <MoonIcon /> }, { value: 'amoled', label: 'AMOLED', icon: <ContrastIcon /> }] as const;
+const options = [{ value: 'light', label: 'Светлая' }, { value: 'night', label: 'Тёмная' }, { value: 'amoled', label: 'AMOLED' }] as const;
 const meta = { title: 'ThemePicker', component: ThemePicker } satisfies Meta<typeof ThemePicker>;
 export default meta;
 
-function Demo() {
+function Demo({ season }: { season: string }) {
   const [value, setValue] = useState<'light' | 'night' | 'amoled'>('amoled');
-  return <ThemePicker aria-label="Тема" value={value} onValueChange={setValue} options={options} />;
+  return <ThemePicker aria-label="Тема" value={value} onValueChange={setValue} options={options} season={season} />;
 }
 
-export const Default: StoryObj = { render: () => <Demo /> };
+export const Winter: StoryObj = { render: () => <Demo season="winter" /> };
+export const Autumn: StoryObj = { render: () => <Demo season="autumn" /> };

@@ -75,7 +75,7 @@
 /*
  * Название строки или карточки списка: кнопка растягивается на весь элемент (до ближайшего предка с `position: relative`), поэтому клик работает
  * по любому месту строки, а не только по тексту. При наведении подсвечивается вся строка, текст не подчёркивается. Вложенные кнопки строки
- * (добавить, ±1 серия) нужно поднять выше: `position: relative; z-index: 1`. Скругление подсветки — `--row-radius` строки. Предкам кнопки между ней и строкой нельзя давать `transform`, `filter`, `contain`, `will-change`: они становятся рамкой растяжения, и подсветка сжимается до них. Поэтому в строках с `data-row` по наведению сдвигается подпись внутри кнопки (`data-row-label`), а не колонка, которая её содержит (`base.css`).
+ * (добавить, ±1 серия) нужно поднять выше: `position: relative; z-index: 1`. Скругление подсветки — `--row-radius` строки, её поля — `--row-inset`. Предкам кнопки между ней и строкой нельзя давать `transform`, `filter`, `contain`, `will-change`: они становятся рамкой растяжения, и подсветка сжимается до них. Поэтому в строках с `data-row` по наведению сдвигается подпись внутри кнопки (`data-row-label`), а не колонка, которая её содержит (`base.css`).
  */
 .row { background: transparent; --fc: transparent; --hc: inherit; --tc: inherit; --bc: transparent; display: block; position: static; isolation: auto; overflow: visible; min-height: 0; padding: 0; border: 0; border-radius: 0; justify-content: flex-start; font-weight: 700; text-align: left; }
 
@@ -83,7 +83,7 @@
 
 .label { display: block; }
 
-.row::after { content: ''; position: absolute; inset: -4px -8px; border-radius: var(--row-radius, var(--r-sm)); background: transparent; transition: background-color var(--dur-fast); }
+.row::after { content: ''; position: absolute; inset: var(--row-inset, -4px -8px); border-radius: var(--row-radius, var(--r-sm)); background: transparent; transition: background-color var(--dur-fast); }
 
 @media (hover: hover) {
   .row:hover::after { background: color-mix(in srgb, var(--fg) 7%, transparent); }

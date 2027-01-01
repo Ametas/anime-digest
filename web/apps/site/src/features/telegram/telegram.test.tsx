@@ -6,7 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import site from '../../../locales/ru/site.json';
 import { haptic } from './haptic';
 import { inTelegram, launches, pendingInvite, resetTelegram, showInTelegram, startInTelegram } from './launch';
-import { ShortcutRow } from './ShortcutRow';
+import { ShortcutPanel } from './ShortcutPanel';
 import { parseStart } from './start';
 import { useBackButton } from './useBackButton';
 
@@ -103,7 +103,7 @@ describe('запуск миниаппа', () => {
     window.history.replaceState(null, '', LAUNCH);
     await startInTelegram();
     const i18n = await createI18n({ ru: { site } });
-    render(<I18nextProvider i18n={i18n}><ShortcutRow /></I18nextProvider>);
+    render(<I18nextProvider i18n={i18n}><ShortcutPanel /></I18nextProvider>);
     act(() => app.emit('home_screen_checked', { status: 'unsupported' }));
     expect(screen.queryByRole('button')).toBeNull();
     act(() => app.emit('home_screen_checked', { status: 'missed' }));

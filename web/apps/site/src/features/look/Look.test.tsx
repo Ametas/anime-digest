@@ -68,7 +68,7 @@ describe('настройки вида', () => {
   it('тема меняется и запоминается на устройстве', async () => {
     stub(appearance());
     await renderUi(<><LookEffects /><LookSettings /></>);
-    await userEvent.click(await screen.findByRole('radio', { name: 'Светлая сезонная тема' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Светлая' }));
     expect(JSON.parse(localStorage.getItem('look-prefs')!).look).toBe('light');
     await vi.waitFor(() => expect(document.documentElement.dataset.look).toBe('light'));
   });
@@ -86,13 +86,12 @@ describe('настройки вида', () => {
     expect(await screen.findByText(/Хэллоуин», но его оформление ещё не нарисовано/)).toBeInTheDocument();
   });
 
-  it('сезон выбирается сегментами; «Персональные рекомендации» — заготовка со «Скоро»', async () => {
+  it('сезон выбирается кнопками, образцы тем перекрашиваются под него', async () => {
     stub(appearance());
-    await renderUi(<LookSettings />);
+    const { container } = await renderUi(<LookSettings />);
     await userEvent.click(await screen.findByRole('radio', { name: 'Осень' }));
     expect(JSON.parse(localStorage.getItem('look-prefs')!).season).toBe('autumn');
-    expect(screen.getByRole('switch', { name: 'Персональные рекомендации' })).toBeDisabled();
-    expect(screen.getByText('Скоро')).toBeInTheDocument();
+    expect(container.querySelector('[data-look-preview][data-look="night"]')).toHaveAttribute('data-season', 'autumn');
   });
 
   it('маскот на фоне: по умолчанию маскот дня, выбор и выключение запоминаются на устройстве', async () => {
@@ -101,22 +100,19 @@ describe('настройки вида', () => {
     const layer = () => container.querySelector<HTMLElement>('[data-mascot]');
     expect(layer()).not.toBeNull();
     expect(layer()).toHaveAttribute('aria-hidden', 'true');
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Какой маскот' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Рэй' }));
+    await userEvent.click(await screen.findByRole('radio', { name: 'Рэй' }));
     expect(layer()?.dataset.mascot).toBe('rei');
     expect(JSON.parse(localStorage.getItem('look-prefs')!).mascot).toBe('rei');
-    await userEvent.click(screen.getByRole('combobox', { name: 'Поза' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Поправляет очки' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Поправляет очки' }));
     expect(layer()?.dataset.pose).toBe('glasses');
     // у другого маскота позы свои
-    await userEvent.click(screen.getByRole('combobox', { name: 'Какой маскот' }));
-    await userEvent.click(await screen.findByRole('option', { name: 'Трон' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'Трон' }));
     expect(layer()?.dataset.pose).toBe('base');
-    expect(screen.queryByRole('combobox', { name: 'Поза' })).toBeNull();
+    expect(screen.queryByRole('radiogroup', { name: 'Поза' })).toBeNull();
     expect(JSON.parse(localStorage.getItem('look-prefs')!).pose).toBe('auto');
     await userEvent.click(screen.getByRole('switch', { name: 'Маскот на фоне' }));
     expect(layer()).toBeNull();
-    expect(screen.queryByRole('combobox', { name: 'Какой маскот' })).toBeNull();
+    expect(screen.getByRole('radiogroup', { name: 'Кто на фоне' }).closest('[inert]')).not.toBeNull();
     expect(JSON.parse(localStorage.getItem('look-prefs')!).mascotOn).toBe(false);
   });
 
