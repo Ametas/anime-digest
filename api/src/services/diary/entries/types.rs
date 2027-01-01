@@ -62,6 +62,8 @@ pub struct PatchEntry {
     #[serde(default, deserialize_with = "double_option")]
     #[schema(value_type = Option<String>, nullable = true)]
     pub note: Option<Option<String>>,
+    /// Версия записи (`updated_at`), которую видел человек. Запись с тех пор изменилась — `409`, ничего не сохранено. Без поля версия не проверяется.
+    pub expected_updated_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Debug, Default, Serialize, ToSchema)]

@@ -103,7 +103,7 @@ pub struct Mention {
 /// Почему фрагмент не стал намерением. Коды — `unparsed[].code` контракта.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
-    Unknown,
+    Unclear,
     Negated,
     Delete,
     Manga,
@@ -114,7 +114,7 @@ pub enum Reason {
 impl Reason {
     pub fn code(self) -> &'static str {
         match self {
-            Reason::Unknown => "unknown",
+            Reason::Unclear => "unclear",
             Reason::Negated => "negated",
             Reason::Delete => "unsupported_delete",
             Reason::Manga => "unsupported_manga",

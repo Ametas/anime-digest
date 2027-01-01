@@ -68,7 +68,7 @@ pub const WORDS: Words = Words {
         // сезон, часть, год
         ("of|in|from? @season number? #", Season),
         ("of|in|from? the? #o @season", Season),
-        ("#c @season", Fixed(&[Refuse(Reason::Unknown)])),
+        ("#c @season", Fixed(&[Refuse(Reason::Unclear)])),
         ("of|in|from? @part number? #", Part),
         ("of|in|from? the? #o @part", Part),
         ("from|of #c", Year),
@@ -144,7 +144,7 @@ pub const WORDS: Words = Words {
         ),
         (
             "rewatching|rewatched|rewatch|again",
-            Fixed(&[Refuse(Reason::Unknown)]),
+            Fixed(&[Refuse(Reason::Unclear)]),
         ),
         // отрицание
         (

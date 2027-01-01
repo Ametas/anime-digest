@@ -38,6 +38,9 @@ use utoipa::IntoParams;
 mod records;
 #[allow(unused_imports)]
 pub use records::*;
+mod commands;
+#[allow(unused_imports)]
+pub use commands::*;
 mod franchises;
 #[allow(unused_imports)]
 pub use franchises::*;

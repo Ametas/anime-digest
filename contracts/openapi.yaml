@@ -4514,6 +4514,84 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/diary/commands:
+    get:
+      tags:
+      - diary
+      summary: Доступны ли команды дневника и с какими границами. Распознавание речи здесь не проверяется.
+      operationId: diary_commands
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandAccess'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Команды недоступны
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/diary/commands/preview:
+    post:
+      tags:
+      - diary
+      summary: 'Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей.'
+      operationId: preview_diary_command
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PreviewCommand'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CommandPreview'
+        '400':
+          description: Неверная схема, язык или выбор, которого вопрос не предлагал
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Команды недоступны
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Тело больше 32 КиБ
+        '429':
+          description: Больше 30 запросов в минуту
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Источник выбранного тайтла недоступен
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/diary/dub-subscriptions:
     get:
       tags:
@@ -4881,6 +4959,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Запись изменилась после `expected_updated_at`
           content:
             application/problem+json:
               schema:
@@ -10444,6 +10528,499 @@ components:
         code:
           type: string
       additionalProperties: false
+    CommandAccess:
+      type: object
+      description: Доступ к командам дневника и их границы.
+      required:
+      - languages
+      - mascot
+      - voice
+      - max_chars
+      - max_rows
+      - max_options
+      - requests_per_minute
+      properties:
+        languages:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandLang'
+          description: Языки грамматики.
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+          description: 'Маскот дня: он говорит в окне команд.'
+        max_chars:
+          type: integer
+          minimum: 0
+        max_options:
+          type: integer
+          minimum: 0
+        max_rows:
+          type: integer
+          minimum: 0
+        requests_per_minute:
+          type: integer
+          format: int32
+          minimum: 0
+        voice:
+          type: boolean
+          description: Показывать ли микрофон. Ввод текстом доступен всегда.
+    CommandAction:
+      type: string
+      enum:
+      - patch
+      - create
+      - create_from_source
+    CommandChange:
+      type: string
+      enum:
+      - progress
+      - status
+      - rating
+    CommandChoice:
+      type: string
+      enum:
+      - start_zero
+      - skip
+      - delta
+      - total
+      - aired
+      - complete
+      - episode
+      - rating
+      - start_watching
+    CommandDraft:
+      type: object
+      properties:
+        field:
+          oneOf:
+          - $ref: '#/components/schemas/CommandField'
+            description: 'Какое число в фокусе: к нему относится «нет, три».'
+          - type: 'null'
+        focus:
+          type:
+          - string
+          - 'null'
+          description: Строка или вопрос, к которым относится реплика без названия.
+        last_id:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: 'Последний номер строки, который окно уже показывало, в том числе у сохранённых: новые строки получат следующие.'
+          minimum: 0
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftQuestion'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftRow'
+      additionalProperties: false
+    CommandEdit:
+      type: object
+      description: 'Правка без разбора фразы: ровно одна из форм `select`, `set`, `query`, `choice` с `id` строки или вопроса либо `refresh` без `id`.'
+      properties:
+        choice:
+          oneOf:
+          - $ref: '#/components/schemas/CommandChoice'
+            description: Ответ на вопрос о действии.
+          - type: 'null'
+        id:
+          type:
+          - string
+          - 'null'
+        query:
+          type:
+          - string
+          - 'null'
+          description: Уточнённое название; намерение сохраняется.
+        refresh:
+          type: boolean
+          description: Пересчёт без изменений.
+        select:
+          oneOf:
+          - $ref: '#/components/schemas/CommandTarget'
+            description: Выбран тайтл, сезон или результат поиска у источника.
+          - type: 'null'
+        set:
+          oneOf:
+          - $ref: '#/components/schemas/CommandIntent'
+            description: 'Значения с карточки: заменяют соответствующее намерение.'
+          - type: 'null'
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Год к `query`.
+      additionalProperties: false
+    CommandField:
+      type: string
+      enum:
+      - delta
+      - progress
+      - rating
+    CommandIntent:
+      type: object
+      description: Что сделать с записью. Нет поля — не менять.
+      properties:
+        count:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: '«Посмотрел N серий», пока тайтл не выбран: прибавка это или итог, зависит от записи. Бывает только у вопросов.'
+        delta:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Прибавить серий. Вместе с `progress` не бывает.
+        progress:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: Номер серии.
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: '`null` — снять оценку. Значение вне 1–10 приходит вместе с `issue: rating_range`.'
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+          - type: 'null'
+      additionalProperties: false
+    CommandIssue:
+      type: string
+      enum:
+      - progress_above_ceiling
+      - progress_negative
+      - rating_range
+      - rating_on_planned
+      - planned_with_progress
+      - stale_entry
+      - not_in_diary
+      - source_planned_only
+    CommandLang:
+      type: string
+      enum:
+      - ru
+      - en
+    CommandNotice:
+      type: string
+      enum:
+      - cancelled
+      - press_save
+      - kept
+    CommandOption:
+      type: object
+      description: Вариант вопроса; он же выбранный тайтл.
+      required:
+      - title_id
+      - display_name
+      properties:
+        display_name:
+          type: string
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        image_url:
+          type:
+          - string
+          - 'null'
+        in_diary:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+          - type: 'null'
+        part:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        progress:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        season:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        title_id:
+          type: integer
+          format: int64
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    CommandPatch:
+      type: object
+      properties:
+        progress:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        status:
+          oneOf:
+          - $ref: '#/components/schemas/Status'
+          - type: 'null'
+    CommandPreview:
+      type: object
+      description: Черновик целиком. В дневнике ничего не изменилось.
+      required:
+      - rows
+      - questions
+      - unparsed
+      properties:
+        notice:
+          oneOf:
+          - $ref: '#/components/schemas/CommandNotice'
+            description: Ответ на слова о самом окне.
+          - type: 'null'
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandQuestion'
+        rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandRow'
+        unparsed:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandUnparsed'
+    CommandQuestion:
+      type: object
+      required:
+      - id
+      - code
+      - intent
+      - options
+      - choices
+      - rows
+      - more
+      properties:
+        choices:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandChoice'
+        code:
+          $ref: '#/components/schemas/CommandQuestionCode'
+        id:
+          type: string
+        intent:
+          $ref: '#/components/schemas/CommandIntent'
+        more:
+          type: boolean
+          description: 'Подошло больше, чем показано: предложить уточнить год.'
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandOption'
+        query:
+          type:
+          - string
+          - 'null'
+          description: Название, как его сказали.
+        rows:
+          type: array
+          items:
+            type: string
+        value:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    CommandQuestionCode:
+      type: string
+      enum:
+      - choose_title
+      - choose_season
+      - choose_part
+      - not_found
+      - rating_target
+      - row_target
+      - start_from_zero
+      - delta_or_total
+      - ongoing_end
+      - episode_or_rating
+      - rating_needs_status
+    CommandRow:
+      type: object
+      required:
+      - id
+      - action
+      - display_name
+      - intent
+      - changed
+      - dates_reset
+      - included
+      properties:
+        action:
+          $ref: '#/components/schemas/CommandAction'
+        after:
+          oneOf:
+          - $ref: '#/components/schemas/CommandValues'
+          - type: 'null'
+        before:
+          oneOf:
+          - $ref: '#/components/schemas/CommandValues'
+            description: '`null` — записи нет.'
+          - type: 'null'
+        ceiling:
+          type:
+          - integer
+          - 'null'
+          format: int32
+          description: До какой серии можно отметить; `null` — неизвестно.
+        changed:
+          type: array
+          items:
+            $ref: '#/components/schemas/CommandChange'
+          description: Пусто — «Уже так».
+        dates_reset:
+          type: boolean
+          description: Дата начала или завершения сотрётся.
+        display_name:
+          type: string
+        episodes_total:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        external_id:
+          type:
+          - string
+          - 'null'
+        id:
+          type: string
+          description: Уникален в окне и хранит порядок упоминания.
+        image_url:
+          type:
+          - string
+          - 'null'
+        included:
+          type: boolean
+        intent:
+          $ref: '#/components/schemas/CommandIntent'
+        issue:
+          oneOf:
+          - $ref: '#/components/schemas/CommandIssue'
+            description: Записать строку с `issue` нельзя.
+          - type: 'null'
+        part:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        patch:
+          oneOf:
+          - $ref: '#/components/schemas/CommandPatch'
+            description: 'Тело изменения: только абсолютные значения.'
+          - type: 'null'
+        season:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        source:
+          type:
+          - string
+          - 'null'
+          description: Вместе с `external_id` — только у `create_from_source`.
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    CommandTarget:
+      type: object
+      description: Тайтл каталога (`title_id`) либо запись источника (`source` и `external_id`).
+      properties:
+        external_id:
+          type:
+          - string
+          - 'null'
+        source:
+          type:
+          - string
+          - 'null'
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+      additionalProperties: false
+    CommandUnparsed:
+      type: object
+      description: 'Фрагмент последней фразы: полуинтервал в кодовых точках.'
+      required:
+      - code
+      - start
+      - end
+      properties:
+        code:
+          $ref: '#/components/schemas/CommandUnparsedCode'
+        end:
+          type: integer
+          minimum: 0
+        start:
+          type: integer
+          minimum: 0
+    CommandUnparsedCode:
+      type: string
+      enum:
+      - unclear
+      - negated
+      - unsupported_delete
+      - unsupported_manga
+      - unsupported_bulk
+      - unsupported_note
+      - too_many
+      - no_title
+      - no_action
+      - shared_rating
+    CommandValues:
+      type: object
+      required:
+      - progress
+      - status
+      properties:
+        progress:
+          type: integer
+          format: int32
+        rating:
+          type:
+          - integer
+          - 'null'
+          format: int32
+        status:
+          $ref: '#/components/schemas/Status'
+      additionalProperties: false
     Connection:
       type: object
       required:
@@ -11064,6 +11641,87 @@ components:
           type: integer
           format: int64
           description: Сколько тайтлов было во франшизе.
+    DraftOption:
+      type: object
+      required:
+      - title_id
+      properties:
+        title_id:
+          type: integer
+          format: int64
+      additionalProperties: false
+    DraftQuestion:
+      type: object
+      required:
+      - id
+      - code
+      - intent
+      properties:
+        code:
+          $ref: '#/components/schemas/CommandQuestionCode'
+        id:
+          type: string
+        intent:
+          $ref: '#/components/schemas/CommandIntent'
+        more:
+          type: boolean
+        options:
+          type: array
+          items:
+            $ref: '#/components/schemas/DraftOption'
+          description: Показанные варианты в том же порядке.
+        query:
+          type:
+          - string
+          - 'null'
+        rows:
+          type: array
+          items:
+            type: string
+        value:
+          type:
+          - integer
+          - 'null'
+          format: int32
+      additionalProperties: false
+    DraftRow:
+      type: object
+      required:
+      - id
+      - intent
+      - included
+      properties:
+        before:
+          oneOf:
+          - $ref: '#/components/schemas/CommandValues'
+            description: 'Запись, которую видел человек: нужна только для сравнения с текущей.'
+          - type: 'null'
+        external_id:
+          type:
+          - string
+          - 'null'
+        id:
+          type: string
+        included:
+          type: boolean
+          description: Строка не исключена из сохранения.
+        intent:
+          $ref: '#/components/schemas/CommandIntent'
+        source:
+          type:
+          - string
+          - 'null'
+        title_id:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+      additionalProperties: false
     DubSubscribeResult:
       type: object
       required:
@@ -14285,6 +14943,12 @@ components:
       type: object
       description: 'Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.'
       properties:
+        expected_updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Версия записи (`updated_at`), которую видел человек. Запись с тех пор изменилась — `409`, ничего не сохранено. Без поля версия не проверяется.
         note:
           type:
           - string
@@ -14829,6 +15493,31 @@ components:
       - ratings
       - history
       - inherit
+    PreviewCommand:
+      type: object
+      description: Фраза или правка карточки. Ровно одно из `text` и `edit`.
+      required:
+      - lang
+      properties:
+        draft:
+          oneOf:
+          - $ref: '#/components/schemas/CommandDraft'
+            description: Весь несохранённый черновик; у новой команды отсутствует.
+          - type: 'null'
+        edit:
+          oneOf:
+          - $ref: '#/components/schemas/CommandEdit'
+            description: Требует `draft`.
+          - type: 'null'
+        lang:
+          $ref: '#/components/schemas/CommandLang'
+          description: Язык грамматики. Названия приходят на языке профиля.
+        text:
+          type:
+          - string
+          - 'null'
+          description: 1–500 символов.
+      additionalProperties: false
     Problem:
       type: object
       description: Тело ошибки.

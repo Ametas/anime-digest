@@ -78,6 +78,7 @@ use crate::{
         crate::routes::tags::review_save,
         crate::routes::tags::run_metrics,
         crate::routes::arena::put_setting,
+        crate::routes::diary::command_access, crate::routes::diary::preview_command,
         crate::routes::speech::status, crate::routes::speech::transcribe,
         crate::routes::identify::status,
         crate::routes::profile::mine,

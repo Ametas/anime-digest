@@ -42,7 +42,7 @@ impl Intent {
 /// Записать значение; другое значение на том же месте — противоречие.
 fn put<T: PartialEq>(slot: &mut Option<T>, value: T) -> Result<(), Reason> {
     match slot {
-        Some(old) if *old != value => Err(Reason::Unknown),
+        Some(old) if *old != value => Err(Reason::Unclear),
         _ => {
             *slot = Some(value);
             Ok(())
@@ -74,7 +74,7 @@ pub fn resolve(marks: &[Mark]) -> Result<Intent, Reason> {
     for mark in marks {
         match *mark {
             Mark::Steps(Steps::Delta(0) | Steps::Progress(0) | Steps::Count(0)) => {
-                return Err(Reason::Unknown);
+                return Err(Reason::Unclear);
             }
             Mark::Steps(v) => put(&mut said, v)?,
             Mark::Rating { value, .. } => put(&mut rating, value)?,
@@ -102,7 +102,7 @@ pub fn resolve(marks: &[Mark]) -> Result<Intent, Reason> {
     }
     // «до конца» и номер серии вместе не бывают
     if hard == Some(Status::Completed) && intent.steps.is_some() {
-        return Err(Reason::Unknown);
+        return Err(Reason::Unclear);
     }
     intent.status = hard.or(soft.filter(|_| intent.steps.is_none()));
     let wanted = has(Mark::Set) || has(Mark::RatingNoun);
@@ -124,13 +124,13 @@ pub fn resolve(marks: &[Mark]) -> Result<Intent, Reason> {
                 return Err(Reason::Delete);
             }
             if intent.changes() {
-                return Err(Reason::Unknown);
+                return Err(Reason::Unclear);
             }
             intent.row = Some(RowAction::Exclude);
         }
     }
     if has(Mark::FromDiary) && !removes {
-        return Err(Reason::Unknown);
+        return Err(Reason::Unclear);
     }
     if has(Mark::Restore) && !intent.changes() {
         intent.row = Some(RowAction::Restore);
@@ -154,7 +154,7 @@ mod tests {
             Mark::Hard(Status::Completed),
             Mark::Steps(Steps::Progress(5)),
         ];
-        assert_eq!(resolve(&end), Err(Reason::Unknown));
+        assert_eq!(resolve(&end), Err(Reason::Unclear));
     }
 
     #[test]
@@ -164,7 +164,7 @@ mod tests {
             [Mark::Steps(Steps::Delta(1)), Mark::Steps(Steps::Delta(2))],
             [Mark::Steps(Steps::Count(0)), Mark::Verb],
         ] {
-            assert_eq!(resolve(&marks), Err(Reason::Unknown), "{marks:?}");
+            assert_eq!(resolve(&marks), Err(Reason::Unclear), "{marks:?}");
         }
     }
 }

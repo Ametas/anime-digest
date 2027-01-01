@@ -2,8 +2,10 @@
 
 use anime_commands::titles::{Level, Match, compare};
 use chrono::NaiveDate;
+use serde::Serialize;
+use utoipa::ToSchema;
 
-use super::seasons::trusted;
+use super::{contract::CommandQuestionCode, seasons::trusted};
 use crate::services::{catalog::numbering::Numbered, diary::Status};
 
 /// Сколько вариантов показываем в вопросе.
@@ -45,7 +47,8 @@ pub struct Ask<'a> {
 }
 
 /// Вариант вопроса; он же выбранный тайтл.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, ToSchema)]
+#[schema(as = CommandOption)]
 pub struct TitleOption {
     pub title_id: i64,
     pub display_name: String,
@@ -67,11 +70,11 @@ pub enum Question {
 
 impl Question {
     /// `questions[].code` контракта.
-    pub fn code(self) -> &'static str {
+    pub fn code(self) -> CommandQuestionCode {
         match self {
-            Question::Title => "choose_title",
-            Question::Season => "choose_season",
-            Question::Part => "choose_part",
+            Question::Title => CommandQuestionCode::ChooseTitle,
+            Question::Season => CommandQuestionCode::ChooseSeason,
+            Question::Part => CommandQuestionCode::ChoosePart,
         }
     }
 }
@@ -307,6 +310,40 @@ fn which(mut options: Vec<TitleOption>) -> Choice {
         options,
         more,
     }
+}
+
+/// Известные тайтлы по номерам, в том же порядке. Номера сезонов — те же, что при поиске.
+pub fn describe(titles: &[Title], ids: &[i64]) -> Vec<TitleOption> {
+    let asked: Vec<&Title> = ids
+        .iter()
+        .filter_map(|id| titles.iter().find(|t| t.id == *id))
+        .collect();
+    asked
+        .iter()
+        .map(|title| {
+            let found = Match {
+                level: Level::Full,
+                exact: false,
+            };
+            let hits = asked
+                .iter()
+                .filter(|t| story(t) == story(title))
+                .map(|title| Hit { title, found })
+                .collect();
+            let own = Story::new(story(title), titles, hits);
+            let place = own.line.iter().find(|p| p.title.id == title.id);
+            place.map_or_else(|| alone(title).option(), Place::option)
+        })
+        .collect()
+}
+
+/// Сезонная линия, в которую входит тайтл.
+pub fn line(titles: &[Title], id: i64) -> Vec<TitleOption> {
+    let Some(title) = titles.iter().find(|t| t.id == id) else {
+        return Vec::new();
+    };
+    let own = Story::new(story(title), titles, Vec::new());
+    own.line.iter().map(Place::option).collect()
 }
 
 /// Решить по кандидатам. `sure` — только совпадения, по которым можно выбирать; без него — похожие названия, и тогда всегда вопрос.

@@ -577,6 +577,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/me/diary/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Доступны ли команды дневника и с какими границами. Распознавание речи здесь не проверяется. */
+        get: operations["diary_commands"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/diary/commands/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Фраза или правка → черновик «было → станет». Ничего не записывает: сохраняют обычные ручки записей. */
+        post: operations["preview_diary_command"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/diary/dub-subscriptions": {
         parameters: {
             query?: never;
@@ -3079,6 +3113,193 @@ export interface components {
         CodeBody: {
             code: string;
         };
+        /** @description Доступ к командам дневника и их границы. */
+        CommandAccess: {
+            /** @description Языки грамматики. */
+            languages: components["schemas"]["CommandLang"][];
+            /** @description Маскот дня: он говорит в окне команд. */
+            mascot: components["schemas"]["Mascot"];
+            max_chars: number;
+            max_options: number;
+            max_rows: number;
+            /** Format: int32 */
+            requests_per_minute: number;
+            /** @description Показывать ли микрофон. Ввод текстом доступен всегда. */
+            voice: boolean;
+        };
+        /** @enum {string} */
+        CommandAction: "patch" | "create" | "create_from_source";
+        /** @enum {string} */
+        CommandChange: "progress" | "status" | "rating";
+        /** @enum {string} */
+        CommandChoice: "start_zero" | "skip" | "delta" | "total" | "aired" | "complete" | "episode" | "rating" | "start_watching";
+        CommandDraft: {
+            field?: components["schemas"]["CommandField"] | null;
+            /** @description Строка или вопрос, к которым относится реплика без названия. */
+            focus?: string | null;
+            /**
+             * Format: int32
+             * @description Последний номер строки, который окно уже показывало, в том числе у сохранённых: новые строки получат следующие.
+             */
+            last_id?: number | null;
+            questions?: components["schemas"]["DraftQuestion"][];
+            rows?: components["schemas"]["DraftRow"][];
+        };
+        /** @description Правка без разбора фразы: ровно одна из форм `select`, `set`, `query`, `choice` с `id` строки или вопроса либо `refresh` без `id`. */
+        CommandEdit: {
+            choice?: components["schemas"]["CommandChoice"] | null;
+            id?: string | null;
+            /** @description Уточнённое название; намерение сохраняется. */
+            query?: string | null;
+            /** @description Пересчёт без изменений. */
+            refresh?: boolean;
+            select?: components["schemas"]["CommandTarget"] | null;
+            set?: components["schemas"]["CommandIntent"] | null;
+            /**
+             * Format: int32
+             * @description Год к `query`.
+             */
+            year?: number | null;
+        };
+        /** @enum {string} */
+        CommandField: "delta" | "progress" | "rating";
+        /** @description Что сделать с записью. Нет поля — не менять. */
+        CommandIntent: {
+            /**
+             * Format: int32
+             * @description «Посмотрел N серий», пока тайтл не выбран: прибавка это или итог, зависит от записи. Бывает только у вопросов.
+             */
+            count?: number | null;
+            /**
+             * Format: int32
+             * @description Прибавить серий. Вместе с `progress` не бывает.
+             */
+            delta?: number | null;
+            /**
+             * Format: int32
+             * @description Номер серии.
+             */
+            progress?: number | null;
+            /**
+             * Format: int32
+             * @description `null` — снять оценку. Значение вне 1–10 приходит вместе с `issue: rating_range`.
+             */
+            rating?: number | null;
+            status?: components["schemas"]["Status"] | null;
+        };
+        /** @enum {string} */
+        CommandIssue: "progress_above_ceiling" | "progress_negative" | "rating_range" | "rating_on_planned" | "planned_with_progress" | "stale_entry" | "not_in_diary" | "source_planned_only";
+        /** @enum {string} */
+        CommandLang: "ru" | "en";
+        /** @enum {string} */
+        CommandNotice: "cancelled" | "press_save" | "kept";
+        /** @description Вариант вопроса; он же выбранный тайтл. */
+        CommandOption: {
+            display_name: string;
+            /** Format: int32 */
+            episodes_total?: number | null;
+            image_url?: string | null;
+            in_diary?: components["schemas"]["Status"] | null;
+            /** Format: int32 */
+            part?: number | null;
+            /** Format: int32 */
+            progress?: number | null;
+            /** Format: int32 */
+            season?: number | null;
+            /** Format: int64 */
+            title_id: number;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        CommandPatch: {
+            /** Format: int32 */
+            progress?: number | null;
+            /** Format: int32 */
+            rating?: number | null;
+            status?: components["schemas"]["Status"] | null;
+        };
+        /** @description Черновик целиком. В дневнике ничего не изменилось. */
+        CommandPreview: {
+            notice?: components["schemas"]["CommandNotice"] | null;
+            questions: components["schemas"]["CommandQuestion"][];
+            rows: components["schemas"]["CommandRow"][];
+            unparsed: components["schemas"]["CommandUnparsed"][];
+        };
+        CommandQuestion: {
+            choices: components["schemas"]["CommandChoice"][];
+            code: components["schemas"]["CommandQuestionCode"];
+            id: string;
+            intent: components["schemas"]["CommandIntent"];
+            /** @description Подошло больше, чем показано: предложить уточнить год. */
+            more: boolean;
+            options: components["schemas"]["CommandOption"][];
+            /** @description Название, как его сказали. */
+            query?: string | null;
+            rows: string[];
+            /** Format: int32 */
+            value?: number | null;
+        };
+        /** @enum {string} */
+        CommandQuestionCode: "choose_title" | "choose_season" | "choose_part" | "not_found" | "rating_target" | "row_target" | "start_from_zero" | "delta_or_total" | "ongoing_end" | "episode_or_rating" | "rating_needs_status";
+        CommandRow: {
+            action: components["schemas"]["CommandAction"];
+            after?: components["schemas"]["CommandValues"] | null;
+            before?: components["schemas"]["CommandValues"] | null;
+            /**
+             * Format: int32
+             * @description До какой серии можно отметить; `null` — неизвестно.
+             */
+            ceiling?: number | null;
+            /** @description Пусто — «Уже так». */
+            changed: components["schemas"]["CommandChange"][];
+            /** @description Дата начала или завершения сотрётся. */
+            dates_reset: boolean;
+            display_name: string;
+            /** Format: int32 */
+            episodes_total?: number | null;
+            external_id?: string | null;
+            /** @description Уникален в окне и хранит порядок упоминания. */
+            id: string;
+            image_url?: string | null;
+            included: boolean;
+            intent: components["schemas"]["CommandIntent"];
+            issue?: components["schemas"]["CommandIssue"] | null;
+            /** Format: int32 */
+            part?: number | null;
+            patch?: components["schemas"]["CommandPatch"] | null;
+            /** Format: int32 */
+            season?: number | null;
+            /** @description Вместе с `external_id` — только у `create_from_source`. */
+            source?: string | null;
+            /** Format: int64 */
+            title_id?: number | null;
+            /** Format: date-time */
+            updated_at?: string | null;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description Тайтл каталога (`title_id`) либо запись источника (`source` и `external_id`). */
+        CommandTarget: {
+            external_id?: string | null;
+            source?: string | null;
+            /** Format: int64 */
+            title_id?: number | null;
+        };
+        /** @description Фрагмент последней фразы: полуинтервал в кодовых точках. */
+        CommandUnparsed: {
+            code: components["schemas"]["CommandUnparsedCode"];
+            end: number;
+            start: number;
+        };
+        /** @enum {string} */
+        CommandUnparsedCode: "unclear" | "negated" | "unsupported_delete" | "unsupported_manga" | "unsupported_bulk" | "unsupported_note" | "too_many" | "no_title" | "no_action" | "shared_rating";
+        CommandValues: {
+            /** Format: int32 */
+            progress: number;
+            /** Format: int32 */
+            rating?: number | null;
+            status: components["schemas"]["Status"];
+        };
         /** @description Продолжение тайтла из дневника. */
         Continuation: {
             /** @description Тайтл дневника, продолжением которого он является. */
@@ -3258,6 +3479,35 @@ export interface components {
         };
         DismissedList: {
             items: components["schemas"]["Dismissed"][];
+        };
+        DraftOption: {
+            /** Format: int64 */
+            title_id: number;
+        };
+        DraftQuestion: {
+            code: components["schemas"]["CommandQuestionCode"];
+            id: string;
+            intent: components["schemas"]["CommandIntent"];
+            more?: boolean;
+            /** @description Показанные варианты в том же порядке. */
+            options?: components["schemas"]["DraftOption"][];
+            query?: string | null;
+            rows?: string[];
+            /** Format: int32 */
+            value?: number | null;
+        };
+        DraftRow: {
+            before?: components["schemas"]["CommandValues"] | null;
+            external_id?: string | null;
+            id: string;
+            /** @description Строка не исключена из сохранения. */
+            included: boolean;
+            intent: components["schemas"]["CommandIntent"];
+            source?: string | null;
+            /** Format: int64 */
+            title_id?: number | null;
+            /** Format: date-time */
+            updated_at?: string | null;
         };
         DubSubscribeResult: {
             /** @description `true` — подписка создана сейчас, `false` — уже была. */
@@ -4232,6 +4482,11 @@ export interface components {
         };
         /** @description Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает. */
         PatchEntry: {
+            /**
+             * Format: date-time
+             * @description Версия записи (`updated_at`), которую видел человек. Запись с тех пор изменилась — `409`, ничего не сохранено. Без поля версия не проверяется.
+             */
+            expected_updated_at?: string | null;
             note?: string | null;
             /**
              * Format: int32
@@ -4395,6 +4650,15 @@ export interface components {
          * @enum {string}
          */
         PrefLevel: "none" | "list" | "ratings" | "history" | "inherit";
+        /** @description Фраза или правка карточки. Ровно одно из `text` и `edit`. */
+        PreviewCommand: {
+            draft?: components["schemas"]["CommandDraft"] | null;
+            edit?: components["schemas"]["CommandEdit"] | null;
+            /** @description Язык грамматики. Названия приходят на языке профиля. */
+            lang: components["schemas"]["CommandLang"];
+            /** @description 1–500 символов. */
+            text?: string | null;
+        };
         /** @description Тело ошибки. */
         Problem: {
             /**
@@ -7104,6 +7368,116 @@ export interface operations {
             };
         };
     };
+    diary_commands: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandAccess"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Команды недоступны */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_diary_command: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewCommand"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandPreview"];
+                };
+            };
+            /** @description Неверная схема, язык или выбор, которого вопрос не предлагал */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Команды недоступны */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Тело больше 32 КиБ */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Больше 30 запросов в минуту */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Источник выбранного тайтла недоступен */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_dub_subscriptions: {
         parameters: {
             query?: never;
@@ -7502,6 +7876,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Запись изменилась после `expected_updated_at` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

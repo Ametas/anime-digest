@@ -217,6 +217,7 @@ pub async fn entry_neighbors(
         (status = 200, body = Entry),
         (status = 400, description = "Нарушено правило записи (потолок прогресса, оценка, заметка)", body = Problem, content_type = "application/problem+json"),
         (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Запись изменилась после `expected_updated_at`", body = Problem, content_type = "application/problem+json"),
     )
 )]
 pub async fn patch(

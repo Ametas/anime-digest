@@ -121,7 +121,7 @@ impl Assembler {
     fn distribute(&mut self, group: &[Clause], marks: &[Mark]) {
         if resolve(marks).is_ok_and(|n| matches!(n.rating, Some(Rating::Set(_)))) {
             for c in group {
-                self.refuse(Reason::Unknown, c.range);
+                self.refuse(Reason::Unclear, c.range);
             }
             return;
         }
@@ -196,7 +196,7 @@ impl Assembler {
         if intent.acts() || intent.wants_rating || later || only {
             self.push(Draft::new(&c));
         } else {
-            self.refuse(Reason::Unknown, c.range);
+            self.refuse(Reason::Unclear, c.range);
         }
         i
     }
@@ -224,12 +224,12 @@ impl Assembler {
                 last.range.1 = c.range.1;
                 last.name_last = false;
             } else {
-                self.refuse(Reason::Unknown, c.range);
+                self.refuse(Reason::Unclear, c.range);
             }
         } else if intent.acts() || intent.narrows() {
             self.push(Draft::new(&c));
         } else {
-            self.refuse(Reason::Unknown, c.range);
+            self.refuse(Reason::Unclear, c.range);
         }
     }
 
@@ -327,7 +327,7 @@ impl Source<'_> {
         let silent = !intent.acts() && !intent.narrows() && draft.names.is_empty();
         let unrated = intent.wants_rating && !intent.changes();
         if silent || unrated || intent.pending {
-            return Err(Reason::Unknown);
+            return Err(Reason::Unclear);
         }
         Ok(Mention {
             span: self.span(draft.range),
