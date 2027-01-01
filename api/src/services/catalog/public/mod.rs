@@ -17,6 +17,7 @@ mod english;
 pub mod facts;
 pub mod franchise;
 pub mod genre_group;
+mod home;
 pub mod page;
 pub mod pages;
 pub mod period;
@@ -324,7 +325,7 @@ fn site(state: &AppState, lang: Lang) -> Site<'_> {
     }
 }
 
-/// HTML-фрагмент гостевой главной для оболочки сайта (`page::home`).
+/// HTML-фрагмент гостевой главной для оболочки сайта (`home::render`).
 pub async fn home_html(state: &AppState, lang: Lang) -> Result<Arc<str>, ApiError> {
     state
         .public_cache
@@ -335,7 +336,7 @@ pub async fn home_html(state: &AppState, lang: Lang) -> Result<Arc<str>, ApiErro
                 true => Some(shelves(state, MediaType::Manga, lang).await?),
                 false => None,
             };
-            Ok(page::home(
+            Ok(home::render(
                 site(state, lang),
                 &popular.items,
                 &anime,
