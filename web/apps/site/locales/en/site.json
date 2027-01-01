@@ -2110,6 +2110,17 @@
     "complexity": "Plot complexity"
   },
   "commands": {
+    "entryVoice": "Say it",
+    "titleVoice": "Voice command",
+    "helloVoice": "Say what to change in your diary",
+    "voice": {
+      "start": "Say a command",
+      "again": "Check again",
+      "level": "Sound level",
+      "check": "Check the text. “Review command” sends it to Neksa.",
+      "server": "When you stop or after 30 seconds, the audio goes to the Neksa server and we show you the result right away. We don’t save the audio. Nothing changes until you select “Save”.",
+      "device": "Audio stays on this device. “Review command” sends the displayed text to Neksa."
+    },
     "entry": "Add with a command",
     "title": "Diary command",
     "language": "Command language",
@@ -2117,7 +2128,7 @@
     "hello": "Write what to change in your diary",
     "quote": "“{{text}}”",
     "disclosure": "Neksa will receive the text and edits. Nothing changes until you select “Save”.",
-    "input": { "start": "Write a command", "fix": "What should be fixed?", "more": "Anything else?" },
+    "input": { "start": "Write a command", "startVoice": "Say or write", "fix": "What should be fixed?", "more": "Anything else?" },
     "forget": "Close the window and this conversation is gone.",
     "leaving": "If you close the window, changes already sent may still be saved. The rest will not be sent.",
     "pending": "Finish or discard the unsaved titles first.",

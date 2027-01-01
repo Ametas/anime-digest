@@ -67,6 +67,13 @@
 
 .composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
 
+/* ошибка микрофона и панель записи занимают всю ширину, ошибка — над полем */
+.voiceError { order: -1; grid-column: 1 / -1; margin: 0; color: var(--warn); font-size: 0.875rem; line-height: 1.5; }
+
+.recording { display: grid; grid-column: 1 / -1; gap: 12px; padding: 14px; border: 1px solid var(--accent); border-radius: var(--r-lg); }
+
+.meter { display: grid; gap: 8px; color: var(--accent); font-variant-numeric: tabular-nums; }
+
 @media (prefers-reduced-motion: no-preference) {
   .stamp { animation: stamp var(--dur) var(--spring); }
 }

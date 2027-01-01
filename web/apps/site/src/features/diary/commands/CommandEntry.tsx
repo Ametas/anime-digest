@@ -1,6 +1,6 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, PencilIcon } from '@anime-hub/ui';
+import { Button, MicrophoneIcon, PencilIcon } from '@anime-hub/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { preload } from '../../../preload';
@@ -45,10 +45,10 @@ export function CommandEntry() {
     setSession(live.current = createSession(client, lang, () => setOpen(false)));
     setOpen(true);
   };
-  const title = t('commands.entry');
+  const title = t(access.voice ? 'commands.entryVoice' : 'commands.entry');
   return (
     <>
-      <Button variant="fill" className={styles.entry} aria-label={title} aria-haspopup="dialog" {...intent} onClick={start}><PencilIcon /><span className={styles.label}>{title}</span></Button>
+      <Button variant="fill" className={styles.entry} aria-label={title} aria-haspopup="dialog" {...intent} onClick={start}>{access.voice ? <MicrophoneIcon /> : <PencilIcon />}<span className={styles.label}>{title}</span></Button>
       {session && <Suspense><CommandWindow key={session.id} session={session} access={access} open={open} close={close} /></Suspense>}
     </>
   );

@@ -29,6 +29,8 @@ export interface TalkSnapshot {
   rewriting: boolean;
   /** Окно вернулось из фона и ещё не сверилось с дневником. */
   outdated: boolean;
+  /** Идёт запись голоса: карточки и «Записать» ждут. */
+  listening: boolean;
   /** Сколько раз пришёл ответ: по смене окно переводит фокус. */
   answers: number;
 }
@@ -55,7 +57,7 @@ function troubleOf(error: unknown): Trouble {
 export type Blocker = 'busy' | 'rewriting' | 'editing' | 'outdated' | 'question' | 'fragment' | 'issue' | 'empty';
 
 export function blocker(s: TalkSnapshot): Blocker | null {
-  if (s.busy) return 'busy';
+  if (s.busy || s.listening) return 'busy';
   if (s.rewriting) return 'rewriting';
   if (s.editing) return 'editing';
   if (s.outdated) return 'outdated';
@@ -72,7 +74,7 @@ export const hasDraft = (s: TalkSnapshot) => s.rows.length + s.questions.length 
  * только если он на последний запрос; после `close` не принимается никакой.
  */
 export function createTalk(lang: CommandLang) {
-  let snapshot: TalkSnapshot = { lang, said: '', rows: [], questions: [], unparsed: [], notice: null, busy: null, trouble: null, editing: null, rewriting: false, outdated: false, answers: 0 };
+  let snapshot: TalkSnapshot = { lang, said: '', rows: [], questions: [], unparsed: [], notice: null, busy: null, trouble: null, editing: null, rewriting: false, outdated: false, listening: false, answers: 0 };
   /** Черновик до последней фразы: от него разбирается исправленная карандашом. */
   let previous: Kept = NOTHING;
   /** Версия записи, которую человек видел и не оспорил: пока он не ответил на расхождение, API получает её, а не новую. */
@@ -160,6 +162,7 @@ export function createTalk(lang: CommandLang) {
       return edit({ id: rowId, set: intent }, { rows: snapshot.rows, questions: snapshot.questions.filter((q) => q.id !== question.id) });
     },
     refresh: () => edit({ refresh: true }),
+    listen: (on: boolean) => set({ listening: on }),
     open: (id: string | null) => set({ editing: id }),
 
     /** Крестик строки: дневник не трогает, вернуть можно. */

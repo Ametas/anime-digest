@@ -16,7 +16,9 @@ export function useRecording({ status, recognizer, local }: SpeechSetup, done: (
   const { t } = useTranslation('site');
   const [stage, setStage] = useState<Stage>('ready');
   const [error, setError] = useState('');
+  const [denied, setDenied] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [level, setLevel] = useState(0);
   const active = useRef<AbortController | null>(null);
   const stop = useRef<() => void>(undefined);
   const closing = useSheetClosing();
@@ -51,7 +53,9 @@ export function useRecording({ status, recognizer, local }: SpeechSetup, done: (
     active.current = controller;
     setStage('permission');
     setError('');
+    setDenied(false);
     setElapsed(0);
+    setLevel(0);
     let timer: number | undefined;
     signal.addEventListener('abort', () => window.clearInterval(timer), { once: true });
     try {
@@ -63,6 +67,7 @@ export function useRecording({ status, recognizer, local }: SpeechSetup, done: (
           const startTime = performance.now();
           timer = window.setInterval(() => setElapsed(Math.floor((performance.now() - startTime) / 1000)), 250);
         },
+        onLevel: (next) => { if (!signal.aborted) setLevel(next); },
         onStop: () => { window.clearInterval(timer); stop.current = undefined; setStage('processing'); },
       });
       const result = await recognizer.transcribe(pcm, lang, signal);
@@ -74,6 +79,7 @@ export function useRecording({ status, recognizer, local }: SpeechSetup, done: (
     } catch (e) {
       if (signal.aborted) return;
       const reason = speechError(e);
+      setDenied(reason === 'denied');
       if (e instanceof ApiError && e.status === 429 && e.retryAfterSecs) {
         setError(t('speech.errors.wait', { seconds: e.retryAfterSecs }));
       } else {
@@ -85,5 +91,5 @@ export function useRecording({ status, recognizer, local }: SpeechSetup, done: (
       if (active.current === controller) { active.current = null; stop.current = undefined; }
     }
   }
-  return { stage, error, elapsed, cancel, start, finish: () => stop.current?.() };
+  return { stage, error, denied, elapsed, level, cancel, start, finish: () => stop.current?.() };
 }
