@@ -53,6 +53,10 @@ pub(in super::super) fn public(state: &AppState) -> Router<AppState> {
         .route("/public/schedule", get(public::week))
         .route("/public/pages/{media}/{id}", get(public::page))
         .route("/public/sitemap.xml", get(public::sitemap))
+        .route(
+            "/public/sitemap/{section}/{number}",
+            get(public::sitemap_file),
+        )
         .route("/public/indexnow.txt", get(public::index_now_key))
         .route(
             "/public/csp-report",

@@ -11,6 +11,7 @@ use super::{
         language::Lang,
         slug::slug,
     },
+    listed::Listed,
     page::{self, PAGE_SPLIT, esc, links, social},
     pages, schema,
     site::Site,
@@ -19,8 +20,6 @@ use crate::services::providers::MediaType;
 
 /// Поиску открыты герои стольких самых популярных аниме: о персонаже малоизвестного тайтла странице сказать нечего.
 const TOP: i64 = 1_000;
-/// Сколько страниц персонажей входит в карту сайта (адресов вдвое больше, по языкам).
-const MAX_PAGES: i64 = 4_000;
 
 /// Адрес страницы (как `characterPath` на сайте).
 pub fn path(id: i64, slug: &str) -> String {
@@ -31,25 +30,28 @@ pub fn path(id: i64, slug: &str) -> String {
     }
 }
 
-/// Пути страниц, которые стоит отдавать поисковикам: герой популярного аниме с известной озвучкой. `only` — проверить одного персонажа.
-pub async fn list(db: &PgPool, only: Option<i64>) -> Result<Vec<String>, sqlx::Error> {
+/// Страницы, которые стоит отдавать поисковикам: герой популярного аниме с известной озвучкой. `only` — проверить одного персонажа.
+pub async fn list(db: &PgPool, only: Option<i64>) -> Result<Vec<Listed>, sqlx::Error> {
     let floor = pages::floor(db, MediaType::Anime, TOP).await?;
-    let rows: Vec<(i64, String)> = sqlx::query_as(concat!(
-        "select c.id, c.name from catalog.characters c
+    let rows: Vec<(i64, String, String)> = sqlx::query_as(concat!(
+        "select c.id, c.name, md5(concat_ws('|', c.name, c.name_ru, c.name_ja, c.poster_url, c.description,
+                (select string_agg(cv.person_id::text, ',' order by cv.rank, cv.person_id) from catalog.character_voices cv where cv.character_id = c.id),
+                (select string_agg(concat(tv.title_id, ':', tv.person_id), ',' order by tv.title_id, tv.person_id)
+                 from catalog.title_voices tv where tv.character_id = c.id)))
+         from catalog.characters c
          join catalog.title_characters tc on tc.character_id = c.id join catalog.titles t on t.id = tc.title_id
          where ($1::bigint is null or c.id = $1) and t.members >= $2
            and exists (select 1 from catalog.character_voices cv where cv.character_id = c.id) and ",
         visible!("t"),
-        " group by c.id order by max(t.members) desc, c.id limit $3"
+        " group by c.id order by max(t.members) desc, c.id"
     ))
     .bind(only)
     .bind(floor)
-    .bind(MAX_PAGES)
     .fetch_all(db)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(id, name)| path(id, &slug(&name)))
+        .map(|(id, name, fingerprint)| Listed::both(path(id, &slug(&name)), fingerprint))
         .collect())
 }
 

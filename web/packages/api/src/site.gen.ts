@@ -2514,8 +2514,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Карта сайта: страницы всех видимых тайтлов. */
+        /** Карта сайта: список её файлов (`/sitemap-{section}-{number}.xml` на сайте). */
         get: operations["get_public_sitemap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/sitemap/{section}/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Файл карты сайта: страницы одного раздела. */
+        get: operations["get_public_sitemap_file"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5522,6 +5539,11 @@ export interface components {
             /** @description `pending`, `approved` или `rejected`. */
             status: string;
         };
+        /**
+         * @description Раздел списка — свои файлы карты сайта.
+         * @enum {string}
+         */
+        SitemapSection: "anime" | "manga" | "characters" | "pages";
         /** @enum {string} */
         SlideLayout: "cover" | "text" | "highlight" | "achievements";
         /** @enum {string} */
@@ -12485,6 +12507,55 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_sitemap_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Раздел */
+                section: components["schemas"]["SitemapSection"];
+                /** @description Номер файла раздела, с единицы */
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description XML карты сайта */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/xml": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

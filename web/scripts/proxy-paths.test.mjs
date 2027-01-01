@@ -56,6 +56,13 @@ test('каждый вид полки из API открывается прямо�
   assert.deepEqual(kinds.flatMap((k) => [`/anime/${k}/5-x`, `/en/anime/${k}/5-x`]).filter((path) => !shelf.test(path)), [], 'добавьте вид в `@shelf_page` в deploy/Caddyfile');
 });
 
+test('каждый раздел карты сайта из API открывается по адресу из /sitemap.xml', () => {
+  const sections = readFileSync(join(web, 'packages/api/src/site.gen.ts'), 'utf8').match(/SitemapSection: ([^;]+);/)[1].match(/\w+/g);
+  assert.ok(sections.includes('anime'), sections.join());
+  const file = new RegExp(caddyfile.match(/@sitemap_file path_regexp sitemap (\S+)/)[1]);
+  assert.deepEqual(sections.filter((s) => !file.test(`/sitemap-${s}-1.xml`)), [], 'добавьте раздел в `@sitemap_file` в deploy/Caddyfile');
+});
+
 test('robots.txt не закрывает адреса, которые спрашивает сайт: иначе Google видит ошибку вместо страницы', () => {
   const rules = [...caddyfile.matchAll(/^\t+Disallow: (\/\S+)$/gm)].map((m) => m[1]);
   assert.deepEqual(rules, ['/admin']);

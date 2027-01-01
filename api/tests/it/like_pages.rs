@@ -1,7 +1,7 @@
 //! Страницы «Аниме, похожие на …» (`/anime/like/…`): JSON, HTML, ссылка с тайтла и карта сайта.
 //! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
 use super::catalog_shelves::{ids, json, stand};
-use super::public_pages::get;
+use super::public_pages::{get, sitemap};
 use crate::common::TestApp;
 use axum::http::StatusCode;
 use sqlx::PgPool;
@@ -100,7 +100,7 @@ async fn a_popular_title_has_a_page_of_similar_ones(db: PgPool) {
         )),
         "{title}"
     );
-    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    let xml = sitemap(&app, IP).await;
     for path in ["/anime/like/", "/en/anime/like/"] {
         assert!(
             xml.contains(&format!("<loc>https://neksa.example{path}{slug}</loc>")),

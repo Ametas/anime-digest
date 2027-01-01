@@ -24,6 +24,7 @@ use crate::{
             language::Lang,
             public,
             public::answers::TitleAnswers,
+            public::listed::Section,
             public::popular::PopularTitles,
             public::search::FoundTitles,
             public::shelf::{CatalogShelf, Shelves},
@@ -652,7 +653,7 @@ fn origin(headers: &HeaderMap) -> Option<String> {
     Some(format!("{}://{host}", if local { "http" } else { "https" }))
 }
 
-/// Карта сайта: страницы всех видимых тайтлов.
+/// Карта сайта: список её файлов (`/sitemap-{section}-{number}.xml` на сайте).
 #[utoipa::path(
     get,
     path = "/v1/public/sitemap.xml",
@@ -671,7 +672,37 @@ pub async fn sitemap(
     limit(&state, &headers).await?;
     let origin = origin(&headers).ok_or_else(|| ApiError::invalid("bad host"))?;
     Ok(respond(
-        public::sitemap_xml(&state, &origin).await?,
+        public::sitemap_xml(&state, &origin, None).await?,
+        "application/xml; charset=utf-8",
+    ))
+}
+
+/// Файл карты сайта: страницы одного раздела.
+#[utoipa::path(
+    get,
+    path = "/v1/public/sitemap/{section}/{number}",
+    operation_id = "get_public_sitemap_file",
+    tag = "public",
+    params(
+        ("section" = Section, Path, description = "Раздел"),
+        ("number" = u16, Path, description = "Номер файла раздела, с единицы"),
+    ),
+    responses(
+        (status = 200, description = "XML карты сайта", content_type = "application/xml"),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn sitemap_file(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath((section, number)): ApiPath<(Section, u16)>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    let origin = origin(&headers).ok_or_else(|| ApiError::invalid("bad host"))?;
+    Ok(respond(
+        public::sitemap_xml(&state, &origin, Some((section, number.into()))).await?,
         "application/xml; charset=utf-8",
     ))
 }

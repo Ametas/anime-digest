@@ -9048,7 +9048,7 @@ paths:
     get:
       tags:
       - public
-      summary: 'Карта сайта: страницы всех видимых тайтлов.'
+      summary: 'Карта сайта: список её файлов (`/sitemap-{section}-{number}.xml` на сайте).'
       operationId: get_public_sitemap
       responses:
         '200':
@@ -9056,6 +9056,47 @@ paths:
           content:
             application/xml: {}
         '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+  /v1/public/sitemap/{section}/{number}:
+    get:
+      tags:
+      - public
+      summary: 'Файл карты сайта: страницы одного раздела.'
+      operationId: get_public_sitemap_file
+      parameters:
+      - name: section
+        in: path
+        description: Раздел
+        required: true
+        schema:
+          $ref: '#/components/schemas/SitemapSection'
+      - name: number
+        in: path
+        description: Номер файла раздела, с единицы
+        required: true
+        schema:
+          type: integer
+          format: int32
+          minimum: 0
+      responses:
+        '200':
+          description: XML карты сайта
+          content:
+            application/xml: {}
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
           content:
             application/problem+json:
               schema:
@@ -18641,6 +18682,14 @@ components:
         status:
           type: string
           description: '`pending`, `approved` или `rejected`.'
+    SitemapSection:
+      type: string
+      description: Раздел списка — свои файлы карты сайта.
+      enum:
+      - anime
+      - manga
+      - characters
+      - pages
     SlideLayout:
       type: string
       enum:
