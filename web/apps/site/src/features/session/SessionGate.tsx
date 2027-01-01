@@ -1,6 +1,6 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { type ReactNode, useEffect } from 'react';
-import { addressLanguage, InLanguage, withoutLanguage } from '../language';
+import { type ReactNode, useEffect, useState } from 'react';
+import { addressLanguage, InLanguage, moveToTwin, wantedLanguage } from '../language';
 import { inTelegram, ReopenScreen } from '../telegram';
 import { loginPage } from './paths';
 import { isUnauthorized, useProfile } from './useProfile';
@@ -17,15 +17,18 @@ export function SessionGate({ children, guest }: { children: ReactNode; guest?: 
   const toLogin = unauthorized && guest === undefined && !inTelegram();
   // `/en/…` — для гостей: у вошедшего язык из профиля, и адреса у него без приставки
   const toOwn = profile.isSuccess && addressLanguage() === 'en';
+  // гостя переводим на язык его браузера. Решаем один раз за открытие: выбор в соседней вкладке эту страницу не трогает
+  const [wanted] = useState(wantedLanguage);
+  const toWanted = unauthorized && guest !== undefined && !inTelegram() && wanted !== null && wanted !== addressLanguage();
+  const moving = toOwn || toWanted;
   useEffect(() => {
-    const { pathname, search, hash } = window.location;
-    if (toOwn) window.location.replace(withoutLanguage(pathname) + search + hash);
-  }, [toOwn]);
+    if (moving) moveToTwin();
+  }, [moving]);
   useEffect(() => {
     if (toLogin) window.location.assign(loginPage());
   }, [toLogin]);
 
-  if (toOwn) return null;
+  if (moving) return null;
   if (profile.isSuccess) return <InLanguage wanted={profile.data?.language}>{children}</InLanguage>;
   if (unauthorized && inTelegram()) return <ReopenScreen />;
   if (unauthorized && guest !== undefined) return <InLanguage wanted={addressLanguage()}>{guest}</InLanguage>;

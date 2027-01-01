@@ -495,3 +495,34 @@ async fn an_empty_site_gives_an_empty_report_to_administrators_only(db: PgPool) 
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}");
     }
 }
+
+#[sqlx::test]
+async fn the_export_gives_a_line_per_visit_without_names(db: PgPool) {
+    let app = TestApp::new(db.clone()).await;
+    let arrival = json!({"events":[{"kind":"view","path":"/anime/season/winter-2027"}],"referrer":"https://www.google.com/"});
+    app.visit(None, arrival).await;
+    let path = "/v1/admin/visits/export?days=1";
+    let (status, headers, body) = app.raw(Method::GET, path, TOK_ADMIN, None, vec![]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers["content-type"], "text/csv; charset=utf-8");
+    let text = String::from_utf8(body).expect("текст CSV");
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(lines.len(), 2, "{text}");
+    assert!(lines[0].starts_with("\u{feff}Дата Google"), "{text}");
+    assert!(
+        lines[1].contains(
+            ",гость,нет,search,google.com,,RU,desktop,Chrome,Windows,/anime/season,/anime/season,"
+        ),
+        "{text}"
+    );
+    let denied = app
+        .call(
+            Method::GET,
+            "/v1/admin/visits/export",
+            Some(TOK_HUB),
+            None,
+            None,
+        )
+        .await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+}

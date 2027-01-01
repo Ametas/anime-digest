@@ -17,6 +17,7 @@ use crate::{
     services::visits::{
         self, KEEP_DAYS, VisitBody, VisitChoice, VisitChoiceBody, Visitor,
         actions::guest_of,
+        export,
         journal::{self, VisitDetails, VisitList, VisitListQuery},
         report::{self, VisitReport, VisitReportQuery},
     },
@@ -163,6 +164,35 @@ pub async fn admin_report(
     ApiQuery(q): ApiQuery<VisitReportQuery>,
 ) -> Result<Json<VisitReport>, ApiError> {
     Ok(Json(report::report(&state.db, &q).await?))
+}
+
+/// Визиты за период таблицей CSV, строка на визит: для сверки с отчётами поисковиков.
+#[utoipa::path(
+    get,
+    path = "/v1/admin/visits/export",
+    operation_id = "admin_visit_export",
+    tag = "admin",
+    security(("service_token" = [])),
+    params(VisitReportQuery),
+    responses(
+        (status = 200, description = "CSV с заголовком, UTF-8 с BOM", body = String, content_type = "text/csv"),
+        (status = 400, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn admin_export(
+    State(state): State<AppState>,
+    ApiQuery(q): ApiQuery<VisitReportQuery>,
+) -> Result<Response, ApiError> {
+    let csv = export::csv(&state.db, &q).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+            (header::CACHE_CONTROL, "no-store"),
+        ],
+        csv,
+    )
+        .into_response())
 }
 
 /// Журнал визитов, новые первыми.

@@ -13,7 +13,7 @@ export const DEFAULT_LANGUAGE: Language = 'ru';
 /** Общие переводы пакета; приложение добавляет свои пространства имён. Остальные языки сайт догружает сам, когда они выбраны. */
 export const commonResources = { ru: { common } } satisfies Resource;
 
-/** Язык из настройки пользователя; незнакомый или не заданный — русский. Язык браузера не спрашиваем: открытые страницы и админка русские. */
+/** Язык из настройки пользователя; незнакомый или не заданный — русский. Язык браузера здесь не спрашиваем: гостю сайта его выбирает `features/language`, админка русская. */
 export function pickLanguage(preferred: string | null | undefined): Language {
   return LANGUAGES.find((l) => preferred?.toLowerCase().startsWith(l)) ?? DEFAULT_LANGUAGE;
 }

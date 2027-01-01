@@ -3326,6 +3326,54 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/visits/export:
+    get:
+      tags:
+      - admin
+      summary: 'Визиты за период таблицей CSV, строка на визит: для сверки с отчётами поисковиков.'
+      operationId: admin_visit_export
+      parameters:
+      - name: days
+        in: query
+        description: 'Сколько последних дней, считая сегодняшний: 1..=90.'
+        required: false
+        schema:
+          type: integer
+          format: int32
+      - name: who
+        in: query
+        required: false
+        schema:
+          type: string
+          description: Кого показывать; без отбора — всех.
+          enum:
+          - guest
+          - user
+      - name: staff
+        in: query
+        description: Показать и администраторов.
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          description: CSV с заголовком, UTF-8 с BOM
+          content:
+            text/csv:
+              schema:
+                type: string
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/visits/report:
     get:
       tags:
