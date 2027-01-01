@@ -1,3 +1,5 @@
 # Боты со своим кодом: make sync-bots их не перезаписывает. По одному имени в строке.
 hub
 diary
+announcer
+moderation
