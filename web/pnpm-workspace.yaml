@@ -3,9 +3,10 @@ packages:
   - packages/*
 # Новые версии пакетов берём не раньше, чем через 14 дней после выхода (правило CLAUDE.md, цепочка поставок).
 minimumReleaseAge: 20160
-# Исправленные версии транзитивных зависимостей ESLint и jscpd.
+# Исправленные версии транзитивных зависимостей инструментов (ESLint, jscpd, openapi-typescript).
 overrides:
   cross-spawn@7: 7.1.2
   glob@13: 14.0.7
   minimatch@10: 11.0.10
   minimatch@11: 11.0.10
+  js-yaml@4: 4.3.3
