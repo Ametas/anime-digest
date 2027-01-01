@@ -20109,6 +20109,11 @@ components:
           - 'null'
           format: date-time
           description: Когда выйдет следующая серия (только у идущих).
+        other_names:
+          type: array
+          items:
+            type: string
+          description: 'Как ещё называют тайтл: другие переводы, английское и японское названия. Поля нет — других не знаем.'
         poster_url:
           type:
           - string

@@ -1487,6 +1487,7 @@
     "similar": "People also watch",
     "similar_manga": "Readers also enjoy",
     "details": {
+      "otherNames": "Also known as",
       "season": "Season",
       "label": "Details",
       "status": "Status",

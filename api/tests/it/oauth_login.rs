@@ -1,5 +1,7 @@
 //! Вход через Google и Discord и привязка способов входа (`docs/logins.md`). Сервисы заменяет заглушка: обмен кода и профиль.
 
+use std::sync::Mutex;
+
 use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -112,8 +114,13 @@ pub async fn telegram(app: &TestApp, path: &str, tg_id: i64, session: Option<&st
     if let Some(s) = session {
         cookie.push_str(&format!("; __Host-session={s}"));
     }
-    // привязка сразу после входа: своё время, иначе подпись совпадёт с уже использованной
-    let at = now() - i64::from(path.ends_with("/link"));
+    // у каждого входа своё время, иначе подпись совпадёт с уже использованной. Разницы с часами мало: между двумя входами может начаться новая секунда
+    static USED: Mutex<i64> = Mutex::new(i64::MAX);
+    let at = {
+        let mut last = USED.lock().unwrap();
+        *last = now().min(*last - 1);
+        *last
+    };
     let body = json!({ "state": state, "fields": signed_fields(HUB_TOKEN, tg_id, at) });
     app.web(Method::POST, path, Some(&cookie), &[MARK], Some(body))
         .await

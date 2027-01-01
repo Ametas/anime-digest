@@ -119,6 +119,18 @@ fn names_of(el: &Value, name: &str) -> Vec<NameEntry> {
         kind: NameKind::Orig,
         lang: None,
     });
+    // название русского издания бывает общим на весь сезон («Атака титанов 3» у второй части): такое — не другое имя, а начало нашего
+    let licensed = s(el, "licenseNameRu").filter(|n| {
+        let main = s(el, "russian").unwrap_or_default();
+        !crate::text::normalize(main).starts_with(&crate::text::normalize(n))
+    });
+    if let Some(n) = licensed {
+        names.push(NameEntry {
+            name: n.into(),
+            kind: NameKind::Synonym,
+            lang: Some("ru".into()),
+        });
+    }
     for (key, lang) in [("english", "en"), ("japanese", "ja")] {
         if let Some(n) = s(el, key).filter(|n| *n != name) {
             names.push(NameEntry {

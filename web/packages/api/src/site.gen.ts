@@ -5992,6 +5992,8 @@ export interface components {
              * @description Когда выйдет следующая серия (только у идущих).
              */
             next_episode_at?: string | null;
+            /** @description Как ещё называют тайтл: другие переводы, английское и японское названия. Поля нет — других не знаем. */
+            other_names?: string[];
             poster_url?: string | null;
             release_status: string;
             /** Format: double */
