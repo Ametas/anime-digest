@@ -1,21 +1,23 @@
-.picker { position: relative; display: inline-grid; grid-template-columns: repeat(var(--n), 44px); flex: 0 0 auto; padding: 3px; border: 1px solid var(--bd); border-radius: var(--r-pill); }
+.picker { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; padding: 5px; }
 
-.indicator { position: absolute; top: 3px; left: 3px; width: 44px; height: 44px; border-radius: var(--r-round); background: var(--fill); transform: translateX(calc(var(--i) * 44px)); transition: transform 0.55s cubic-bezier(0.3, 1.35, 0.5, 1); }
+.item { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; border-radius: var(--r-lg); background: none; color: var(--fg); font: inherit; font-size: 0.875rem; cursor: pointer; }
 
-.item { position: relative; z-index: 1; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--r-round); background: none; color: var(--muted); cursor: pointer; transition: color var(--dur); }
+.item[data-state='on'] { font-weight: 700; }
+
+.page { display: flex; flex-direction: column; gap: 7px; width: 100%; height: 92px; padding: 12px; border: 1px solid var(--bd); border-radius: var(--r-lg); background: var(--bg); outline: 2px solid transparent; outline-offset: 3px; transition: outline-color var(--dur), transform var(--dur) var(--out); }
+
+.page i { height: 20px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--s2); }
+
+.page i:first-child { width: 55%; height: 8px; border: 0; background: var(--fg); }
+
+.page i:last-child { width: 45%; height: 10px; border: 0; border-radius: var(--r-pill); background: var(--fill); }
 
 @media (hover: hover) {
-  .item:hover { color: var(--fg); }
+  .item:hover .page { transform: translateY(-2px); }
 }
 
-.item[data-state='on'] { color: var(--on-fill); }
-
-.spin svg { animation: pop 0.7s var(--spring); }
-
-@keyframes pop { from { transform: rotate(-120deg) scale(0.4); } }
+.item[data-state='on'] .page { outline-color: var(--accent); }
 
 @media (prefers-reduced-motion: reduce) {
-  .indicator { transition: none; }
-
-  .spin svg { animation: none; }
+  .page { transition: none; }
 }

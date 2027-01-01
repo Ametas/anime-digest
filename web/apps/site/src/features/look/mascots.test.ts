@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { eyesOf } from './eyeGlow';
 import { faceOf } from './MascotSign';
-import { isMascotChoice, isPoseChoice, MASCOTS, nextChange, pickMascot, pickPose, poseAt } from './mascots';
+import { isMascotChoice, isPoseChoice, MASCOTS, nextChange, pickMascot, pickPose, poseAt, thumbOf } from './mascots';
 
 describe('фоновые маскоты', () => {
   it('у каждого, кто пишет посты, есть портрет и свой цвет', () => {
@@ -19,6 +19,7 @@ describe('фоновые маскоты', () => {
     const names = site.look.mascot.names as Record<string, string>;
     for (const m of MASCOTS) {
       expect(names[m.id], m.id).toBeTruthy();
+      expect(thumbOf(m), m.id).toContain('/thumbs/');
       for (const p of m.poses) expect(p.url).toMatch(/\.webp/);
     }
   });

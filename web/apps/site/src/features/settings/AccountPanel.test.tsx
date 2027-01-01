@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
-import { AccountRow } from './AccountRow';
+import { AccountPanel } from './AccountPanel';
 
 const reply = (status: number, body?: unknown) =>
   status === 204 ? new Response(null, { status }) : new Response(JSON.stringify(body ?? {}), { status, headers: { 'content-type': status < 300 ? 'application/json' : 'application/problem+json' } });
@@ -28,7 +28,7 @@ async function renderRow(logoutAll: number) {
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AccountRow />
+        <AccountPanel />
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -37,7 +37,7 @@ async function renderRow(logoutAll: number) {
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('AccountRow: выйти на всех устройствах', () => {
+describe('AccountPanel: выйти на всех устройствах', () => {
   it('POST с защитным заголовком, затем страница входа', async () => {
     const { posts, assign } = await renderRow(204);
     await userEvent.click(screen.getByRole('button', { name: site.session.logoutAll.button }));

@@ -1,3 +1,4 @@
+export { LocalePanel } from './LocalePanel';
 export { NotificationsPanel } from './NotificationsPanel';
-export { ProfilePanel } from './ProfilePanel';
+export { NotifySummary } from './NotifySummary';
 export { SubscriptionsList } from './SubscriptionsList';

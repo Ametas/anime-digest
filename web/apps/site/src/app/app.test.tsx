@@ -52,7 +52,7 @@ describe('маршруты сайта', () => {
 
 describe('вход и выход', () => {
   it('в настройках имя из профиля и кнопка выхода', async () => {
-    await renderAt('/settings', onlyProfile);
+    await renderAt('/?settings=account', onlyProfile);
     // Первая загрузка ленивой шторки настроек: на занятой машине она не укладывается в обычную секунду ожидания.
     expect(await screen.findByText('Вы вошли как Тест', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe('вход и выход', () => {
     const assign = vi.fn();
     vi.stubGlobal('location', { ...window.location, assign, origin: window.location.origin });
     const calls: Request[] = [];
-    await renderAt('/settings', (input) => {
+    await renderAt('/?settings=account', (input) => {
       const req = input as Request;
       calls.push(req);
       return req.url.endsWith('/v1/auth/logout') ? Promise.resolve(new Response(null, { status: 204 })) : onlyProfile(input);
@@ -179,7 +179,7 @@ describe('настройки шторкой', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Расписание' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Настройки' }));
     const dialog = await screen.findByRole('dialog', { name: 'Настройки' });
-    expect(await within(dialog).findByText('Вы вошли как Тест')).toBeInTheDocument();
+    expect(await within(dialog).findByRole('button', { name: 'Тест' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/schedule');
     expect(router.state.location.search).toBe('?settings=1');
     // экран остаётся под шторкой (для скринридера он скрыт, пока шторка открыта)
@@ -215,6 +215,52 @@ describe('настройки шторкой', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog', { name: 'Ещё' })).not.toBeInTheDocument());
     // открыт раздел из меню — на узком экране подсвечена кнопка «Ещё»
     expect(screen.getByRole('link', { name: 'Ещё' })).toHaveAttribute('data-current', 'true');
+  });
+
+  it('телефон: раздел открывается поверх списка, «Назад» возвращает к списку, а из вложенного экрана — в раздел', async () => {
+    const router = await renderAt('/schedule?settings=1', onlyProfile);
+    await userEvent.click(await screen.findByRole('button', { name: 'Внешний вид' }, { timeout: 5000 }));
+    expect(await screen.findByRole('dialog', { name: 'Внешний вид' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Маскот на фоне' }));
+    expect(await screen.findByRole('dialog', { name: 'Маскот' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?settings=mascot');
+    await userEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByRole('dialog', { name: 'Внешний вид' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(await screen.findByRole('dialog', { name: 'Настройки' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+    expect(router.state.location.search).toBe('?settings=1');
+  });
+
+  it('пришли в раздел по ссылке: «Назад» ведёт к списку, а не из настроек', async () => {
+    const router = await renderAt('/schedule?settings=subs', onlyProfile);
+    await userEvent.click(await screen.findByRole('button', { name: 'Назад' }));
+    expect(router.state.location.search).toBe('?settings=notify');
+    await userEvent.click(screen.getByRole('button', { name: 'Назад' }));
+    expect(router.state.location.search).toBe('?settings=1');
+    expect(router.state.location.pathname).toBe('/schedule');
+  });
+
+  it('шторка «Как меня видят» открывается из настроек и закрывается, не закрывая их', async () => {
+    const router = await renderAt('/schedule?settings=privacy', onlyProfile);
+    await userEvent.click(await screen.findByRole('button', { name: 'Кто видит мой дневник' }, { timeout: 5000 }));
+    const sheet = await screen.findByRole('dialog', { name: 'Как меня видят' });
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Закрыть' }));
+    expect(await screen.findByRole('dialog', { name: 'Приватность и голос' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?settings=privacy');
+  });
+
+  it('широкая шторка: список разделов рядом с разделом, разделы сменяются в одной записи истории', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width: 66rem'), media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false }));
+    const router = await renderAt('/schedule?settings=1', onlyProfile);
+    const nav = await screen.findByRole('navigation', { name: 'Разделы настроек' }, { timeout: 5000 });
+    expect(within(nav).getByRole('link', { name: 'Аккаунт и вход' })).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(within(nav).getByRole('link', { name: 'Внешний вид' }));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Внешний вид' })).toBeInTheDocument();
+    // маскот здесь же, отдельного экрана для него нет
+    expect(screen.getByRole('radio', { name: 'Рэй' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Назад' })).toBeNull();
+    expect(router.state.historyAction).toBe('REPLACE');
   });
 
   it('старый адрес /settings ведёт на главную с открытой шторкой', async () => {

@@ -7,3 +7,27 @@
 .hint { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; }
 
 .control { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px 12px; max-width: 100%; }
+
+/* внутри карточки `SettingGroup`: поля свои, линии рисует карточка */
+.grouped { gap: 10px 14px; min-height: 60px; padding: 12px 16px; border-top: 0; }
+
+.grouped .control { gap: 8px; }
+
+.grouped .text { flex-basis: 9.5rem; }
+
+.grouped .title { margin-bottom: 0; font-family: var(--body); font-size: 0.9375rem; font-weight: 700; letter-spacing: -0.02em; }
+
+.grouped .hint { margin-top: 2px; line-height: 1.45; text-wrap: pretty; }
+
+/* нажимается вся строка: подсветка кнопки занимает её целиком */
+.press { --row-inset: 0; --row-radius: 0; position: relative; }
+
+.press .control { position: relative; z-index: 1; }
+
+.icon { display: grid; flex: none; place-items: center; min-width: 40px; min-height: 40px; }
+
+.value { color: var(--muted); font-size: 0.875rem; }
+
+.arrow { display: grid; flex: none; color: var(--muted); }
+
+.danger { color: var(--bad); }

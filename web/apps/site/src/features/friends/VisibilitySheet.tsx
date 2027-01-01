@@ -31,7 +31,7 @@ function Settings() {
   return (
     <>
       <ChoiceCards<Level> layout="list" aria-label={t('friends.me.level')} value={s.default_level} disabled={save.isPending}
-        options={LEVELS.map((l) => ({ value: l, label: t(`friends.level.${l}`), content: <><b>{t(`friends.level.${l}`)}</b><span className={styles.hint}>{t(`friends.levelHint.${l}`)}</span></> }))}
+        options={LEVELS.map((l) => ({ value: l, label: t(`friends.level.${l}`), hint: t(`friends.levelHint.${l}`) }))}
         onValueChange={(v) => save.mutate({ default_level: v, accept_shares: s.accept_shares })} />
       <AliasForm key={s.alias ?? ''} alias={s.alias} accept={s.accept_shares} />
       <SettingRow title={t('friends.me.accept')} hint={t('friends.me.acceptHint')}>

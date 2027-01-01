@@ -62,7 +62,7 @@ function takeReturn(link: boolean): Promise<Outcome> | null {
 /** После входа на главную. Метка говорит учёту посещений, что человек пришёл не по прямой ссылке; из адреса её сразу убирает `readArrival`. */
 const AFTER_LOGIN = '/?from=login';
 /** Привязывают из настроек, туда и возвращаемся. */
-export const AFTER_LINK = '/?settings=1';
+export const AFTER_LINK = '/?settings=account';
 
 /** Страница входа: кнопка уводит к сервису, а по возвращении подтверждение уходит в API и открывается сайт. */
 export function useLogin() {

@@ -7,3 +7,5 @@
 .meter { display: grid; gap: 10px; font-variant-numeric: tabular-nums; color: var(--accent); }
 
 .status:empty { display: none; }
+
+.bar { margin-top: 10px; }

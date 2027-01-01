@@ -6,11 +6,11 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
-import { PlanRow } from './PlanRow';
+import { PlanPanel } from './PlanPanel';
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('строка «Тариф»', () => {
+describe('«Тариф» в настройках', () => {
   it('тариф и остаток лимита из API, ссылка на страницу тарифа', async () => {
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
       const path = new URL((input as Request).url).pathname.replace('/api', '');
@@ -23,12 +23,13 @@ describe('строка «Тариф»', () => {
     render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <UiProvider><MemoryRouter><PlanRow /></MemoryRouter></UiProvider>
+          <UiProvider><MemoryRouter><PlanPanel /></MemoryRouter></UiProvider>
         </QueryClientProvider>
       </I18nextProvider>,
     );
     expect(await screen.findByText('Free')).toBeInTheDocument();
-    expect(await screen.findByText(/Записей в дневнике: 9 из 50/)).toBeInTheDocument();
+    expect(await screen.findByText(/9 из 50 записей/)).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Занято записей' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Тариф и оплата' })).toHaveAttribute('href', '/pro');
   });
 });

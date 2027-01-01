@@ -1,76 +1,85 @@
-import { ApiError } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, Field, Select, SettingRow, Switch } from '@anime-hub/ui';
-import { type FormEvent, useState } from 'react';
+import { Button, Select, SettingGroup, SettingRow, Switch } from '@anime-hub/ui';
 import { useProfile } from '../session';
 import { BotBanner } from './BotBanner';
-import { useNotifySettings, usePutLead, usePutSettings } from './hooks';
+import { useNotifySettings, usePutLead, useSubscriptions } from './hooks';
+import { leadLabel } from './leadLabel';
 import styles from './Notifications.module.css';
+import { SubscriptionsList } from './SubscriptionsList';
+import { TimeField } from './TimeField';
+import { type NotifyValues, useNotifyForm } from './useNotifyForm';
+import { useSubsCount } from './useSubsCount';
 
 /** Варианты «за сколько минут до выхода»: ряд из бота; 0 — в момент выхода. Предел и доступность решает API. */
 const LEADS = [0, 5, 10, 15, 30, 45, 60, 90, 120, 180] as const;
 
-/** Время дайджеста и тихие часы: сохраняются кнопкой, пустые тихие часы выключают их (обе границы или ни одной — так требует API). */
-function TimesRow({ digest, from, to, enabled }: { digest: string; from: string | null | undefined; to: string | null | undefined; enabled: boolean }) {
-  const { t } = useTranslation('site');
-  const save = usePutSettings();
-  const [d, setD] = useState(digest);
-  const [f, setF] = useState(from ?? '');
-  const [q, setQ] = useState(to ?? '');
-  const half = Boolean(f) !== Boolean(q);
-  const dirty = d !== digest || f !== (from ?? '') || q !== (to ?? '');
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    save.mutate({ digest_time: d, notifications_enabled: enabled, quiet_from: f || null, quiet_to: q || null });
-  };
-  const bad = save.error instanceof ApiError && save.error.status === 400;
-  return (
-    <SettingRow title={t('settings.notify.times')} hint={t('settings.notify.timesHint')}>
-      <form className={styles.times} onSubmit={submit}>
-        <Field type="time" label={t('settings.notify.digest')} value={d} onChange={(e) => setD(e.target.value)} required />
-        <Field type="time" label={t('settings.notify.quietFrom')} value={f} onChange={(e) => setF(e.target.value)} />
-        <Field type="time" label={t('settings.notify.quietTo')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" size="sm" loading={save.isPending} disabled={!dirty || half || !d}>{t('settings.notify.save')}</Button>
-        {half && <p className={styles.note}>{t('settings.notify.quietBoth')}</p>}
-        {save.isError && <p role="alert" className={styles.error}>{t(bad ? 'settings.notify.badTime' : 'settings.saveError')}</p>}
-      </form>
-    </SettingRow>
-  );
-}
-
-/** Время уведомления о серии: выбор только на Pro, у остальных стоит стандартное и объяснение. */
+/** За сколько предупреждать о серии: выбор только на Pro, у остальных — стандартное время и объяснение. */
 function LeadRow() {
   const { t } = useTranslation('site');
   const settings = useNotifySettings().data;
   const put = usePutLead();
   if (!settings) return null;
+  const title = t('settings.notify.lead.title');
+  if (!settings.custom_lead_allowed) return <SettingRow title={title} hint={t('settings.notify.lead.hintFree')} value={leadLabel(t, settings.default_lead_minutes)} />;
   const values = [...new Set([...LEADS.filter((m) => m <= settings.max_lead_minutes), settings.lead_minutes])].sort((a, b) => a - b);
-  const options = values.map((m) => ({ value: String(m), label: t('settings.notify.lead.value', { count: m }) }));
   return (
-    <SettingRow title={t('settings.notify.lead.title')} hint={t(settings.custom_lead_allowed ? 'settings.notify.lead.hintPro' : 'settings.notify.lead.hintFree', { count: settings.default_lead_minutes })}>
-      <Select label={t('settings.notify.lead.title')} hideLabel value={String(settings.lead_minutes)} options={options} disabled={!settings.custom_lead_allowed || put.isPending} onValueChange={(v) => put.mutate(Number(v))} />
-      {put.isError && <p role="alert" className={styles.error}>{t('settings.saveError')}</p>}
+    <SettingRow title={title} hint={put.isError && <span role="alert" className={styles.error}>{t('settings.saveError')}</span>}>
+      <Select label={title} hideLabel value={String(settings.lead_minutes)} options={values.map((m) => ({ value: String(m), label: leadLabel(t, m) }))} disabled={put.isPending} onValueChange={(v) => put.mutate(Number(v))} />
     </SettingRow>
   );
 }
 
-/** Уведомления: главный выключатель, время дайджеста и тихие часы (как в боте хаба), время уведомления о серии и плашка «Откройте бота», если уведомление не дойдёт. */
-export function NotificationsPanel() {
+export interface NotificationsPanelProps {
+  /** Открыть подписки отдельным экраном; нет — список стоит здесь же. */
+  onSubs?: () => void;
+  /** Перейти к выбору часового пояса. */
+  onZone: () => void;
+}
+
+function Panel({ saved, zone, onSubs, onZone }: NotificationsPanelProps & { saved: NotifyValues; zone: string }) {
   const { t } = useTranslation('site');
-  const profile = useProfile();
-  const save = usePutSettings();
-  const s = profile.data?.settings;
-  if (!s) return null;
+  const { values: v, change, setQuiet, error } = useNotifyForm(saved);
+  const count = useSubsCount(useSubscriptions().data);
+  const off = !v.notifications_enabled;
+  const quiet = Boolean(v.quiet_from && v.quiet_to);
   return (
     <>
       <BotBanner />
-      <SettingRow title={t('settings.notify.enabled')} hint={t('settings.notify.enabledHint')}>
-        <Switch aria-label={t('settings.notify.enabled')} checked={s.notifications_enabled} disabled={save.isPending}
-          onCheckedChange={(v) => save.mutate({ digest_time: s.digest_time, notifications_enabled: v, quiet_from: s.quiet_from ?? null, quiet_to: s.quiet_to ?? null })} />
-      </SettingRow>
-      <TimesRow key={`${s.digest_time}|${s.quiet_from ?? ''}|${s.quiet_to ?? ''}`} digest={s.digest_time} from={s.quiet_from} to={s.quiet_to} enabled={s.notifications_enabled} />
-      <LeadRow />
-      {save.isError && <p role="alert" className={styles.error}>{t('settings.saveError')}</p>}
+      <SettingGroup error={error && t(error === 'badTime' ? 'settings.notify.badTime' : 'settings.saveError')}>
+        <SettingRow title={t('settings.notify.enabled')} hint={t('settings.notify.enabledHint')}>
+          <Switch aria-label={t('settings.notify.enabled')} checked={v.notifications_enabled} onCheckedChange={(on) => change({ notifications_enabled: on })} />
+        </SettingRow>
+      </SettingGroup>
+      <SettingGroup title={t('settings.notify.episodes')} disabled={off}>
+        <LeadRow />
+        {onSubs && <SettingRow title={t('settings.notify.subs.short')} value={count} onOpen={onSubs} />}
+      </SettingGroup>
+      {!onSubs && <SubscriptionsList titled disabled={off} />}
+      <SettingGroup
+        title={t('settings.notify.times')}
+        disabled={off}
+        note={<>{t('settings.notify.zone', { zone })} <Button variant="link" className={styles.zone} onClick={onZone}>{t('settings.notify.zoneChange')}</Button></>}
+      >
+        <SettingRow title={t('settings.notify.digest')}>
+          <TimeField label={t('settings.notify.digest')} value={v.digest_time} onSave={(digest_time) => change({ digest_time })} />
+        </SettingRow>
+        <SettingRow title={t('settings.notify.quiet')} hint={t('settings.notify.quietHint')}>
+          <Switch aria-label={t('settings.notify.quiet')} checked={quiet} onCheckedChange={setQuiet} />
+        </SettingRow>
+        {quiet && (
+          <SettingRow title={t('settings.notify.quietSpan')}>
+            <TimeField label={t('settings.notify.quietFrom')} value={v.quiet_from!} onSave={(quiet_from) => change({ quiet_from })} />
+            <span className={styles.till} aria-hidden="true">{t('settings.notify.till')}</span>
+            <TimeField label={t('settings.notify.quietTo')} value={v.quiet_to!} onSave={(quiet_to) => change({ quiet_to })} />
+          </SettingRow>
+        )}
+      </SettingGroup>
     </>
   );
+}
+
+/** Уведомления: главный выключатель, время предупреждения о серии, подписки, дайджест и тихие часы (те же настройки, что в боте хаба). Сохраняются сами. */
+export function NotificationsPanel(props: NotificationsPanelProps) {
+  const profile = useProfile().data;
+  return profile?.settings ? <Panel {...props} saved={profile.settings} zone={profile.timezone} /> : null;
 }

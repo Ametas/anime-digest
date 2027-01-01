@@ -42,6 +42,29 @@
 
 .list .card[data-state='on']::before { border-color: var(--accent); background: var(--accent); }
 
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.25rem, 1fr)); gap: 10px; width: 100%; }
+
+.tiles .card { align-items: center; justify-content: flex-end; gap: 6px; min-height: 132px; padding: 8px 4px 10px; font-size: 0.8125rem; line-height: 1.25; text-align: center; }
+
+.tiles .card[data-state='on'] { font-weight: 700; }
+
+/* строки карточки `SettingGroup`: рамки у неё общие */
+.list.grouped { gap: 0; }
+
+.list.grouped .card { padding: 12px 16px 12px 48px; border: 0; border-radius: 0; background: none; font-size: 0.9375rem; }
+
+.list.grouped .card + .card { border-top: 1px solid var(--line); }
+
+.list.grouped .card:active { transform: none; }
+
+.list.grouped .card::before { top: 50%; left: 18px; width: 14px; height: 14px; }
+
+@media (hover: hover) {
+  .list.grouped .card:hover { background: color-mix(in srgb, var(--fg) 7%, transparent); }
+}
+
+.hint { color: var(--muted); font-size: 0.8125rem; }
+
 .card:disabled { cursor: progress; opacity: 0.6; }
 
 @media (prefers-reduced-motion: reduce) {

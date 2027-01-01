@@ -18,5 +18,7 @@ export function useParamSheet(key: string, without: readonly string[] = []) {
   return { open: params.has(key), /** Строка запроса для ссылки на шторку (текущие параметры и `<key>=1`). */ search: `?${withKey}`, show: () => set(true), hide: () => set(false) };
 }
 
-/** Шторка настроек (`?settings=1`). */
-export const useSettingsSheet = (without: readonly string[] = []) => useParamSheet('settings', without);
+export const SETTINGS_KEY = 'settings';
+
+/** Шторка настроек: `?settings=1` — список разделов, `?settings=<раздел>` — сразу раздел (`useSettingsPlace`). */
+export const useSettingsSheet = (without: readonly string[] = []) => useParamSheet(SETTINGS_KEY, without);
