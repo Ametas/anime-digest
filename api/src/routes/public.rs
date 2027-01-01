@@ -22,6 +22,7 @@ use crate::{
             TitleCard,
             language::Lang,
             public,
+            public::answers::TitleAnswers,
             public::popular::PopularTitles,
             public::search::FoundTitles,
             public::shelf::{CatalogShelf, Shelves},
@@ -110,6 +111,33 @@ pub async fn similar(
     limit(&state, &headers).await?;
     Ok(respond(
         public::similar_json(&state, id, l.lang).await?,
+        "application/json",
+    ))
+}
+
+/// Короткие ответы о тайтле: сколько серий и сезонов, когда продолжение, с чего начать. Только по данным каталога; чего не знаем, о том так и говорим или
+/// вопроса нет.
+#[utoipa::path(
+    get,
+    path = "/v1/public/titles/{id}/answers",
+    operation_id = "get_public_title_answers",
+    tag = "public",
+    params(("id" = i64, Path, description = "id тайтла в каталоге"), PageLang),
+    responses(
+        (status = 200, body = TitleAnswers),
+        (status = 404, body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn answers(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(l): ApiQuery<PageLang>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::answers::json(&state, id, l.lang).await?,
         "application/json",
     ))
 }

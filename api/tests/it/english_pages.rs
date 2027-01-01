@@ -81,6 +81,7 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
         format!("titles/{}", t[0]),
         format!("titles/{}", t[1]),
         format!("titles/{}/similar", t[0]),
+        format!("titles/{}/answers", t[0]),
         format!("franchises/{franchise}"),
         "titles/popular".into(),
         "titles/search?q=english".into(),
@@ -110,6 +111,8 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
         r#"<a href="/en/anime/genre/slice-of-life">Slice of Life</a>"#.into(),
         r#"<a href="/en/anime/season/fall-2025">Fall 2025</a>"#.into(),
         "<h2>The franchise in release order</h2>".into(),
+        "<h2>Quick answers</h2><h3>How many episodes".into(),
+        "<h3>Where do I start with “English One”?</h3><p>Right here: it is the first part of the main story.".into(),
         r#"itemprop="inLanguage" content="en""#.into(),
     ] {
         assert!(title.contains(&part), "{part}: {title}");
@@ -147,6 +150,12 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
     let russian_title = page(&app, &format!("pages/anime/{}", t[0]), "ru").await;
     assert!(
         russian_title.contains("<p>Другие названия: Первый тайтл · The First One · 最初</p>"),
+        "{russian_title}"
+    );
+
+    assert!(
+        russian_title.contains("<h2>Коротко о главном</h2><h3>«")
+            && russian_title.contains("Порядок предварительный"),
         "{russian_title}"
     );
 

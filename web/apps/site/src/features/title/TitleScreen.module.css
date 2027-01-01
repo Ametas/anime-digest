@@ -50,6 +50,15 @@
 
 .clip { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 
+/* вопрос и ответ одной парой; строка — той же ширины, что описание */
+.answer { display: flex; flex-direction: column; gap: 4px; max-width: 70ch; }
+
+.answer h3, .answer p { margin: 0; overflow-wrap: anywhere; }
+
+.answer h3 { font-size: 0.9375rem; }
+
+.answer p { color: var(--muted); line-height: 1.6; }
+
 .more { align-self: flex-start; }
 
 .badges { display: flex; flex-wrap: wrap; gap: 6px; }

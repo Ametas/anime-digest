@@ -18,3 +18,17 @@ export function useSimilar(id: number, guest = false) {
     },
   });
 }
+
+/** Короткие ответы о тайтле: серии и сезоны, продолжение, с чего начать. Личного в них нет, поэтому ручка одна для всех; сбой не мешает странице. */
+export function useAnswers(id: number) {
+  return useQuery({
+    queryKey: ['title', 'answers', id],
+    retry: false,
+    staleTime: 10 * 60_000,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await createSiteClient().GET('/v1/public/titles/{id}/answers', { signal, params: { path: { id } } });
+      if (!data) throw error ?? new Error('answers');
+      return data;
+    },
+  });
+}

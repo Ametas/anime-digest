@@ -11,6 +11,7 @@
 //! * одновременные запросы одного ключа считаются один раз (`try_get_with`), остальные ждут готовый ответ;
 //! * лимит запросов по IP — в маршрутах (`routes::public`).
 
+pub mod answers;
 mod cache;
 mod english;
 pub mod facts;
@@ -403,9 +404,12 @@ pub async fn page_html(
                         .await?;
                 Ok(page::render(
                     &card,
-                    franchise.as_ref(),
-                    &similar,
-                    &shelves(state, media, lang).await?,
+                    &page::Around {
+                        franchise: franchise.as_ref(),
+                        similar: &similar,
+                        answers: &answers::of_card(state, &card, lang).await?,
+                        known: &shelves(state, media, lang).await?,
+                    },
                     site(state, lang),
                     indexing(state, &card, lang).await?,
                     chrono::Utc::now(),
