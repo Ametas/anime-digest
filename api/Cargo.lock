@@ -78,6 +78,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "anime-commands"
+version = "0.1.0"
+dependencies = [
+ "anime-core",
+]
+
+[[package]]
 name = "anime-core"
 version = "0.1.0"
 dependencies = [

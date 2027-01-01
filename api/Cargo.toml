@@ -138,6 +138,9 @@ opt-level = 1
 [profile.fast.package.anime-tags]
 opt-level = 1
 
+[profile.fast.package.anime-commands]
+opt-level = 1
+
 [profile.fast.package.anime-mascots]
 opt-level = 1
 
