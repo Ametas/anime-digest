@@ -15,7 +15,7 @@ function dist(files, pages) {
 }
 
 const html = (src) => `<script type="module" crossorigin src="/assets/${src}"></script>`;
-const lazyFiles = { 'localEngine-DDD.js': 'export const engine=1', 'DeviceForm-EEE.js': 'export const form=1', 'festive-AAA.js': 'export const a=1', 'FestStrip-BBB.js': 'export const b=1', 'SheetContent-CCC.js': 'export default function SheetContent(){}' };
+const lazyFiles = { 'localEngine-DDD.js': 'export const engine=1', 'DeviceSource-EEE.js': 'export const form=1', 'festive-AAA.js': 'export const a=1', 'FestStrip-BBB.js': 'export const b=1', 'SheetContent-CCC.js': 'export default function SheetContent(){}' };
 
 test('начальные скрипты берутся из script и modulepreload', () => {
   assert.deepEqual(initialScripts('<script type="module" src="/assets/a.js"></script><link rel="modulepreload" href="/assets/b.js">'), ['/assets/a.js', '/assets/b.js']);

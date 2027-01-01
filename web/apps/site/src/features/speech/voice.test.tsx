@@ -8,6 +8,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { capture, toPcm } from './capture';
+import { audio, device, removeDevice } from './fakeMicrophone';
 import * as engine from './localEngine';
 import { serverRecognizer } from './recognizer';
 import { selectMode } from './preference';
@@ -19,36 +20,6 @@ function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((done) => { resolve = done; });
   return { promise, resolve };
-}
-
-function audio(...channels: number[][]) {
-  return {
-    numberOfChannels: channels.length, sampleRate: 16_000, length: channels[0]!.length,
-    getChannelData: (index: number) => Float32Array.from(channels[index]!),
-  } as AudioBuffer;
-}
-
-class Recorder {
-  state = 'inactive';
-  onstop?: () => void;
-  ondataavailable?: (event: { data: Blob }) => void;
-  start() { this.state = 'recording'; }
-  stop() {
-    this.state = 'inactive';
-    this.ondataavailable?.({ data: new Blob(['mock']) });
-    this.onstop?.();
-  }
-}
-
-function device() {
-  const track = Object.assign(new EventTarget(), { readyState: 'live', stop: vi.fn() });
-  const stream = { getTracks: () => [track], getAudioTracks: () => [track] } as unknown as MediaStream;
-  const getUserMedia = vi.fn(async () => stream);
-  vi.stubGlobal('isSecureContext', true);
-  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia } });
-  vi.stubGlobal('MediaRecorder', Recorder);
-  vi.stubGlobal('OfflineAudioContext', class { async decodeAudioData() { return audio([1, -1]); } });
-  return { track, stream, getUserMedia };
 }
 
 const status = { languages: ['ru', 'en', 'uk'], max_seconds: 30, sample_rate_hz: 16000, requests_per_minute: 10 };
@@ -86,14 +57,12 @@ async function setup(send = async () => json({ text: 'Фририн' }), note?: s
   return { ...mic, user, post, apply, start, finish, unmount: view.unmount };
 }
 
-const originalDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.removeItem('neksa.speech.mode');
   vi.useRealTimers();
   vi.unstubAllGlobals();
-  if (originalDevices) Object.defineProperty(navigator, 'mediaDevices', originalDevices);
-  else Reflect.deleteProperty(navigator, 'mediaDevices');
+  removeDevice();
 });
 
 describe('голосовой ввод', () => {

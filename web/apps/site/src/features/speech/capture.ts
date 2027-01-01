@@ -29,6 +29,8 @@ interface Options {
   rate: number;
   onStart: (stop: () => void) => void;
   onStop: () => void;
+  /** Громкость 0…1 примерно десять раз в секунду. */
+  onLevel?: (level: number) => void;
 }
 
 export async function capture(options: Options) {
@@ -64,14 +66,32 @@ export async function capture(options: Options) {
   }
 }
 
-function record(stream: MediaStream, { signal, seconds, onStart }: Options) {
+/** Уровень звука для шкалы. Вспомогательный: не завёлся — запись идёт без него. Сам звук никуда, кроме анализатора, не попадает. */
+function meter(stream: MediaStream, onLevel: (level: number) => void): () => void {
+  if (typeof AudioContext === 'undefined') return () => {};
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  const wave = new Float32Array(analyser.fftSize);
+  context.createMediaStreamSource(stream).connect(analyser);
+  const timer = window.setInterval(() => {
+    analyser.getFloatTimeDomainData(wave);
+    const loudness = Math.sqrt(wave.reduce((sum, x) => sum + x * x, 0) / wave.length);
+    // речь вполголоса — около 0,03: корень растягивает тихую часть шкалы
+    onLevel(Math.min(1, Math.sqrt(loudness * 4)));
+  }, 100);
+  return () => { window.clearInterval(timer); void context.close(); };
+}
+
+function record(stream: MediaStream, { signal, seconds, onStart, onLevel }: Options) {
   return new Promise<Blob>((resolve, reject) => {
     const recorder = new MediaRecorder(stream);
     const chunks: Blob[] = [];
     const tracks = stream.getAudioTracks();
     if (!tracks.length || tracks.some((track) => track.readyState === 'ended')) throw new CaptureError('device');
     let stopped = false;
+    let quiet = () => {};
     const cleanup = () => {
+      quiet();
       window.clearTimeout(timer);
       signal.removeEventListener('abort', cancel);
       for (const track of tracks) track.removeEventListener('ended', cancel);
@@ -100,5 +120,6 @@ function record(stream: MediaStream, { signal, seconds, onStart }: Options) {
     signal.addEventListener('abort', cancel, { once: true });
     const timer = window.setTimeout(stop, seconds * 1000);
     onStart(stop);
+    try { if (onLevel) quiet = meter(stream, onLevel); } catch { /* шкалы не будет, запись продолжается */ }
   });
 }
