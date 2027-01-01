@@ -24,11 +24,11 @@ pub use rates::*;
 pub use related::*;
 pub use titles::*;
 
-const FIELDS: &str = "id malId name russian english japanese synonyms kind rating score status episodes episodesAired duration \
+const FIELDS: &str = "id malId name russian licenseNameRu english japanese synonyms kind rating score status episodes episodesAired duration \
     airedOn { date } nextEpisodeAt isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
     statusesStats { status count } franchise origin related { relationKind manga { id } }";
 /// То же для манги: главы и тома вместо серий, возрастного рейтинга и расписания нет.
-const MANGA_FIELDS: &str = "id malId name russian english japanese synonyms kind score status chapters volumes \
+const MANGA_FIELDS: &str = "id malId name russian licenseNameRu english japanese synonyms kind score status chapters volumes \
     airedOn { date } isCensored poster { originalUrl mainUrl } genres { id name russian kind } description \
     statusesStats { status count } franchise related { relationKind manga { id } } externalLinks { kind url }";
 const PAGE: u32 = 50;

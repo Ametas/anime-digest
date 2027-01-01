@@ -231,6 +231,10 @@ fn body(
     if t.name_orig != t.name {
         let _ = write!(b, "<p>{}</p>", esc(&t.name_orig));
     }
+    if !t.other_names.is_empty() {
+        let names = t.other_names.join(" · ");
+        let _ = write!(b, "<p>{}: {}</p>", w.other_names, esc(&names));
+    }
     let facts = [
         t.score.map(|s| format!("{}: {s:.1}", w.score)),
         Some(kind_word(site.lang, t.kind.as_deref()).to_string()),

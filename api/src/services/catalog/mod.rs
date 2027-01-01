@@ -20,6 +20,7 @@ pub mod ingest;
 pub mod language;
 pub mod merge;
 pub mod numbering;
+pub mod other_names;
 pub mod personal;
 pub mod public;
 pub mod season;
