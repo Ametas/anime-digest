@@ -1367,6 +1367,7 @@
         "Where do I start?"
       ],
       "failed": "The mascot didn't answer. Please try again: this question wasn't counted.",
+      "lost": "The connection dropped. Try again: if the answer is ready it will arrive right away, and the question won't be counted twice.",
       "input": "Message to the mascot",
       "placeholder": "What should I watch tonight?",
       "out": "No questions left for today",
@@ -1516,6 +1517,16 @@
     "notFound": {
       "title": "No such character",
       "hint": "The link may be out of date. Try finding the anime in the catalog."
+    }
+  },
+  "pageError": {
+    "busy": {
+      "title": "Too many requests",
+      "hint": "Wait a minute and try again."
+    },
+    "failed": {
+      "title": "The page didn't load",
+      "hint": "Check your connection or try again a little later."
     }
   },
   "titlePage": {

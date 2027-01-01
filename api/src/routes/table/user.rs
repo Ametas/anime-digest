@@ -171,6 +171,7 @@ fn recommendations_routes() -> Router<AppState> {
                     crate::services::recommend::ai_chat::MAX_BODY_BYTES,
                 )),
         )
+        .route("/me/recommendations/ai/{id}", get(recommend_ai::answer))
         .route("/me/recommendations/taste", get(recommend::taste))
         .route(
             "/me/recommendations/taste/export",

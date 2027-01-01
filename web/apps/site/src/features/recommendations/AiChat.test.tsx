@@ -16,18 +16,28 @@ const status = (extra: object = {}) => ({ available: true, reason: null, persona
 const brief = (id: number, name: string) => ({ id, name, name_orig: `${name} Orig`, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2019, score: 8.1, sources: [] });
 const json = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { 'content-type': 'application/json' } });
 
-function fakeApi(opts: { status?: object; reply?: () => Response } = {}) {
-  const asks: { text: string; persona: string; history: { role: string; text: string }[] }[] = [];
+/** Сервер принимает вопрос сразу, а ответ отдаёт по номеру. `reply` — ответ маскота (`null` — не ответил); `net` подменяет отдельный запрос: сбой или обрыв. */
+function fakeApi(opts: { status?: object; reply?: () => object | null; net?: (method: string, n: number) => Response | undefined } = {}) {
+  const answers = new Map<string, object>();
+  const seen = { GET: 0, POST: 0 } as Record<string, number>;
+  const asks: { id: string; text: string; persona: string; history: { role: string; text: string }[] }[] = [];
   let left = 30;
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
     const path = new URL(req.url).pathname.replace('/api', '');
     if (path === '/v1/me/recommendations/ai' && req.method === 'GET') return json(opts.status ?? status());
-    if (path === '/v1/me/recommendations/ai' && req.method === 'POST') {
-      asks.push(await req.clone().json());
-      if (opts.reply) return opts.reply();
-      left -= 1;
-      return json({ text: `Ответ на «${asks.at(-1)!.text}»`, picks: [brief(5, 'Врата Штейна')], latency_ms: 900, remaining: left, refused: false, seal: `seal-${asks.length}` });
+    if (path.startsWith('/v1/me/recommendations/ai')) {
+      const ask = req.method === 'POST' ? await req.clone().json() : null;
+      if (ask) asks.push(ask);
+      const broken = opts.net?.(req.method, (seen[req.method] = (seen[req.method] ?? 0) + 1));
+      if (broken) return broken;
+      if (!ask) return json(answers.get(path.split('/').at(-1)!) ?? {}, 200);
+      const made = () => ({ text: `Ответ на «${ask.text}»`, picks: [brief(5, 'Врата Штейна')], latency_ms: 900, remaining: (left -= 1), refused: false, seal: `seal-${asks.length}` });
+      const reply = opts.reply ? opts.reply() : made();
+      const answer = { id: ask.id, status: reply ? 'done' : 'failed', reply };
+      answers.set(ask.id, answer);
+      // готовое сразу сервер отдаёт и на приём: тесты, которым важен опрос, включают `net`
+      return json(opts.net ? { id: ask.id, status: 'pending', reply: null } : answer, 202);
     }
     return json({}, 404);
   });
@@ -68,7 +78,7 @@ describe('чат с ИИ-маскотом', () => {
     const feed = screen.getByRole('log', { name: 'Разговор' });
     expect(await within(feed).findByText('Ответ на «что-то вроде Steins;Gate»')).toBeInTheDocument();
     expect(input).toHaveValue('');
-    expect(asks[0]).toEqual({ text: 'что-то вроде Steins;Gate', persona: 'rei', history: [] });
+    expect(asks[0]).toEqual({ id: expect.any(String), text: 'что-то вроде Steins;Gate', persona: 'rei', history: [] });
     expect(screen.getByText('Осталось 29 вопросов из 30 на сегодня')).toBeInTheDocument();
 
     // карточка открывается целиком
@@ -112,7 +122,7 @@ describe('чат с ИИ-маскотом', () => {
   it('отказ виден как реплика маскота, без уточнений под ним, и в историю не попадает; у длинного вопроса виден счётчик', async () => {
     let refuse = true;
     const asks = fakeApi({
-      reply: () => json({ text: refuse ? 'Скрипты не пишу! Давай про аниме.' : 'Смотри «Монстра».', picks: [], latency_ms: 0, remaining: 20, refused: refuse, seal: refuse ? null : 'ok' }),
+      reply: () => ({ text: refuse ? 'Скрипты не пишу! Давай про аниме.' : 'Смотри «Монстра».', picks: [], latency_ms: 0, remaining: 20, refused: refuse, seal: refuse ? null : 'ok' }),
     });
     await renderAi();
     const input = await screen.findByRole('textbox', { name: 'Сообщение маскоту' });
@@ -157,7 +167,7 @@ describe('чат с ИИ-маскотом', () => {
   });
 
   it('сбой модели: сообщение об ошибке, вопрос не засчитан', async () => {
-    const asks = fakeApi({ reply: () => json({ detail: 'model failed' }, 503) });
+    const asks = fakeApi({ reply: () => null });
     await renderAi();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Сообщение маскоту' }), 'привет{Enter}');
     expect(await screen.findByRole('alert')).toHaveTextContent('Маскот не ответил');
@@ -165,8 +175,58 @@ describe('чат с ИИ-маскотом', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
     await screen.findByRole('alert');
     expect(asks.map((a) => a.text)).toEqual(['привет', 'привет']);
+    expect(asks[1]!.id).toBe(asks[0]!.id);
     expect(screen.getAllByText('привет')).toHaveLength(1);
     expect(screen.getByText('Осталось 30 вопросов из 30 на сегодня')).toBeInTheDocument();
+  });
+
+  it('обрыв не теряет ответ: приём повторяется с тем же номером, ответ ждём дальше', async () => {
+    const asks = fakeApi({
+      net: (method, n) => {
+        if (method === 'POST' && n === 1) throw new TypeError('Failed to fetch');
+        if (method === 'GET' && n === 1) return json({}, 524);
+        return undefined;
+      },
+    });
+    await renderAi();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Сообщение маскоту' }), 'привет{Enter}');
+    expect(await screen.findByText('Ответ на «привет»', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(asks).toHaveLength(2);
+    expect(asks[1]!.id).toBe(asks[0]!.id);
+    expect(screen.queryByRole('alert')).toBeNull();
+  }, 10_000);
+
+  it('связи нет долго: говорим об этом, а «Повторить» забирает готовый ответ', async () => {
+    let online = true;
+    const asks = fakeApi({
+      net: (method) => {
+        if (!online) throw new TypeError('Failed to fetch');
+        // вопрос принят, и связь пропала
+        if (method === 'POST') online = asks.length > 1;
+        return undefined;
+      },
+    });
+    await renderAi();
+    const input = await screen.findByRole('textbox', { name: 'Сообщение маскоту' });
+    await userEvent.type(input, 'привет');
+    const now = vi.spyOn(Date, 'now');
+    let clock = 0;
+    now.mockImplementation(() => (clock += 40_000));
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('alert', undefined, { timeout: 8000 })).toHaveTextContent('Связь пропала');
+    now.mockRestore();
+    online = true;
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }));
+    expect(await screen.findByText('Ответ на «привет»', undefined, { timeout: 5000 })).toBeInTheDocument();
+    expect(asks[1]!.id).toBe(asks[0]!.id);
+  }, 20_000);
+
+  it('дневной лимит кончился по дороге: не ждём, сразу говорим', async () => {
+    const asks = fakeApi({ net: () => json({ code: 'limit_exceeded' }, 429) });
+    await renderAi();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Сообщение маскоту' }), 'привет{Enter}');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(asks).toHaveLength(1);
   });
 
   it('без тарифа объясняет, что чат — в Pro; лимит исчерпан — поле закрыто', async () => {

@@ -1,9 +1,9 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { EmptyState } from '@anime-hub/ui';
 import { titlePath, useTitleCard } from '../diary';
 import { mediaOf } from '../media';
 import { useViewer } from '../session';
 import { CharactersRail } from './CharactersRail';
+import { PageError } from './PageError';
 import { TitleAbout } from './TitleAbout';
 import { TitleHero } from './TitleHero';
 import { TitleSkeleton } from './TitleSkeleton';
@@ -30,7 +30,7 @@ function TitleView({ id, guest }: { id: number; guest: boolean }) {
   useCanonicalPath(title ? titlePath(title.id, title.slug, mediaOf(title)) : null);
   useDocumentTitle(title?.name, title ? t('titlePage.docTitle', { name: title.name, year: title.year ?? '' }).trim() : '', t('title'));
 
-  if (card.isError) return <EmptyState title={t('titlePage.notFound.title')}>{t('titlePage.notFound.hint')}</EmptyState>;
+  if (card.isError) return <PageError error={card.error} missing={{ title: t('titlePage.notFound.title'), hint: t('titlePage.notFound.hint') }} onRetry={() => void card.refetch()} />;
   if (!card.data) return <TitleSkeleton />;
   return (
     <article className={styles.page}>

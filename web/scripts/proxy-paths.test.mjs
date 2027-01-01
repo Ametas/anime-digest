@@ -74,3 +74,15 @@ test('файлы сборки хранятся год, а отсутствующ
   assert.ok(none >= 0 && year > none, block);
   assert.doesNotMatch(block, /try_files/, 'вместо отсутствующего скрипта ушла бы оболочка сайта');
 });
+
+test('открытая страница без ответа API отдаёт оболочку с 503, а не пустую ошибку', () => {
+  const rules = [...caddyfile.match(/@page_busy expression `[^`]*path\(([^)]*)\)`/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
+  const busy = (path) => rules.some((rule) => (rule.endsWith('/*') ? path.startsWith(rule.slice(0, -1)) : path === rule));
+  const pages = ['/anime', '/manga', '/anime/59-steins-gate', '/manga/2-berserk', '/character/71-okabe', '/anime/schedule', '/manga/genre/fantasy', '/anime/like/59-steins-gate'];
+  assert.deepEqual([...pages, ...pages.map((p) => `/en${p}`)].filter((p) => !busy(p)), []);
+  assert.ok(!busy('/api/v1/me') && !busy('/assets/x.js'));
+});
+
+test('подзапросы шаблонов (127.0.0.1) доверенные при любом TRUSTED_PROXIES: иначе лимит страниц общий на всех', () => {
+  assert.match(caddyfile, /trusted_proxies static 127\.0\.0\.1\/32 \{\$TRUSTED_PROXIES/);
+});

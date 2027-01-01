@@ -3,6 +3,7 @@ import { Button, ChoiceCards, EmptyState, reducedMotion, Skeleton, SkeletonGroup
 import { useEffect, useRef, useState } from 'react';
 import { MascotSign, useStageMascot } from '../look';
 import { AiMessage, Thinking } from './AiMessage';
+import { MascotLost } from './askMascot';
 import { ChatHello } from './ChatHello';
 import { Composer } from './Composer';
 import { useAiAsk, useAiStatus } from './hooks';
@@ -72,7 +73,7 @@ export function AiChat({ active }: { active: boolean }) {
     const history = chatHistory(messages, s.max_history);
     if (!started) setLeaving(!reducedMotion());
     setMessages((m) => [...m, { id: nextId++, role: 'user', text: question }]);
-    run({ text: question, persona: current, history });
+    run({ id: crypto.randomUUID(), text: question, persona: current, history });
   };
   const restart = () => { setMessages([]); ask.reset(); };
   const name = (p: Persona) => t(`mascots.${p}.name`, { ns: 'common' });
@@ -90,7 +91,7 @@ export function AiChat({ active }: { active: boolean }) {
             {ask.isPending && <Thinking persona={current} />}
             {ask.isError && (
               <li role="alert" className={styles.error}>
-                {t('recommendations.ai.failed')}
+                {t(ask.error instanceof MascotLost ? 'recommendations.ai.lost' : 'recommendations.ai.failed')}
                 <Button size="sm" onClick={() => ask.variables && run(ask.variables)}>{t('retry', { ns: 'common' })}</Button>
               </li>
             )}

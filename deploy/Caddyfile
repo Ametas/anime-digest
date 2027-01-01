@@ -7,8 +7,10 @@
 	admin off
 	# Заголовок X-Forwarded-For принимаем только от своих прокси (за внешним Caddy: его адрес или сеть), иначе в аудите и лимитах
 	# окажется адрес этого прокси, а не клиента. По умолчанию доверяем только loopback: прямой клиент подделать заголовок не может.
+	# Loopback доверяем всегда, что бы ни стояло в `.env`: от `127.0.0.1` приходят подзапросы шаблонов (`httpInclude`), и без этого API видел бы в них
+	# один адрес на всех, а лимит страниц тайтлов был бы общим для всех посетителей.
 	servers {
-		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		trusted_proxies static 127.0.0.1/32 {$TRUSTED_PROXIES:127.0.0.1/32}
 	}
 }
 
@@ -339,9 +341,23 @@
 	# Страницы нет: незнакомый адрес или `httpError 404` в шаблоне страницы тайтла. Обычная оболочка сайта с кодом 404: на адресе тайтла экран скажет «Такого
 	# тайтла нет», с незнакомого сайт вернёт на главную. Файлам сборки оболочка не положена: под именем скрипта её запомнил бы браузер.
 	# Главная гостя без ответа API (код 5xx) — та же оболочка.
+	# Тайтл, персонаж и полка, когда API не дал текст страницы (лимит запросов или сбой: шаблон тогда падает с 500), — тоже оболочка, но с кодом 503 и
+	# `Retry-After`: человек видит сайт и причину, а поисковик понимает, что страница есть и зайти надо позже.
 	handle_errors {
 		@page_lost expression `{err.status_code} == 404 && !path('/', '/en', '/en/', '/assets/*', '/admin/*')`
 		@home_lost expression `{err.status_code} >= 400 && path('/', '/en', '/en/')`
+		@page_busy expression `{err.status_code} >= 500 && path('/anime', '/anime/*', '/manga', '/manga/*', '/character/*', '/en/anime', '/en/anime/*', '/en/manga', '/en/manga/*', '/en/character/*')`
+		handle @page_busy {
+			import app_csp
+			import voice_permissions
+			header Cache-Control "no-store"
+			header Retry-After 60
+			root * /srv/site
+			rewrite * /index.html
+			file_server {
+				status 503
+			}
+		}
 		handle @page_lost {
 			import app_csp
 			import voice_permissions
