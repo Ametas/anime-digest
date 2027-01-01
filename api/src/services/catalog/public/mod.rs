@@ -13,6 +13,7 @@
 
 pub mod answers;
 mod cache;
+pub mod character;
 mod english;
 pub mod facts;
 pub mod franchise;
@@ -327,11 +328,7 @@ pub async fn shelf_html(
             ))
         })
         .await;
-    match made {
-        Ok(v) => Ok(Some(v)),
-        Err(ApiError::NotFound(_)) => Ok(None),
-        Err(e) => Err(e),
-    }
+    found(made)
 }
 
 /// Основной адрес сайта (`SITE_PUBLIC_URL`); не задан — пустая строка, и страницы обходятся путями.
@@ -430,6 +427,13 @@ pub async fn page_html(
                         franchise: franchise.as_ref(),
                         similar: &similar,
                         answers: &answers::of_card(state, &card, lang).await?,
+                        characters: &characters::of_title(
+                            &state.db,
+                            state.providers.config(),
+                            id,
+                            lang,
+                        )
+                        .await?,
                         known: &shelves(state, media, lang).await?,
                     },
                     site(state, lang),
@@ -439,6 +443,29 @@ pub async fn page_html(
             },
         )
         .await;
+    found(made)
+}
+
+/// HTML-фрагмент страницы персонажа для оболочки сайта (`character::render`); нет такого или все его тайтлы скрыты — `None`.
+pub async fn character_html(
+    state: &AppState,
+    id: i64,
+    lang: Lang,
+) -> Result<Option<Arc<str>>, ApiError> {
+    let made = state
+        .public_cache
+        .get_or(key(lang, format!("page:character:{id}")), async {
+            let card = characters::card(&state.db, state.providers.config(), id, lang).await?;
+            let listed = character::list(&state.db, Some(id)).await;
+            let indexed = !listed.map_err(ApiError::from)?.is_empty();
+            Ok(character::render(&card, site(state, lang), indexed))
+        })
+        .await;
+    found(made)
+}
+
+/// Отсутствие страницы — не ошибка: оболочка сайта сама ответит 404.
+fn found(made: Result<Arc<str>, ApiError>) -> Result<Option<Arc<str>>, ApiError> {
     match made {
         Ok(v) => Ok(Some(v)),
         Err(ApiError::NotFound(_)) => Ok(None),
@@ -474,6 +501,8 @@ pub async fn sitemap_xml(state: &AppState, requested: &str) -> Result<Arc<str>, 
                 let path = |slug: String| shelf::path(*media, shelf::ShelfKind::Like, &slug);
                 numbered.extend(like.map_err(ApiError::from)?.into_iter().map(path));
             }
+            let heroes = character::list(&state.db, None).await;
+            numbered.extend(heroes.map_err(ApiError::from)?);
             Ok(sitemap::render(&state.db, origin, &shelves, numbered, manga).await?)
         })
         .await

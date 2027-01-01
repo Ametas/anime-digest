@@ -145,8 +145,9 @@ const PAGES: [&str; 16] = [
     "/anime/schedule",
 ];
 
-/// Полки каталога: начало адреса и шаблон. Какая именно полка, не храним.
-const SHELVES: [(&str, &str); 6] = [
+/// Полки каталога и персонажи: начало адреса и шаблон. Какая именно полка или какой персонаж, не храним.
+const SHELVES: [(&str, &str); 7] = [
+    ("/character/", "/character"),
     ("/anime/genre/", "/anime/genre"),
     ("/anime/season/", "/anime/season"),
     ("/anime/franchise/", "/anime/franchise"),
@@ -243,6 +244,7 @@ mod tests {
             ("/anime/season/winter-2027", "/anime/season"),
             ("/manga/genre/fantasy", "/manga/genre"),
             ("/anime/franchise/366-death-note", "/anime/franchise"),
+            ("/character/71-okabe", "/character"),
         ] {
             assert_eq!(page(shelf), Some((expected, None)), "{shelf}");
         }

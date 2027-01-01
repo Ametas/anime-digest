@@ -20,6 +20,7 @@ export const routes: RouteObject[] = [
       { path: '/manga/:kind/:slug', lazy: pages['/anime'] },
       { path: '/anime/:ref', lazy: pages['/anime/:ref'] },
       { path: '/manga/:ref', lazy: pages['/manga/:ref'] },
+      { path: '/character/:ref', lazy: pages['/character/:ref'] },
       { path: '/search', lazy: pages['/search'] },
       { path: '/identify', lazy: pages['/identify'] },
       { path: '/stats', lazy: pages['/stats'] },

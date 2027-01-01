@@ -258,6 +258,31 @@ pub async fn page(
     Ok(respond(body, "text/html; charset=utf-8"))
 }
 
+/// HTML страницы персонажа для оболочки сайта (Caddy, `/character/*`): те же части, что у тайтла. Нет такого — пустой ответ.
+#[utoipa::path(
+    get,
+    path = "/v1/public/pages/character/{id}",
+    operation_id = "get_public_character_page",
+    tag = "public",
+    params(("id" = i64, Path, description = "id персонажа в каталоге"), PageLang),
+    responses(
+        (status = 200, description = "HTML-фрагмент или пустая строка", content_type = "text/html"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn character_page(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(l): ApiQuery<PageLang>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    let body = public::character_html(&state, id, l.lang)
+        .await?
+        .unwrap_or_else(|| Arc::from(""));
+    Ok(respond(body, "text/html; charset=utf-8"))
+}
+
 /// HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
 #[utoipa::path(
     get,

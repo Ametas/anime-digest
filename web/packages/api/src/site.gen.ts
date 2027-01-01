@@ -2333,6 +2333,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/pages/character/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** HTML страницы персонажа для оболочки сайта (Caddy, `/character/*`): те же части, что у тайтла. Нет такого — пустой ответ. */
+        get: operations["get_public_character_page"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/pages/home": {
         parameters: {
             query?: never;
@@ -3305,6 +3322,8 @@ export interface components {
             id: number;
             image_url?: string | null;
             name: string;
+            /** @description Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера. */
+            slug: string;
             /** @description Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем. */
             voices: components["schemas"]["VoiceBrief"][];
         };
@@ -3318,6 +3337,10 @@ export interface components {
             name_ja?: string | null;
             /** @description Имя латиницей. */
             name_orig: string;
+            /** @description Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера. */
+            slug: string;
+            /** @description Аниме, где это главный герой, популярные первыми. Хотя бы одно есть всегда. */
+            titles: components["schemas"]["TitleBrief"][];
             voices: components["schemas"]["CharacterVoice"][];
         };
         CharacterVoice: {
@@ -12040,6 +12063,40 @@ export interface operations {
                 };
                 content: {
                     "text/plain": unknown;
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_character_page: {
+        parameters: {
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description id персонажа в каталоге */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description HTML-фрагмент или пустая строка */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": unknown;
                 };
             };
             429: {

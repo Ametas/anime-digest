@@ -1,6 +1,6 @@
 .root { display: flex; flex-direction: column; gap: 24px; }
 
-.root :is(p, h3, h4) { margin: 0; overflow-wrap: anywhere; }
+.root :is(p, h2, h3) { margin: 0; overflow-wrap: anywhere; }
 
 .top { display: grid; grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr); gap: 18px; align-items: center; }
 
@@ -14,16 +14,16 @@
 
 .voice { display: flex; flex-direction: column; gap: 14px; padding-top: 20px; border-top: 1px solid var(--line); }
 
-.voice h3 { font-size: 1.0625rem; }
+.voice h2 { font-size: 1.0625rem; }
 
-.voice h4 { font-size: 0.875rem; }
+.voice h3 { font-size: 0.875rem; }
 
 .person { display: flex; align-items: center; gap: 14px; }
 
 /* маленький портрет: на нарисованном остаётся один знак */
 .face { --cv-glyph: 2.5rem; flex: none; width: 3.25rem; padding: 0; }
 
-.roles { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0 -6px; padding: 0; list-style: none; }
+.roles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 4px; margin: 0 -6px; padding: 0; list-style: none; }
 
 .roles li { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px; border-radius: var(--r-sm); transition: background var(--dur); }
 
@@ -31,8 +31,4 @@
 
 @media (hover: hover) {
   .roles li:hover { background: var(--s2); }
-}
-
-@container sheet (min-width: 32rem) {
-  .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

@@ -176,3 +176,87 @@ async fn english_names_have_no_russian_and_hidden_titles_hide_their_heroes(db: P
     let (status, _, _) = get(&app, &format!("/v1/public/characters/{}", ids[1]), IP).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test]
+async fn a_character_has_its_own_page_linked_from_the_title_and_the_sitemap(db: PgPool) {
+    titles(&db).await;
+    for sql in [
+        "insert into catalog.characters (provider, external_id, name, name_ru, name_ja, description)
+         values ('shikimori', '10', 'Ken Hero', 'Кэн {{x}}', '名前', 'Он и есть злодей.'), ('shikimori', '11', 'Mute', 'Немой', null, null),
+                ('shikimori', '40', 'Secret', 'Тайна', null, null)",
+        "insert into catalog.people (provider, external_id, name, name_ru) values ('shikimori', '100', 'Yuuki Kaji', 'Юки Кадзи')",
+        "insert into catalog.title_characters (title_id, character_id, rank)
+         select t.id, c.id, 0 from catalog.titles t join catalog.characters c on (t.shikimori_id, c.external_id) in ((1, '10'), (2, '10'), (4, '40'))",
+        "insert into catalog.title_characters (title_id, character_id, rank)
+         select t.id, c.id, 1 from catalog.titles t join catalog.characters c on (t.shikimori_id, c.external_id) in ((1, '11'))",
+        "insert into catalog.character_voices (character_id, person_id, rank)
+         select c.id, p.id, 0 from catalog.characters c, catalog.people p where c.external_id <> '11'",
+    ] {
+        sqlx::query(sql).execute(&db).await.unwrap();
+    }
+    let ids: Vec<i64> =
+        sqlx::query_scalar("select id from catalog.characters order by external_id")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    let (ken, mute, secret) = (ids[0], ids[1], ids[2]);
+    let (open, movie) = (title(&db, 1).await, title(&db, 2).await);
+    let site = "https://neksa.example";
+    let app = TestApp::with_vars(db, &[("SITE_PUBLIC_URL", site)]).await;
+    let html = async |path: String| {
+        let (status, _, body) = get(&app, &format!("/v1/public/{path}"), IP).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {body}");
+        body
+    };
+
+    let page = html(format!("pages/character/{ken}")).await;
+    for part in [
+        "<title>Кэн &#123;&#123;x&#125;&#125; из аниме «Герой»: кто озвучивает</title>".to_owned(),
+        format!(r#"<link rel="canonical" href="{site}/character/{ken}-ken-hero">"#),
+        format!(r#"hreflang="en" href="{site}/en/character/{ken}-ken-hero""#),
+        "<p>Главный персонаж аниме «Герой». Озвучка на японском: Юки Кадзи.</p>".into(),
+        "<summary>Описание, возможны спойлеры</summary><p>Он и есть злодей.</p>".into(),
+        format!(r#"<a href="/anime/{movie}-hero-movie">Герой: фильм</a>"#),
+        "https://schema.org/BreadcrumbList".into(),
+    ] {
+        assert!(page.contains(&part), "{part}: {page}");
+    }
+    let (head, _) = page.split_once("<!--body-->").unwrap();
+    assert!(!head.contains("злодей"), "спойлер в превью: {head}");
+    assert!(!head.contains("noindex"), "{head}");
+
+    let english = html(format!("pages/character/{ken}?lang=en")).await;
+    assert!(
+        english.contains("<title>Ken Hero from Hero: voice actor and roles</title>")
+            && english.contains("A main character of Hero. Voiced in Japanese by Yuuki Kaji.")
+            && !english.contains(|c: char| matches!(c, 'а'..='я' | 'А'..='Я')),
+        "{english}"
+    );
+    // без озвучки сказать нечего: страница есть, поисковикам её не предлагаем
+    let thin = html(format!("pages/character/{mute}")).await;
+    assert!(thin.contains(r#"content="noindex, follow""#), "{thin}");
+    assert!(!thin.contains("hreflang"), "{thin}");
+    for lost in [secret, 999_999] {
+        assert_eq!(html(format!("pages/character/{lost}")).await, "");
+    }
+
+    let anime = html(format!("pages/anime/{open}")).await;
+    assert!(
+        anime.contains(&format!(
+            r#"<h2>Главные герои</h2><ul><li><a href="/character/{ken}-ken-hero">Кэн &#123;&#123;x&#125;&#125;</a>. Озвучка на японском: Юки Кадзи</li>"#
+        )),
+        "{anime}"
+    );
+    let map = html("sitemap.xml".into()).await;
+    for path in ["/character/", "/en/character/"] {
+        assert!(
+            map.contains(&format!("<loc>{site}{path}{ken}-ken-hero</loc>")),
+            "{map}"
+        );
+    }
+    assert!(
+        !map.contains(&format!("/character/{mute}"))
+            && !map.contains(&format!("/character/{secret}")),
+        "{map}"
+    );
+}

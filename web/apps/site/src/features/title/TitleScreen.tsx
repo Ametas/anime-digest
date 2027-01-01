@@ -1,7 +1,5 @@
 import { useTranslation } from '@anime-hub/i18n';
 import { EmptyState } from '@anime-hub/ui';
-import { useEffect } from 'react';
-import { useLocation, useNavigate } from 'react-router';
 import { titlePath, useTitleCard } from '../diary';
 import { mediaOf } from '../media';
 import { useViewer } from '../session';
@@ -10,6 +8,7 @@ import { TitleAbout } from './TitleAbout';
 import { TitleHero } from './TitleHero';
 import { TitleSkeleton } from './TitleSkeleton';
 import { FranchiseRail, SimilarRail } from './TitleRails';
+import { useCanonicalPath } from './useCanonicalPath';
 import { useDocumentTitle } from './useDocumentTitle';
 import styles from './TitleScreen.module.css';
 
@@ -27,13 +26,8 @@ export function TitleScreen({ id }: { id: number }) {
 function TitleView({ id, guest }: { id: number; guest: boolean }) {
   const { t } = useTranslation('site');
   const card = useTitleCard(id, guest);
-  const navigate = useNavigate();
-  const location = useLocation();
   const title = card.data?.title;
-  const canonical = title ? titlePath(title.id, title.slug, mediaOf(title)) : null;
-  useEffect(() => {
-    if (canonical && location.pathname !== canonical) navigate({ pathname: canonical, search: location.search }, { replace: true });
-  }, [canonical, location.pathname, location.search, navigate]);
+  useCanonicalPath(title ? titlePath(title.id, title.slug, mediaOf(title)) : null);
   useDocumentTitle(title?.name, title ? t('titlePage.docTitle', { name: title.name, year: title.year ?? '' }).trim() : '', t('title'));
 
   if (card.isError) return <EmptyState title={t('titlePage.notFound.title')}>{t('titlePage.notFound.hint')}</EmptyState>;

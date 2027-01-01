@@ -7,6 +7,7 @@ import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
+import { CharacterPage } from '../character';
 import { TitlePage } from '.';
 
 const brief = (id: number, name: string, slug: string, extra: object = {}) => ({ id, name, slug, name_orig: name, release_status: 'released', episodes_aired: 12, episodes_total: 12, kind: 'tv', year: 2018, score: 8, sources: [], ...extra });
@@ -31,7 +32,8 @@ const heroes = [
   { id: 72, name: 'Курису Макисэ', image_url: null, voices: [] },
 ];
 const okabe = {
-  id: 71, name: 'Ринтаро Окабэ', name_orig: 'Rintarou Okabe', name_ja: '岡部 倫太郎', image_url: null, description: 'Безумный учёный.',
+  id: 71, name: 'Ринтаро Окабэ', name_orig: 'Rintarou Okabe', name_ja: '岡部 倫太郎', slug: 'rintarou-okabe', image_url: null, description: 'Безумный учёный.',
+  titles: [brief(5, 'Врата Штейна', 'steins-gate')],
   voices: [{ id: 1, name: 'Мамору Мияно', name_ja: '宮野 真守', image_url: null, roles: [{ character_id: 80, name: 'Лайт Ягами', image_url: null, title: brief(12, 'Тетрадь смерти', 'death-note') }] }],
 };
 
@@ -48,6 +50,7 @@ function fakeApi(inDiary: boolean, guest = false, extra: object = {}) {
     if (path === '/v1/public/titles/5/answers') return ok({ items: [{ question: 'С чего начать смотреть «Врата Штейна»?', answer: 'С него и начинать.' }] });
     if (path === '/v1/public/titles/5/characters') return ok({ items: heroes });
     if (path === '/v1/public/characters/71') return ok(okabe);
+    if (path.startsWith('/v1/public/characters/')) return missing();
     if (guest) {
       if (path === '/v1/me') return unauthorized();
       if (path === '/v1/public/titles/5') return ok(card);
@@ -76,7 +79,7 @@ async function renderAt(path: string) {
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <UiProvider>
           <MemoryRouter initialEntries={[path]}>
-            <Routes><Route path="/anime/:ref" element={<TitlePage />} /></Routes>
+            <Routes><Route path="/anime/:ref" element={<TitlePage />} /><Route path="/character/:ref" element={<CharacterPage />} /></Routes>
             <Where />
           </MemoryRouter>
         </UiProvider>
@@ -185,6 +188,7 @@ describe('страница тайтла', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: 'Описание, возможны спойлеры' }));
     expect(within(sheet).getByText('Безумный учёный.')).toBeInTheDocument();
     expect(within(sheet).getByRole('link', { name: 'Лайт Ягами, Тетрадь смерти' })).toHaveAttribute('href', '/anime/12-death-note');
+    expect(within(sheet).getByRole('link', { name: 'Страница персонажа' })).toHaveAttribute('href', '/character/71-rintarou-okabe');
     await userEvent.click(within(sheet).getByRole('button', { name: 'Закрыть' }));
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -193,6 +197,22 @@ describe('страница тайтла', () => {
     fakeApi(false);
     await renderAt('/anime/5-steins-gate?character=71');
     expect(await screen.findByRole('dialog', { name: 'Ринтаро Окабэ' })).toBeInTheDocument();
+  });
+
+  it('страница персонажа открыта гостю, адрес без слова становится полным', async () => {
+    fakeApi(false, true);
+    await renderAt('/character/71');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Ринтаро Окабэ' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Врата Штейна' })).toHaveAttribute('href', '/anime/5-steins-gate');
+    expect(screen.queryByText('Безумный учёный.')).not.toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/character/71-rintarou-okabe'));
+    expect(document.title).toBe('Ринтаро Окабэ из аниме «Врата Штейна»');
+  });
+
+  it('неизвестный персонаж — так и говорим', async () => {
+    fakeApi(false, true);
+    await renderAt('/character/999');
+    expect(await screen.findByText('Такого персонажа нет', undefined, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it('не число вместо id — «Такого тайтла нет»', async () => {

@@ -11,6 +11,7 @@ export const pages = {
   '/anime/schedule': async () => ({ Component: (await import('../pages/week')).WeekPage }),
   '/anime/:ref': async () => ({ Component: (await import('../pages/title')).TitlePage }),
   '/manga/:ref': async () => ({ Component: (await import('../pages/title')).TitlePage }),
+  '/character/:ref': async () => ({ Component: (await import('../pages/character')).CharacterPage }),
   '/search': async () => ({ Component: (await import('../pages/search')).SearchPage }),
   '/stats': async () => ({ Component: (await import('../pages/stats')).StatsPage }),
   '/profile': async () => ({ Component: (await import('../pages/profile')).ProfilePage }),

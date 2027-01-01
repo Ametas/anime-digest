@@ -1511,6 +1511,13 @@
       "note": "Notes always stay private. Your friend decides what to share."
     }
   },
+  "characterPage": {
+    "docTitle": "{{name}} from {{title}}",
+    "notFound": {
+      "title": "No such character",
+      "hint": "The link may be out of date. Try finding the anime in the catalog."
+    }
+  },
   "titlePage": {
     "order": "The whole franchise",
     "loading": "Loading the title",
@@ -1543,6 +1550,8 @@
       "about": "Description, may contain spoilers",
       "voice": "Japanese voice",
       "roles": "Other leading roles",
+      "titles": "Anime with this character",
+      "page": "Character page",
       "role": "{{name}}, {{title}}"
     },
     "franchise": "The franchise in order",

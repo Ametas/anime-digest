@@ -46,6 +46,7 @@ pub(in super::super) fn public(state: &AppState) -> Router<AppState> {
         .route("/public/franchises/{id}", get(public::franchise))
         .route("/public/pages/home", get(public::home))
         .route("/public/pages/shelf", get(public::shelf_page))
+        .route("/public/pages/character/{id}", get(public::character_page))
         .route("/public/shelves", get(public::shelves))
         .route("/public/shelf", get(public::shelf))
         .route("/public/selection", get(public::selection))
