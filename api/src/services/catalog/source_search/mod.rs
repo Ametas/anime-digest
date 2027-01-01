@@ -16,8 +16,8 @@ use crate::{
     services::{
         diary::Status,
         providers::{
-            Call, Capabilities, MediaType, NameEntry, Page, ProviderError, ProvidersConfig,
-            SourceTitle,
+            Call, Capabilities, MangaCatalog, MediaType, NameEntry, Page, Provider, ProviderError,
+            ProvidersConfig, SourceTitle,
             config::{Attribution, ImagePolicy, PolicyStatus, ProviderSettings},
             names::display_name,
             text::normalize,
@@ -70,116 +70,35 @@ async fn live(
         page,
         limit,
     );
-    let mut cached_hit = false;
-    let mut found: Option<Cached> = None;
-    if !ttl.is_zero() {
-        found = read_cache(state, &key).await;
-        cached_hit = found.is_some();
-    }
-
-    if found.is_none() {
-        // квота: только промахи кеша бьют в чужой API
-        if let Err(wait) = take_quota(state, user_id, Quota::Search).await {
-            return Ok(empty_page(
+    let cached = if ttl.is_zero() {
+        None
+    } else {
+        read_cache(state, &key).await
+    };
+    let (Cached { items, has_more }, cached_hit) = match cached {
+        Some(found) => (found, true),
+        None => {
+            let ask = Ask {
+                state,
+                user_id,
                 settings,
+                provider: provider.as_ref(),
+                manga,
+                query: req.query,
+                key: &key,
                 page,
-                SearchStatus::RateLimited,
-                true,
-                Some(wait),
-            ));
-        }
-        // одинаковые одновременные запросы: один идёт в источник, остальные ждут его результат из кеша
-        let lock_key = format!("{key}:lock");
-        let mut conn = state.redis.clone();
-        let locked: bool = !ttl.is_zero()
-            && redis::cmd("SET")
-                .arg(&lock_key)
-                .arg(1)
-                .arg("NX")
-                .arg("PX")
-                .arg(FLIGHT_LOCK_MS)
-                .query_async::<Option<String>>(&mut conn)
-                .await
-                .ok()
-                .flatten()
-                .is_some();
-        if !ttl.is_zero() && !locked {
-            let deadline = tokio::time::Instant::now() + FLIGHT_WAIT;
-            while tokio::time::Instant::now() < deadline {
-                tokio::time::sleep(Duration::from_millis(120)).await;
-                if let Some(c) = read_cache(state, &key).await {
-                    found = Some(c);
-                    cached_hit = true;
-                    break;
-                }
-            }
-        }
-        if found.is_none() {
-            // Источник, который ищет только по японскому названию (Annict), получает его от другого источника (перекрёстный поиск)
-            let provider_query = if provider.capabilities().search_japanese_only {
-                japanese_query(state, user_id, settings.code, req.query).await
-            } else {
-                req.query.to_string()
+                limit,
             };
-            let (nth, size) = (page as u32, limit as u32);
-            let fetched = match manga {
-                Some(m) => {
-                    m.search_manga(Call::api(), &provider_query, nth, size)
-                        .await
-                }
-                None => {
-                    provider
-                        .search_page(Call::api(), &provider_query, nth, size)
-                        .await
-                }
-            };
-            if locked {
-                let _: Result<(), _> = conn.del::<_, ()>(&lock_key).await;
-            }
-            match fetched {
-                Ok(Page {
-                    mut items,
-                    has_more,
-                    bad,
-                }) => {
-                    let checked = manga.is_some() || verify_adult(state, &mut items).await;
-                    if !bad.is_empty() {
-                        // Запись, которую не удалось разобрать, пропускаем; в карантин живой поиск не пишет (каталог не пополняется).
-                        tracing::warn!(
-                            source = settings.code,
-                            bad = bad.len(),
-                            "live search: records skipped (cannot parse)"
-                        );
-                    }
-                    let c = Cached { items, has_more };
-                    if !ttl.is_zero()
-                        && let Ok(raw) = serde_json::to_string(&c)
-                    {
-                        let mut conn = state.redis.clone();
-                        let _: Result<(), _> = conn
-                            .set_ex::<_, _, ()>(
-                                &key,
-                                raw,
-                                lifetime(settings, checked).as_secs().max(1),
-                            )
-                            .await;
-                        // каждая запись отдельно: карточка и добавление не ходят в источник, пока кеш жив
-                        for t in &c.items {
-                            cache_record(state, settings, t, checked).await;
-                        }
-                    }
-                    found = Some(c);
-                }
-                Err(err) => {
-                    tracing::warn!(source = settings.code, error = %err, "live search failed");
-                    let (status, retryable, retry_after) = map_error(&err);
-                    return Ok(empty_page(settings, page, status, retryable, retry_after));
-                }
+            match ask.run().await {
+                Ok(found) => found,
+                Err(Refusal {
+                    status,
+                    retryable,
+                    wait,
+                }) => return Ok(empty_page(settings, page, status, retryable, wait)),
             }
         }
-    }
-
-    let Cached { items, has_more } = found.expect("set above");
+    };
     let lang = user_language(&state.db, user_id).await;
     let mut hits = decorate(state, cfg, settings, user_id, &lang, req.media, items).await?;
     if req.group_franchises && manga.is_none() {
@@ -210,6 +129,8 @@ async fn live(
     })
 }
 
+mod ask;
+use ask::*;
 mod entry;
 pub use entry::*;
 mod types;

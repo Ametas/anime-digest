@@ -195,6 +195,7 @@
 - [x] `api/src/services/catalog/source_search.rs` (935): `search` 167, `sources` 127
 - [x] `entries.rs`, `routes/diary.rs`, `jobs/import.rs` разделены; `rules.rs` и `merge.rs` — один алгоритм плюс тесты (код до ~300 строк), оставлены
 - [x] Длинные функции разрезаны по смыслу без смены поведения: `record_payment` (шаги `decode_payload`, `renew_subscription`, `start_subscription`, …), `try_ingest_record` (`ingest/matching.rs` + шаги записи), `franchise`, `merge`, `apply_batch`, `from_lookup`; `providers/config.rs` стал каталогом из пяти файлов
+- [x] (01.01.2027) `providers/shikimori.rs`, `providers/anilibria.rs`, `recommend/similar.rs`, `recommend/evaluation.rs` разбиты на подмодули, маршруты API лежат в `routes/table/`, расписания воркера сгруппированы в `jobs/mod.rs`, запрос живого поиска вынесен в `source_search/ask.rs`
 
 Свести дубли в одно место:
 - [x] Тихие часы: один и тот же SQL в `jobs/dub.rs` и `services/friends/notices.rs` → макрос `quiet_hours!`
