@@ -1,10 +1,13 @@
 //! Главные герои и сэйю (`docs/characters.md`): что собирает воркер и что отдают открытые ручки. Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
-use anime_api::jobs::catalog::{sync_cast, sync_characters};
+use anime_api::jobs::{
+    catalog::{sync_cast, sync_characters},
+    index_now::IndexNow,
+};
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use super::public_pages::get;
+use super::public_pages::{get, sitemap};
 use crate::common::{
     TestApp,
     mock::{Mock, Reply},
@@ -247,7 +250,7 @@ async fn a_character_has_its_own_page_linked_from_the_title_and_the_sitemap(db: 
         )),
         "{anime}"
     );
-    let map = html("sitemap.xml".into()).await;
+    let map = sitemap(&app, IP).await;
     for path in ["/character/", "/en/character/"] {
         assert!(
             map.contains(&format!("<loc>{site}{path}{ken}-ken-hero</loc>")),
@@ -259,6 +262,30 @@ async fn a_character_has_its_own_page_linked_from_the_title_and_the_sitemap(db: 
             && !map.contains(&format!("/character/{secret}")),
         "{map}"
     );
+
+    // о персонаже сообщаем поисковикам, а когда узнали новое — ещё раз
+    let mock = Mock::start().await;
+    mock.on("/indexnow", vec![Reply::status(200)]);
+    let job = IndexNow {
+        site: site.into(),
+        endpoint: format!("{}/indexnow", mock.url),
+    };
+    job.run(&app.pool, true).await.unwrap();
+    assert_eq!(job.run(&app.pool, true).await.unwrap(), 0, "уже сообщили");
+    sqlx::query("update catalog.characters set description = 'Другое.' where id = $1")
+        .bind(ken)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    assert_eq!(job.run(&app.pool, true).await.unwrap(), 1);
+    for seen in mock.seen() {
+        assert!(
+            seen.body
+                .contains(&format!("{site}/en/character/{ken}-ken-hero")),
+            "{}",
+            seen.body
+        );
+    }
 }
 
 /// Герой сериала 1 и его старой версии 2 с двумя голосами, у чужого героя голос один.

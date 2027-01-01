@@ -38,6 +38,31 @@ pub(crate) async fn get(app: &TestApp, path: &str, ip: &str) -> (StatusCode, Str
     (status, cache, String::from_utf8_lossy(&bytes).to_string())
 }
 
+/// Все файлы карты сайта подряд: по адресам из `/sitemap.xml`, как их проходит поисковик (в API их переводит Caddy).
+pub(crate) async fn sitemap(app: &TestApp, ip: &str) -> String {
+    let (status, _, index) = get(app, "/v1/public/sitemap.xml", ip).await;
+    assert_eq!(status, StatusCode::OK, "{index}");
+    assert!(
+        index.contains("<sitemapindex") && index.ends_with("</sitemapindex>"),
+        "{index}"
+    );
+    let mut all = String::new();
+    for entry in index.split("<loc>").skip(1) {
+        let (url, _) = entry.split_once("</loc>").unwrap();
+        let name = url.split_once("/sitemap-").unwrap().1;
+        let (section, number) = name
+            .strip_suffix(".xml")
+            .and_then(|n| n.split_once('-'))
+            .unwrap();
+        let path = format!("/v1/public/sitemap/{section}/{number}");
+        let (status, _, xml) = get(app, &path, ip).await;
+        assert_eq!(status, StatusCode::OK, "{path}: {xml}");
+        assert!(xml.contains("<urlset") && xml.contains("<url>"), "{xml}");
+        all.push_str(&xml);
+    }
+    all
+}
+
 #[sqlx::test]
 async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) {
     let app = TestApp::with_vars(pool, &[("SITE_PUBLIC_URL", "https://neksa.example")]).await;
@@ -177,8 +202,12 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
     assert_eq!((status, empty.as_str()), (StatusCode::OK, ""));
 
     // карта сайта: абсолютные адреса видимых тайтлов
-    let (status, _, xml) = get(&app, "/v1/public/sitemap.xml", "198.51.100.1").await;
-    assert_eq!(status, StatusCode::OK, "{xml}");
+    let xml = sitemap(&app, "198.51.100.1").await;
+    for path in ["anime/2", "anime/0", "manga/1"] {
+        let path = format!("/v1/public/sitemap/{path}");
+        let (status, _, _) = get(&app, &path, "198.51.100.1").await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+    }
     assert!(
         xml.contains(&format!(
             "<loc>https://neksa.example/anime/{zero}-steins-gate-0</loc>"
@@ -373,7 +402,7 @@ async fn manga_has_its_own_public_pages_while_it_is_switched_on(pool: PgPool) {
     }
     let (status, _, _) = get(&app, &format!("/v1/public/pages/novel/{berserk}"), IP).await;
     assert!(status.is_client_error(), "{status}");
-    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    let xml = sitemap(&app, IP).await;
     assert!(xml.contains(&format!(
         "<loc>https://anime.example.com/manga/{berserk}-berserk</loc>"
     )));
@@ -385,7 +414,7 @@ async fn manga_has_its_own_public_pages_while_it_is_switched_on(pool: PgPool) {
     assert_eq!(get(&app, &page, IP).await.2, "");
     let (_, _, similar) = get(&app, &format!("{card}/similar"), IP).await;
     assert!(!similar.contains("Клеймор"), "{similar}");
-    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    let xml = sitemap(&app, IP).await;
     assert!(!xml.contains("/manga/") && xml.contains("/anime/"), "{xml}");
 }
 
@@ -420,8 +449,20 @@ async fn search_engines_hear_about_new_and_changed_pages_once(pool: PgPool) {
         site: "https://neksa.example".into(),
         endpoint: format!("{}/indexnow", mock.url),
     };
+    let urls = |n: usize| -> Vec<String> {
+        let sent: serde_json::Value = serde_json::from_str(&mock.seen()[n].body).unwrap();
+        serde_json::from_value(sent["urlList"].clone()).unwrap()
+    };
+    let site = |path: &str| format!("https://neksa.example{path}");
     assert!(job.run(&app.pool, true).await.is_err());
-    assert_eq!(job.run(&app.pool, true).await.unwrap(), 1);
+    job.run(&app.pool, true).await.unwrap();
+    let first = urls(1);
+    assert_eq!(first[0], site(&format!("/anime/{full}-monster")));
+    // не только тайтлы: главная, полки и расписание, на обоих языках
+    for path in ["/", "/en", "/anime", "/en/manga", "/anime/schedule"] {
+        assert!(first.contains(&site(path)), "{path}: {first:?}");
+    }
+    assert!(!first.iter().any(|u| u.contains(&format!("/anime/{empty}"))));
     assert_eq!(job.run(&app.pool, true).await.unwrap(), 0, "уже сообщили");
     // служебное обновление страницу не меняет
     sqlx::query("update catalog.titles set updated_at = now() + interval '1 day'")
@@ -442,22 +483,16 @@ async fn search_engines_hear_about_new_and_changed_pages_once(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(job.run(&app.pool, true).await.unwrap(), 1);
-    let last: serde_json::Value = serde_json::from_str(&mock.seen()[3].body).unwrap();
     assert_eq!(
-        last["urlList"],
-        serde_json::json!([
-            format!("https://neksa.example/anime/{full}-monster"),
-            format!("https://neksa.example/en/anime/{full}-monster")
-        ])
+        urls(3),
+        [
+            site(&format!("/anime/{full}-monster")),
+            site(&format!("/en/anime/{full}-monster"))
+        ]
     );
 
     let sent: serde_json::Value = serde_json::from_str(&mock.seen()[1].body).unwrap();
     assert_eq!(sent["host"], "neksa.example");
-    assert_eq!(
-        sent["urlList"],
-        serde_json::json!([format!("https://neksa.example/anime/{full}-monster")])
-    );
-    assert!(!sent.to_string().contains(&format!("/anime/{empty}")));
     // тот же ключ открыто лежит на сайте
     let (status, _, key) = get(&app, "/v1/public/indexnow.txt", "198.51.100.1").await;
     assert_eq!(

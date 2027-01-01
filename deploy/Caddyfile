@@ -175,6 +175,19 @@
 		}
 	}
 
+	# Файлы карты сайта, перечисленные в `/sitemap.xml`: `/sitemap-anime-1.xml`.
+	@sitemap_file path_regexp sitemap ^/sitemap-(anime|manga|characters|pages)-([0-9]{1,3})\.xml$
+	handle @sitemap_file {
+		header @no_index Cache-Control "no-store"
+		respond @no_index 404
+		rewrite * /v1/public/sitemap/{re.sitemap.1}/{re.sitemap.2}
+		reverse_proxy api:8080 {
+			header_up -X-Service-Token
+			header_up -X-On-Behalf-Of
+			header_up -X-Admin-Id
+		}
+	}
+
 	# Страница тайтла `/anime/{id}-{слово}` или `/manga/{id}-{слово}` и персонажа `/character/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
 	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/{раздел}/{id}`. В подзапрос
 	# идут только раздел и id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
