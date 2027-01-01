@@ -18,6 +18,7 @@ pub mod facts;
 pub mod franchise;
 pub mod genre_group;
 mod home;
+pub mod like;
 pub mod page;
 pub mod pages;
 pub mod period;
@@ -444,7 +445,16 @@ pub async fn sitemap_xml(state: &AppState, requested: &str) -> Result<Arc<str>, 
                 shelves.push((MediaType::Manga, known));
             }
             let franchises = franchise::list(&state.db).await.map_err(ApiError::from)?;
-            Ok(sitemap::render(&state.db, origin, &shelves, &franchises, manga).await?)
+            let mut numbered: Vec<String> = franchises
+                .iter()
+                .map(|f| shelf::path(MediaType::Anime, shelf::ShelfKind::Franchise, &f.slug))
+                .collect();
+            for (media, _) in &shelves {
+                let like = like::list(&state.db, *media, None).await;
+                let path = |slug: String| shelf::path(*media, shelf::ShelfKind::Like, &slug);
+                numbered.extend(like.map_err(ApiError::from)?.into_iter().map(path));
+            }
+            Ok(sitemap::render(&state.db, origin, &shelves, numbered, manga).await?)
         })
         .await
 }

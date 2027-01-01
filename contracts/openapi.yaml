@@ -18271,6 +18271,7 @@ components:
       - genre
       - season
       - franchise
+      - like
     ShelfRef:
       type: object
       description: Ссылка на полку.
@@ -18363,6 +18364,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TitleBrief'
+        page:
+          type:
+          - string
+          - 'null'
+          description: Слово адреса страницы «похожие на …» (`/anime/like/{page}`); поля нет — страницы у тайтла нет.
     SiteReview:
       type: object
       description: Итог проверки сайта.

@@ -115,8 +115,8 @@ export function useRealAddress(media: Media, address: string, shelf: ReturnType<
   const client = useQueryClient();
   const navigate = useNavigate();
   useEffect(() => {
-    if (shelf?.kind !== 'franchise' || !shelf.slug) return;
-    const real = shelfPath(media, 'franchise', shelf.slug);
+    if (!shelf?.slug || (shelf.kind !== 'franchise' && shelf.kind !== 'like')) return;
+    const real = shelfPath(media, shelf.kind, shelf.slug);
     if (real === `/${address}`) return;
     client.setQueryData(['shelf', real.slice(1)], shelf);
     navigate(real, { replace: true });

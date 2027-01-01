@@ -5355,7 +5355,7 @@ export interface components {
             unlocked_at?: string | null;
         };
         /** @enum {string} */
-        ShelfKind: "genre" | "season" | "franchise";
+        ShelfKind: "genre" | "season" | "franchise" | "like";
         /** @description Ссылка на полку. */
         ShelfRef: {
             group?: components["schemas"]["GenreGroup"] | null;
@@ -5389,6 +5389,8 @@ export interface components {
         };
         SimilarTitles: {
             items: components["schemas"]["TitleBrief"][];
+            /** @description Слово адреса страницы «похожие на …» (`/anime/like/{page}`); поля нет — страницы у тайтла нет. */
+            page?: string | null;
         };
         /** @description Итог проверки сайта. */
         SiteReview: {

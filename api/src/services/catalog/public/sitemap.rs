@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use super::{
     page::esc,
     pages,
-    shelf::{self, ShelfKind, ShelfRef, Shelves},
+    shelf::{self, ShelfKind, Shelves},
     site::Site,
     week,
 };
@@ -16,12 +16,13 @@ use crate::{
     services::{catalog::language::Lang, providers::MediaType},
 };
 
-/// XML карты сайта; `origin` — `https://host` сайта (адреса в карте обязаны быть абсолютными).
+/// XML карты сайта; `origin` — `https://host` сайта (адреса в карте обязаны быть абсолютными), `numbered` — пути страниц
+/// франшиз и «похожих»: в списке полок раздела их нет.
 pub async fn render(
     db: &PgPool,
     origin: &str,
     shelves: &[(MediaType, Shelves)],
-    franchises: &[ShelfRef],
+    numbered: Vec<String>,
     manga: bool,
 ) -> Result<String, ApiError> {
     let pages = pages::list(db, manga).await?;
@@ -46,9 +47,7 @@ pub async fn render(
             plain(shelf::path(*media, ShelfKind::Genre, &g.slug));
         }
     }
-    for f in franchises {
-        plain(shelf::path(MediaType::Anime, ShelfKind::Franchise, &f.slug));
-    }
+    numbered.into_iter().for_each(&mut plain);
     for p in pages {
         for lang in &p.langs {
             let _ = write!(

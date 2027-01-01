@@ -4,11 +4,13 @@
 //! Что сказать, решает этот файл ([`facts`]), словами — `ru` и `en`. Сайт и готовый HTML страницы берут один список.
 
 mod en;
+mod like;
 mod order;
 mod ru;
 #[cfg(test)]
 mod tests;
 
+pub(super) use like::of_like;
 pub(super) use order::of_franchise;
 
 use std::{fmt::Write, sync::Arc};

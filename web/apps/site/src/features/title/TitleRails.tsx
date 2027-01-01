@@ -46,7 +46,10 @@ export function SimilarRail({ id, guest, media }: { id: number; guest: boolean; 
   if (items.length === 0) return null;
   return (
     <section className={styles.rail} aria-label={label}>
-      <header className={styles.railHead}><h2>{label}</h2></header>
+      <header className={styles.railHead}>
+        <h2>{label}</h2>
+        {similar.data?.page && <Link className={styles.watchOrder} to={shelfPath(media, 'like', similar.data.page)}>{t('titlePage.allSimilar')}</Link>}
+      </header>
       <Carousel label={label} prevLabel={t('diary.strip.prev')} nextLabel={t('diary.strip.next')}>
         {items.map((m) => <CoverCard key={m.id} title={m} />)}
       </Carousel>

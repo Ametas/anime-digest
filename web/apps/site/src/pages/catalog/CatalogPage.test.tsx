@@ -27,6 +27,7 @@ const answers: Record<string, unknown> = {
   '/v1/public/titles/search?q=%D0%BD%D0%B0%D1%80%D1%83%D1%82%D0%BE&media=anime': { items: [item(9, 'Наруто').title] },
   '/v1/public/titles/search?q=zzz&media=anime': { items: [] },
   '/v1/public/shelf?address=anime%2Ffranchise%2F7-old': shelf({ kind: 'franchise', slug: '7-titans', title: 'Титаны', caption: 'порядок просмотра: 1 часть', approximate: true, answers: [{ question: 'Что можно пропустить в «Титаны»?', answer: 'Спецвыпуск.' }], items: [{ ...item(1, 'Титаны'), side: false }, { ...item(2, 'Спецвыпуск'), side: true }] }),
+  '/v1/public/shelf?address=anime%2Flike%2F5-old': shelf({ kind: 'like', slug: '5-steins-gate', title: 'Аниме, похожие на «Врата Штейна»', caption: '2 тайтла', answers: [{ question: 'Что посмотреть, если понравилось «Врата Штейна»?', answer: 'Фрирен.' }] }),
 };
 
 function Where() {
@@ -173,6 +174,15 @@ describe('открытый каталог', () => {
     expect(within(main).getByRole('link', { name: 'Титаны' })).toBeInTheDocument();
     expect(screen.getByText('деление приблизительное')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Спецвыпуски и побочные истории' })).getByRole('link', { name: 'Спецвыпуск' })).toBeInTheDocument();
+  });
+
+  it('похожие на тайтл: ответ, список с общими жанрами и настоящий адрес; условий и поиска нет', async () => {
+    await open('/anime/like/5-old');
+    await vi.waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/anime/like/5-steins-gate'));
+    expect(screen.getByRole('heading', { level: 1, name: 'Аниме, похожие на «Врата Штейна»' })).toBeInTheDocument();
+    expect(screen.getByText('Фрирен.')).toBeInTheDocument();
+    expect(screen.getAllByText('Общее: Фэнтези, Экшен')).toHaveLength(2);
+    expect(screen.queryByRole('searchbox')).toBeNull();
   });
 
   it('незнакомый жанр — «такой страницы нет», а не вечная загрузка', async () => {

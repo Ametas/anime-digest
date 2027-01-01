@@ -65,6 +65,13 @@ async fn stand(db: PgPool) -> (TestApp, Vec<i64>) {
             .await
             .unwrap();
     }
+    // похожих хватает на страницу «Anime like …»
+    sqlx::query("insert into catalog.title_similar (title_id, similar_id, rank) select $1, x, 0 from unnest($2::bigint[]) x")
+        .bind(titles[0])
+        .bind(&titles[3..11])
+        .execute(&db)
+        .await
+        .unwrap();
     let app = TestApp::with_vars(db, &[("SITE_PUBLIC_URL", SITE)]).await;
     (app, titles)
 }
@@ -90,6 +97,7 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
         "shelf?address=anime/genre/slice-of-life".into(),
         "shelf?address=anime/season/fall-2025".into(),
         format!("shelf?address=anime/franchise/{franchise}"),
+        format!("shelf?address=anime/like/{}", t[0]),
         "selection?media=anime&genres=slice-of-life".into(),
         "schedule".into(),
     ] {
@@ -142,6 +150,17 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
             t[0]
         )),
         "{order}"
+    );
+    let like = page(
+        &app,
+        &format!("pages/shelf?address=anime/like/{}", t[0]),
+        "en",
+    )
+    .await;
+    assert!(
+        like.contains("<h1>Anime like English One</h1><p>8 titles</p>")
+            && like.contains("In common: Slice of Life</li>"),
+        "{like}"
     );
     let week = page(&app, "pages/shelf?address=anime/schedule", "en").await;
     assert!(

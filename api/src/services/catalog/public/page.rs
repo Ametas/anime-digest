@@ -14,7 +14,7 @@ use chrono::{DateTime, Utc};
 use super::{
     super::{brief::MangaBrief, card::TitleCard, excerpt, language::Lang, similar::SimilarTitles},
     answers::{self, TitleAnswers},
-    facts, schema,
+    facts, like, schema,
     shelf::{self, ShelfKind, Shelves},
     site::{Noun, Site, count, kind_word},
 };
@@ -324,6 +324,14 @@ fn body(card: &TitleCard, around: &Around, site: Site, now: DateTime<Utc>) -> St
             .iter()
             .map(|m| (m.id, m.slug.clone(), m.name.clone())),
     );
+    if let Some(slug) = &similar.page {
+        let _ = write!(
+            b,
+            r#"<p><a href="{}">{}</a></p>"#,
+            esc(&site.href(&shelf::path(media, ShelfKind::Like, slug))),
+            esc(&like::heading(media, &t.name, site.lang))
+        );
+    }
     b.push_str(&source(site));
     if let Some(url) = t.latest_chapter.as_ref().and_then(|c| c.url.as_deref()) {
         let _ = write!(

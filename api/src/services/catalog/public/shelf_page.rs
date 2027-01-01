@@ -18,7 +18,9 @@ use crate::services::{
 const META_CHARS: usize = 160;
 
 /// «аниме-сериал, 12 серий, премьера: 7 января 2027, оценка 8.1. Фэнтези, Экшен».
-fn about(site: Site, item: &ShelfTitle, dated: bool) -> String {
+fn about(site: Site, item: &ShelfTitle, kind: Option<ShelfKind>) -> String {
+    // год у премьеры сезона и у части франшизы мало что говорит: нужен день
+    let dated = matches!(kind, Some(ShelfKind::Season | ShelfKind::Franchise));
     let russian = site.lang == Lang::Ru;
     let t = &item.title;
     let mut facts = vec![kind_word(site.lang, t.kind.as_deref()).to_owned()];
@@ -47,7 +49,12 @@ fn about(site: Site, item: &ShelfTitle, dated: bool) -> String {
     }
     let mut text = facts.join(", ");
     if !item.genres.is_empty() {
-        let _ = write!(text, ". {}", item.genres.join(", "));
+        let what = match (kind, russian) {
+            (Some(ShelfKind::Like), true) => "Общее: ",
+            (Some(ShelfKind::Like), false) => "In common: ",
+            _ => "",
+        };
+        let _ = write!(text, ". {what}{}", item.genres.join(", "));
     }
     text
 }
@@ -63,8 +70,6 @@ fn titles(
         Lang::Ru => '—',
         Lang::En => '–',
     };
-    // год у премьеры сезона и у части франшизы мало что говорит: нужен день
-    let dated = matches!(kind, Some(ShelfKind::Season | ShelfKind::Franchise));
     b.push_str("<ol>");
     for item in items {
         let t = &item.title;
@@ -73,7 +78,7 @@ fn titles(
             r#"<li><a href="{}">{}</a> {dash} {}</li>"#,
             esc(&site.href(&title_path(media, t.id, &t.slug))),
             esc(&t.name),
-            esc(&about(site, item, dated))
+            esc(&about(site, item, kind))
         );
     }
     b.push_str("</ol>");
@@ -143,7 +148,7 @@ pub(super) fn head(site: Site, title: &str, about: &str, path: &str) -> String {
 }
 
 pub fn render(site: Site, address: &Address, shelf: &CatalogShelf, known: &Shelves) -> String {
-    // у франшизы слово после номера могло быть любым: канонический адрес — с настоящим
+    // у страницы с номером слово после него могло быть любым: канонический адрес — с настоящим
     let address = &Address {
         media: address.media,
         shelf: shelf.kind.zip(shelf.slug.clone()),
