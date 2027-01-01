@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::ToSchema;
 
-use super::events;
+use super::{events, logins};
 use crate::{auth::session::SessionStore, error::ApiError};
 
 #[derive(Debug, Deserialize, utoipa::IntoParams)]
@@ -25,7 +25,10 @@ pub struct UserListQuery {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct UserListItem {
     pub user_id: i64,
-    pub telegram_id: i64,
+    /// Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.
+    pub key: i64,
+    /// Нет — Telegram не привязан.
+    pub telegram_id: Option<i64>,
     pub username: Option<String>,
     pub display_name: Option<String>,
     /// `active`, `blocked` или `deleted` (ждёт удаления).
@@ -55,7 +58,7 @@ pub struct UserList {
 
 type Row = (
     i64,
-    String,
+    Option<String>,
     Option<String>,
     Option<String>,
     String,
@@ -95,7 +98,7 @@ pub async fn list(db: &PgPool, q: &UserListQuery) -> Result<UserList, ApiError> 
     let mut rows: Vec<Row> = sqlx::query_as(
         "select u.id, i.external_id, i.username, u.display_name, u.status, pl.plan_code, p.name, u.created_at, u.last_active_at
          from hub.users u
-         join hub.identities i on i.user_id = u.id and i.provider = 'telegram'
+         left join hub.identities i on i.user_id = u.id and i.provider = 'telegram'
          cross join lateral (select plan_code from billing.v_user_plan where user_id = u.id) pl
          join billing.plans p on p.code = pl.plan_code
          where ($2::text is null or i.external_id = $1 or i.username ilike $2 or u.display_name ilike $2)
@@ -117,7 +120,7 @@ pub async fn list(db: &PgPool, q: &UserListQuery) -> Result<UserList, ApiError> 
     let (all, pro, blocked): (i64, i64, i64) = sqlx::query_as(
         "select count(*), count(*) filter (where pl.plan_code <> 'free'), count(*) filter (where u.status = 'blocked')
          from hub.users u
-         join hub.identities i on i.user_id = u.id and i.provider = 'telegram'
+         left join hub.identities i on i.user_id = u.id and i.provider = 'telegram'
          cross join lateral (select plan_code from billing.v_user_plan where user_id = u.id) pl",
     )
     .fetch_one(db)
@@ -125,9 +128,11 @@ pub async fn list(db: &PgPool, q: &UserListQuery) -> Result<UserList, ApiError> 
     Ok(UserList {
         items: rows
             .into_iter()
-            .map(|r| UserListItem {
+            .map(|r| (r.1.as_deref().and_then(|id| id.parse().ok()), r))
+            .map(|(telegram_id, r)| UserListItem {
                 user_id: r.0,
-                telegram_id: r.1.parse().unwrap_or_default(),
+                key: logins::admin_key(r.0, telegram_id),
+                telegram_id,
                 username: r.2,
                 display_name: r.3,
                 status: r.4,
@@ -186,14 +191,12 @@ async fn set_status(
         ("blocked", "active", "user.unblock")
     };
     let mut tx = db.begin().await?;
-    let row: Option<(i64, String)> = sqlx::query_as(
-        "select u.id, u.status from hub.identities i join hub.users u on u.id = i.user_id
-         where i.provider = 'telegram' and i.external_id = $1 for update of u",
-    )
-    .bind(telegram_id.to_string())
-    .fetch_optional(&mut *tx)
-    .await?;
-    let (user_id, status) = row.ok_or_else(|| ApiError::NotFound("user not found".into()))?;
+    let user_id = logins::by_admin_key(&mut *tx, telegram_id).await?;
+    let status: String =
+        sqlx::query_scalar("select status from hub.users where id = $1 for update")
+            .bind(user_id)
+            .fetch_one(&mut *tx)
+            .await?;
     if status == "deleted" {
         return Err(ApiError::Conflict(
             "the account is pending deletion and cannot be changed".into(),

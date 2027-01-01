@@ -47,6 +47,26 @@ pub async fn telegram_id(db: &PgPool, user_id: i64) -> Result<Option<i64>, ApiEr
     Ok(id.and_then(|id| id.parse().ok()))
 }
 
+/// Чем админка называет человека: Telegram id, а без Telegram — номер аккаунта со знаком минус (у Telegram id людей всегда больше нуля).
+pub fn admin_key(user_id: i64, telegram_id: Option<i64>) -> i64 {
+    telegram_id.unwrap_or(-user_id)
+}
+
+/// Аккаунт по [`admin_key`].
+pub async fn by_admin_key(db: impl sqlx::PgExecutor<'_>, key: i64) -> Result<i64, ApiError> {
+    sqlx::query_scalar(
+        "select user_id from hub.identities where provider = $2 and external_id = $1::text
+         union all
+         select id from hub.users where id = -$1
+           and not exists (select 1 from hub.identities where user_id = -$1 and provider = $2)",
+    )
+    .bind(key)
+    .bind(TELEGRAM)
+    .fetch_optional(db)
+    .await?
+    .ok_or_else(|| ApiError::NotFound("user not found".into()))
+}
+
 /// Итог привязки.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Attached {

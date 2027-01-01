@@ -6,7 +6,7 @@ import { UsersScreen } from './UsersScreen';
 
 const sub = (over: object = {}) => ({ id: 7, plan_code: 'pro', source: 'admin_grant', status: 'active', auto_renew: false, starts_at: '2026-12-01T00:00:00Z', ends_at: '2027-01-01T00:00:00Z', ...over });
 const view = (over: object = {}) => ({
-  user_id: 1, telegram_id: 555, username: 'neko', created_at: '2026-01-02T00:00:00Z', language: 'ru', timezone: 'Europe/Moscow', status: 'active',
+  user_id: 1, key: 555, telegram_id: 555, username: 'neko', display_name: 'Неко', logins: ['telegram'], created_at: '2026-01-02T00:00:00Z', language: 'ru', timezone: 'Europe/Moscow', status: 'active',
   plan: { code: 'pro', name: 'Pro' }, subscriptions: [sub()],
   payments: [{ id: 1, amount: 299, currency: 'XTR', status: 'paid', created_at: '2026-12-01T10:00:00Z', refunded_at: null, anomaly: 'amount_mismatch' }],
   ...over,
@@ -14,7 +14,7 @@ const view = (over: object = {}) => ({
 
 afterEach(() => vi.unstubAllGlobals());
 
-const listItem = (over: object = {}) => ({ user_id: 1, telegram_id: 555, username: 'neko', display_name: 'Неко', status: 'active', plan_code: 'pro', plan_name: 'Pro', created_at: '2026-01-02T00:00:00Z', last_active_at: '2026-12-04T10:00:00Z', ...over });
+const listItem = (over: object = {}) => ({ user_id: 1, key: 555, telegram_id: 555, username: 'neko', display_name: 'Неко', status: 'active', plan_code: 'pro', plan_name: 'Pro', created_at: '2026-01-02T00:00:00Z', last_active_at: '2026-12-04T10:00:00Z', ...over });
 const page = (items: object[], over: object = {}) => ({ items, counts: { all: 5, pro: 2, free: 3, blocked: 1 }, next_after: null, ...over });
 
 /** Заглушка API: список, карточка и подписки. Журнал запросов возвращается для проверок. */
@@ -56,7 +56,7 @@ describe('пользователи: список', () => {
     stubApi((c) => {
       if (c.path !== '/v1/admin/users') return undefined;
       urls.push(c.query);
-      return { body: urls.length === 1 ? page([listItem({ user_id: 9, telegram_id: 9, username: 'first' })], { next_after: 9 }) : page([listItem({ user_id: 8, telegram_id: 8, username: 'second' })]) };
+      return { body: urls.length === 1 ? page([listItem({ user_id: 9, key: 9, telegram_id: 9, username: 'first' })], { next_after: 9 }) : page([listItem({ user_id: 8, key: 8, telegram_id: 8, username: 'second' })]) };
     });
     await renderApp(<UsersScreen />);
     await screen.findByRole('button', { name: '@first' });
@@ -76,6 +76,21 @@ describe('пользователи: список', () => {
 });
 
 describe('пользователи: карточка', () => {
+  it('аккаунт без Telegram открывается из списка: имя, способы входа, без ссылки на посещения', async () => {
+    const nobody = { user_id: 12, key: -12, telegram_id: null, username: null, display_name: 'Anna' };
+    stubApi((c) => {
+      if (c.path === '/v1/admin/users') return { body: page([listItem(nobody)]) };
+      if (c.path === '/v1/admin/users/-12') return { body: view({ ...nobody, logins: ['google', 'discord'] }) };
+      return undefined;
+    });
+    await renderApp(<UsersScreen />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Anna' }));
+    expect(await screen.findByRole('heading', { name: 'Anna' })).toBeInTheDocument();
+    expect(screen.getByText('не привязан')).toBeInTheDocument();
+    expect(screen.getByText('Google, Discord')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Посещения' })).not.toBeInTheDocument();
+  });
+
   it('профиль, подписки и платёж с пометкой аномалии', async () => {
     api();
     await renderApp(<UsersScreen />, '/?u=555');

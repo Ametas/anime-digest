@@ -1610,14 +1610,25 @@ export interface components {
             blocked_reason?: string | null;
             /** Format: date-time */
             created_at: string;
+            display_name?: string | null;
+            /**
+             * Format: int64
+             * @description Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.
+             */
+            key: number;
             language: string;
+            /** @description Способы входа: `telegram`, `google`, `discord`. */
+            logins: string[];
             /** @description Последние 20 платежей. */
             payments: components["schemas"]["PaymentBrief"][];
             plan: components["schemas"]["PlanState"];
             status: string;
             subscriptions: components["schemas"]["SubscriptionInfo"][];
-            /** Format: int64 */
-            telegram_id: number;
+            /**
+             * Format: int64
+             * @description Нет — Telegram не привязан.
+             */
+            telegram_id?: number | null;
             timezone: string;
             /** Format: int64 */
             user_id: number;
@@ -3746,14 +3757,22 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             display_name?: string | null;
+            /**
+             * Format: int64
+             * @description Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.
+             */
+            key: number;
             /** Format: date-time */
             last_active_at?: string | null;
             plan_code: string;
             plan_name: string;
             /** @description `active`, `blocked` или `deleted` (ждёт удаления). */
             status: string;
-            /** Format: int64 */
-            telegram_id: number;
+            /**
+             * Format: int64
+             * @description Нет — Telegram не привязан.
+             */
+            telegram_id?: number | null;
             /** Format: int64 */
             user_id: number;
             username?: string | null;
@@ -7469,7 +7488,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Telegram id пользователя */
+                /** @description Telegram id пользователя; у аккаунта без Telegram — минус его `user_id` */
                 telegram_id: number;
             };
             cookie?: never;
@@ -7616,7 +7635,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Telegram id пользователя */
+                /** @description Telegram id пользователя; у аккаунта без Telegram — минус его `user_id` */
                 telegram_id: number;
             };
             cookie?: never;
@@ -7674,7 +7693,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Telegram id пользователя */
+                /** @description Telegram id пользователя; у аккаунта без Telegram — минус его `user_id` */
                 telegram_id: number;
             };
             cookie?: never;
@@ -7732,7 +7751,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Telegram id пользователя */
+                /** @description Telegram id пользователя; у аккаунта без Telegram — минус его `user_id` */
                 telegram_id: number;
             };
             cookie?: never;

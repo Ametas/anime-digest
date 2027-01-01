@@ -1983,17 +1983,26 @@ type AdminUserView struct {
 	// BlockedReason Причина последней блокировки (у заблокированного пользователя) и когда это произошло.
 	BlockedReason *string   `json:"blocked_reason"`
 	CreatedAt     time.Time `json:"created_at"`
-	Language      string    `json:"language"`
+	DisplayName   *string   `json:"display_name"`
+
+	// Key Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.
+	Key      int64  `json:"key"`
+	Language string `json:"language"`
+
+	// Logins Способы входа: `telegram`, `google`, `discord`.
+	Logins []string `json:"logins"`
 
 	// Payments Последние 20 платежей.
 	Payments      []PaymentBrief     `json:"payments"`
 	Plan          PlanState          `json:"plan"`
 	Status        string             `json:"status"`
 	Subscriptions []SubscriptionInfo `json:"subscriptions"`
-	TelegramId    int64              `json:"telegram_id"`
-	Timezone      string             `json:"timezone"`
-	UserId        int64              `json:"user_id"`
-	Username      *string            `json:"username"`
+
+	// TelegramId Нет — Telegram не привязан.
+	TelegramId *int64  `json:"telegram_id"`
+	Timezone   string  `json:"timezone"`
+	UserId     int64   `json:"user_id"`
+	Username   *string `json:"username"`
 }
 
 // AiAsk defines model for AiAsk.
@@ -7150,15 +7159,20 @@ type UserList struct {
 
 // UserListItem defines model for UserListItem.
 type UserListItem struct {
-	CreatedAt    time.Time  `json:"created_at"`
-	DisplayName  *string    `json:"display_name"`
+	CreatedAt   time.Time `json:"created_at"`
+	DisplayName *string   `json:"display_name"`
+
+	// Key Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.
+	Key          int64      `json:"key"`
 	LastActiveAt *time.Time `json:"last_active_at"`
 	PlanCode     string     `json:"plan_code"`
 	PlanName     string     `json:"plan_name"`
 
 	// Status `active`, `blocked` или `deleted` (ждёт удаления).
-	Status     string  `json:"status"`
-	TelegramId int64   `json:"telegram_id"`
+	Status string `json:"status"`
+
+	// TelegramId Нет — Telegram не привязан.
+	TelegramId *int64  `json:"telegram_id"`
 	UserId     int64   `json:"user_id"`
 	Username   *string `json:"username"`
 }

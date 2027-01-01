@@ -347,3 +347,65 @@ async fn only_configured_services_are_offered(pool: PgPool) {
         .await;
     assert_eq!(r.status, StatusCode::NOT_FOUND);
 }
+
+/// В админке человек без Telegram виден, и с ним можно всё то же: карточка, подписка, награды, блокировка.
+#[sqlx::test]
+async fn the_admin_panel_works_with_an_account_without_telegram(pool: PgPool) {
+    let (app, mock) = rig(pool).await;
+    let session = google_login(&app, &mock, "g-admin").await;
+    me(&app, &session).await;
+    let uid: i64 =
+        sqlx::query_scalar("select user_id from hub.identities where external_id = 'g-admin'")
+            .fetch_one(&app.pool)
+            .await
+            .unwrap();
+    let key = -uid;
+    let admin = |method: Method, path: String, body: Option<Value>| {
+        let app = &app;
+        async move { app.call(method, &path, Some(TOK_ADMIN), None, body).await }
+    };
+
+    let list = admin(Method::GET, "/v1/admin/users?q=anna".into(), None).await;
+    let row = &list.body["items"][0];
+    assert_eq!(
+        (&row["key"], &row["telegram_id"]),
+        (&json!(key), &json!(null))
+    );
+    assert_eq!(list.body["counts"]["all"], 1);
+
+    let card = format!("/v1/admin/users/{key}");
+    let r = admin(Method::GET, card.clone(), None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+    assert_eq!(r.body["user_id"], uid);
+    assert_eq!(r.body["logins"], json!(["google"]));
+
+    let grant = json!({ "plan_code": "pro", "days": 30, "reason": "подарок" });
+    let r = admin(
+        Method::POST,
+        format!("{card}/subscriptions"),
+        Some(grant.clone()),
+    )
+    .await;
+    assert!(r.status.is_success(), "{:?}", r.body);
+    let r = admin(Method::GET, card.clone(), None).await;
+    assert_eq!(r.body["plan"]["code"], "pro");
+    let awards = format!("{card}/achievements?today=2027-01-01");
+    let r = admin(Method::GET, awards, None).await;
+    assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+
+    let reason = json!({ "reason": "спам" });
+    let r = admin(Method::POST, format!("{card}/block"), Some(reason.clone())).await;
+    assert_eq!(r.body["status"], "blocked", "{:?}", r.body);
+    assert_eq!(
+        get(&app, "/v1/me", &session).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // у аккаунта с Telegram один ключ — Telegram id; несуществующий номер никого не создаёт
+    let with_telegram = app.user_id(9201).await;
+    for key in [-with_telegram, -999_999] {
+        let path = format!("/v1/admin/users/{key}/subscriptions");
+        let r = admin(Method::POST, path, Some(grant.clone())).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+    }
+}

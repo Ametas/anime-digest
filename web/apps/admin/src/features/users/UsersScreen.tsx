@@ -13,7 +13,7 @@ export function UsersScreen() {
   const raw = params.get('u');
   // поиск мог прийти снаружи («Найти» в меню): список начинается с него
   const q = params.get('q') ?? '';
-  const selected = raw && /^\d{1,15}$/.test(raw) ? Number(raw) : null;
+  const selected = raw && /^-?\d{1,15}$/.test(raw) ? Number(raw) : null;
   return (
     <div className={styles.grid}>
       <UserList key={q} initial={q} selected={selected} onSelect={(id) => setParams({ ...(q ? { q } : {}), u: String(id) }, { replace: true })} />

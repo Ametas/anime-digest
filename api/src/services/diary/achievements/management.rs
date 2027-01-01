@@ -4,7 +4,7 @@ use crate::{
     error::ApiError,
     services::{
         admin_users::{ReasonBody, clean_reason},
-        events,
+        events, logins,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -32,22 +32,12 @@ pub struct AchievementChange {
     pub changed: bool,
 }
 
-async fn user(db: &PgPool, telegram_id: i64) -> Result<i64, ApiError> {
-    sqlx::query_scalar(
-        "select user_id from hub.identities where provider='telegram' and external_id=$1",
-    )
-    .bind(telegram_id.to_string())
-    .fetch_optional(db)
-    .await?
-    .ok_or_else(|| ApiError::NotFound("user not found".into()))
-}
-
 pub async fn list(
     db: &PgPool,
     telegram_id: i64,
     q: AchievementQuery,
 ) -> Result<Achievements, ApiError> {
-    collection(db, user(db, telegram_id).await?, q, true).await
+    collection(db, logins::by_admin_key(db, telegram_id).await?, q, true).await
 }
 
 pub async fn set(
@@ -62,7 +52,7 @@ pub async fn set(
         reason: body.reason,
     };
     let reason = clean_reason(&reason)?;
-    let uid = user(db, telegram_id).await?;
+    let uid = logins::by_admin_key(db, telegram_id).await?;
     if !rules(db, uid, q).await?.1.iter().any(|r| r.code == code) {
         return Err(ApiError::NotFound(
             "achievement not found for this period".into(),
