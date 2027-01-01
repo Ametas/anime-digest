@@ -4659,6 +4659,28 @@ type MatchedTag struct {
 // MediaType Что за произведение: колонка `media_type` каталога.
 type MediaType string
 
+// MergePreview Что получится после слияния. Показываем до подтверждения: отменить слияние нельзя.
+type MergePreview struct {
+	// Join Аккаунт, который вольётся в него и исчезнет.
+	Join MergeSide `json:"join"`
+
+	// Keep Аккаунт, который останется: его имя, настройки и друзья сохранятся.
+	Keep MergeSide `json:"keep"`
+
+	// Shared Тайтлов, которые есть в обоих дневниках: останется запись с большим прогрессом.
+	Shared int64 `json:"shared"`
+}
+
+// MergeSide Один из двух аккаунтов глазами человека.
+type MergeSide struct {
+	// Entries Тайтлов в дневнике.
+	Entries int64 `json:"entries"`
+
+	// Logins Способы входа: `telegram`, `google`, `discord`.
+	Logins []string `json:"logins"`
+	Name   *string  `json:"name"`
+}
+
 // MiniAppLoginBody Данные запуска миниаппа, как их передал Telegram.
 type MiniAppLoginBody struct {
 	// InitData Строка `initData` целиком: подпись покрывает все её поля.
@@ -9621,9 +9643,20 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/logout-all (the `LogoutAll` operationId).
 	LogoutAll(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// MergePreview Что сольётся: имена, способы входа и размеры дневников обоих аккаунтов.
+	//
+	// Corresponds with GET /v1/auth/merge (the `MergePreview` operationId).
+	MergePreview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MergeAccounts Слить аккаунты. Отменить нельзя. Второй аккаунт исчезает вместе со своими сессиями; если исчез тот, в который вошли, браузер получает
+	// сессию оставшегося.
+	//
+	// Corresponds with POST /v1/auth/merge (the `MergeAccounts` operationId).
+	MergeAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// OauthFinishWithBody Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -9632,7 +9665,7 @@ type ClientInterface interface {
 
 	// OauthFinish Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9664,7 +9697,7 @@ type ClientInterface interface {
 	LoginConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TelegramLinkWithBody Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -9672,7 +9705,7 @@ type ClientInterface interface {
 	TelegramLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// TelegramLink Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -13445,9 +13478,40 @@ func (c *Client) LogoutAll(ctx context.Context, reqEditors ...RequestEditorFn) (
 	return c.Client.Do(req)
 }
 
+// MergePreview Что сольётся: имена, способы входа и размеры дневников обоих аккаунтов.
+//
+// Corresponds with GET /v1/auth/merge (the `MergePreview` operationId).
+func (c *Client) MergePreview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergePreviewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MergeAccounts Слить аккаунты. Отменить нельзя. Второй аккаунт исчезает вместе со своими сессиями; если исчез тот, в который вошли, браузер получает
+// сессию оставшегося.
+//
+// Corresponds with POST /v1/auth/merge (the `MergeAccounts` operationId).
+func (c *Client) MergeAccounts(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMergeAccountsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // OauthFinishWithBody Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 // `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 //
 // Takes any type of body and a specified content type.
 //
@@ -13466,7 +13530,7 @@ func (c *Client) OauthFinishWithBody(ctx context.Context, contentType string, bo
 
 // OauthFinish Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 // `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13548,7 +13612,7 @@ func (c *Client) LoginConfig(ctx context.Context, reqEditors ...RequestEditorFn)
 }
 
 // TelegramLinkWithBody Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -13566,7 +13630,7 @@ func (c *Client) TelegramLinkWithBody(ctx context.Context, contentType string, b
 }
 
 // TelegramLink Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -22137,6 +22201,60 @@ func NewLogoutAllRequest(server string) (*http.Request, error) {
 	}
 
 	operationPath := "/v1/auth/logout-all"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMergePreviewRequest constructs an http.Request for the MergePreview method
+func NewMergePreviewRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/merge"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewMergeAccountsRequest constructs an http.Request for the MergeAccounts method
+func NewMergeAccountsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/merge"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -30780,9 +30898,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/logout-all (the `LogoutAll` operationId).
 	LogoutAllWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LogoutAllResponse, error)
 
+	// MergePreviewWithResponse Что сольётся: имена, способы входа и размеры дневников обоих аккаунтов.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/auth/merge (the `MergePreview` operationId).
+	MergePreviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*MergePreviewResponse, error)
+
+	// MergeAccountsWithResponse Слить аккаунты. Отменить нельзя. Второй аккаунт исчезает вместе со своими сессиями; если исчез тот, в который вошли, браузер получает
+	// сессию оставшегося.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/merge (the `MergeAccounts` operationId).
+	MergeAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*MergeAccountsResponse, error)
+
 	// OauthFinishWithBodyWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30791,7 +30924,7 @@ type ClientWithResponsesInterface interface {
 
 	// OauthFinishWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30827,7 +30960,7 @@ type ClientWithResponsesInterface interface {
 	LoginConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LoginConfigResponse, error)
 
 	// TelegramLinkWithBodyWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30835,7 +30968,7 @@ type ClientWithResponsesInterface interface {
 	TelegramLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TelegramLinkResponse, error)
 
 	// TelegramLinkWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -38467,6 +38600,109 @@ func (r LogoutAllResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r LogoutAllResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MergePreviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MergePreview
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MergePreviewResponse) GetJSON200() *MergePreview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r MergePreviewResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r MergePreviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MergePreviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MergePreviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MergePreviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type MergeAccountsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r MergeAccountsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r MergeAccountsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r MergeAccountsResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r MergeAccountsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MergeAccountsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MergeAccountsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MergeAccountsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -49237,9 +49473,36 @@ func (c *ClientWithResponses) LogoutAllWithResponse(ctx context.Context, reqEdit
 	return ParseLogoutAllResponse(rsp)
 }
 
+// MergePreviewWithResponse Что сольётся: имена, способы входа и размеры дневников обоих аккаунтов.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/auth/merge (the `MergePreview` operationId).
+func (c *ClientWithResponses) MergePreviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*MergePreviewResponse, error) {
+	rsp, err := c.MergePreview(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergePreviewResponse(rsp)
+}
+
+// MergeAccountsWithResponse Слить аккаунты. Отменить нельзя. Второй аккаунт исчезает вместе со своими сессиями; если исчез тот, в который вошли, браузер получает
+// сессию оставшегося.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/merge (the `MergeAccounts` operationId).
+func (c *ClientWithResponses) MergeAccountsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*MergeAccountsResponse, error) {
+	rsp, err := c.MergeAccounts(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMergeAccountsResponse(rsp)
+}
+
 // OauthFinishWithBodyWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 // `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -49254,7 +49517,7 @@ func (c *ClientWithResponses) OauthFinishWithBodyWithResponse(ctx context.Contex
 
 // OauthFinishWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 // `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -49320,7 +49583,7 @@ func (c *ClientWithResponses) LoginConfigWithResponse(ctx context.Context, reqEd
 }
 
 // TelegramLinkWithBodyWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -49334,7 +49597,7 @@ func (c *ClientWithResponses) TelegramLinkWithBodyWithResponse(ctx context.Conte
 }
 
 // TelegramLinkWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -56566,6 +56829,82 @@ func ParseLogoutAllResponse(rsp *http.Response) (*LogoutAllResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMergePreviewResponse parses an HTTP response from a MergePreviewWithResponse call
+func ParseMergePreviewResponse(rsp *http.Response) (*MergePreviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MergePreviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MergePreview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMergeAccountsResponse parses an HTTP response from a MergeAccountsWithResponse call
+func ParseMergeAccountsResponse(rsp *http.Response) (*MergeAccountsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MergeAccountsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
 
 	}
 

@@ -36,6 +36,7 @@ use crate::{
         system::health, system::ready, system::ping, system::test_event,
         crate::routes::auth::login_config, crate::routes::auth::login, crate::routes::auth::miniapp, crate::routes::auth::logout, crate::routes::auth::logout_all,
         crate::routes::auth_oauth::providers, crate::routes::auth_oauth::start, crate::routes::auth_oauth::finish, crate::routes::auth_oauth::telegram_link,
+        crate::routes::auth_merge::preview, crate::routes::auth_merge::confirm,
         crate::routes::me::list_logins, crate::routes::me::remove_login,
         crate::routes::me::get_me, crate::routes::me::patch_me, crate::routes::me::put_settings,
         crate::routes::me::bot_state, crate::routes::me::get_entitlements, crate::routes::me::get_feature,

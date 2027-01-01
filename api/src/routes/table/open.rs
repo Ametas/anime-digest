@@ -11,6 +11,10 @@ pub(in super::super) fn auth() -> Router<AppState> {
         .route("/auth/telegram/link", post(auth_oauth::telegram_link))
         .route("/auth/providers", get(auth_oauth::providers))
         .route("/auth/oauth/{provider}/start", post(auth_oauth::start))
+        .route(
+            "/auth/merge",
+            get(auth_merge::preview).post(auth_merge::confirm),
+        )
         .route("/auth/oauth/finish", post(auth_oauth::finish))
         .route("/auth/logout", post(auth::logout))
         .route("/auth/access/status", get(auth_admin::status))

@@ -2,6 +2,7 @@ import { useTranslation } from '@anime-hub/i18n';
 import { Button } from '@anime-hub/ui';
 import { DevLogin } from './DevLogin';
 import { useLoginProviders } from './hooks';
+import { MergeOffer } from './MergeOffer';
 import type { LoginService } from './model';
 import { AFTER_LINK, useLogin } from './useLogin';
 import styles from './LoginForm.module.css';
@@ -13,6 +14,7 @@ export function LoginForm() {
   const providers = useLoginProviders();
   const services: LoginService[] = ['telegram', ...(providers.data ?? [])];
   const busy = phase.kind === 'redirecting' || phase.kind === 'checking';
+  if (phase.kind === 'merge') return <MergeOffer />;
   return (
     <div className={styles.form}>
       {phase.kind === 'failed' && <p role="alert" className={styles.error}>{t(`login.error.${phase.code}`)}</p>}

@@ -67,13 +67,28 @@ pub async fn by_admin_key(db: impl sqlx::PgExecutor<'_>, key: i64) -> Result<i64
     .ok_or_else(|| ApiError::NotFound("user not found".into()))
 }
 
+/// Чей это способ входа.
+pub async fn owner(
+    db: &PgPool,
+    provider: &str,
+    external_id: &str,
+) -> Result<Option<i64>, ApiError> {
+    Ok(sqlx::query_scalar(
+        "select user_id from hub.identities where provider = $1 and external_id = $2",
+    )
+    .bind(provider)
+    .bind(external_id)
+    .fetch_optional(db)
+    .await?)
+}
+
 /// Итог привязки.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Attached {
     /// Привязан (или уже был привязан к этому человеку).
     Done,
-    /// Этим способом уже входит в другой аккаунт.
-    Taken,
+    /// Этим способом уже входят в другой аккаунт (его номер).
+    Taken(i64),
     /// У человека привязан другой аккаунт этого сервиса.
     Another,
 }
@@ -99,16 +114,9 @@ pub async fn attach(
     if added == 1 {
         return Ok(Attached::Done);
     }
-    let owner: Option<i64> = sqlx::query_scalar(
-        "select user_id from hub.identities where provider = $1 and external_id = $2",
-    )
-    .bind(provider)
-    .bind(external_id)
-    .fetch_optional(db)
-    .await?;
-    Ok(match owner {
+    Ok(match owner(db, provider, external_id).await? {
         Some(id) if id == user_id => Attached::Done,
-        Some(_) => Attached::Taken,
+        Some(id) => Attached::Taken(id),
         None => Attached::Another,
     })
 }

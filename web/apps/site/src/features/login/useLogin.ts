@@ -8,6 +8,7 @@ type Phase =
   | { kind: 'idle' }
   | { kind: 'redirecting'; service: LoginService }
   | { kind: 'checking' }
+  | { kind: 'merge' }
   | { kind: 'failed'; code: LoginErrorCode }
   | { kind: 'unavailable' };
 
@@ -32,13 +33,16 @@ function readReturn(link: boolean): (() => Promise<unknown>) | LoginErrorCode | 
   return code ? () => client.POST('/v1/auth/oauth/finish', { body: { state, code } }) : 'denied';
 }
 
+export function loginErrorOf(error: unknown): LoginErrorCode {
+  return error instanceof ApiError ? loginErrorFromProblem(error.status, { extra: error.extra }) : 'internal';
+}
+
 async function submit(send: () => Promise<unknown>): Promise<Outcome> {
   try {
     await send();
     return { ok: true };
   } catch (error) {
-    const code = error instanceof ApiError ? loginErrorFromProblem(error.status, { extra: error.extra }) : 'internal';
-    return { ok: false, code };
+    return { ok: false, code: loginErrorOf(error) };
   }
 }
 
@@ -72,6 +76,7 @@ export function useLogin() {
     void attempt.then((outcome) => {
       if (!alive) return;
       if (outcome.ok) window.location.replace(link ? AFTER_LINK : AFTER_LOGIN);
+      else if (outcome.code === 'merge') setPhase({ kind: 'merge' });
       else setPhase({ kind: 'failed', code: outcome.code });
     });
     return () => {

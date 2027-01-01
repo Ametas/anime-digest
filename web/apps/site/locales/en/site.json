@@ -208,7 +208,23 @@
       "session": "You signed out or switched accounts. Start linking again.",
       "taken": "Another account already signs in this way, so it can't be linked here.",
       "another": "A different profile of this service is already linked. Unlink it first.",
+      "merge": "This login opens another account of yours.",
+      "busy": "The account being merged is still importing a list. Wait for it to finish and start linking again.",
       "internal": "Something went wrong. Please try later."
+    },
+    "merge": {
+      "title": "You already have another account",
+      "hint": "You can merge them: your diary, friends and subscription will live in one place.",
+      "keep": "Stays",
+      "join": "Merges into it",
+      "side": "{{name}}, signs in with {{services}}",
+      "entries_one": "{{count}} title in the diary",
+      "entries_other": "{{count}} titles in the diary",
+      "shared_one": "{{count}} title is in both diaries. The entry with more progress stays.",
+      "shared_other": "{{count}} titles are in both diaries. The entries with more progress stay.",
+      "final": "You won't be able to split the accounts again.",
+      "confirm": "Merge",
+      "cancel": "Don't merge"
     },
     "lead": "Your anime diary, the episode schedule and your friends: everything the bot does, now on the web.",
     "chips": {
