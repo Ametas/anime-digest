@@ -71,6 +71,7 @@ mod miniapp;
 mod notify;
 mod notify_worker;
 mod oauth_login;
+mod opinions;
 mod personal_sources;
 mod provider_limiter;
 mod provider_switches;

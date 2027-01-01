@@ -26,7 +26,7 @@ export const EntryRow = memo(function EntryRow({ saving, entry, showStatus }: { 
         <span className={styles.sub}>
           <span className={styles.orig}>{entry.title.name_orig}</span>
           <RatingBadge value={entry.rating} />
-          {entry.advised_by && <MascotSign id={entry.advised_by} size="sm" advised />}
+          {entry.advised_by && <MascotSign id={entry.advised_by} size="sm" as="advised" />}
         </span>
       </div>
       {showStatus && <Badge className={styles.status}>{t(`diary.status.${entry.status}`, { context })}</Badge>}

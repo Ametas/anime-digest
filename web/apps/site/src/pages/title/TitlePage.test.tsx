@@ -26,7 +26,7 @@ const franchise = (mainOnly: boolean) => ({
   ],
 });
 
-function fakeApi(inDiary: boolean, guest = false) {
+function fakeApi(inDiary: boolean, guest = false, extra: object = {}) {
   const calls: { method: string; path: string; query: string }[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
     const req = input as Request;
@@ -43,7 +43,7 @@ function fakeApi(inDiary: boolean, guest = false) {
       if (path === '/v1/public/franchises/7') return ok(franchise(url.searchParams.get('main_only') !== 'false'));
       return unauthorized();
     }
-    if (path === '/v1/catalog/titles/5') return ok(card);
+    if (path === '/v1/catalog/titles/5') return ok({ ...card, ...extra });
     if (path === '/v1/catalog/titles/5/similar') return ok({ items: [brief(11, 'Монстр', 'monster', { year: 2004 })] });
     if (path === '/v1/me/diary/franchises/7') return ok(franchise(url.searchParams.get('main_only') === 'true'));
     if (path === '/v1/me/diary/entries/5') return inDiary ? ok(entry) : missing();
@@ -85,6 +85,35 @@ describe('страница тайтла', () => {
     expect(document.title).toBe(full);
     page.unmount();
     expect(document.title).toBe('Neksa');
+  });
+
+  it('мнение маскота: на широком экране открыто, на телефоне раскрывается нажатием', async () => {
+    const opinion = { opinion: { mascot: 'aya', text: 'Микроволновка отправляет сообщения, и это лучшая часть.' } };
+    fakeApi(false, false, opinion);
+    const wide = await renderAt('/anime/5-steins-gate');
+    const block = await screen.findByRole('region', { name: /Мнение Аи/ });
+    expect(within(block).getByText(opinion.opinion.text)).toBeInTheDocument();
+    expect(await within(block).findByRole('link', { name: 'Монстр' })).toHaveAttribute('href', '/anime/11-monster');
+    expect(within(block).queryByRole('button')).not.toBeInTheDocument();
+    wide.unmount();
+
+    vi.stubGlobal('matchMedia', (media: string) => ({ media, matches: media.includes('52rem'), addEventListener: () => {}, removeEventListener: () => {} }));
+    await renderAt('/anime/5-steins-gate');
+    const quote = await screen.findByRole('region', { name: /Мнение Аи/ });
+    // текст в разметке целиком и до раскрытия
+    expect(within(quote).getByText(opinion.opinion.text)).toBeInTheDocument();
+    expect(within(quote).queryByRole('link')).not.toBeInTheDocument();
+    await userEvent.click(within(quote).getByRole('button', { name: 'Показать мнение целиком', expanded: false }));
+    expect(await within(quote).findByRole('link', { name: 'Монстр' })).toBeInTheDocument();
+    await userEvent.click(within(quote).getByRole('button', { name: 'Свернуть мнение', expanded: true }));
+    expect(within(quote).queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('мнения нет — нет и блока', async () => {
+    fakeApi(false);
+    await renderAt('/anime/5-steins-gate');
+    await screen.findByRole('heading', { level: 1, name: 'Врата Штейна' });
+    expect(screen.queryByRole('region', { name: /Мнение/ })).not.toBeInTheDocument();
   });
 
   it('показывает героя, описание, жанры, уровни и подробности; адрес с неверным словом заменяется каноническим', async () => {

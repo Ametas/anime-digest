@@ -11,18 +11,21 @@ type Voice = components['schemas']['Mascot'];
 const files = import.meta.glob<string>('./faces/*.webp', { eager: true, query: '?url', import: 'default' });
 export const faceOf = (id: Voice): string | undefined => files[`./faces/${id}.webp`];
 
+/** Цвет голоса маскота: рамка и подложка того, что он говорит. */
+export const voiceOf = (id: Voice): string => eyesOf(id)?.color ?? 'var(--accent)';
+
 /**
  * Подпись маскота: лицо, имя и роль в редакции. `compact` — под репликой: лицо меньше и без роли; `size="lg"` — крупный портрет, подпись под ним; `size="sm"` — в строке мелкого текста.
- * `advised` — вместо имени «Посоветовала Ая»: чей это совет.
+ * `as` — вместо имени: `advised` — «Посоветовала Ая» (чей это совет), `opinion` — «Мнение Аи» (заголовок его текста).
  */
-export function MascotSign({ id, compact, size, advised }: { id: Voice; compact?: boolean; size?: 'lg' | 'sm'; advised?: boolean }) {
+export function MascotSign({ id, compact, size, as = 'name' }: { id: Voice; compact?: boolean; size?: 'lg' | 'sm'; as?: 'name' | 'advised' | 'opinion' }) {
   const { t } = useTranslation('common');
-  const look = { '--voice': eyesOf(id)?.color ?? 'var(--accent)', '--face': `url("${faceOf(id)}")` } as CSSProperties;
+  const look = { '--voice': voiceOf(id), '--face': `url("${faceOf(id)}")` } as CSSProperties;
   return (
     <span className={[styles.sign, compact && styles.compact, size && styles[size]].filter(Boolean).join(' ')} style={look}>
       <span className={styles.face} aria-hidden="true" />
       <span className={styles.who}>
-        <b>{t(`mascots.${id}.${advised ? 'advised' : 'name'}`)}</b>
+        <b>{t(`mascots.${id}.${as}`)}</b>
         {!compact && size !== 'sm' && <small>{t(`mascots.${id}.role`)}</small>}
       </span>
     </span>

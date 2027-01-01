@@ -1472,6 +1472,12 @@
     "franchiseCrumb": "Franchise",
     "about": "Synopsis",
     "credit": "Synopsis by {{name}}",
+    "opinion": {
+      "open": "Show the whole take",
+      "close": "Collapse the take",
+      "similar": "Similar to",
+      "note": "Written by our mascot from catalog data."
+    },
     "more": "Read more",
     "less": "Show less",
     "genres": "Genres and themes",

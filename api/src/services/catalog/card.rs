@@ -9,7 +9,7 @@ use super::{
     adaptation::{self, AnimeSource},
     brief::MangaBrief,
     chapters::{self, LatestChapter},
-    personal,
+    language, personal,
     season::{Season, TitleSeason},
     upcoming,
 };
@@ -21,6 +21,7 @@ use crate::{
             manga_invite::{self, MangaInvite},
         },
         dubs, mascot_picks,
+        opinions::{self, MascotOpinion},
         providers::{MediaType, ProvidersConfig},
         recommend::tag_filters::TagBadge,
     },
@@ -101,6 +102,9 @@ pub struct TitleCard {
     /// Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок).
     pub tags: Vec<TagBadge>,
     pub levels: Vec<TagBadge>,
+    /// «Мнение маскота» на языке читателя; поля нет, пока текст не одобрен.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opinion: Option<MascotOpinion>,
 }
 
 #[derive(FromRow)]
@@ -268,6 +272,7 @@ pub async fn card(
         dub_subscribed,
         tags: Vec::new(),
         levels: Vec::new(),
+        opinion: opinions::shown(db, &language::of_user(db, user_id).await?, r_id).await?,
     };
     let marked = crate::services::recommend::tag_filters::of_title(db, r_id).await?;
     (card.tags, card.levels) = (marked.tags, marked.levels);

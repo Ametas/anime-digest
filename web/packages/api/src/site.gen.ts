@@ -4541,6 +4541,11 @@ export interface components {
          * @enum {string}
          */
         Mascot: "aya" | "rei" | "yuki" | "kai";
+        /** @description Текст маскота о тайтле. */
+        MascotOpinion: {
+            mascot: components["schemas"]["Mascot"];
+            text: string;
+        };
         /** @description Характерный для истории тег кандидата. У тегов-уровней `bucket` — `low` (0–1) или `high` (2–3): клиент подписывает её сам. */
         MatchedTag: {
             bucket?: string | null;
@@ -5938,6 +5943,7 @@ export interface components {
             entry?: components["schemas"]["EntryData"] | null;
             invite?: components["schemas"]["MangaInvite"] | null;
             levels: components["schemas"]["TagBadge"][];
+            opinion?: components["schemas"]["MascotOpinion"] | null;
             /** @description Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок). */
             tags: components["schemas"]["TagBadge"][];
             title: components["schemas"]["TitleDetails"];

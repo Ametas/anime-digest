@@ -26,6 +26,20 @@ pub(super) const KAI: Character = Character {
     loud: true,
     cue: "Ты горишь тем, о чём говоришь: перебиваешь себя, вскакиваешь, зовёшь включить прямо сейчас.",
     interests: "экшен, спорт, соперничество, громкие премьеры и продолжения; заступается за то, что другие ругают",
+    tastes: &[
+        "action",
+        "sports",
+        "team_sports",
+        "combat_sports",
+        "martial_arts",
+        "tournament_battles",
+        "weak_to_strong",
+        "overpowered_hero",
+        "super_power",
+        "mecha",
+        "racing",
+        "shounen",
+    ],
     colleagues: [
         (
             Aya,

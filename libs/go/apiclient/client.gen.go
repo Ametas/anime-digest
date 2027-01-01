@@ -962,6 +962,51 @@ func (e NoteSection) Valid() bool {
 	}
 }
 
+// Defines values for OpinionRunStatus.
+const (
+	OpinionRunStatusDone    OpinionRunStatus = "done"
+	OpinionRunStatusFailed  OpinionRunStatus = "failed"
+	OpinionRunStatusRunning OpinionRunStatus = "running"
+	OpinionRunStatusStopped OpinionRunStatus = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the OpinionRunStatus enum.
+func (e OpinionRunStatus) Valid() bool {
+	switch e {
+	case OpinionRunStatusDone:
+		return true
+	case OpinionRunStatusFailed:
+		return true
+	case OpinionRunStatusRunning:
+		return true
+	case OpinionRunStatusStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OpinionStatus.
+const (
+	OpinionStatusApproved OpinionStatus = "approved"
+	OpinionStatusDraft    OpinionStatus = "draft"
+	OpinionStatusRejected OpinionStatus = "rejected"
+)
+
+// Valid indicates whether the value is a known member of the OpinionStatus enum.
+func (e OpinionStatus) Valid() bool {
+	switch e {
+	case OpinionStatusApproved:
+		return true
+	case OpinionStatusDraft:
+		return true
+	case OpinionStatusRejected:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Period.
 const (
 	All   Period = "all"
@@ -2111,6 +2156,11 @@ type Appearance struct {
 	// Season `auto` (по дате) или принудительный сезон для всех: `winter`, `spring`, `summer`, `autumn`. Личный выбор пользователя сильнее.
 	Season    string    `json:"season"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ApprovedCount defines model for ApprovedCount.
+type ApprovedCount struct {
+	Approved int64 `json:"approved"`
 }
 
 // ArenaBattle defines model for ArenaBattle.
@@ -4633,6 +4683,13 @@ type MascotMemory struct {
 	Posts   []RememberedPost `json:"posts"`
 }
 
+// MascotOpinion Текст маскота о тайтле.
+type MascotOpinion struct {
+	// Mascot Маскот.
+	Mascot Mascot `json:"mascot"`
+	Text   string `json:"text"`
+}
+
 // MascotRecall Что маскот получит в запросе, если будет писать следующий пост.
 type MascotRecall struct {
 	// Mascot Маскот.
@@ -4790,6 +4847,90 @@ type OnHoldItem struct {
 // OnHoldTitles defines model for OnHoldTitles.
 type OnHoldTitles struct {
 	Items []OnHoldItem `json:"items"`
+}
+
+// OpinionItem Текст и то, что нужно для решения: название и описание, по которому он написан.
+type OpinionItem struct {
+	Description *string `json:"description"`
+	Lang        string  `json:"lang"`
+
+	// Mascot Маскот.
+	Mascot Mascot `json:"mascot"`
+
+	// MediaType Что за произведение: колонка `media_type` каталога.
+	MediaType MediaType `json:"media_type"`
+	Name      string    `json:"name"`
+
+	// Notes Замечания проверки; пусто — чисто.
+	Notes []string `json:"notes"`
+	Slug  string   `json:"slug"`
+
+	// Status Состояние текста.
+	Status    OpinionStatus `json:"status"`
+	Text      string        `json:"text"`
+	TitleId   int64         `json:"title_id"`
+	UpdatedAt time.Time     `json:"updated_at"`
+	Year      *int32        `json:"year"`
+}
+
+// OpinionList Тексты, популярные тайтлы сначала.
+type OpinionList struct {
+	Items []OpinionItem `json:"items"`
+	Total int64         `json:"total"`
+}
+
+// OpinionPreview Что уйдёт в работу и примерно во сколько обойдётся.
+type OpinionPreview struct {
+	// EstimatedCost Доллары; `null` — у модели не указаны цены.
+	EstimatedCost *float64 `json:"estimated_cost"`
+
+	// PendingTitles Сколько всего тайтлов раздела ждут текста.
+	PendingTitles int64 `json:"pending_titles"`
+	Texts         int64 `json:"texts"`
+	Titles        int64 `json:"titles"`
+}
+
+// OpinionRun Запуск генерации.
+type OpinionRun struct {
+	Cost      float64   `json:"cost"`
+	CreatedAt time.Time `json:"created_at"`
+	Done      int32     `json:"done"`
+
+	// Error Последняя ошибка.
+	Error      *string          `json:"error"`
+	Failed     int32            `json:"failed"`
+	FinishedAt *time.Time       `json:"finished_at"`
+	Id         int64            `json:"id"`
+	Model      string           `json:"model"`
+	Planned    int32            `json:"planned"`
+	Status     OpinionRunStatus `json:"status"`
+}
+
+// OpinionRunStatus defines model for OpinionRunStatus.
+type OpinionRunStatus string
+
+// OpinionStatus Состояние текста.
+type OpinionStatus string
+
+// OpinionsOverview defines model for OpinionsOverview.
+type OpinionsOverview struct {
+	// Approved На сайте.
+	Approved int64 `json:"approved"`
+
+	// Drafts Ждут решения.
+	Drafts int64 `json:"drafts"`
+
+	// Flagged Из них с замечаниями проверки.
+	Flagged int64 `json:"flagged"`
+
+	// MaxTitles Сколько тайтлов берёт один запуск.
+	MaxTitles int64 `json:"max_titles"`
+
+	// Models Модели, которыми можно писать.
+	Models []string `json:"models"`
+
+	// Rejected Отклонены: следующий запуск напишет их заново.
+	Rejected int64 `json:"rejected"`
 }
 
 // Overview defines model for Overview.
@@ -5412,6 +5553,15 @@ type PutNotifySettings struct {
 
 	// LeadMinutes То же числом минут (0..=180). Нужно ровно одно из полей `lead` и `lead_minutes`.
 	LeadMinutes *int32 `json:"lead_minutes"`
+}
+
+// PutOpinion Решение владельца. Текст уходит целиком, даже если не менялся.
+type PutOpinion struct {
+	// Status Состояние текста.
+	Status OpinionStatus `json:"status"`
+
+	// Text До 1000 знаков, одним абзацем.
+	Text string `json:"text"`
 }
 
 // PutPrefs defines model for PutPrefs.
@@ -6349,6 +6499,19 @@ type StartImport struct {
 	Username string `json:"username"`
 }
 
+// StartOpinionRun Что запустить.
+type StartOpinionRun struct {
+	// Langs Языки текстов: `ru`, `en`.
+	Langs []string `json:"langs"`
+
+	// Limit Сколько самых популярных тайтлов без текста взять.
+	Limit int64 `json:"limit"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `json:"media,omitempty"`
+	Model string     `json:"model"`
+}
+
 // StartRun defines model for StartRun.
 type StartRun struct {
 	// Diary Сколько тайтлов взять из дневника владельца (их он оценит надёжнее всего).
@@ -6934,10 +7097,11 @@ type TitleCard struct {
 	DubSubscribed bool `json:"dub_subscribed"`
 
 	// DubSubscriptionAvailable Есть ли смысл предлагать подписку на выход русской озвучки: функция включена, источник расписания допущен и он знает этот тайтл.
-	DubSubscriptionAvailable bool         `json:"dub_subscription_available"`
-	Entry                    *EntryData   `json:"entry"`
-	Invite                   *MangaInvite `json:"invite"`
-	Levels                   []TagBadge   `json:"levels"`
+	DubSubscriptionAvailable bool           `json:"dub_subscription_available"`
+	Entry                    *EntryData     `json:"entry"`
+	Invite                   *MangaInvite   `json:"invite"`
+	Levels                   []TagBadge     `json:"levels"`
+	Opinion                  *MascotOpinion `json:"opinion"`
 
 	// Tags Наша разметка тегов (R10): флаги и уровни 0–3 в порядке словаря; пусто — тайтл не размечен (клиент тогда не показывает блок).
 	Tags  []TagBadge   `json:"tags"`
@@ -7575,6 +7739,32 @@ type AdminEditorialTopicParams struct {
 // AdminEditorialWithdrawParams defines parameters for AdminEditorialWithdraw.
 type AdminEditorialWithdrawParams struct {
 	Rubric *EditorialRubric `form:"rubric,omitempty" json:"rubric,omitempty"`
+}
+
+// OpinionsPreviewParams defines parameters for OpinionsPreview.
+type OpinionsPreviewParams struct {
+	Model string `form:"model" json:"model"`
+	Limit int64  `form:"limit" json:"limit"`
+
+	// Langs Языки через запятую: `ru,en`.
+	Langs string `form:"langs" json:"langs"`
+
+	// Media Раздел каталога; без значения — аниме.
+	Media *MediaType `form:"media,omitempty" json:"media,omitempty"`
+}
+
+// OpinionsListTextsParams defines parameters for OpinionsListTexts.
+type OpinionsListTextsParams struct {
+	Status OpinionStatus `form:"status" json:"status"`
+
+	// Lang Только один язык (`ru` или `en`).
+	Lang *string `form:"lang,omitempty" json:"lang,omitempty"`
+
+	// Flagged Только с замечаниями проверки (`true`) или только без них (`false`).
+	Flagged *bool `form:"flagged,omitempty" json:"flagged,omitempty"`
+
+	// Limit До 200, без значения 20.
+	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // PaymentsListParams defines parameters for PaymentsList.
@@ -8352,6 +8542,12 @@ type AdminEditorialWithdrawJSONRequestBody = EditorialVersion
 
 // AdminFeatureSwitchJSONRequestBody defines body for AdminFeatureSwitch for application/json ContentType.
 type AdminFeatureSwitchJSONRequestBody = ProviderSwitchBody
+
+// OpinionsStartRunJSONRequestBody defines body for OpinionsStartRun for application/json ContentType.
+type OpinionsStartRunJSONRequestBody = StartOpinionRun
+
+// OpinionsSaveTextJSONRequestBody defines body for OpinionsSaveText for application/json ContentType.
+type OpinionsSaveTextJSONRequestBody = PutOpinion
 
 // AdminPasskeysAddJSONRequestBody defines body for AdminPasskeysAdd for application/json ContentType.
 type AdminPasskeysAddJSONRequestBody = PasskeyRegisterBody
@@ -9294,6 +9490,64 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/me (the `Me` operationId).
 	Me(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsOverview Состояние текстов и доступные модели.
+	//
+	// Corresponds with GET /v1/admin/opinions (the `OpinionsOverview` operationId).
+	OpinionsOverview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsApproveClean Одобрить все черновики, к которым у проверки нет замечаний.
+	//
+	// Corresponds with POST /v1/admin/opinions/approve (the `OpinionsApproveClean` operationId).
+	OpinionsApproveClean(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsPreview Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.
+	//
+	// Corresponds with GET /v1/admin/opinions/preview (the `OpinionsPreview` operationId).
+	OpinionsPreview(ctx context.Context, params *OpinionsPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsListRuns Последние запуски.
+	//
+	// Corresponds with GET /v1/admin/opinions/runs (the `OpinionsListRuns` operationId).
+	OpinionsListRuns(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsStartRunWithBody Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+	OpinionsStartRunWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsStartRun Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+	OpinionsStartRun(ctx context.Context, body OpinionsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsStopRun Остановить запуск. Написанное остаётся.
+	//
+	// Corresponds with POST /v1/admin/opinions/runs/{id}/stop (the `OpinionsStopRun` operationId).
+	OpinionsStopRun(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsListTexts Тексты в одном состоянии, популярные тайтлы сначала.
+	//
+	// Corresponds with GET /v1/admin/opinions/texts (the `OpinionsListTexts` operationId).
+	OpinionsListTexts(ctx context.Context, params *OpinionsListTextsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsSaveTextWithBody Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+	OpinionsSaveTextWithBody(ctx context.Context, titleId int64, lang string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsSaveText Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+	OpinionsSaveText(ctx context.Context, titleId int64, lang string, body OpinionsSaveTextJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Overview Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.
 	//
@@ -12530,6 +12784,164 @@ func (c *Client) AdminFeatureSwitch(ctx context.Context, key string, body AdminF
 // Corresponds with GET /v1/admin/me (the `Me` operationId).
 func (c *Client) Me(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewMeRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsOverview Состояние текстов и доступные модели.
+//
+// Corresponds with GET /v1/admin/opinions (the `OpinionsOverview` operationId).
+func (c *Client) OpinionsOverview(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsOverviewRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsApproveClean Одобрить все черновики, к которым у проверки нет замечаний.
+//
+// Corresponds with POST /v1/admin/opinions/approve (the `OpinionsApproveClean` operationId).
+func (c *Client) OpinionsApproveClean(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsApproveCleanRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsPreview Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.
+//
+// Corresponds with GET /v1/admin/opinions/preview (the `OpinionsPreview` operationId).
+func (c *Client) OpinionsPreview(ctx context.Context, params *OpinionsPreviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsPreviewRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsListRuns Последние запуски.
+//
+// Corresponds with GET /v1/admin/opinions/runs (the `OpinionsListRuns` operationId).
+func (c *Client) OpinionsListRuns(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsListRunsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsStartRunWithBody Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+func (c *Client) OpinionsStartRunWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsStartRunRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsStartRun Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+func (c *Client) OpinionsStartRun(ctx context.Context, body OpinionsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsStartRunRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsStopRun Остановить запуск. Написанное остаётся.
+//
+// Corresponds with POST /v1/admin/opinions/runs/{id}/stop (the `OpinionsStopRun` operationId).
+func (c *Client) OpinionsStopRun(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsStopRunRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsListTexts Тексты в одном состоянии, популярные тайтлы сначала.
+//
+// Corresponds with GET /v1/admin/opinions/texts (the `OpinionsListTexts` operationId).
+func (c *Client) OpinionsListTexts(ctx context.Context, params *OpinionsListTextsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsListTextsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsSaveTextWithBody Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+func (c *Client) OpinionsSaveTextWithBody(ctx context.Context, titleId int64, lang string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsSaveTextRequestWithBody(c.Server, titleId, lang, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsSaveText Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+func (c *Client) OpinionsSaveText(ctx context.Context, titleId int64, lang string, body OpinionsSaveTextJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsSaveTextRequest(c.Server, titleId, lang, body)
 	if err != nil {
 		return nil, err
 	}
@@ -19960,6 +20372,379 @@ func NewMeRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewOpinionsOverviewRequest constructs an http.Request for the OpinionsOverview method
+func NewOpinionsOverviewRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOpinionsApproveCleanRequest constructs an http.Request for the OpinionsApproveClean method
+func NewOpinionsApproveCleanRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/approve"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOpinionsPreviewRequest constructs an http.Request for the OpinionsPreview method
+func NewOpinionsPreviewRequest(server string, params *OpinionsPreviewParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/preview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "model", params.Model, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "langs", params.Langs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Media != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "media", *params.Media, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOpinionsListRunsRequest constructs an http.Request for the OpinionsListRuns method
+func NewOpinionsListRunsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOpinionsStartRunRequest calls the generic OpinionsStartRun builder with application/json body
+func NewOpinionsStartRunRequest(server string, body OpinionsStartRunJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOpinionsStartRunRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOpinionsStartRunRequestWithBody constructs an http.Request for the OpinionsStartRun method, with any body, and a specified content type
+func NewOpinionsStartRunRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/runs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOpinionsStopRunRequest constructs an http.Request for the OpinionsStopRun method
+func NewOpinionsStopRunRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/runs/" + pathParam0 + "/stop"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOpinionsListTextsRequest constructs an http.Request for the OpinionsListTexts method
+func NewOpinionsListTextsRequest(server string, params *OpinionsListTextsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/texts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Flagged != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "flagged", *params.Flagged, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOpinionsSaveTextRequest calls the generic OpinionsSaveText builder with application/json body
+func NewOpinionsSaveTextRequest(server string, titleId int64, lang string, body OpinionsSaveTextJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOpinionsSaveTextRequestWithBody(server, titleId, lang, "application/json", bodyReader)
+}
+
+// NewOpinionsSaveTextRequestWithBody constructs an http.Request for the OpinionsSaveText method, with any body, and a specified content type
+func NewOpinionsSaveTextRequestWithBody(server string, titleId int64, lang string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "title_id", titleId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "lang", lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/texts/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -30480,6 +31265,76 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/me (the `Me` operationId).
 	MeWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*MeResponse, error)
 
+	// OpinionsOverviewWithResponse Состояние текстов и доступные модели.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/opinions (the `OpinionsOverview` operationId).
+	OpinionsOverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpinionsOverviewResponse, error)
+
+	// OpinionsApproveCleanWithResponse Одобрить все черновики, к которым у проверки нет замечаний.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/opinions/approve (the `OpinionsApproveClean` operationId).
+	OpinionsApproveCleanWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpinionsApproveCleanResponse, error)
+
+	// OpinionsPreviewWithResponse Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/opinions/preview (the `OpinionsPreview` operationId).
+	OpinionsPreviewWithResponse(ctx context.Context, params *OpinionsPreviewParams, reqEditors ...RequestEditorFn) (*OpinionsPreviewResponse, error)
+
+	// OpinionsListRunsWithResponse Последние запуски.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/opinions/runs (the `OpinionsListRuns` operationId).
+	OpinionsListRunsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpinionsListRunsResponse, error)
+
+	// OpinionsStartRunWithBodyWithResponse Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+	OpinionsStartRunWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpinionsStartRunResponse, error)
+
+	// OpinionsStartRunWithResponse Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+	OpinionsStartRunWithResponse(ctx context.Context, body OpinionsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*OpinionsStartRunResponse, error)
+
+	// OpinionsStopRunWithResponse Остановить запуск. Написанное остаётся.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/opinions/runs/{id}/stop (the `OpinionsStopRun` operationId).
+	OpinionsStopRunWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*OpinionsStopRunResponse, error)
+
+	// OpinionsListTextsWithResponse Тексты в одном состоянии, популярные тайтлы сначала.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/opinions/texts (the `OpinionsListTexts` operationId).
+	OpinionsListTextsWithResponse(ctx context.Context, params *OpinionsListTextsParams, reqEditors ...RequestEditorFn) (*OpinionsListTextsResponse, error)
+
+	// OpinionsSaveTextWithBodyWithResponse Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+	OpinionsSaveTextWithBodyWithResponse(ctx context.Context, titleId int64, lang string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpinionsSaveTextResponse, error)
+
+	// OpinionsSaveTextWithResponse Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+	OpinionsSaveTextWithResponse(ctx context.Context, titleId int64, lang string, body OpinionsSaveTextJSONRequestBody, reqEditors ...RequestEditorFn) (*OpinionsSaveTextResponse, error)
+
 	// OverviewWithResponse Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -36057,6 +36912,404 @@ func (r MeResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsOverviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OpinionsOverview
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsOverviewResponse) GetJSON200() *OpinionsOverview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OpinionsOverviewResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsOverviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsOverviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsOverviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsOverviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsApproveCleanResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ApprovedCount
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsApproveCleanResponse) GetJSON200() *ApprovedCount {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsApproveCleanResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsApproveCleanResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsApproveCleanResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsApproveCleanResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsPreviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OpinionPreview
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsPreviewResponse) GetJSON200() *OpinionPreview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r OpinionsPreviewResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OpinionsPreviewResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsPreviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsPreviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsPreviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsPreviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsListRunsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]OpinionRun
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsListRunsResponse) GetJSON200() *[]OpinionRun {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsListRunsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsListRunsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsListRunsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsListRunsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsStartRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *OpinionRun
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r OpinionsStartRunResponse) GetJSON201() *OpinionRun {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r OpinionsStartRunResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OpinionsStartRunResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r OpinionsStartRunResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsStartRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsStartRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsStartRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsStartRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsStopRunResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OpinionRun
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsStopRunResponse) GetJSON200() *OpinionRun {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OpinionsStopRunResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsStopRunResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsStopRunResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsStopRunResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsStopRunResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsListTextsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OpinionList
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsListTextsResponse) GetJSON200() *OpinionList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r OpinionsListTextsResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsListTextsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsListTextsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsListTextsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsListTextsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsSaveTextResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OpinionItem
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsSaveTextResponse) GetJSON200() *OpinionItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r OpinionsSaveTextResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OpinionsSaveTextResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsSaveTextResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsSaveTextResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsSaveTextResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsSaveTextResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -48701,6 +49954,136 @@ func (c *ClientWithResponses) MeWithResponse(ctx context.Context, reqEditors ...
 	return ParseMeResponse(rsp)
 }
 
+// OpinionsOverviewWithResponse Состояние текстов и доступные модели.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/opinions (the `OpinionsOverview` operationId).
+func (c *ClientWithResponses) OpinionsOverviewWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpinionsOverviewResponse, error) {
+	rsp, err := c.OpinionsOverview(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsOverviewResponse(rsp)
+}
+
+// OpinionsApproveCleanWithResponse Одобрить все черновики, к которым у проверки нет замечаний.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/opinions/approve (the `OpinionsApproveClean` operationId).
+func (c *ClientWithResponses) OpinionsApproveCleanWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpinionsApproveCleanResponse, error) {
+	rsp, err := c.OpinionsApproveClean(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsApproveCleanResponse(rsp)
+}
+
+// OpinionsPreviewWithResponse Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/opinions/preview (the `OpinionsPreview` operationId).
+func (c *ClientWithResponses) OpinionsPreviewWithResponse(ctx context.Context, params *OpinionsPreviewParams, reqEditors ...RequestEditorFn) (*OpinionsPreviewResponse, error) {
+	rsp, err := c.OpinionsPreview(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsPreviewResponse(rsp)
+}
+
+// OpinionsListRunsWithResponse Последние запуски.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/opinions/runs (the `OpinionsListRuns` operationId).
+func (c *ClientWithResponses) OpinionsListRunsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpinionsListRunsResponse, error) {
+	rsp, err := c.OpinionsListRuns(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsListRunsResponse(rsp)
+}
+
+// OpinionsStartRunWithBodyWithResponse Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+func (c *ClientWithResponses) OpinionsStartRunWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpinionsStartRunResponse, error) {
+	rsp, err := c.OpinionsStartRunWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsStartRunResponse(rsp)
+}
+
+// OpinionsStartRunWithResponse Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/opinions/runs (the `OpinionsStartRun` operationId).
+func (c *ClientWithResponses) OpinionsStartRunWithResponse(ctx context.Context, body OpinionsStartRunJSONRequestBody, reqEditors ...RequestEditorFn) (*OpinionsStartRunResponse, error) {
+	rsp, err := c.OpinionsStartRun(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsStartRunResponse(rsp)
+}
+
+// OpinionsStopRunWithResponse Остановить запуск. Написанное остаётся.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/opinions/runs/{id}/stop (the `OpinionsStopRun` operationId).
+func (c *ClientWithResponses) OpinionsStopRunWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*OpinionsStopRunResponse, error) {
+	rsp, err := c.OpinionsStopRun(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsStopRunResponse(rsp)
+}
+
+// OpinionsListTextsWithResponse Тексты в одном состоянии, популярные тайтлы сначала.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/opinions/texts (the `OpinionsListTexts` operationId).
+func (c *ClientWithResponses) OpinionsListTextsWithResponse(ctx context.Context, params *OpinionsListTextsParams, reqEditors ...RequestEditorFn) (*OpinionsListTextsResponse, error) {
+	rsp, err := c.OpinionsListTexts(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsListTextsResponse(rsp)
+}
+
+// OpinionsSaveTextWithBodyWithResponse Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+func (c *ClientWithResponses) OpinionsSaveTextWithBodyWithResponse(ctx context.Context, titleId int64, lang string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpinionsSaveTextResponse, error) {
+	rsp, err := c.OpinionsSaveTextWithBody(ctx, titleId, lang, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsSaveTextResponse(rsp)
+}
+
+// OpinionsSaveTextWithResponse Сохранить текст и решение: одобрить, оставить черновиком или отклонить.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/admin/opinions/texts/{title_id}/{lang} (the `OpinionsSaveText` operationId).
+func (c *ClientWithResponses) OpinionsSaveTextWithResponse(ctx context.Context, titleId int64, lang string, body OpinionsSaveTextJSONRequestBody, reqEditors ...RequestEditorFn) (*OpinionsSaveTextResponse, error) {
+	rsp, err := c.OpinionsSaveText(ctx, titleId, lang, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsSaveTextResponse(rsp)
+}
+
 // OverviewWithResponse Сводка для «Обзора»: пользователи, деньги (Stars), каталог, очередь событий, регистрации и оплаты за 14 дней.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -54970,6 +56353,284 @@ func ParseMeResponse(rsp *http.Response) (*MeResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsOverviewResponse parses an HTTP response from a OpinionsOverviewWithResponse call
+func ParseOpinionsOverviewResponse(rsp *http.Response) (*OpinionsOverviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsOverviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OpinionsOverview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsApproveCleanResponse parses an HTTP response from a OpinionsApproveCleanWithResponse call
+func ParseOpinionsApproveCleanResponse(rsp *http.Response) (*OpinionsApproveCleanResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsApproveCleanResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ApprovedCount
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsPreviewResponse parses an HTTP response from a OpinionsPreviewWithResponse call
+func ParseOpinionsPreviewResponse(rsp *http.Response) (*OpinionsPreviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsPreviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OpinionPreview
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsListRunsResponse parses an HTTP response from a OpinionsListRunsWithResponse call
+func ParseOpinionsListRunsResponse(rsp *http.Response) (*OpinionsListRunsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsListRunsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []OpinionRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsStartRunResponse parses an HTTP response from a OpinionsStartRunWithResponse call
+func ParseOpinionsStartRunResponse(rsp *http.Response) (*OpinionsStartRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsStartRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest OpinionRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsStopRunResponse parses an HTTP response from a OpinionsStopRunWithResponse call
+func ParseOpinionsStopRunResponse(rsp *http.Response) (*OpinionsStopRunResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsStopRunResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OpinionRun
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsListTextsResponse parses an HTTP response from a OpinionsListTextsWithResponse call
+func ParseOpinionsListTextsResponse(rsp *http.Response) (*OpinionsListTextsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsListTextsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OpinionList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsSaveTextResponse parses an HTTP response from a OpinionsSaveTextWithResponse call
+func ParseOpinionsSaveTextResponse(rsp *http.Response) (*OpinionsSaveTextResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsSaveTextResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OpinionItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 

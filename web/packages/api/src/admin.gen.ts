@@ -914,6 +914,126 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/opinions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Состояние текстов и доступные модели. */
+        get: operations["opinions_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/opinions/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Одобрить все черновики, к которым у проверки нет замечаний. */
+        post: operations["opinions_approve_clean"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/opinions/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит. */
+        get: operations["opinions_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/opinions/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Последние запуски. */
+        get: operations["opinions_list_runs"];
+        put?: never;
+        /** Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне. */
+        post: operations["opinions_start_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/opinions/runs/{id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Остановить запуск. Написанное остаётся. */
+        post: operations["opinions_stop_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/opinions/texts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Тексты в одном состоянии, популярные тайтлы сначала. */
+        get: operations["opinions_list_texts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/opinions/texts/{title_id}/{lang}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Сохранить текст и решение: одобрить, оставить черновиком или отклонить. */
+        put: operations["opinions_save_text"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/overview": {
         parameters: {
             query?: never;
@@ -1643,6 +1763,10 @@ export interface components {
             season: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        ApprovedCount: {
+            /** Format: int64 */
+            approved: number;
         };
         ArenaBattle: {
             /** @description Диалог можно продолжить: оценки нет и лимит ходов не исчерпан. */
@@ -2798,6 +2922,105 @@ export interface components {
          * @enum {string}
          */
         NoteSection: "details" | "microscope" | "news" | "other";
+        /** @description Текст и то, что нужно для решения: название и описание, по которому он написан. */
+        OpinionItem: {
+            description?: string | null;
+            lang: string;
+            mascot: components["schemas"]["Mascot"];
+            media_type: components["schemas"]["MediaType"];
+            name: string;
+            /** @description Замечания проверки; пусто — чисто. */
+            notes: string[];
+            slug: string;
+            status: components["schemas"]["OpinionStatus"];
+            text: string;
+            /** Format: int64 */
+            title_id: number;
+            /** Format: date-time */
+            updated_at: string;
+            /** Format: int32 */
+            year?: number | null;
+        };
+        /** @description Тексты, популярные тайтлы сначала. */
+        OpinionList: {
+            items: components["schemas"]["OpinionItem"][];
+            /** Format: int64 */
+            total: number;
+        };
+        /** @description Что уйдёт в работу и примерно во сколько обойдётся. */
+        OpinionPreview: {
+            /**
+             * Format: double
+             * @description Доллары; `null` — у модели не указаны цены.
+             */
+            estimated_cost?: number | null;
+            /**
+             * Format: int64
+             * @description Сколько всего тайтлов раздела ждут текста.
+             */
+            pending_titles: number;
+            /** Format: int64 */
+            texts: number;
+            /** Format: int64 */
+            titles: number;
+        };
+        /** @description Запуск генерации. */
+        OpinionRun: {
+            /** Format: double */
+            cost: number;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: int32 */
+            done: number;
+            /** @description Последняя ошибка. */
+            error?: string | null;
+            /** Format: int32 */
+            failed: number;
+            /** Format: date-time */
+            finished_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            model: string;
+            /** Format: int32 */
+            planned: number;
+            status: components["schemas"]["OpinionRunStatus"];
+        };
+        /** @enum {string} */
+        OpinionRunStatus: "running" | "done" | "stopped" | "failed";
+        /**
+         * @description Состояние текста.
+         * @enum {string}
+         */
+        OpinionStatus: "draft" | "approved" | "rejected";
+        OpinionsOverview: {
+            /**
+             * Format: int64
+             * @description На сайте.
+             */
+            approved: number;
+            /**
+             * Format: int64
+             * @description Ждут решения.
+             */
+            drafts: number;
+            /**
+             * Format: int64
+             * @description Из них с замечаниями проверки.
+             */
+            flagged: number;
+            /**
+             * Format: int64
+             * @description Сколько тайтлов берёт один запуск.
+             */
+            max_titles: number;
+            /** @description Модели, которыми можно писать. */
+            models: string[];
+            /**
+             * Format: int64
+             * @description Отклонены: следующий запуск напишет их заново.
+             */
+            rejected: number;
+        };
         Overview: {
             money: components["schemas"]["OverviewMoney"];
             /** Format: int64 */
@@ -3116,6 +3339,12 @@ export interface components {
             main?: string | null;
             second?: string | null;
         };
+        /** @description Решение владельца. Текст уходит целиком, даже если не менялся. */
+        PutOpinion: {
+            status: components["schemas"]["OpinionStatus"];
+            /** @description До 1000 знаков, одним абзацем. */
+            text: string;
+        };
         PutRule: {
             /** @description Условие (1..200 символов): видно после получения. */
             condition: string;
@@ -3421,6 +3650,19 @@ export interface components {
             sample_heads?: number | null;
             /** @description Версия словаря (`v2` или `v3`); `null` — действующая. */
             vocab_version?: string | null;
+        };
+        /** @description Что запустить. */
+        StartOpinionRun: {
+            /** @description Языки текстов: `ru`, `en`. */
+            langs: string[];
+            /**
+             * Format: int64
+             * @description Сколько самых популярных тайтлов без текста взять.
+             */
+            limit: number;
+            /** @description Раздел каталога; без значения — аниме. */
+            media?: components["schemas"]["MediaType"];
+            model: string;
         };
         StartRun: {
             /**
@@ -6397,6 +6639,269 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    opinions_overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionsOverview"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    opinions_approve_clean: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedCount"];
+                };
+            };
+        };
+    };
+    opinions_preview: {
+        parameters: {
+            query: {
+                model: string;
+                limit: number;
+                /** @description Языки через запятую: `ru,en`. */
+                langs: string;
+                /** @description Раздел каталога; без значения — аниме. */
+                media?: components["schemas"]["MediaType"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такой модели нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    opinions_list_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionRun"][];
+                };
+            };
+        };
+    };
+    opinions_start_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartOpinionRun"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionRun"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такой модели нет */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Запуск уже идёт или писать нечего */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    opinions_stop_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionRun"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    opinions_list_texts: {
+        parameters: {
+            query: {
+                status: components["schemas"]["OpinionStatus"];
+                /** @description Только один язык (`ru` или `en`). */
+                lang?: string;
+                /** @description Только с замечаниями проверки (`true`) или только без них (`false`). */
+                flagged?: boolean;
+                /** @description До 200, без значения 20. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    opinions_save_text: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                title_id: number;
+                lang: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutOpinion"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionItem"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

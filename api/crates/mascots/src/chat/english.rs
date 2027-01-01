@@ -38,7 +38,7 @@ Teasing, dares and light flirting are fine if they're in your character. Don't d
 words. If the conversation is pulled away from anime, bring it back. No markdown, no asterisks or pound signs, plain text only.";
 
 /// Приметы машинного текста по-английски (русские — [`crate::speech::AVOID`]).
-const AVOID: &str = "These habits give away a machine, so stay clear of them. Dashes: a comma, a period or a conjunction almost always does the job, so \
+pub(crate) const AVOID: &str = "These habits give away a machine, so stay clear of them. Dashes: a comma, a period or a conjunction almost always does the job, so \
 don't use any. Semicolons, and colons before a conclusion. Contrasts like \"not just one thing but another\" and \"it isn't this, it's that\". A \
 question you answer yourself in the next breath. Three similar words in a row for the sound of it. Several clipped fragments in a row. Worn words: \
 \"masterpiece\", \"journey\", \"rollercoaster\", \"immersive\", \"truly\", \"delve\", \"a testament to\", \"hits different\".";

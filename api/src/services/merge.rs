@@ -82,6 +82,7 @@ const SPECIAL: &[(&str, &str)] = &[
     ("arena.frame_tests", "created_by"),
     ("arena.frame_pickers", "updated_by"),
     ("catalog.tag_runs", "started_by"),
+    ("catalog.opinion_runs", "started_by"),
     ("catalog.tag_reviews", "reviewer"),
     ("catalog.tag_review_notes", "reviewer"),
 ];

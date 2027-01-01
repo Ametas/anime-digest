@@ -8,6 +8,7 @@
 
 use std::fmt::Write;
 
+use anime_mascots::opinion;
 use chrono::{DateTime, Utc};
 
 use super::{
@@ -253,6 +254,10 @@ fn body(
         if let Some(who) = t.description_credit.as_deref() {
             let _ = write!(b, "<p>Synopsis by {}</p>", esc(who));
         }
+    }
+    if let Some(o) = &card.opinion {
+        let heading = opinion::heading(o.mascot, site.lang == Lang::En);
+        let _ = write!(b, "<h2>{}</h2><p>{}</p>", esc(heading), esc(&o.text));
     }
     // жанр и сезон ведут на свои полки, если такая полка есть
     let genre = |name: &String| match known.genres.iter().find(|g| g.name == *name) {

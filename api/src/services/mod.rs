@@ -38,6 +38,7 @@ pub mod mascot_picks;
 pub mod merge;
 pub mod moderators;
 pub mod notify;
+pub mod opinions;
 pub mod payload;
 pub mod providers;
 pub mod recommend;
