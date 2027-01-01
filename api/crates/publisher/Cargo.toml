@@ -9,28 +9,19 @@ default-run = "publisher"
 [dependencies]
 anime-api = { path = "../.." }
 anime-core = { path = "../core" }
-anime-llm = { path = "../llm" }
 anime-mascots = { path = "../mascots" }
-anime-providers = { path = "../providers" }
 anyhow = { workspace = true }
-async-trait = { workspace = true }
 axum = { workspace = true }
-base64 = { workspace = true }
 chrono = { workspace = true }
 percent-encoding = { workspace = true }
-redis = { workspace = true }
 reqwest = { workspace = true }
-roxmltree = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sha2 = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
-url = { workspace = true }
 utoipa = { workspace = true }
-uuid = { workspace = true }
 
 [lib]
 name = "anime_publisher"
