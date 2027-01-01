@@ -19,6 +19,7 @@ use super::{
         language::Lang,
         similar::SimilarTitles,
     },
+    answers::{self, TitleAnswers},
     facts, schema,
     shelf::{self, ShelfKind, Shelves},
     site::{Noun, Site, count, kind_word},
@@ -216,14 +217,22 @@ pub(super) fn link_list(
     out.push_str("</ul></nav>");
 }
 
-fn body(
-    card: &TitleCard,
-    franchise: Option<&FranchiseView>,
-    similar: &SimilarTitles,
-    known: &Shelves,
-    site: Site,
-    now: DateTime<Utc>,
-) -> String {
+/// Что стоит на странице рядом с самим тайтлом.
+pub struct Around<'a> {
+    pub franchise: Option<&'a FranchiseView>,
+    pub similar: &'a SimilarTitles,
+    pub answers: &'a TitleAnswers,
+    /// Полки каталога, на которые можно сослаться.
+    pub known: &'a Shelves,
+}
+
+fn body(card: &TitleCard, around: &Around, site: Site, now: DateTime<Utc>) -> String {
+    let Around {
+        franchise,
+        similar,
+        answers,
+        known,
+    } = *around;
     let (t, w) = (&card.title, site.words());
     let media = media_of(card);
     let manga = |f: fn(&MangaBrief) -> Option<i32>| t.manga.as_ref().and_then(f);
@@ -259,6 +268,7 @@ fn body(
             let _ = write!(b, "<p>Synopsis by {}</p>", esc(who));
         }
     }
+    b.push_str(&answers::html(answers, site));
     if let Some(o) = &card.opinion {
         let heading = opinion::heading(o.mascot, site.lang == Lang::En);
         let _ = write!(b, "<h2>{}</h2><p>{}</p>", esc(heading), esc(&o.text));
@@ -440,9 +450,7 @@ pub struct Indexing {
 /// Все части страницы через `PAGE_SPLIT`.
 pub fn render(
     card: &TitleCard,
-    franchise: Option<&FranchiseView>,
-    similar: &SimilarTitles,
-    known: &Shelves,
+    around: &Around,
     site: Site,
     indexing: Indexing,
     now: DateTime<Utc>,
@@ -459,7 +467,7 @@ pub fn render(
     format!(
         "{}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}",
         head(card, site, indexing, now),
-        body(card, franchise, similar, known, site, now),
+        body(card, around, site, now),
         schema::title(card, site),
         schema::breadcrumbs(site, &crumbs)
     )

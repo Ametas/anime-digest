@@ -29,6 +29,8 @@ export function usePutLead() {
 export function usePutSettings() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: ['me', 'settings'],
+    scope: { id: 'me-settings' },
     mutationFn: async (body: components['schemas']['PutSettings']) => (await createSiteClient().PUT('/v1/me/settings', { body })).data!,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PROFILE_KEY }),
   });

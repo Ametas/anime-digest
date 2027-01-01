@@ -8,6 +8,9 @@
 const files = import.meta.glob<string>('../../../../../../libs/go/mascots/*.webp', { eager: true, query: '?url', import: 'default' });
 const poseFiles = import.meta.glob<string>('../../../../../../libs/go/mascots/poses/*.webp', { eager: true, query: '?url', import: 'default' });
 
+/** Уменьшенные контуры 200 × 300 для выбора в настройках: полные весят в десять раз больше, а показать надо сразу всех. */
+const thumbs = import.meta.glob<string>('./thumbs/*.webp', { eager: true, query: '?url', import: 'default' });
+
 /** Исходная поза есть у каждого. */
 export const BASE_POSE = 'base';
 
@@ -21,6 +24,9 @@ export interface Mascot {
   /** Первая — исходная. */
   poses: readonly Pose[];
 }
+
+/** Картинка для выбора; уменьшенной ещё нет — берём полный контур. */
+export const thumbOf = (m: Mascot): string => thumbs[`./thumbs/${m.id}.webp`] ?? m.poses[0]!.url;
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1, -'.webp'.length);
 

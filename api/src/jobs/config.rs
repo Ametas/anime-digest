@@ -33,7 +33,7 @@ pub struct WorkerConfig {
     pub catalog_sync_enabled: bool,
     /// Сколько франшиз за прогон задача добора признака «побочная история» проверяет у Shikimori (по два запроса на франшизу).
     pub franchise_flags_per_run: usize,
-    /// Сколько списков «с этим смотрят» за прогон воркер грузит у Shikimori для тайтлов дневников (по запросу на тайтл, раз в 30 дней).
+    /// Сколько списков «с этим смотрят» за прогон воркер грузит у Shikimori: тайтлы дневников, затем остальной каталог (по запросу на тайтл, раз в 30 дней).
     pub co_watch_per_run: i64,
     pub catalog_ongoing_interval: Duration,
     pub catalog_popular_interval: Duration,

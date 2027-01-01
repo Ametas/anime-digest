@@ -2140,6 +2140,12 @@ type AnimeSource struct {
 	Title TitleBrief `json:"title"`
 }
 
+// Answer defines model for Answer.
+type Answer struct {
+	Answer   string `json:"answer"`
+	Question string `json:"question"`
+}
+
 // AnswerInvite defines model for AnswerInvite.
 type AnswerInvite struct {
 	Answer InviteAnswer `json:"answer"`
@@ -7065,6 +7071,11 @@ type TestEventRequest struct {
 	Target string `json:"target"`
 }
 
+// TitleAnswers Ответы о тайтле на языке страницы; сказать нечего — список пуст.
+type TitleAnswers struct {
+	Items []Answer `json:"items"`
+}
+
 // TitleBrief Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 type TitleBrief struct {
 	EpisodesAired int32  `json:"episodes_aired"`
@@ -8420,6 +8431,12 @@ type SearchPublicTitlesParams struct {
 
 // GetPublicTitleParams defines parameters for GetPublicTitle.
 type GetPublicTitleParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// GetPublicTitleAnswersParams defines parameters for GetPublicTitleAnswers.
+type GetPublicTitleAnswersParams struct {
 	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
 	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
@@ -11142,6 +11159,12 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
 	GetPublicTitle(ctx context.Context, id int64, params *GetPublicTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicTitleAnswers Короткие ответы о тайтле: сколько серий и сезонов, когда продолжение, с чего начать. Только по данным каталога; чего не знаем, о том так и говорим или
+	// вопроса нет.
+	//
+	// Corresponds with GET /v1/public/titles/{id}/answers (the `GetPublicTitleAnswers` operationId).
+	GetPublicTitleAnswers(ctx context.Context, id int64, params *GetPublicTitleAnswersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicTitleSimilar «С этим смотрят» без входа.
 	//
@@ -17116,6 +17139,22 @@ func (c *Client) SearchPublicTitles(ctx context.Context, params *SearchPublicTit
 // Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
 func (c *Client) GetPublicTitle(ctx context.Context, id int64, params *GetPublicTitleParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicTitleRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicTitleAnswers Короткие ответы о тайтле: сколько серий и сезонов, когда продолжение, с чего начать. Только по данным каталога; чего не знаем, о том так и говорим или
+// вопроса нет.
+//
+// Corresponds with GET /v1/public/titles/{id}/answers (the `GetPublicTitleAnswers` operationId).
+func (c *Client) GetPublicTitleAnswers(ctx context.Context, id int64, params *GetPublicTitleAnswersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitleAnswersRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -29908,6 +29947,67 @@ func NewGetPublicTitleRequest(server string, id int64, params *GetPublicTitlePar
 	return req, nil
 }
 
+// NewGetPublicTitleAnswersRequest constructs an http.Request for the GetPublicTitleAnswers method
+func NewGetPublicTitleAnswersRequest(server string, id int64, params *GetPublicTitleAnswersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/titles/" + pathParam0 + "/answers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicTitleSimilarRequest constructs an http.Request for the GetPublicTitleSimilar method
 func NewGetPublicTitleSimilarRequest(server string, id int64, params *GetPublicTitleSimilarParams) (*http.Request, error) {
 	var err error
@@ -33210,6 +33310,14 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id} (the `GetPublicTitle` operationId).
 	GetPublicTitleWithResponse(ctx context.Context, id int64, params *GetPublicTitleParams, reqEditors ...RequestEditorFn) (*GetPublicTitleResponse, error)
+
+	// GetPublicTitleAnswersWithResponse Короткие ответы о тайтле: сколько серий и сезонов, когда продолжение, с чего начать. Только по данным каталога; чего не знаем, о том так и говорим или
+	// вопроса нет.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/titles/{id}/answers (the `GetPublicTitleAnswers` operationId).
+	GetPublicTitleAnswersWithResponse(ctx context.Context, id int64, params *GetPublicTitleAnswersParams, reqEditors ...RequestEditorFn) (*GetPublicTitleAnswersResponse, error)
 
 	// GetPublicTitleSimilarWithResponse «С этим смотрят» без входа.
 	//
@@ -47893,6 +48001,61 @@ func (r GetPublicTitleResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicTitleAnswersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleAnswers
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicTitleAnswersResponse) GetJSON200() *TitleAnswers {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicTitleAnswersResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicTitleAnswersResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicTitleAnswersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicTitleAnswersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicTitleAnswersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicTitleAnswersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicTitleSimilarResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -53506,6 +53669,20 @@ func (c *ClientWithResponses) GetPublicTitleWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParseGetPublicTitleResponse(rsp)
+}
+
+// GetPublicTitleAnswersWithResponse Короткие ответы о тайтле: сколько серий и сезонов, когда продолжение, с чего начать. Только по данным каталога; чего не знаем, о том так и говорим или
+// вопроса нет.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/titles/{id}/answers (the `GetPublicTitleAnswers` operationId).
+func (c *ClientWithResponses) GetPublicTitleAnswersWithResponse(ctx context.Context, id int64, params *GetPublicTitleAnswersParams, reqEditors ...RequestEditorFn) (*GetPublicTitleAnswersResponse, error) {
+	rsp, err := c.GetPublicTitleAnswers(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicTitleAnswersResponse(rsp)
 }
 
 // GetPublicTitleSimilarWithResponse «С этим смотрят» без входа.
@@ -64271,6 +64448,46 @@ func ParseGetPublicTitleResponse(rsp *http.Response) (*GetPublicTitleResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest TitleCard
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicTitleAnswersResponse parses an HTTP response from a GetPublicTitleAnswersWithResponse call
+func ParseGetPublicTitleAnswersResponse(rsp *http.Response) (*GetPublicTitleAnswersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicTitleAnswersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleAnswers
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

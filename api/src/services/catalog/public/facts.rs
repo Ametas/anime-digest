@@ -2,7 +2,7 @@
 //! серий, следующая — 31 декабря»), а не плитки с числами.
 
 use anime_core::text::plural;
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 
 use super::{
     super::{
@@ -72,8 +72,8 @@ fn anime_status(t: &TitleDetails, now: DateTime<Utc>) -> String {
         .next_episode_at
         .filter(|at| *at > now && t.release_status == "ongoing")
     {
-        let day = (at + Duration::hours(3)).date_naive();
-        text.push_str(&format!(" Следующая серия: {}.", full_date(day)));
+        let day = full_date(site::local_day(Lang::Ru, at));
+        text.push_str(&format!(" Следующая серия: {day}."));
     }
     if let Some(min) = t.duration_min.filter(|m| *m > 0) {
         text.push_str(&format!(" Длительность серии: {min} мин."));

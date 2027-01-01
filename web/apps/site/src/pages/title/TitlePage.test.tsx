@@ -36,6 +36,7 @@ function fakeApi(inDiary: boolean, guest = false, extra: object = {}) {
     const ok = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
     const missing = () => new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
     const unauthorized = () => new Response(JSON.stringify({ status: 401, title: 'Unauthorized', type: 'x', code: 'unauthorized' }), { status: 401, headers: { 'content-type': 'application/problem+json' } });
+    if (path === '/v1/public/titles/5/answers') return ok({ items: [{ question: 'С чего начать смотреть «Врата Штейна»?', answer: 'С него и начинать.' }] });
     if (guest) {
       if (path === '/v1/me') return unauthorized();
       if (path === '/v1/public/titles/5') return ok(card);
@@ -124,6 +125,9 @@ describe('страница тайтла', () => {
     await vi.waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/anime/5-steins-gate'));
     expect(document.title).toBe('Врата Штейна 2011');
     expect(screen.getByText('Окабэ Ринтаро собирает «телефонную микроволновку».')).toBeInTheDocument();
+    const answers = await screen.findByRole('region', { name: 'Коротко о главном' });
+    expect(within(answers).getByRole('heading', { level: 3, name: 'С чего начать смотреть «Врата Штейна»?' })).toBeInTheDocument();
+    expect(within(answers).getByText('С него и начинать.')).toBeInTheDocument();
     expect(screen.getByText('Фантастика')).toBeInTheDocument();
     expect(screen.getByText('путешествия во времени')).toBeInTheDocument();
     expect(screen.getByText('24 минуты')).toBeInTheDocument();

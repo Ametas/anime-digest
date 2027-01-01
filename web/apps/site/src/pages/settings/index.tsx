@@ -1,30 +1,23 @@
-import { SpeechSettings } from '../../features/speech';
-import { AccessRow } from '../../features/access';
-import { ImportRow } from '../../features/import';
-import { LoginsPanel } from '../../features/login';
-import { LookSettings } from '../../features/look';
-import { NotificationsPanel, ProfilePanel, SubscriptionsList } from '../../features/notifications';
-import { ShortcutRow } from '../../features/telegram';
-import { PrivacyRow } from '../../features/visits';
-import { AccountRow, DiarySettingsPanel, PlanRow } from '../../features/settings';
+import { useLayoutEffect, useRef } from 'react';
+import { useSettingsPlace } from '../../features/settings';
+import { PlaceContent } from './PlaceContent';
+import { SettingsHome } from './SettingsHome';
+import { SettingsNav } from './SettingsNav';
+import styles from './Settings.module.css';
 
-/** Настройки строками: внешний вид, тариф, дневник, уведомления, конфиденциальность, доступ, аккаунт с выходом. Показываются в шторке (`app/SettingsHost`), отдельного экрана нет. */
+/**
+ * Содержимое шторки настроек (`app/SettingsHost`), отдельного экрана нет. На телефоне — список разделов, каждый открывается своим экраном;
+ * на широкой шторке список стоит слева, раздел рядом.
+ */
 export function SettingsPanels() {
+  const { place, wide } = useSettingsPlace();
+  const top = useRef<HTMLDivElement>(null);
+  // новый раздел начинается с начала, а не с того места, где прокрутили прошлый
+  useLayoutEffect(() => { top.current?.scrollIntoView?.({ block: 'start', behavior: 'instant' }); }, [place]);
   return (
-    <>
-      <LookSettings />
-      <ShortcutRow />
-      <PlanRow />
-      <DiarySettingsPanel />
-      <ImportRow />
-      <ProfilePanel />
-      <NotificationsPanel />
-      <SubscriptionsList />
-      <PrivacyRow />
-      <SpeechSettings />
-      <AccessRow />
-      <LoginsPanel />
-      <AccountRow />
-    </>
+    <div ref={top} className={wide ? styles.wide : styles.narrow}>
+      {wide && <SettingsNav />}
+      {place === 'root' ? <SettingsHome /> : <PlaceContent key={place} place={place} />}
+    </div>
   );
 }

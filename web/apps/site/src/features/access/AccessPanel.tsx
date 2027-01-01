@@ -1,0 +1,25 @@
+import { useTranslation } from '@anime-hub/i18n';
+import { Button, SettingGroup, SettingRow } from '@anime-hub/ui';
+import { useAccessStatus, useOpenAdmin } from './useAccess';
+
+/**
+ * «Администратору» в настройках: видно только администратору чата модерации (остальным сервер отвечает 404, раздела нет).
+ * Открыть админку можно двумя равноправными способами: подтверждением входа на сайт или passkey (если ключ добавлен).
+ * Код админки сюда не входит: он загружается с сервера только после того, как открыта админская сессия.
+ */
+export function AccessPanel() {
+  const { t } = useTranslation('site');
+  const status = useAccessStatus();
+  const { open, busy, failure } = useOpenAdmin();
+  const data = status.data;
+  if (!data) return null;
+  const hasKey = data.passkeys > 0;
+  return (
+    <SettingGroup title={t('settings.admin.group')} error={failure && t(`settings.admin.error.${failure}`)}>
+      <SettingRow title={t('settings.admin.title')} hint={t('settings.admin.hint')}>
+        <Button variant="fill" size="sm" loading={busy} onClick={() => open(data, 'confirm')}>{t('settings.admin.button.open')}</Button>
+        {hasKey && !data.elevated && <Button size="sm" loading={busy} onClick={() => open(data, 'passkey')}>{t('settings.admin.button.passkey')}</Button>}
+      </SettingRow>
+    </SettingGroup>
+  );
+}

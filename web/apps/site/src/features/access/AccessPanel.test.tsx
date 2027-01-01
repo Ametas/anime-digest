@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
-import { AccessRow } from './AccessRow';
+import { AccessPanel } from './AccessPanel';
 
 interface Call { method: string; path: string; body: unknown; headers: Headers }
 
@@ -30,7 +30,7 @@ async function renderRow(answer: (c: Call) => Response) {
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-        <AccessRow />
+        <AccessPanel />
       </QueryClientProvider>
     </I18nextProvider>,
   );
@@ -41,7 +41,7 @@ const status = (passkeys: number, elevated = false) => (c: Call) => (c.path === 
 
 afterEach(() => vi.unstubAllGlobals());
 
-describe('AccessRow', () => {
+describe('AccessPanel', () => {
   it('не администратору (404) строки нет вовсе', async () => {
     const { calls } = await renderRow(() => reply(404, { code: 'not_found', title: 'x' }));
     await vi.waitFor(() => expect(calls.length).toBe(1));
@@ -50,7 +50,7 @@ describe('AccessRow', () => {
 
   it('без ключей: подтверждение сессии сайта, затем переход в админку', async () => {
     const { calls, assign } = await renderRow(status(0));
-    await userEvent.click(await screen.findByRole('button', { name: site.settings.admin.button.confirm }));
+    await userEvent.click(await screen.findByRole('button', { name: site.settings.admin.button.open }));
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/'));
     const session = calls.find((c) => c.path === '/v1/auth/access/session')!;
     expect(session.method).toBe('POST');
@@ -60,7 +60,7 @@ describe('AccessRow', () => {
   it('с ключами подтверждение входа остаётся: passkey — альтернатива, а не замок', async () => {
     const { calls, assign } = await renderRow(status(2));
     expect(await screen.findByRole('button', { name: site.settings.admin.button.passkey })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: site.settings.admin.button.confirm }));
+    await userEvent.click(screen.getByRole('button', { name: site.settings.admin.button.open }));
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/admin/'));
     expect(calls.some((c) => c.method === 'POST' && c.path === '/v1/auth/access/session')).toBe(true);
     expect(calls.some((c) => c.path.includes('passkey'))).toBe(false);

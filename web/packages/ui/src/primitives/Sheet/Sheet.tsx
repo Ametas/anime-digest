@@ -4,6 +4,7 @@ import { ChevronLeft, X } from 'lucide-react';
 import { memo, type ReactNode, useCallback, useRef } from 'react';
 import { useDecorHold } from '../../hooks/decor';
 import { type ReverseSwipe, useSwipe } from '../../hooks/useSwipe';
+import { GroupedProvider } from '../SettingRow/grouped';
 import { SheetClosing } from './closing';
 import { SheetExpand } from './expand';
 import styles from './Sheet.module.css';
@@ -123,9 +124,10 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
             <Dialog.Close className={styles.closeFloat} aria-label={closeLabel}><X aria-hidden="true" size={18} /></Dialog.Close>
           </div>
         )}
-        <SheetExpand value={setExpand}>
+        {/* шторка, открытая из карточки настроек, — отдельный экран: строки в ней снова сами по себе */}
+        <GroupedProvider value={false}><SheetExpand value={setExpand}>
           {dock ? <div className={styles.inner}>{hint && <p className={styles.hint} aria-hidden="true">{hint}</p>}{children}</div> : children}
-        </SheetExpand>
+        </SheetExpand></GroupedProvider>
       </div>
       {footer && !dock && <footer className={styles.foot}>{footer}</footer>}
       {dock && (

@@ -41,3 +41,7 @@ export const ChevronLeftIcon = () => <Icon><path d="M15 5l-7 7 7 7" /></Icon>;
 export const ChevronRightIcon = () => <Icon><path d="M9 5l7 7-7 7" /></Icon>;
 export const PencilIcon = () => <Icon><path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19z" /><path d="M14 6.5l3.5 3.5" /></Icon>;
 export const MicrophoneIcon = () => <Icon><rect x="9" y="2" width="6" height="13" rx="3" /><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6" /></Icon>;
+/** Уведомления: колокольчик. */
+export const BellIcon = () => <Icon><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5h4" /></Icon>;
+/** Язык и время: глобус. */
+export const GlobeIcon = () => <Icon><circle cx="12" cy="12" r="8.6" /><path d="M3.4 12h17.2M12 3.4c3 2.6 3.6 5.4 3.6 8.6s-.6 6-3.6 8.6c-3-2.6-3.6-5.4-3.6-8.6s.6-6 3.6-8.6z" /></Icon>;

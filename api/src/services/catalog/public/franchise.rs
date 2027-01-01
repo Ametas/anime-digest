@@ -14,7 +14,10 @@ use crate::{
     error::ApiError,
     services::{
         diary::groups::{PAGE_TITLES, page_slug, primary_rank},
-        providers::{ProvidersConfig, story::is_side},
+        providers::{
+            ProvidersConfig,
+            story::{is_main_kind, is_side},
+        },
     },
 };
 
@@ -75,19 +78,45 @@ struct Row {
     genres: Vec<String>,
     side_story: Option<bool>,
     duration_min: Option<i32>,
+    members: i64,
 }
 
-/// Страница франшизы; `None` — такой нет или частей меньше трёх.
-pub async fn shelf(
+/// Части франшизы по порядку выхода, без клипов: основное и побочное размечено.
+pub(super) struct Parts {
+    pub items: Vec<ShelfTitle>,
+    /// Длительность каждой части целиком, минут.
+    minutes: Vec<i64>,
+    /// Деление частью угадано по виду: источник ещё не сообщил связи.
+    pub approximate: bool,
+    /// Самая известная часть (сериал или фильм) — побочная: во франшизе несколько историй, и одного начала у неё нет.
+    pub many_stories: bool,
+}
+
+#[cfg(test)]
+impl Parts {
+    /// Одна история с известными связями.
+    pub fn of(items: Vec<ShelfTitle>) -> Self {
+        Self {
+            minutes: vec![0; items.len()],
+            items,
+            approximate: false,
+            many_stories: false,
+        }
+    }
+}
+
+/// Все части франшизы; названия — на языке `lang`.
+pub(super) async fn parts(
     db: &PgPool,
     cfg: &ProvidersConfig,
     id: i64,
     lang: Lang,
-) -> Result<Option<CatalogShelf>, ApiError> {
+) -> Result<Parts, ApiError> {
     let rows: Vec<Row> = sqlx::query_as(concat!(
         "select ",
         shelf_cols!(),
-        ", f.side_story, t.duration_min from catalog.franchise_titles f join catalog.titles t on t.id = f.title_id
+        ", f.side_story, t.duration_min, coalesce(t.members, 0)::int8 as members
+         from catalog.franchise_titles f join catalog.titles t on t.id = f.title_id
          where f.franchise_id = $1 and ",
         visible!("t"),
         " and ",
@@ -97,15 +126,13 @@ pub async fn shelf(
     .bind(id)
     .fetch_all(db)
     .await?;
-    if rows.len() < PAGE_TITLES {
-        return Ok(None);
-    }
-    let slug = {
-        let main = primary(rows.iter().map(|r| r.title.t_kind.as_deref()));
-        page_slug(id, &rows[main].title.t_name_orig)
-    };
     let approximate = rows.iter().any(|r| r.side_story.is_none());
-    let minutes: Vec<i64> = rows
+    let many_stories = rows
+        .iter()
+        .filter(|r| is_main_kind(r.title.t_kind.as_deref()))
+        .max_by_key(|r| r.members)
+        .is_some_and(|r| r.side_story == Some(true));
+    let minutes = rows
         .iter()
         .map(|r| {
             i64::from(r.duration_min.unwrap_or(0))
@@ -127,13 +154,35 @@ pub async fn shelf(
         items.iter_mut().for_each(|i| i.side = false);
     }
     shelf_rows::decorate(db, cfg, lang.guest(), &mut items).await?;
-    let name = items[primary(items.iter().map(|i| i.title.kind.as_deref()))]
-        .title
-        .name
-        .clone();
+    Ok(Parts {
+        items,
+        minutes,
+        approximate,
+        many_stories,
+    })
+}
+
+/// Страница франшизы; `None` — такой нет или частей меньше трёх.
+pub async fn shelf(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    id: i64,
+    lang: Lang,
+) -> Result<Option<CatalogShelf>, ApiError> {
+    let Parts {
+        items,
+        minutes,
+        approximate,
+        ..
+    } = parts(db, cfg, id, lang).await?;
+    if items.len() < PAGE_TITLES {
+        return Ok(None);
+    }
+    let main = &items[primary(items.iter().map(|i| i.title.kind.as_deref()))].title;
+    let name = main.name.clone();
     Ok(Some(CatalogShelf {
         kind: Some(ShelfKind::Franchise),
-        slug: Some(slug),
+        slug: Some(page_slug(id, &main.name_orig)),
         title: name.clone(),
         caption: Some(caption(&items, &minutes, lang)),
         approximate,

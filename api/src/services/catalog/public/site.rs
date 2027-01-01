@@ -2,7 +2,7 @@
 //! Предложения целиком пишут `facts`, `shelf_words` и соседи: у языков разный порядок слов, и собирать фразы из общих кусков нельзя.
 
 use anime_core::text::{day_month, plural};
-use chrono::{Datelike, NaiveDate};
+use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};
 
 use crate::services::{catalog::language::Lang, providers::MediaType};
 
@@ -42,6 +42,7 @@ pub struct Labels {
     pub anime: &'static str,
     pub manga: &'static str,
     pub other_names: &'static str,
+    pub answers: &'static str,
     pub score: &'static str,
     pub year: &'static str,
     pub episodes: &'static str,
@@ -73,6 +74,7 @@ const RU: Labels = Labels {
     anime: "Аниме",
     manga: "Манга",
     other_names: "Другие названия",
+    answers: "Коротко о главном",
     score: "Оценка",
     year: "Год",
     episodes: "Серий",
@@ -104,6 +106,7 @@ const EN: Labels = Labels {
     anime: "Anime",
     manga: "Manga",
     other_names: "Also known as",
+    answers: "Quick answers",
     score: "Score",
     year: "Year",
     episodes: "Episodes",
@@ -154,6 +157,8 @@ impl Labels {
 pub enum Noun {
     Episode,
     Chapter,
+    Volume,
+    Season,
     Title,
     Premiere,
     Series,
@@ -167,6 +172,8 @@ pub fn count(lang: Lang, n: i64, noun: Noun) -> String {
     let (ru, en) = match noun {
         Noun::Episode => (["серия", "серии", "серий"], ["episode", "episodes"]),
         Noun::Chapter => (["глава", "главы", "глав"], ["chapter", "chapters"]),
+        Noun::Volume => (["том", "тома", "томов"], ["volume", "volumes"]),
+        Noun::Season => (["сезон", "сезона", "сезонов"], ["season", "seasons"]),
         Noun::Title => (["тайтл", "тайтла", "тайтлов"], ["title", "titles"]),
         Noun::Premiere => (
             ["премьера", "премьеры", "премьер"],
@@ -208,6 +215,15 @@ pub fn day(lang: Lang, day: NaiveDate) -> String {
         Lang::Ru => day_month(day),
         Lang::En => format!("{} {}", MONTHS[day.month0() as usize], day.day()),
     }
+}
+
+/// День события для читателя страницы: русской — по московскому времени, английской — по UTC (общего пояса у её читателей нет).
+pub fn local_day(lang: Lang, at: DateTime<Utc>) -> NaiveDate {
+    match lang {
+        Lang::Ru => at + Duration::hours(3),
+        Lang::En => at,
+    }
+    .date_naive()
 }
 
 /// «31 декабря 2026»; первое января источники ставят, когда знают только год, — тогда «2026 год».

@@ -1,7 +1,7 @@
 import { commonResources, createI18n } from '@anime-hub/i18n';
 import { UiProvider } from '@anime-hub/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -24,7 +24,7 @@ async function show(allowed: boolean, version?: string) {
   );
   await vi.waitFor(() => expect(installed).toHaveBeenCalled());
 }
-const mode = () => screen.queryByRole('combobox', { name: 'Распознавание речи' });
+const mode = () => screen.queryByRole('radiogroup', { name: 'Распознавание речи' });
 
 beforeEach(() => { vi.stubGlobal('fetch', vi.fn()); });
 afterEach(() => {
@@ -36,8 +36,7 @@ afterEach(() => {
 describe('настройка распознавания речи', () => {
   it('включено: можно выбрать устройство и загрузить модель', async () => {
     await show(true);
-    await userEvent.click(mode()!);
-    await userEvent.click(await screen.findByRole('option', { name: 'На устройстве' }));
+    await userEvent.click(within(mode()!).getByRole('radio', { name: 'На устройстве' }));
     expect(await screen.findByRole('button', { name: 'Загрузить модель' })).toBeEnabled();
   });
 
@@ -55,8 +54,7 @@ describe('настройка распознавания речи', () => {
     expect(screen.queryByRole('button', { name: 'Загрузить заново' })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
     expect(localStorage.getItem('neksa.speech.mode')).toBe('warm');
-    await userEvent.click(mode()!);
-    await userEvent.click(await screen.findByRole('option', { name: 'На сервере' }));
+    await userEvent.click(within(mode()!).getByRole('radio', { name: 'На сервере' }));
     expect(localStorage.getItem('neksa.speech.mode')).toBe('server');
   });
 });
