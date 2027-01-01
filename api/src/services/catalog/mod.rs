@@ -19,6 +19,7 @@ pub mod franchise_link;
 pub mod ingest;
 pub mod language;
 pub mod merge;
+pub mod numbering;
 pub mod personal;
 pub mod public;
 pub mod season;
