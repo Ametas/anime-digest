@@ -11,15 +11,17 @@
 ```
 anime-hub/
 ├── contracts/openapi.yaml   # генерируется из Rust — источник истины
-├── api/                     # Rust: axum, sqlx; бинарники api, worker, openapi
+├── api/                     # Rust: axum, sqlx; бинарники api, worker, openapi; крейты в crates/ (в т. ч. publisher)
 ├── asr/                     # TinyASR для голосового ввода, опциональный профиль speech
 ├── bots/
 │   ├── _template/           # шаблон Go-бота (с общим middleware хаба)
 │   ├── hub/                 # бот-хаб: меню, тариф, Pro, друзья, настройки, платежи
 │   ├── diary/               # бот «Дневник просмотра»: поиск, списки, карточка, статистика, импорт
 │   └── announcer/ subs/ calendar/ whatanime/ moderation/
+├── web/                     # React: apps/site, apps/admin, общие packages (web/README.md)
 ├── libs/go/                 # config, logger, health, redisconsumer, apiclient (кодоген + обёртка Hub),
-│                            # botmw (общий middleware), events (конверт и дедупликация), i18n
+│                            # botrun (запуск бота), botmw (общий middleware), events (конверт и дедупликация),
+│                            # i18n, emoji, forum, spa, mascots, digestcover (обложки канала)
 ├── db/README.md             # схема БД: описание, диаграмма, каскады, правила для новых ботов
 ├── docs/                    # hub-design.md, diary-design.md (устройство), *-checklist.md (ручная проверка в живом Telegram)
 ├── deploy/                  # Caddyfile, скрипты, бэкапы, кодоген
