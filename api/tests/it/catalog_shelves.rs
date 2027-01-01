@@ -1,7 +1,7 @@
 //! Открытые полки каталога: сезоны, жанры и разделы — JSON для сайта, HTML для поисковиков, ссылки с тайтла и карта сайта.
 //! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
 use super::editorial_rubrics::shelf;
-use super::public_pages::get;
+use super::public_pages::{get, sitemap};
 use crate::common::{TOK_DIARY, TestApp};
 use axum::http::StatusCode;
 use serde_json::Value;
@@ -180,7 +180,7 @@ async fn search_engines_get_shelves_as_text_and_titles_link_to_them(db: PgPool) 
         home.contains(r#"<a href="/anime">Каталог аниме</a>"#),
         "{home}"
     );
-    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    let xml = sitemap(&app, IP).await;
     for path in [
         "/anime",
         "/manga",
@@ -232,7 +232,7 @@ async fn the_manga_section_disappears_with_the_switch(db: PgPool) {
     ] {
         assert_eq!(get(&app, path, IP).await.0, StatusCode::NOT_FOUND, "{path}");
     }
-    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    let xml = sitemap(&app, IP).await;
     assert!(!xml.contains("/manga"));
 }
 
@@ -299,7 +299,7 @@ async fn the_open_schedule_shows_the_week_of_the_whole_catalogue(db: PgPool) {
         assert!(html.contains(&part), "{part}: {html}");
     }
     assert!(!html.contains(&format!("/anime/{}-", t[13])));
-    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    let xml = sitemap(&app, IP).await;
     assert!(xml.contains("<loc>https://neksa.example/anime/schedule</loc>"));
 }
 
@@ -402,7 +402,7 @@ async fn a_franchise_page_tells_the_watch_order(db: PgPool) {
     let view = json(&app, &format!("/v1/public/franchises/{big}")).await;
     assert_eq!(view["page"], real.as_str());
     assert!(json(&app, &format!("/v1/public/franchises/{small}")).await["page"].is_null());
-    let (_, _, xml) = get(&app, "/v1/public/sitemap.xml", IP).await;
+    let xml = sitemap(&app, IP).await;
     assert!(xml.contains(&format!(
         "<loc>https://neksa.example/anime/franchise/{real}</loc>"
     )));

@@ -20,6 +20,7 @@ pub mod franchise;
 pub mod genre_group;
 mod home;
 pub mod like;
+pub mod listed;
 pub mod page;
 pub mod pages;
 pub mod period;
@@ -473,37 +474,26 @@ fn found(made: Result<Arc<str>, ApiError>) -> Result<Option<Arc<str>>, ApiError>
     }
 }
 
-/// Карта сайта. Адреса — основного домена, а пока он не задан (`SITE_PUBLIC_URL`) — того, по которому пришли (`requested`, `https://host`).
-pub async fn sitemap_xml(state: &AppState, requested: &str) -> Result<Arc<str>, ApiError> {
+/// Карта сайта: список файлов (`file` — `None`) или один из них. Адреса — основного домена, а пока он не задан (`SITE_PUBLIC_URL`) — того, по
+/// которому пришли (`requested`, `https://host`).
+pub async fn sitemap_xml(
+    state: &AppState,
+    requested: &str,
+    file: Option<(listed::Section, usize)>,
+) -> Result<Arc<str>, ApiError> {
     let origin = match origin(state) {
         "" => requested,
         main => main,
     };
+    let manga = manga_on(state);
     state
         .public_cache
-        .get_or(format!("sitemap:{origin}:{}", manga_on(state)), async {
-            let manga = manga_on(state);
-            let mut shelves = vec![(
-                MediaType::Anime,
-                self::shelves(state, MediaType::Anime, Lang::Ru).await?,
-            )];
-            if manga {
-                let known = self::shelves(state, MediaType::Manga, Lang::Ru).await?;
-                shelves.push((MediaType::Manga, known));
-            }
-            let franchises = franchise::list(&state.db).await.map_err(ApiError::from)?;
-            let mut numbered: Vec<String> = franchises
-                .iter()
-                .map(|f| shelf::path(MediaType::Anime, shelf::ShelfKind::Franchise, &f.slug))
-                .collect();
-            for (media, _) in &shelves {
-                let like = like::list(&state.db, *media, None).await;
-                let path = |slug: String| shelf::path(*media, shelf::ShelfKind::Like, &slug);
-                numbered.extend(like.map_err(ApiError::from)?.into_iter().map(path));
-            }
-            let heroes = character::list(&state.db, None).await;
-            numbered.extend(heroes.map_err(ApiError::from)?);
-            Ok(sitemap::render(&state.db, origin, &shelves, numbered, manga).await?)
+        .get_or(format!("sitemap:{file:?}:{origin}:{manga}"), async {
+            let made = match file {
+                None => sitemap::index(&state.db, origin, manga).await.map(Some),
+                Some((section, n)) => sitemap::file(&state.db, origin, section, n, manga).await,
+            };
+            made.map_err(ApiError::from)?.ok_or(Miss::NotFound)
         })
         .await
 }

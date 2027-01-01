@@ -93,6 +93,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0109_oauth_logins` | вход через Google и Discord: `hub.identities.provider` принимает `google` и `discord`, у человека не больше одного аккаунта каждого сервиса; `docs/logins.md` |
 | `0110_mascot_opinions` | «Мнение маскота»: `catalog.opinion_runs` (запуски генерации из админки, одновременно идёт один) и `catalog.mascot_opinions` (текст на языке, маскот, замечания проверки, `draft`/`approved`/`rejected`; на сайте только `approved`), `docs/mascot-opinions.md` |
 | `0111_characters` | главные герои аниме и японская озвучка: `catalog.characters`, `catalog.people`, связи `title_characters` и `character_voices`, `title_characters_state` (когда спрашивали героев тайтла); заполняет воркер с Shikimori, `docs/characters.md` |
+| `0112_index_now_sent` | `catalog.index_now_sent` вместо `index_now_pages`: о каких страницах сайта (не только тайтлах) уже сообщили поисковикам; страница — `title:{id}` или путь, отправленное перенесено |
 
 ## Запуск и проверка
 

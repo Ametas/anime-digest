@@ -1,7 +1,7 @@
 //! Английские открытые страницы (`/en/…`, `docs/i18n-design.md`): те же ручки с `lang=en`, без единой русской буквы, и связь двух языков для поисковиков.
 //! Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
 use super::editorial_rubrics::shelf;
-use super::public_pages::get;
+use super::public_pages::{get, sitemap};
 use crate::common::TestApp;
 use axum::http::StatusCode;
 use sqlx::PgPool;
@@ -223,7 +223,7 @@ async fn a_title_without_an_english_synopsis_stays_out_of_english_search(db: PgP
         empty.contains(r#"content="noindex, follow""#) && !empty.contains("hreflang"),
         "{empty}"
     );
-    let map = page(&app, "sitemap.xml", "ru").await;
+    let map = sitemap(&app, IP).await;
     for (path, listed) in [
         (format!("/anime/{}-pick-100", t[0]), true),
         (format!("/en/anime/{}-pick-100", t[0]), true),

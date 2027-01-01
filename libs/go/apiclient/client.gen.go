@@ -1250,6 +1250,30 @@ func (e Silence) Valid() bool {
 	}
 }
 
+// Defines values for SitemapSection.
+const (
+	SitemapSectionAnime      SitemapSection = "anime"
+	SitemapSectionCharacters SitemapSection = "characters"
+	SitemapSectionManga      SitemapSection = "manga"
+	SitemapSectionPages      SitemapSection = "pages"
+)
+
+// Valid indicates whether the value is a known member of the SitemapSection enum.
+func (e SitemapSection) Valid() bool {
+	switch e {
+	case SitemapSectionAnime:
+		return true
+	case SitemapSectionCharacters:
+		return true
+	case SitemapSectionManga:
+		return true
+	case SitemapSectionPages:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SlideLayout.
 const (
 	SlideLayoutAchievements SlideLayout = "achievements"
@@ -6383,6 +6407,9 @@ type SiteReview struct {
 	Status string `json:"status"`
 }
 
+// SitemapSection Раздел списка — свои файлы карты сайта.
+type SitemapSection string
+
 // SlideLayout defines model for SlideLayout.
 type SlideLayout string
 
@@ -11278,10 +11305,15 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/shelves (the `GetPublicShelves` operationId).
 	GetPublicShelves(ctx context.Context, params *GetPublicShelvesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
+	// GetPublicSitemap Карта сайта: список её файлов (`/sitemap-{section}-{number}.xml` на сайте).
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicSitemapFile Файл карты сайта: страницы одного раздела.
+	//
+	// Corresponds with GET /v1/public/sitemap/{section}/{number} (the `GetPublicSitemapFile` operationId).
+	GetPublicSitemapFile(ctx context.Context, section SitemapSection, number int32, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicSources Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
 	//
@@ -17269,11 +17301,26 @@ func (c *Client) GetPublicShelves(ctx context.Context, params *GetPublicShelvesP
 	return c.Client.Do(req)
 }
 
-// GetPublicSitemap Карта сайта: страницы всех видимых тайтлов.
+// GetPublicSitemap Карта сайта: список её файлов (`/sitemap-{section}-{number}.xml` на сайте).
 //
 // Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 func (c *Client) GetPublicSitemap(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicSitemapRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicSitemapFile Файл карты сайта: страницы одного раздела.
+//
+// Corresponds with GET /v1/public/sitemap/{section}/{number} (the `GetPublicSitemapFile` operationId).
+func (c *Client) GetPublicSitemapFile(ctx context.Context, section SitemapSection, number int32, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicSitemapFileRequest(c.Server, section, number)
 	if err != nil {
 		return nil, err
 	}
@@ -30098,6 +30145,47 @@ func NewGetPublicSitemapRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetPublicSitemapFileRequest constructs an http.Request for the GetPublicSitemapFile method
+func NewGetPublicSitemapFileRequest(server string, section SitemapSection, number int32) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "section", section, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int32"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/sitemap/" + pathParam0 + "/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicSourcesRequest constructs an http.Request for the GetPublicSources method
 func NewGetPublicSourcesRequest(server string) (*http.Request, error) {
 	var err error
@@ -33726,12 +33814,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/shelves (the `GetPublicShelves` operationId).
 	GetPublicShelvesWithResponse(ctx context.Context, params *GetPublicShelvesParams, reqEditors ...RequestEditorFn) (*GetPublicShelvesResponse, error)
 
-	// GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
+	// GetPublicSitemapWithResponse Карта сайта: список её файлов (`/sitemap-{section}-{number}.xml` на сайте).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/public/sitemap.xml (the `GetPublicSitemap` operationId).
 	GetPublicSitemapWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicSitemapResponse, error)
+
+	// GetPublicSitemapFileWithResponse Файл карты сайта: страницы одного раздела.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/sitemap/{section}/{number} (the `GetPublicSitemapFile` operationId).
+	GetPublicSitemapFileWithResponse(ctx context.Context, section SitemapSection, number int32, reqEditors ...RequestEditorFn) (*GetPublicSitemapFileResponse, error)
 
 	// GetPublicSourcesWithResponse Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
 	//
@@ -48390,6 +48485,61 @@ func (r GetPublicSitemapResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicSitemapFileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetPublicSitemapFileResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicSitemapFileResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicSitemapFileResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicSitemapFileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicSitemapFileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicSitemapFileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicSitemapFileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicSourcesResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -54289,7 +54439,7 @@ func (c *ClientWithResponses) GetPublicShelvesWithResponse(ctx context.Context, 
 	return ParseGetPublicShelvesResponse(rsp)
 }
 
-// GetPublicSitemapWithResponse Карта сайта: страницы всех видимых тайтлов.
+// GetPublicSitemapWithResponse Карта сайта: список её файлов (`/sitemap-{section}-{number}.xml` на сайте).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -54300,6 +54450,19 @@ func (c *ClientWithResponses) GetPublicSitemapWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetPublicSitemapResponse(rsp)
+}
+
+// GetPublicSitemapFileWithResponse Файл карты сайта: страницы одного раздела.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/sitemap/{section}/{number} (the `GetPublicSitemapFile` operationId).
+func (c *ClientWithResponses) GetPublicSitemapFileWithResponse(ctx context.Context, section SitemapSection, number int32, reqEditors ...RequestEditorFn) (*GetPublicSitemapFileResponse, error) {
+	rsp, err := c.GetPublicSitemapFile(ctx, section, number, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicSitemapFileResponse(rsp)
 }
 
 // GetPublicSourcesWithResponse Откуда у сайта данные: включённые сейчас источники с адресами. Для страницы «Источники данных».
@@ -65102,6 +65265,46 @@ func ParseGetPublicSitemapResponse(rsp *http.Response) (*GetPublicSitemapRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicSitemapFileResponse parses an HTTP response from a GetPublicSitemapFileWithResponse call
+func ParseGetPublicSitemapFileResponse(rsp *http.Response) (*GetPublicSitemapFileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicSitemapFileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem
