@@ -2666,7 +2666,7 @@ type CharacterBrief struct {
 	// Slug Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера.
 	Slug string `json:"slug"`
 
-	// Voices Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем.
+	// Voices Японская озвучка этого аниме; состава аниме не знаем — все голоса героя. Пусто — не знаем никого.
 	Voices []VoiceBrief `json:"voices"`
 }
 
@@ -2699,6 +2699,9 @@ type CharacterVoice struct {
 
 	// Roles Другие главные роли, популярные первыми.
 	Roles []VoiceRole `json:"roles"`
+
+	// TitleIds В каких аниме из `titles` персонажа звучит именно этот голос. Пусто — не знаем или голос у персонажа один.
+	TitleIds []int64 `json:"title_ids"`
 }
 
 // CoWatchStatus defines model for CoWatchStatus.

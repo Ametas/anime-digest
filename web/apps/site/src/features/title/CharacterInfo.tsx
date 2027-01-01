@@ -29,9 +29,10 @@ function TitleRow({ title, label, portrait, children }: { title: Title; label: s
   );
 }
 
-/** Сэйю и его другие главные роли; роль ведёт на страницу аниме. */
-function VoiceBlock({ voice }: { voice: Voice }) {
+/** Сэйю и его другие главные роли; роль ведёт на страницу аниме. `titles` — аниме персонажа: голосов бывает несколько, и подписано, где чей. */
+function VoiceBlock({ voice, titles }: { voice: Voice; titles: Title[] }) {
   const { t } = useTranslation('site');
+  const here = titles.filter((title) => voice.title_ids.includes(title.id)).map((title) => title.name);
   return (
     <section className={styles.voice} aria-label={voice.name}>
       <header className={styles.person}>
@@ -40,6 +41,7 @@ function VoiceBlock({ voice }: { voice: Voice }) {
           <p className={styles.muted}>{t('titlePage.characters.voice')}</p>
           <h2>{voice.name}</h2>
           {voice.name_ja && <p className={styles.muted} lang="ja">{voice.name_ja}</p>}
+          {here.length > 0 && <p className={styles.muted}>{t('titlePage.characters.voiceTitles', { titles: here.join(', ') })}</p>}
         </div>
       </header>
       {voice.roles.length > 0 && (
@@ -96,7 +98,7 @@ export function CharacterInfo({ character: c, heading }: { character: Character;
           ))}
         </ul>
       </section>
-      {c.voices.map((v) => <VoiceBlock key={v.id} voice={v} />)}
+      {c.voices.map((v) => <VoiceBlock key={v.id} voice={v} titles={c.titles} />)}
     </div>
   );
 }

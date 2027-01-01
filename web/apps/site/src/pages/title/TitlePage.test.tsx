@@ -34,7 +34,7 @@ const heroes = [
 const okabe = {
   id: 71, name: 'Ринтаро Окабэ', name_orig: 'Rintarou Okabe', name_ja: '岡部 倫太郎', slug: 'rintarou-okabe', image_url: null, description: 'Безумный учёный.',
   titles: [brief(5, 'Врата Штейна', 'steins-gate')],
-  voices: [{ id: 1, name: 'Мамору Мияно', name_ja: '宮野 真守', image_url: null, roles: [{ character_id: 80, name: 'Лайт Ягами', image_url: null, title: brief(12, 'Тетрадь смерти', 'death-note') }] }],
+  voices: [{ id: 1, name: 'Мамору Мияно', name_ja: '宮野 真守', image_url: null, title_ids: [5], roles: [{ character_id: 80, name: 'Лайт Ягами', image_url: null, title: brief(12, 'Тетрадь смерти', 'death-note') }] }],
 };
 
 function fakeApi(inDiary: boolean, guest = false, extra: object = {}) {
@@ -184,6 +184,7 @@ describe('страница тайтла', () => {
     await userEvent.click(within(rail).getByRole('button', { name: 'Ринтаро Окабэ' }));
     const sheet = await screen.findByRole('dialog', { name: 'Ринтаро Окабэ' });
     expect(await within(sheet).findByText('岡部 倫太郎')).toBeInTheDocument();
+    expect(within(sheet).getByText('В аниме: Врата Штейна')).toBeInTheDocument();
     expect(within(sheet).queryByText('Безумный учёный.')).not.toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole('button', { name: 'Описание, возможны спойлеры' }));
     expect(within(sheet).getByText('Безумный учёный.')).toBeInTheDocument();

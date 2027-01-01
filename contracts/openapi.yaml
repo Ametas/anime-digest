@@ -11296,7 +11296,7 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/VoiceBrief'
-          description: Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем.
+          description: Японская озвучка этого аниме; состава аниме не знаем — все голоса героя. Пусто — не знаем никого.
     CharacterCard:
       type: object
       required:
@@ -11345,6 +11345,7 @@ components:
       required:
       - id
       - name
+      - title_ids
       - roles
       properties:
         id:
@@ -11365,6 +11366,12 @@ components:
           items:
             $ref: '#/components/schemas/VoiceRole'
           description: Другие главные роли, популярные первыми.
+        title_ids:
+          type: array
+          items:
+            type: integer
+            format: int64
+          description: В каких аниме из `titles` персонажа звучит именно этот голос. Пусто — не знаем или голос у персонажа один.
     CoWatchStatus:
       type: object
       required:

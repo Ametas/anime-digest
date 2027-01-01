@@ -39,6 +39,21 @@ macro_rules! name {
     };
 }
 
+/// Озвучивал ли человек `$v` (строка `character_voices`) героя в тайтле `$t`. Кто именно там звучал, знаем не всегда: тогда подходит любой голос героя.
+macro_rules! voiced {
+    ($t:literal, $v:literal) => {
+        concat!(
+            "not exists (select 1 from catalog.title_voices tv where tv.title_id = ",
+            $t,
+            " and tv.character_id = ",
+            $v,
+            ".character_id having count(*) > 0 and count(*) filter (where tv.person_id = ",
+            $v,
+            ".person_id) = 0)"
+        )
+    };
+}
+
 /// Сэйю рядом с героем.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct VoiceBrief {
@@ -53,7 +68,7 @@ pub struct CharacterBrief {
     /// Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера.
     pub slug: String,
     pub image_url: Option<String>,
-    /// Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем.
+    /// Японская озвучка этого аниме; состава аниме не знаем — все голоса героя. Пусто — не знаем никого.
     pub voices: Vec<VoiceBrief>,
 }
 
@@ -79,6 +94,8 @@ pub struct CharacterVoice {
     pub name: String,
     pub name_ja: Option<String>,
     pub image_url: Option<String>,
+    /// В каких аниме из `titles` персонажа звучит именно этот голос. Пусто — не знаем или голос у персонажа один.
+    pub title_ids: Vec<i64>,
     /// Другие главные роли, популярные первыми.
     pub roles: Vec<VoiceRole>,
 }
@@ -127,6 +144,7 @@ struct VoiceRow {
     name: String,
     name_ja: Option<String>,
     image_url: Option<String>,
+    title_ids: Vec<i64>,
 }
 
 #[derive(FromRow)]
@@ -164,7 +182,10 @@ pub async fn of_title(
             select array_agg(p.id order by cv.rank) as ids, array_agg(",
         name!("p", "$2"),
         " order by cv.rank) as names
-            from catalog.character_voices cv join catalog.people p on p.id = cv.person_id where cv.character_id = c.id
+            from catalog.character_voices cv join catalog.people p on p.id = cv.person_id
+            where cv.character_id = c.id and ",
+        voiced!("tc.title_id", "cv"),
+        "
          ) v on true
          where tc.title_id = $1 and ",
         visible!("t"),
@@ -219,6 +240,8 @@ pub async fn card(
     .await?
     .ok_or_else(|| ApiError::NotFound("character not found".into()))?;
     let images = images(cfg);
+    let titles = titles(db, cfg, id, lang).await?;
+    let voices = voices(db, cfg, id, &titles, lang).await?;
     Ok(CharacterCard {
         id: c.id,
         name: c.name,
@@ -227,8 +250,8 @@ pub async fn card(
         name_ja: c.name_ja,
         image_url: c.image_url.filter(|_| images),
         description: c.description,
-        titles: titles(db, cfg, id, lang).await?,
-        voices: voices(db, cfg, id, lang).await?,
+        titles,
+        voices,
     })
 }
 
@@ -259,20 +282,26 @@ async fn voices(
     db: &PgPool,
     cfg: &ProvidersConfig,
     character: i64,
+    titles: &[TitleBrief],
     lang: Lang,
 ) -> Result<Vec<CharacterVoice>, ApiError> {
     let people: Vec<VoiceRow> = sqlx::query_as(concat!(
         "select p.id, ",
         name!("p", "$2"),
-        " as name, p.name_ja, p.poster_url as image_url
+        " as name, p.name_ja, p.poster_url as image_url,
+                array(select tv.title_id from catalog.title_voices tv
+                      where tv.character_id = $1 and tv.person_id = p.id and tv.title_id = any($3)
+                      order by array_position($3, tv.title_id)) as title_ids
          from catalog.character_voices cv join catalog.people p on p.id = cv.person_id
          where cv.character_id = $1 order by cv.rank"
     ))
     .bind(character)
     .bind(lang.as_str())
+    .bind(titles.iter().map(|t| t.id).collect::<Vec<i64>>())
     .fetch_all(db)
     .await?;
     let images = images(cfg);
+    let several = people.len() > 1;
     let mut roles = roles(db, cfg, character, &people, lang).await?;
     Ok(people
         .into_iter()
@@ -285,6 +314,7 @@ async fn voices(
             name: p.name,
             name_ja: p.name_ja,
             image_url: p.image_url.filter(|_| images),
+            title_ids: if several { p.title_ids } else { Vec::new() },
         })
         .collect())
 }
@@ -305,6 +335,8 @@ async fn roles(
             join catalog.title_characters tc on tc.character_id = cv.character_id
             join catalog.titles t on t.id = tc.title_id
             where cv.person_id = any($1) and cv.character_id <> $2 and ",
+        voiced!("t.id", "cv"),
+        " and ",
         visible!("t"),
         " order by cv.person_id, cv.character_id, t.members desc nulls last, t.id
          ), ranked as (

@@ -3355,7 +3355,7 @@ export interface components {
             name: string;
             /** @description Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера. */
             slug: string;
-            /** @description Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем. */
+            /** @description Японская озвучка этого аниме; состава аниме не знаем — все голоса героя. Пусто — не знаем никого. */
             voices: components["schemas"]["VoiceBrief"][];
         };
         CharacterCard: {
@@ -3382,6 +3382,8 @@ export interface components {
             name_ja?: string | null;
             /** @description Другие главные роли, популярные первыми. */
             roles: components["schemas"]["VoiceRole"][];
+            /** @description В каких аниме из `titles` персонажа звучит именно этот голос. Пусто — не знаем или голос у персонажа один. */
+            title_ids: number[];
         };
         CodeBody: {
             code: string;
