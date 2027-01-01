@@ -57,6 +57,10 @@ redis.call('PEXPIRE', KEYS[1], 61000)
 return 0
 "#;
 
+/// Сколько раз спрашиваем Redis, если он не ответил. Клиент ждёт ответа полсекунды, и одна заминка под нагрузкой обрывала бы фоновый обход на середине.
+const REDIS_TRIES: u32 = 3;
+const REDIS_PAUSE: Duration = Duration::from_millis(200);
+
 #[derive(Clone)]
 pub struct ProviderLimiter {
     redis: ConnectionManager,
@@ -102,18 +106,23 @@ impl ProviderLimiter {
             .await
     }
 
-    /// Ждёт слот не дольше `max_wait`. Redis недоступен — считаем, что слота нет (лучше не ходить к источнику без лимитера).
+    /// Ждёт слот не дольше `max_wait`. Redis не ответил и со второго раза, и с третьего — считаем, что слота нет (лучше не ходить к источнику без лимитера).
     pub async fn acquire(&self, class: Class, max_wait: Duration) -> Result<(), Busy> {
         let started = std::time::Instant::now();
+        let mut failed = 0;
         loop {
             let wait = match self.try_once(class).await {
                 Ok(0) => return Ok(()),
                 Ok(ms) => Duration::from_millis(ms),
                 Err(err) => {
                     tracing::warn!(provider = %self.code, error = %err, "provider limiter unavailable");
-                    return Err(Busy {
-                        retry_after: Duration::from_secs(5),
-                    });
+                    failed += 1;
+                    if failed == REDIS_TRIES || started.elapsed() >= max_wait {
+                        return Err(Busy {
+                            retry_after: Duration::from_secs(5),
+                        });
+                    }
+                    REDIS_PAUSE
                 }
             };
             if started.elapsed() + wait > max_wait {
