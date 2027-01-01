@@ -2543,6 +2543,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/titles/{id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Короткие ответы о тайтле: сколько серий и сезонов, когда продолжение, с чего начать. Только по данным каталога; чего не знаем, о том так и говорим или
+         *     вопроса нет.
+         */
+        get: operations["get_public_title_answers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/titles/{id}/similar": {
         parameters: {
             query?: never;
@@ -3056,6 +3076,10 @@ export interface components {
             /** @description Уже есть в дневнике пользователя. */
             in_diary: boolean;
             title: components["schemas"]["TitleBrief"];
+        };
+        Answer: {
+            answer: string;
+            question: string;
         };
         AnswerInvite: {
             answer: components["schemas"]["InviteAnswer"];
@@ -5900,6 +5924,10 @@ export interface components {
         TestEventRequest: {
             /** @description Имя бота-получателя (`announcer`, `subs`, ...) или `*` для всех. */
             target: string;
+        };
+        /** @description Ответы о тайтле на языке страницы; сказать нечего — список пуст. */
+        TitleAnswers: {
+            items: components["schemas"]["Answer"][];
         };
         /** @description Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку. */
         TitleBrief: {
@@ -12351,6 +12379,47 @@ export interface operations {
                 };
             };
             /** @description Нет такого тайтла (или он скрыт, или 18+) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_title_answers: {
+        parameters: {
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleAnswers"];
+                };
+            };
             404: {
                 headers: {
                     [name: string]: unknown;
