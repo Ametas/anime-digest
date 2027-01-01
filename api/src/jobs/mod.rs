@@ -120,6 +120,8 @@ struct Jobs<'a> {
     cfg: &'a WorkerConfig,
     db: &'a PgPool,
     stats: &'a Stats,
+    /// Счётчик для задач, чей результат в сводку не входит.
+    uncounted: &'a AtomicU64,
     shutdown: watch::Receiver<bool>,
 }
 
@@ -226,6 +228,206 @@ impl<'a> Jobs<'a> {
     }
 }
 
+/// Расписания задач: строка `every(...)` на задачу, по группам.
+impl Jobs<'_> {
+    /// Каталог из внешних источников: выходы, популярное, детали, озвучка, манга, франшизы, расписание, карантин.
+    async fn catalog_jobs(&self, registry: &Registry, vibix: &vibix::Sync) {
+        let (cfg, db, stats) = (self.cfg, self.db, self.stats);
+        tokio::join!(
+            self.every("vibix", Duration::from_secs(5), &stats.catalog, || vibix
+                .tick(db)),
+            self.every(
+                "catalog_ongoing",
+                cfg.catalog_ongoing_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_ongoing(db, registry, &cfg.catalog))
+            ),
+            self.every(
+                "catalog_popular",
+                cfg.catalog_popular_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_popular_page(db, registry, &cfg.catalog))
+            ),
+            self.every(
+                "catalog_details",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_pending_details(db, registry, &cfg.catalog))
+            ),
+            self.every(
+                "catalog_dub_history",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_dub_history(db, registry))
+            ),
+            self.every(
+                "title_texts",
+                cfg.title_texts_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_title_texts(db, registry))
+            ),
+            self.every(
+                "editorial_news",
+                Duration::from_secs(1800),
+                self.uncounted,
+                || self.with_sources(catalog::sync_news(db, registry))
+            ),
+            self.every(
+                "catalog_refresh",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_unbulked_titles(db, registry, &cfg.catalog))
+            ),
+            self.every(
+                "catalog_manga",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(async {
+                    let titles = catalog::sync_manga_titles(db, registry, &cfg.catalog).await?;
+                    Ok(titles + catalog::sync_linked_manga(db, registry, &cfg.catalog).await?)
+                })
+            ),
+            self.every(
+                "chapter_feed",
+                Duration::from_secs(1800),
+                &stats.catalog,
+                || self.with_sources(chapters::sync_feed(db, registry))
+            ),
+            self.every(
+                "chapter_series",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(async {
+                    let linked = chapters::link_series(db, registry).await?;
+                    let saved = chapters::load_history(db, registry).await?;
+                    Ok(linked + saved + chapters::load_coverage(db, registry).await?)
+                })
+            ),
+            self.every(
+                "catalog_franchise_flags",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(franchise_flags::run(
+                    db,
+                    registry,
+                    cfg.franchise_flags_per_run
+                ))
+            ),
+            self.every(
+                "catalog_co_watch",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(async {
+                    let anime = co_watch_sync::refresh(db, registry, cfg.co_watch_per_run).await?;
+                    let manga =
+                        co_watch_sync::refresh_manga(db, registry, cfg.co_watch_per_run).await?;
+                    Ok(anime + manga)
+                })
+            ),
+            self.every(
+                "catalog_schedule",
+                cfg.catalog_schedule_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_schedule(db, registry))
+            ),
+            self.every(
+                "catalog_remerge_adult",
+                cfg.catalog_quarantine_interval,
+                &stats.catalog,
+                || catalog::remerge_liberty_adult(db, registry, 100)
+            ),
+            self.every(
+                "catalog_quarantine",
+                cfg.catalog_quarantine_interval,
+                &stats.catalog,
+                || catalog::resolve_quarantine(db, registry, &cfg.catalog)
+            ),
+        );
+    }
+
+    /// То, что приходит людям: уведомления, друзья, импорт списков.
+    async fn people_jobs(&self, registry: &Registry) {
+        let (cfg, db, stats) = (self.cfg, self.db, self.stats);
+        tokio::join!(
+            self.every(
+                "dub_notifications",
+                cfg.dub_interval,
+                self.uncounted,
+                || { dub::run(db, &cfg.providers, cfg.dub_batch) }
+            ),
+            self.every(
+                "notify_release",
+                cfg.notify_interval,
+                self.uncounted,
+                || {
+                    notify::run(
+                        db,
+                        registry,
+                        cfg.catalog_sync_enabled,
+                        cfg.notify_batch,
+                        cfg.notify_sync_period,
+                    )
+                }
+            ),
+            self.every("friends", cfg.friends_interval, self.uncounted, || {
+                friends::run(db, cfg.friends_batch)
+            }),
+            self.every("diary_import", cfg.import_interval, &stats.catalog, || self
+                .with_sources(import::run_pending(db, registry, &cfg.import))),
+        );
+    }
+
+    /// Обслуживание: подписки, очистка, посещения, удаление аккаунтов, переключатели источников.
+    async fn upkeep_jobs(&self, registry: &Registry) {
+        let (cfg, db, stats) = (self.cfg, self.db, self.stats);
+        tokio::join!(
+            self.every(
+                "subscription_expirer",
+                cfg.expire_interval,
+                &stats.expired,
+                || expire::expire_due(db)
+            ),
+            self.every(
+                "outbox_cleanup",
+                cfg.cleanup_interval,
+                &stats.cleaned,
+                || cleanup::cleanup_published(db, cfg.outbox_retention_days)
+            ),
+            self.every(
+                "site_visits",
+                Duration::from_secs(1800),
+                self.uncounted,
+                || async { Ok(crate::services::visits::roll_up(db).await?) }
+            ),
+            self.every("index_now", index_now::INTERVAL, self.uncounted, || async {
+                match &cfg.index_now {
+                    Some(job) => job.run(db, registry.config().manga.get()).await,
+                    None => Ok(0),
+                }
+            }),
+            self.every(
+                "account_deletion",
+                cfg.account_deletion_interval,
+                self.uncounted,
+                || deletion::run_once(
+                    db,
+                    cfg.account_deletion_enabled,
+                    cfg.account_deletion_grace_days
+                )
+            ),
+            self.every(
+                "provider_switches",
+                Duration::from_secs(crate::services::providers::switches::REFRESH_SECS),
+                self.uncounted,
+                || async {
+                    crate::services::providers::switches::apply(db, registry.config()).await?;
+                    Ok(0)
+                }
+            ),
+        );
+    }
+}
+
 /// Запускает все задачи и ждёт сигнала остановки (graceful shutdown).
 pub async fn run(
     cfg: WorkerConfig,
@@ -241,185 +443,20 @@ pub async fn run(
     let stats = Stats::default();
     let uncounted = AtomicU64::new(0);
     let cfg = &cfg;
-    // счётчик для задач, чей результат в сводку не входит
-    let (db, registry, stats, uncounted) = (&db, &registry, &stats, &uncounted);
+    let registry = &registry;
     let j = Jobs {
         cfg,
-        db,
-        stats,
+        db: &db,
+        stats: &stats,
+        uncounted: &uncounted,
         shutdown,
     };
 
     tokio::join!(
         j.publish_outbox(redis),
-        j.every("vibix", Duration::from_secs(5), &stats.catalog, || vibix
-            .tick(db)),
-        j.every(
-            "subscription_expirer",
-            cfg.expire_interval,
-            &stats.expired,
-            || expire::expire_due(db)
-        ),
-        j.every(
-            "outbox_cleanup",
-            cfg.cleanup_interval,
-            &stats.cleaned,
-            || cleanup::cleanup_published(db, cfg.outbox_retention_days)
-        ),
-        j.every(
-            "site_visits",
-            Duration::from_secs(1800),
-            uncounted,
-            || async { Ok(crate::services::visits::roll_up(db).await?) }
-        ),
-        j.every("index_now", index_now::INTERVAL, uncounted, || async {
-            match &cfg.index_now {
-                Some(job) => job.run(db, registry.config().manga.get()).await,
-                None => Ok(0),
-            }
-        }),
-        j.every(
-            "account_deletion",
-            cfg.account_deletion_interval,
-            uncounted,
-            || deletion::run_once(
-                db,
-                cfg.account_deletion_enabled,
-                cfg.account_deletion_grace_days
-            )
-        ),
-        j.every(
-            "provider_switches",
-            Duration::from_secs(crate::services::providers::switches::REFRESH_SECS),
-            uncounted,
-            || async {
-                crate::services::providers::switches::apply(db, registry.config()).await?;
-                Ok(0)
-            }
-        ),
-        j.every(
-            "catalog_ongoing",
-            cfg.catalog_ongoing_interval,
-            &stats.catalog,
-            || j.with_sources(catalog::sync_ongoing(db, registry, &cfg.catalog))
-        ),
-        j.every(
-            "catalog_popular",
-            cfg.catalog_popular_interval,
-            &stats.catalog,
-            || j.with_sources(catalog::sync_popular_page(db, registry, &cfg.catalog))
-        ),
-        j.every(
-            "catalog_details",
-            cfg.catalog_details_interval,
-            &stats.catalog,
-            || j.with_sources(catalog::sync_pending_details(db, registry, &cfg.catalog))
-        ),
-        j.every(
-            "catalog_dub_history",
-            cfg.catalog_details_interval,
-            &stats.catalog,
-            || j.with_sources(catalog::sync_dub_history(db, registry))
-        ),
-        j.every(
-            "title_texts",
-            cfg.title_texts_interval,
-            &stats.catalog,
-            || j.with_sources(catalog::sync_title_texts(db, registry))
-        ),
-        j.every(
-            "editorial_news",
-            Duration::from_secs(1800),
-            uncounted,
-            || j.with_sources(catalog::sync_news(db, registry))
-        ),
-        j.every(
-            "catalog_refresh",
-            cfg.catalog_details_interval,
-            &stats.catalog,
-            || j.with_sources(catalog::sync_unbulked_titles(db, registry, &cfg.catalog))
-        ),
-        j.every(
-            "catalog_manga",
-            cfg.catalog_details_interval,
-            &stats.catalog,
-            || j.with_sources(async {
-                let titles = catalog::sync_manga_titles(db, registry, &cfg.catalog).await?;
-                Ok(titles + catalog::sync_linked_manga(db, registry, &cfg.catalog).await?)
-            })
-        ),
-        j.every(
-            "chapter_feed",
-            Duration::from_secs(1800),
-            &stats.catalog,
-            || j.with_sources(chapters::sync_feed(db, registry))
-        ),
-        j.every(
-            "chapter_series",
-            cfg.catalog_details_interval,
-            &stats.catalog,
-            || j.with_sources(async {
-                let linked = chapters::link_series(db, registry).await?;
-                let saved = chapters::load_history(db, registry).await?;
-                Ok(linked + saved + chapters::load_coverage(db, registry).await?)
-            })
-        ),
-        j.every(
-            "catalog_franchise_flags",
-            cfg.catalog_details_interval,
-            &stats.catalog,
-            || j.with_sources(franchise_flags::run(
-                db,
-                registry,
-                cfg.franchise_flags_per_run
-            ))
-        ),
-        j.every(
-            "catalog_co_watch",
-            cfg.catalog_details_interval,
-            &stats.catalog,
-            || j.with_sources(async {
-                let anime = co_watch_sync::refresh(db, registry, cfg.co_watch_per_run).await?;
-                let manga =
-                    co_watch_sync::refresh_manga(db, registry, cfg.co_watch_per_run).await?;
-                Ok(anime + manga)
-            })
-        ),
-        j.every(
-            "catalog_schedule",
-            cfg.catalog_schedule_interval,
-            &stats.catalog,
-            || j.with_sources(catalog::sync_schedule(db, registry))
-        ),
-        j.every(
-            "catalog_remerge_adult",
-            cfg.catalog_quarantine_interval,
-            &stats.catalog,
-            || catalog::remerge_liberty_adult(db, registry, 100)
-        ),
-        j.every(
-            "catalog_quarantine",
-            cfg.catalog_quarantine_interval,
-            &stats.catalog,
-            || catalog::resolve_quarantine(db, registry, &cfg.catalog)
-        ),
-        j.every("dub_notifications", cfg.dub_interval, uncounted, || {
-            dub::run(db, &cfg.providers, cfg.dub_batch)
-        }),
-        j.every("notify_release", cfg.notify_interval, uncounted, || {
-            notify::run(
-                db,
-                registry,
-                cfg.catalog_sync_enabled,
-                cfg.notify_batch,
-                cfg.notify_sync_period,
-            )
-        }),
-        j.every("friends", cfg.friends_interval, uncounted, || {
-            friends::run(db, cfg.friends_batch)
-        }),
-        j.every("diary_import", cfg.import_interval, &stats.catalog, || j
-            .with_sources(import::run_pending(db, registry, &cfg.import))),
+        j.catalog_jobs(registry, &vibix),
+        j.people_jobs(registry),
+        j.upkeep_jobs(registry),
         j.report(),
     );
     Ok(())
