@@ -104,6 +104,9 @@ jobs:
             bots/*/go.sum
       - name: gofmt
         run: test -z "$(gofmt -l libs bots)" || { gofmt -l libs bots; exit 1; }
+      # Заглушки совпадают с шаблоном, а боты со своим кодом перечислены в bots/.custom: иначе make sync-bots сотрёт их код.
+      - name: make sync-bots ничего не меняет
+        run: make sync-bots && test -z "$(git status --porcelain -- bots)" || { git status --short -- bots; exit 1; }
       # Модули проверяем по одному: каталог bots/_template не попадает под ./... из корня.
       - name: go vet
         run: |
@@ -183,9 +186,11 @@ jobs:
       - run: docker compose -f docker-compose.yml -f docker-compose.dev.yml config -q
       - run: make up
       - run: make e2e
+      # Распознавание речи включается отдельно (профиль speech): образ собирается и проходит healthcheck.
+      - run: make up-asr
       - name: Логи при падении
         if: failure()
-        run: docker compose --profile edge logs --no-color --tail=200
+        run: docker compose --profile edge --profile speech logs --no-color --tail=200
       - name: Остановить
         if: always()
         run: make reset

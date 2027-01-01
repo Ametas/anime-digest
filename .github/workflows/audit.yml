@@ -9,9 +9,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['web/pnpm-lock.yaml', 'web/scripts/audit-*', 'api/Cargo.lock', 'bots/*/go.sum', 'libs/go/go.sum']
+    paths: ['web/pnpm-lock.yaml', 'web/scripts/audit-*', 'api/Cargo.lock', 'asr/Cargo.lock', 'bots/*/go.sum', 'libs/go/go.sum']
   pull_request:
-    paths: ['web/pnpm-lock.yaml', 'web/scripts/audit-*', 'api/Cargo.lock', 'bots/*/go.sum', 'libs/go/go.sum']
+    paths: ['web/pnpm-lock.yaml', 'web/scripts/audit-*', 'api/Cargo.lock', 'asr/Cargo.lock', 'bots/*/go.sum', 'libs/go/go.sum']
 
 jobs:
   web:
@@ -36,9 +36,6 @@ jobs:
   rust:
     name: Rust (cargo audit)
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: api
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -46,7 +43,14 @@ jobs:
         with:
           tool: cargo-audit
       # Падаем только на уязвимости. Предупреждения (unmaintained, yanked) видны в логе: chrono помечен как неподдерживаемый, замены в API пока нет (BACKLOG).
-      - run: cargo audit
+      # У распознавания речи (asr) свой lock-файл.
+      - name: cargo audit по api и asr
+        run: |
+          failed=0
+          for m in api asr; do
+            echo "::group::cargo audit $m"; (cd "$m" && cargo audit) || failed=1; echo "::endgroup::"
+          done
+          exit "$failed"
 
   go:
     name: Go (govulncheck)
