@@ -11,7 +11,10 @@ use super::{
     Status,
     groups::{DiaryFranchise, GroupedItem, groups_cte, personalize_groups},
 };
-use crate::{error::ApiError, services::providers::ProvidersConfig};
+use crate::{
+    error::ApiError,
+    services::{catalog::language, providers::ProvidersConfig},
+};
 
 /// Франшиза в строке фильтра.
 #[derive(Debug, Serialize, ToSchema)]
@@ -41,10 +44,15 @@ struct Row {
     rep_poster: Option<String>,
 }
 
-async fn rows(db: &PgPool, user_id: i64, status: Option<Status>) -> Result<Vec<Row>, ApiError> {
+async fn rows(
+    db: &PgPool,
+    user_id: i64,
+    status: Option<Status>,
+    lang: &str,
+) -> Result<Vec<Row>, ApiError> {
     // $3..$5 остались от запросов списка (`groups_cte!` делит с ними нумерацию), здесь они не нужны: ссылаемся на них, чтобы Postgres вывел типы
     Ok(sqlx::query_as(concat!(
-        groups_cte!(visible!("t"), visible!("t2")),
+        groups_cte!(visible!("t"), visible!("t2"), "$9"),
         "
          select fid, name, total, matched, first_title, rep_poster
          from named
@@ -60,6 +68,7 @@ async fn rows(db: &PgPool, user_id: i64, status: Option<Status>) -> Result<Vec<R
     .bind(None::<i64>)
     .bind(None::<i16>)
     .bind(false)
+    .bind(lang)
     .fetch_all(db)
     .await?)
 }
@@ -71,10 +80,11 @@ pub async fn list(
     user_id: i64,
     status: Option<Status>,
 ) -> Result<FranchiseChips, ApiError> {
-    let all = rows(db, user_id, None).await?;
+    let lang = language::of_user(db, user_id).await?;
+    let all = rows(db, user_id, None, &lang).await?;
     let matched: std::collections::HashMap<i64, i64> = match status {
         None => std::collections::HashMap::new(),
-        Some(_) => rows(db, user_id, status)
+        Some(_) => rows(db, user_id, status, &lang)
             .await?
             .into_iter()
             .map(|r| (r.fid, r.matched))

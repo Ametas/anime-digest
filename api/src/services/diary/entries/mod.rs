@@ -15,6 +15,7 @@ use crate::{
     services::{
         catalog::{
             brief::{TitleBrief, TitleBriefRow},
+            language,
             visibility::{self, TitleFacts},
         },
         entitlements, events,
@@ -31,7 +32,7 @@ use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::ToSchema;
 
 macro_rules! entry_select {
-    ($extra:literal) => {
+    ($extra:expr) => {
         concat!(
             "select ",
             title_brief_cols!("t"),
