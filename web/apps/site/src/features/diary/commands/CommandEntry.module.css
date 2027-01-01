@@ -1,0 +1,9 @@
+.entry { margin: 0 0 20px auto; }
+
+/* телефон: круглая кнопка над нижним меню; последняя строка списка из-под неё выезжает */
+@media (max-width: 45rem) {
+  .entry { position: fixed; right: max(16px, var(--safe-right)); bottom: calc(max(12px, var(--safe-bottom)) + 72px); z-index: 19; width: 56px; height: 56px; margin: 0; padding: 0; box-shadow: var(--shadow-pop); }
+  .label { display: none; }
+
+  :global(main):has(.entry) { padding-bottom: 88px; }
+}

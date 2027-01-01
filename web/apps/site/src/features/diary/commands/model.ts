@@ -7,6 +7,7 @@ export type CommandPreview = Schemas['CommandPreview'];
 export type CommandDraft = Schemas['CommandDraft'];
 export type CommandEdit = Schemas['CommandEdit'];
 export type CommandValues = Schemas['CommandValues'];
+export type CommandOption = Schemas['CommandOption'];
 
 type DraftRow = Schemas['DraftRow'];
 type DraftQuestion = Schemas['DraftQuestion'];

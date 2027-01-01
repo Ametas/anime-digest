@@ -1,0 +1,74 @@
+.window { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-bottom: 12px; }
+
+.status { margin: 0; line-height: 1.5; }
+.status:empty { display: none; }
+
+.hello, .examples, .form, .ask, .changes, .footer { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+
+.footer { width: 100%; }
+
+.question { margin: 0; flex: 1; min-width: 0; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+
+/* пример — целая фраза: переносится, а не уезжает за край */
+.example { justify-content: start; padding: 10px 16px; border-radius: var(--r-lg); text-align: start; white-space: normal; }
+
+.meta { margin: 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.5; overflow-wrap: anywhere; }
+
+.hint { margin: 0; color: var(--muted); font-size: 0.75rem; line-height: 1.4; text-align: center; }
+
+.warn { margin: 0; color: var(--warn); font-size: 0.875rem; line-height: 1.5; overflow-wrap: anywhere; }
+
+.said { display: flex; align-items: start; justify-content: end; gap: 8px; }
+
+.bubble { max-width: 85%; margin: 0; padding: 10px 14px; border-radius: var(--r-lg) var(--r-lg) var(--r-sm) var(--r-lg); background: var(--fill); color: var(--on-fill); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.bubble mark { background: none; color: inherit; text-decoration: underline wavy; text-underline-offset: 4px; }
+
+.list, .options { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 0; padding: 0; list-style: none; }
+
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--s2); }
+.card[inert] { opacity: 0.45; }
+
+.active { border-color: var(--accent); }
+.bad { border-color: color-mix(in srgb, var(--warn) 60%, transparent); }
+.out { opacity: 0.75; }
+
+.head { display: flex; align-items: start; gap: 12px; min-width: 0; }
+.text { flex: 1; min-width: 0; }
+
+.name { margin: 0; font-size: 0.9375rem; line-height: 1.4; overflow-wrap: anywhere; }
+
+.corner { display: flex; flex-shrink: 0; gap: 4px; }
+
+.cover { flex: none; width: 64px; border-radius: var(--r-md); --cv-glyph: 1.75rem; }
+.thumb { flex: none; width: 40px; border-radius: var(--r-sm); --cv-glyph: 1.125rem; }
+
+.count, .chips, .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; }
+
+.big { font-size: 2rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.old { color: var(--muted); font-size: 0.75rem; }
+
+.rating { color: var(--warn); font-weight: 700; }
+
+.option { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: var(--r-md); transition: border-color var(--dur-fast); }
+
+@media (hover: hover) {
+  .option:hover { border-color: var(--accent); }
+}
+.option:focus-within { border-color: var(--accent); }
+
+.choice { white-space: normal; text-align: start; overflow-wrap: anywhere; }
+
+.counter { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 10px; }
+.counter input { text-align: center; font-weight: 700; }
+
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 10px; }
+
+.composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .stamp { animation: stamp var(--dur) var(--spring); }
+}
+
+@keyframes stamp { from { transform: scale(1.6) rotate(-6deg); opacity: 0; } }

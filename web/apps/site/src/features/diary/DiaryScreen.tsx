@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useStored } from '../../useStored';
 import { MediaSwitch, useMedia } from '../media';
 import { TodaySlab } from '../schedule';
+import { CommandEntry } from './commands/CommandEntry';
 import { ContinuationsBlock } from './ContinuationsBlock';
 import { ContinueSlab } from './ContinueSlab';
 import { DiaryList, ListSkeleton } from './DiaryList';
@@ -59,7 +60,10 @@ export function DiaryScreen() {
   const { media } = useMedia();
   return (
     <>
-      <MediaSwitch />
+      <div className={styles.top}>
+        <MediaSwitch />
+        {media !== 'manga' && <CommandEntry />}
+      </div>
       {media === 'manga' ? <MangaDiary /> : <AnimeDiary />}
     </>
   );

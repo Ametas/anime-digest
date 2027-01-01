@@ -1,6 +1,6 @@
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
 import type { MutationOptions, QueryClient } from '@tanstack/react-query';
-import { addToDiaryOptions } from '../../search';
+import { addToDiaryOptions } from '../../search/hooks';
 import { patchEntryOptions } from '../hooks';
 import type { Entry } from '../model';
 import { type CommandRow, changes, sameValues, toDraftRow } from './model';

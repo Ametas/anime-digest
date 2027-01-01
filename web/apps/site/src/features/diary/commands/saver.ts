@@ -14,6 +14,10 @@ export interface SaveSnapshot {
 
 const EMPTY: SaveSnapshot = { rows: [], busy: false, stop: null };
 
+const DONE: ReadonlySet<SaveState['kind']> = new Set(['saved', 'same', 'skipped']);
+/** Строка ещё ждёт отправки или решения человека. */
+export const unresolved = ({ state }: SavedRow) => !DONE.has(state.kind);
+
 const REPEATABLE: ReadonlySet<string> = new Set(['limit', 'rate', 'conflict']);
 
 /**
@@ -76,12 +80,14 @@ export function createSaver(client: QueryClient) {
   return {
     subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
     snapshot: () => snapshot,
-    /** «Записать N тайтлов». Повторное нажатие во время отправки ничего не делает. */
+    /** «Записать N тайтлов»: добавляет строки к уже показанным итогам. Повторное нажатие во время отправки ничего не делает. */
     save(rows: readonly CommandRow[]) {
       if (snapshot.busy) return;
       full = null;
       paused = false;
-      set({ stop: null, rows: rows.filter(savable).map((row) => ({ row, state: { kind: 'waiting' } })) });
+      const fresh = rows.filter(savable);
+      const ids = new Set(fresh.map((row) => row.id));
+      set({ stop: null, rows: [...snapshot.rows.filter((r) => !ids.has(r.row.id)), ...fresh.map((row): SavedRow => ({ row, state: { kind: 'waiting' } }))] });
       void drain();
     },
     /** «Продолжить» после паузы, ожидания лимита запросов или потери сети. */
@@ -93,8 +99,14 @@ export function createSaver(client: QueryClient) {
     /** «Оставить 13» или отказ от строки, которая не сохранилась. */
     skip(id: string) {
       const found = find(id);
-      if (found && !['saving', 'saved', 'same'].includes(found.state.kind)) put(id, { row: found.row, state: { kind: 'skipped' } });
+      if (found && found.state.kind !== 'saving' && unresolved(found)) put(id, { row: found.row, state: { kind: 'skipped' } });
     },
+    /** «Отбросить остальное»: всё, что не сохранилось и не отправляется сейчас. */
+    drop() {
+      set({ stop: null, rows: snapshot.rows.map((r) => (unresolved(r) && r.state.kind !== 'saving' ? { row: r.row, state: { kind: 'skipped' } } : r)) });
+    },
+    /** Убрать показанные итоги: началась новая команда или строка вернулась в черновик. */
+    forget(id?: string) { set({ rows: id == null ? [] : snapshot.rows.filter((r) => r.row.id !== id) }); },
     /** «Проверить» после потерянного ответа. */
     async check(id: string) {
       const found = find(id);
