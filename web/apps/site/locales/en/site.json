@@ -5,26 +5,27 @@
       "title": "Speech recognition",
       "server": "On server",
       "device": "On device",
-      "default": "Neksa processes the recording on its server when you stop. You can install the model in this browser instead.",
-      "hint": "Audio stays in this browser. If the model is unavailable, you can still type. This choice applies to every account in this browser.",
+      "hint": "This choice applies to every account in this browser.",
       "disabled": "On-device recognition is currently turned off. Audio is not sent to the server unless you choose it.",
-      "absent": "The model is not installed.",
-      "package": "TinyASR {{version}} · {{size}} MiB · Russian, English, Ukrainian.",
-      "missing": "Download the model to transcribe audio.",
+      "absent": "The model is not installed",
+      "package": "TinyASR {{version}}, {{size}} MiB. Russian, English, Ukrainian.",
+      "missing": "A model is needed",
       "checking": "Checking installation…",
-      "installed": "Model installed.",
+      "installed": "Model installed",
       "install": "Download model",
       "update": "Update model",
       "reinstall": "Download again",
       "remove": "Delete model",
       "warm": "Load when the site opens",
-      "warmHint": "Prepare the installed model in advance. The microphone stays off.",
+      "warmHint": "The first recording is recognized faster. The microphone stays off.",
       "unsupported": "On-device recognition is unavailable in this browser. No recording is sent to the server.",
       "storage": "Could not update browser storage. Check available space and site permissions.",
       "failed": "Could not install the model. Check your connection and try again.",
       "preparing": "Preparing the model on your device…",
       "recover": "Could not start the model. Download it again under Speech recognition in settings. No audio was sent.",
-      "disclosure": "On-device transcription, up to {{seconds}} seconds. Audio stays here. Only a confirmed search or a saved note goes to Neksa."
+      "disclosure": "On-device transcription, up to {{seconds}} seconds. Audio stays here. Only a confirmed search or a saved note goes to Neksa.",
+      "serverHint": "Works right away. We don't keep recordings.",
+      "deviceHint": "Audio never leaves this browser."
     },
     "search": "Voice search",
     "note": "Dictate a note",
@@ -697,15 +698,10 @@
   "settings": {
     "admin": {
       "title": "Admin",
-      "hint": {
-        "open": "An admin session is open on this device.",
-        "both": "Open it by confirming your site sign-in, or use a passkey: fingerprint, face or PIN.",
-        "confirm": "This opens the admin area on this device. You can add a passkey there as a second way in."
-      },
+      "hint": "Only administrators see this section.",
       "button": {
-        "open": "Open admin",
-        "passkey": "Use a passkey",
-        "confirm": "Open admin"
+        "open": "Open",
+        "passkey": "Use a passkey"
       },
       "error": {
         "cancelled": "Sign-in cancelled.",
@@ -713,88 +709,147 @@
         "rejected": "The passkey didn't check out. Please try again.",
         "failed": "Couldn't open the admin area. Please try later.",
         "retry": "Reload"
-      }
+      },
+      "group": "For administrators"
     },
-    "account": "Account",
     "logins": {
-      "title": "Sign in with {{service}}",
+      "title": "Ways to sign in",
       "linked": "Linked: {{name}}",
       "linkedNoName": "Linked",
       "none": "Not linked",
       "telegramNone": "Link it to share one diary between the bot and the site and to get alerts.",
       "link": "Link",
       "unlink": "Unlink",
-      "error": "That didn't work. Please try later."
+      "error": "That didn't work. Please try later.",
+      "merge": "If the sign-in you link already has a diary, we will offer to merge the accounts."
     },
     "signedIn": "Signed in as {{name}}",
     "loading": "Loading settings…",
     "error": "Couldn't load settings. Please try later.",
     "saveError": "Couldn't save. Please try again.",
     "diary": {
-      "title": "Diary",
-      "groupedHint": "Seasons of one franchise share a single row in the list.",
+      "groupedHint": "Seasons of one franchise share a single row.",
       "mainStory": "Main story only",
-      "mainStoryHint": "In franchises, show only the TV series and films of the main chain: no specials, recaps or music videos.",
-      "source": "Preferred source",
+      "mainStoryHint": "No specials, recaps or music videos.",
+      "source": "Where names and posters come from",
       "sourceCommon": "Default order",
-      "sourceHint": "Names and posters come from this source when it knows the title."
+      "sourceHint": "If the source doesn't know a title, we use another one.",
+      "list": "List",
+      "catalog": "Catalog"
     },
     "plan": {
       "title": "Plan",
-      "used": "Diary entries: {{used}} of {{limit}}.",
-      "hint": "Limits, prices and payment are on the plan page.",
-      "link": "Plan and payment"
+      "used": "{{used}} of {{limit}} diary entries",
+      "link": "Plan and payment",
+      "unlimited": "Unlimited diary entries",
+      "entries": "Entries used"
     },
     "timezone": {
       "title": "Time zone",
-      "hint": "Used for the digest time, quiet hours and the episode schedule."
+      "hint": "For the schedule, the digest and quiet hours.",
+      "group": "Time"
     },
     "dubs": {
       "title": "Russian dubs",
-      "hint": "Dubbed episodes in the schedule, alerts about them, the player and Russian sources.",
+      "hint": "In the schedule, alerts and the player.",
       "auto": "Follow the site language",
       "ru": "Show",
-      "none": "Don't show"
+      "none": "Don't show",
+      "group": "Dubs"
     },
     "notify": {
       "enabled": "Notifications",
-      "enabledHint": "The main switch: when it's off, the bot sends nothing.",
-      "times": "Digest and quiet hours",
-      "timesHint": "The digest arrives at this time; during quiet hours notifications wait. Times are in your time zone.",
-      "digest": "Digest",
+      "enabledHint": "Sent by the diary bot on Telegram.",
+      "times": "Time",
+      "digest": "Morning digest",
       "quietFrom": "Quiet from",
       "quietTo": "Quiet until",
-      "quietBoth": "Quiet hours need both ends: fill in both or clear both.",
-      "save": "Save",
       "badTime": "That time doesn't work. Use HH:MM.",
       "bot": {
-        "never_started": "The diary bot hasn't met you yet. Open it and press Start to receive notifications.",
-        "blocked": "You've blocked the diary bot, so notifications can't reach you. Unblock it in Telegram and press Start.",
-        "left": "You've left the chat with the diary bot, so notifications can't reach you. Open the bot and press Start.",
+        "never_started": "Open the diary bot on Telegram and press Start.",
+        "blocked": "You've blocked the diary bot. Unblock it on Telegram and press Start.",
+        "left": "You've left the chat with the diary bot. Open the bot and press Start.",
         "not_linked": "Alerts come from our Telegram bot. Link Telegram to share one diary between the bot and the site.",
         "link": "Link Telegram",
-        "open": "Open the bot"
+        "open": "Open the bot",
+        "title": "Notifications won't arrive"
       },
       "lead": {
-        "title": "When to alert you about an episode",
+        "title": "Alert me about an episode",
         "value_one": "{{count}} minute before",
         "value_other": "{{count}} minutes before",
-        "hintPro": "How many minutes before an episode airs to alert you (0 means right when it airs).",
-        "hintFree": "You're alerted {{count}} minutes before an episode airs. Choosing the time is a Pro feature."
+        "hintFree": "Choosing another time is a Pro feature.",
+        "now": "When it airs"
       },
       "subs": {
         "title": "Episode alerts",
         "of": "{{used}} of {{limit}}",
         "empty": "No alerts yet",
-        "emptyHint": "You can turn on episode alerts in the diary bot, on a title's card.",
-        "remove": "Turn off"
-      }
+        "remove": "Turn off",
+        "short": "Subscriptions",
+        "titled": "Episode alerts: {{count}}",
+        "hint": "You can subscribe on a title's card or in the bot.",
+        "removeOne": "Turn off: {{name}}"
+      },
+      "episodes": "New episodes",
+      "quiet": "Quiet hours",
+      "quietHint": "Notifications arrive when they end.",
+      "quietSpan": "Do not disturb",
+      "till": "to",
+      "zone": "Times are in {{zone}}.",
+      "zoneChange": "Change time zone"
     },
     "language": {
       "title": "Site language",
-      "hint": "Titles, descriptions and genres follow it too.",
+      "hint": "Titles, descriptions, genres and the bot follow it too.",
       "ru": "Русский",
       "en": "English"
+    },
+    "nav": "Settings sections",
+    "places": {
+      "account": "Account and sign-in",
+      "notify": "Notifications",
+      "subs": "Episode alerts",
+      "look": "Appearance",
+      "mascot": "Mascot",
+      "diary": "Diary",
+      "lang": "Language and time",
+      "privacy": "Privacy and voice"
+    },
+    "summary": {
+      "plan": "{{name}}, {{used}} of {{limit}} entries",
+      "notifyOff": "Off",
+      "notifyNow": "When an episode airs",
+      "notifyLead_one": "{{count}} minute before an episode",
+      "notifyLead_other": "{{count}} minutes before an episode",
+      "notify": {
+        "never_started": "Won't arrive: the bot isn't started",
+        "left": "Won't arrive: the bot isn't started",
+        "blocked": "Won't arrive: the bot is blocked",
+        "not_linked": "Won't arrive: Telegram isn't linked"
+      },
+      "season": {
+        "auto": "season by date",
+        "winter": "winter",
+        "spring": "spring",
+        "summer": "summer",
+        "autumn": "autumn"
+      },
+      "grouped": "Grouped by franchise",
+      "separate": "Every season separately",
+      "speechServer": "Speech is recognized on the server",
+      "speechDevice": "Speech is recognized on this device"
+    },
+    "friends": {
+      "title": "Friends",
+      "diary": "Who can see my diary",
+      "diaryHint": "Access level and your name for friends",
+      "profile": "What my profile shows",
+      "profileHint": "Statistics, favorites, achievements."
+    },
+    "data": {
+      "title": "Data",
+      "more": "What we keep and why"
     }
   },
   "search": {
@@ -1032,27 +1087,20 @@
     "openCaption": "UTC time"
   },
   "look": {
-    "soon": "Soon",
-    "recommend": {
-      "title": "Personal suggestions",
-      "hint": "Random titles on the home page follow your favorite genres and ratings. Turn this off and the picks become truly random."
-    },
     "theme": {
       "title": "Theme",
-      "hint": "Light and dark take on the season's color: blue winter, pink spring, mint summer, warm autumn. AMOLED is pure black.",
-      "light": "Light seasonal theme",
-      "night": "Dark seasonal theme",
-      "amoled": "AMOLED theme"
+      "light": "Light",
+      "night": "Dark",
+      "amoled": "AMOLED"
     },
     "fx": {
       "title": "Seasonal effects",
-      "hint": "Snow in winter, sakura in spring, fireflies in summer, falling leaves in autumn.",
+      "hint": "Snow, sakura, fireflies, falling leaves.",
       "forbidden": "Currently turned off by the site administrator.",
       "reduced": "Turned off by your system's “reduce motion” setting."
     },
     "fest": {
       "title": "Holiday decorations",
-      "hint": "Works on top of any theme: a garland along the top, a hat and tinsel on your avatar, snow caps on cards, candy-cane progress bars and a New Year countdown on the home page.",
       "label": "New Year banner",
       "happy": "Happy New Year {{year}}!",
       "wish": "happy holidays and plenty of great episodes",
@@ -1066,8 +1114,8 @@
     },
     "mascot": {
       "title": "Mascot in the background",
-      "hint": "A translucent outline of a character in the corner, tinted to match the theme. The same mascots host the channel's morning digest.",
-      "which": "Which mascot",
+      "hint": "A character outline in the corner of the screen.",
+      "which": "Who is in the background",
       "daily": "A new one every day",
       "pose": "Pose",
       "poses": {
@@ -1096,7 +1144,7 @@
       },
       "eyes": {
         "title": "Eyes match the theme",
-        "hint": "Otherwise each mascot keeps their own eye color. The glow is one of the seasonal effects: turn those off and only the outline stays."
+        "hint": "Otherwise each keeps their own color. The glow needs seasonal effects."
       },
       "names": {
         "aya": "Aya",
@@ -1110,7 +1158,9 @@
         "throne": "Throne",
         "watch": "Pocket watch",
         "wine": "Wine glass"
-      }
+      },
+      "group": "Mascot",
+      "off": "Off"
     },
     "holidayNone": "There's no holiday theme on the site right now.",
     "holidayNow": "On the site now: {{name}}.",
@@ -1134,13 +1184,14 @@
     },
     "season": {
       "title": "Season",
-      "hint": "“Auto” follows the date (or whatever the site administrator picked). Use the others to try the colors and effects of a different season.",
-      "auto": "Auto",
+      "hint": "Changes the effects and the tint of the light and dark themes.",
+      "auto": "By date",
       "winter": "Winter",
       "spring": "Spring",
       "summer": "Summer",
       "autumn": "Autumn"
-    }
+    },
+    "decor": "Decorations"
   },
   "recommendations": {
     "caption": "picked from your ratings and genres, no AI involved",
@@ -1961,10 +2012,6 @@
       "accept": "Got it",
       "refuse": "Don't count me"
     },
-    "row": {
-      "hint": "What the site knows about visits and how to turn it off.",
-      "open": "Open"
-    },
     "privacy": {
       "title": "Privacy",
       "caption": "what we keep and why",
@@ -2031,7 +2078,8 @@
       "title": "Home screen shortcut",
       "hint": "Open your diary with one tap, without looking for the bot in Telegram.",
       "add": "Add",
-      "offer": "Put your diary on the home screen?"
+      "offer": "Put your diary on the home screen?",
+      "group": "Telegram app"
     }
   },
   "media": {
@@ -2042,7 +2090,6 @@
   "import": {
     "title": "Import a list",
     "hint": "Anime and manga from Shikimori, MyAnimeList and other services.",
-    "openRow": "Open",
     "source": "From",
     "nick": "Your username on {{name}}",
     "start": "Import",
@@ -2103,7 +2150,8 @@
       "bad_nick": "That doesn't look like a username. Enter it without links or extra characters.",
       "unavailable": "The service isn't responding right now. Please try later.",
       "other": "Something went wrong. Please try again."
-    }
+    },
+    "group": "Import"
   },
   "tagNames": {
     "isekai": "Isekai",
@@ -2169,11 +2217,19 @@
     "hello": "Write what to change in your diary",
     "quote": "“{{text}}”",
     "disclosure": "Neksa will receive the text and edits. Nothing changes until you select “Save”.",
-    "input": { "start": "Write a command", "startVoice": "Say or write", "fix": "What should be fixed?", "more": "Anything else?" },
+    "input": {
+      "start": "Write a command",
+      "startVoice": "Say or write",
+      "fix": "What should be fixed?",
+      "more": "Anything else?"
+    },
     "forget": "Close the window and this conversation is gone.",
     "leaving": "If you close the window, changes already sent may still be saved. The rest will not be sent.",
     "pending": "Finish or discard the unsaved titles first.",
-    "busy": { "text": "Reading the command…", "edit": "Recalculating…" },
+    "busy": {
+      "text": "Reading the command…",
+      "edit": "Recalculating…"
+    },
     "saving": "Saving…",
     "unsure": "One thing to clarify:",
     "review": "Here is what will be saved:",
@@ -2192,7 +2248,11 @@
       "issue": "Fix the highlighted cards",
       "empty": "Nothing to save"
     },
-    "notice": { "cancelled": "Draft discarded. Your diary is unchanged.", "press_save": "Check the cards and select “Save”.", "kept": "Left as it was." },
+    "notice": {
+      "cancelled": "Draft discarded. Your diary is unchanged.",
+      "press_save": "Check the cards and select “Save”.",
+      "kept": "Left as it was."
+    },
     "trouble": {
       "rate": "Too many requests. Wait a little and try again.",
       "wait": "Too many requests. Try again in {{seconds}} s.",
@@ -2273,7 +2333,11 @@
       "cancel": "Cancel",
       "other": "Another season or title"
     },
-    "source": { "search": "Search the source", "failed": "The source did not respond. Try again later.", "empty": "The source has no such title." },
+    "source": {
+      "search": "Search the source",
+      "failed": "The source did not respond. Try again later.",
+      "empty": "The source has no such title."
+    },
     "dismiss": "Remove the question",
     "more": "More titles match than shown. Add a year, for example “2019”.",
     "question": {
@@ -2332,6 +2396,9 @@
       "wait": "Too many requests. You can try again in {{seconds}} s.",
       "unclear": "The result could not be checked. The change may have been saved."
     },
-    "halted": { "login": "The rest was not sent. Sign in and repeat the command.", "rest": "The remaining titles have not been sent yet." }
+    "halted": {
+      "login": "The rest was not sent. Sign in and repeat the command.",
+      "rest": "The remaining titles have not been sent yet."
+    }
   }
 }

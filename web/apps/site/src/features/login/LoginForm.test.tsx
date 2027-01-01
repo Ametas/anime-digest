@@ -144,7 +144,7 @@ describe('LoginForm', () => {
   it('привязка: Telegram уходит в свою ручку, при удаче открываются настройки', async () => {
     window.sessionStorage.setItem('ah:login-intent', '{"link":true,"lang":"ru"}');
     const { calls, replace } = await renderForm(`#tgAuthResult=${encode(FIELDS)}`, config);
-    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?settings=1'));
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?settings=account'));
     expect(calls.some((c) => c.path === '/v1/auth/telegram/link')).toBe(true);
     expect(calls.some((c) => c.path === '/v1/auth/telegram/login')).toBe(false);
   });
@@ -155,7 +155,7 @@ describe('LoginForm', () => {
     expect(await screen.findByText(site.login.error.taken)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Войти через Google' })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: site.login.back }));
-    expect(assign).toHaveBeenCalledWith('/?settings=1');
+    expect(assign).toHaveBeenCalledWith('/?settings=account');
   });
 
   describe('у человека уже есть второй аккаунт', () => {
@@ -176,14 +176,14 @@ describe('LoginForm', () => {
       expect(screen.getByText(/2 тайтла есть в обоих дневниках/)).toBeInTheDocument();
       expect(calls.some((c) => c.path === '/v1/auth/merge' && c.method === 'POST')).toBe(false);
       await userEvent.click(screen.getByRole('button', { name: 'Объединить' }));
-      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?settings=1'));
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?settings=account'));
       expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/auth/merge')!.headers.get('x-requested-with')).toBe('anime-hub');
     });
 
     it('отказ оставляет оба аккаунта и возвращает в настройки', async () => {
       const { calls, replace } = await link(() => json(204, null));
       await userEvent.click(await screen.findByRole('button', { name: 'Не объединять' }));
-      expect(replace).toHaveBeenCalledWith('/?settings=1');
+      expect(replace).toHaveBeenCalledWith('/?settings=account');
       expect(calls.some((c) => c.path === '/v1/auth/merge' && c.method === 'POST')).toBe(false);
     });
 

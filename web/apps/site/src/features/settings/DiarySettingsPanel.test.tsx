@@ -53,10 +53,10 @@ describe('настройки дневника', () => {
   it('предпочтительный источник выбирается из допущенных, «по общему приоритету» сбрасывает его пустой строкой', async () => {
     const puts = stub();
     await renderPanel();
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Предпочтительный источник' }));
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Откуда брать названия и постеры' }));
     await userEvent.click(await screen.findByRole('option', { name: 'Annict' }));
     await vi.waitFor(() => expect(puts.at(-1)).toMatchObject({ preferred_source: 'annict' }));
-    await userEvent.click(screen.getByRole('combobox', { name: 'Предпочтительный источник' }));
+    await userEvent.click(screen.getByRole('combobox', { name: 'Откуда брать названия и постеры' }));
     await userEvent.click(await screen.findByRole('option', { name: 'По общему приоритету' }));
     await vi.waitFor(() => expect(puts.at(-1)).toMatchObject({ preferred_source: '' }));
   });

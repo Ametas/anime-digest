@@ -1,14 +1,15 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Button, SettingRow } from '@anime-hub/ui';
+import { Button, SettingGroup, SettingRow } from '@anime-hub/ui';
 import { inTelegram } from '../telegram';
 import { type Login, useLinkService, useLoginProviders, useLogins, useUnlink } from './hooks';
 import type { LoginService, OauthProvider } from './model';
 
 /**
- * Способы входа строками настроек: что привязано и что можно привязать. Пока у сайта нет ключей Google и Discord, а у человека только
+ * Способы входа: что привязано и что можно привязать. Пока у сайта нет ключей Google и Discord, а у человека только
  * Telegram, выбирать не из чего и раздела нет. Внутри Telegram привязки нет: Google не открывает свою страницу во встроенном браузере.
  */
 export function LoginsPanel() {
+  const { t } = useTranslation('site');
   const logins = useLogins().data;
   const offered = useLoginProviders().data ?? [];
   if (!logins) return null;
@@ -16,7 +17,11 @@ export function LoginsPanel() {
   const canLink = !inTelegram();
   const others = (['google', 'discord'] as const).filter((p) => linked.has(p) || (canLink && offered.includes(p)));
   if (others.length === 0) return null;
-  return (['telegram', ...others] as const).map((service) => <LoginRow key={service} service={service} login={linked.get(service)} canLink={canLink} />);
+  return (
+    <SettingGroup title={t('settings.logins.title')} note={canLink && t('settings.logins.merge')}>
+      {(['telegram', ...others] as const).map((service) => <LoginRow key={service} service={service} login={linked.get(service)} canLink={canLink} />)}
+    </SettingGroup>
+  );
 }
 
 function LoginRow({ service, login, canLink }: { service: LoginService; login: Login | undefined; canLink: boolean }) {
@@ -29,7 +34,7 @@ function LoginRow({ service, login, canLink }: { service: LoginService; login: L
     : t(service === 'telegram' ? 'settings.logins.telegramNone' : 'settings.logins.none');
   return (
     <SettingRow
-      title={t('settings.logins.title', { service: name })}
+      title={name}
       hint={<>{state}{(link.isError || unlink.isError) && <span role="alert"> {t('settings.logins.error')}</span>}</>}
     >
       {!login && canLink && (
@@ -44,4 +49,11 @@ function LoginRow({ service, login, canLink }: { service: LoginService; login: L
       )}
     </SettingRow>
   );
+}
+
+/** Коротко для списка разделов: чем можно войти. */
+export function LoginsSummary() {
+  const { t } = useTranslation('site');
+  const logins = useLogins().data;
+  return logins ? logins.map((l) => t(`login.service.${l.provider}`)).join(', ') : null;
 }
