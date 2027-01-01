@@ -55,6 +55,13 @@ describe('уведомления на сайте', () => {
     expect(await screen.findByRole('link', { name: 'Открыть бота' })).toHaveAttribute('href', 'https://t.me/diary_bot');
   });
 
+  it('без Telegram предлагает привязать его, а не открыть бота: бот завёл бы второй дневник', async () => {
+    stub({ 'GET /v1/me': profile, 'GET /v1/me/notify/settings': notify({ bot_reachable: 'not_linked' }), 'GET /v1/bots': [{ code: 'diary', name: 'Дневник', url: 'https://t.me/diary_bot' }] });
+    await mount(<NotificationsPanel />);
+    expect(await screen.findByRole('button', { name: 'Привязать Telegram' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Открыть бота' })).toBeNull();
+  });
+
   it('если бот доступен, плашки нет', async () => {
     stub({ 'GET /v1/me': profile, 'GET /v1/me/notify/settings': notify(), 'GET /v1/bots': [] });
     await mount(<NotificationsPanel />);

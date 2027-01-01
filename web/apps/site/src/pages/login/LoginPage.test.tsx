@@ -29,7 +29,7 @@ describe('страница входа сайта', () => {
       </I18nextProvider>,
     );
     expect(screen.getByRole('heading', { level: 1, name: 'Neksa' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 3, name: 'Вход через Telegram' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Вход на сайт' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
     expect(container.querySelector('script')).toBeNull();
     await vi.waitFor(() => expect(paths).toContain('/v1/public/appearance'));

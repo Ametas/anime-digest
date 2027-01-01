@@ -182,9 +182,15 @@
     }
   },
   "login": {
-    "title": "Sign in with Telegram",
-    "hint": "It's the same account as in the bot.",
-    "button": "Sign in with Telegram",
+    "title": "Sign in",
+    "hint": "Telegram opens the same diary as in the bot.",
+    "with": "Sign in with {{service}}",
+    "service": {
+      "telegram": "Telegram",
+      "google": "Google",
+      "discord": "Discord"
+    },
+    "back": "Back to settings",
     "checking": "Checking your sign-in…",
     "unavailable": "Sign-in is unavailable right now. Please try later.",
     "dev": "Sign in as developer",
@@ -197,6 +203,11 @@
       "malformed": "Telegram sent incomplete data. Please try again.",
       "rate": "Too many attempts. Wait a minute.",
       "disabled": "Signing in to the site is disabled for this account.",
+      "denied": "Sign-in was cancelled. You can choose another way.",
+      "provider": "The service isn't responding. Try later or sign in another way.",
+      "session": "You signed out or switched accounts. Start linking again.",
+      "taken": "Another account already signs in this way, so it can't be linked here.",
+      "another": "A different profile of this service is already linked. Unlink it first.",
       "internal": "Something went wrong. Please try later."
     },
     "lead": "Your anime diary, the episode schedule and your friends: everything the bot does, now on the web.",
@@ -689,6 +700,16 @@
       }
     },
     "account": "Account",
+    "logins": {
+      "title": "Sign in with {{service}}",
+      "linked": "Linked: {{name}}",
+      "linkedNoName": "Linked",
+      "none": "Not linked",
+      "telegramNone": "Link it to share one diary between the bot and the site and to get alerts.",
+      "link": "Link",
+      "unlink": "Unlink",
+      "error": "That didn't work. Please try later."
+    },
     "signedIn": "Signed in as {{name}}",
     "loading": "Loading settings…",
     "error": "Couldn't load settings. Please try later.",
@@ -734,6 +755,8 @@
         "never_started": "The diary bot hasn't met you yet. Open it and press Start to receive notifications.",
         "blocked": "You've blocked the diary bot, so notifications can't reach you. Unblock it in Telegram and press Start.",
         "left": "You've left the chat with the diary bot, so notifications can't reach you. Open the bot and press Start.",
+        "not_linked": "Alerts come from our Telegram bot. Link Telegram to share one diary between the bot and the site.",
+        "link": "Link Telegram",
         "open": "Open the bot"
       },
       "lead": {
@@ -1483,7 +1506,7 @@
   "guest": {
     "login": "Sign in",
     "addToDiary": "Add to diary",
-    "why": "Sign in with Telegram for a diary, ratings and picks that fit your taste",
+    "why": "Sign in for a diary, ratings and picks that fit your taste",
     "nav": {
       "label": "Open sections",
       "anime": "Anime",
@@ -1570,7 +1593,7 @@
     "hero": {
       "title": "The anime diary that tells you when a new episode is out",
       "lead": "Track episodes in one click, follow releases on Telegram and get suggestions that fit your taste, from an algorithm or from a mascot with a personality.",
-      "login": "Sign in with Telegram",
+      "login": "Sign in",
       "catalog": "Open the catalog",
       "facts": [
         "Free forever",
@@ -1865,7 +1888,7 @@
         },
         {
           "q": "Why Telegram?",
-          "a": "It lets you sign in without a password and brings you episode alerts. The site and the bot share one account: what you mark in the chat shows up on the site."
+          "a": "It brings you episode alerts and lets you sign in without a password. The site and the bot share one account: what you mark in the chat shows up on the site."
         },
         {
           "q": "Where does the title data come from?",
@@ -1879,7 +1902,7 @@
     },
     "final": {
       "title": "Start your diary in a second",
-      "lead": "Sign in with Telegram, no password or email."
+      "lead": "No password or email needed."
     }
   },
   "docs": {
@@ -1971,7 +1994,7 @@
         {
           "title": "Account",
           "items": [
-            "Your Telegram name and ID, diary, ratings, notes, friends and settings. The site needs them to work.",
+            "Your name and ID from the service you signed in with (Telegram, Google or Discord), diary, ratings, notes, friends and settings. The site needs them to work.",
             "A question to a mascot, along with an excerpt from your diary, goes to the service that runs the language model.",
             "A frame you use to find an anime goes to the frame search service.",
             "The site team sees support messages in a private Telegram group along with your name, plan, sign-up date and diary size. Their text isn't stored on the site."

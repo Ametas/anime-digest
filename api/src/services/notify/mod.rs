@@ -60,6 +60,8 @@ pub struct Subscriptions {
 pub enum BotReach {
     /// Пользователь писал боту дневника, блокировки нет: уведомление дойдёт.
     Ok,
+    /// Telegram не привязан: человек вошёл на сайт через другой сервис, и бот, открытый сейчас, завёл бы ему второй дневник.
+    NotLinked,
     /// Бот дневника ещё ни разу не видел пользователя (например, он вошёл на сайт, но бота не открывал).
     NeverStarted,
     /// Пользователь заблокировал бота.
@@ -169,13 +171,18 @@ pub async fn effective_lead(db: &PgPool, user_id: i64) -> Result<i32, ApiError> 
 
 /// Состояние пользователя у бота дневника — то же, что читает воркер при доставке.
 pub async fn bot_reach(db: &PgPool, user_id: i64) -> Result<BotReach, ApiError> {
-    let status: Option<String> = sqlx::query_scalar(
-        "select status from hub.user_bots where user_id = $1 and bot_code = 'diary'",
+    let (linked, status): (bool, Option<String>) = sqlx::query_as(
+        "select exists(select 1 from hub.identities where user_id = $1 and provider = 'telegram'),
+                (select status from hub.user_bots where user_id = $1 and bot_code = 'diary')",
     )
     .bind(user_id)
-    .fetch_optional(db)
+    .fetch_one(db)
     .await?;
-    Ok(BotReach::from_status(status.as_deref()))
+    Ok(if linked {
+        BotReach::from_status(status.as_deref())
+    } else {
+        BotReach::NotLinked
+    })
 }
 
 pub async fn settings(db: &PgPool, user_id: i64) -> Result<NotifySettings, ApiError> {

@@ -36,11 +36,6 @@ export function readTelegramResult(hash: string): TelegramFields | null {
   }
 }
 
-/** Убирает фрагмент из адреса, не создавая записи в истории. */
-export function clearHash(): void {
-  window.history.replaceState(null, '', window.location.pathname + window.location.search);
-}
-
 /** Метка начатого входа живёт в этой вкладке (`sessionStorage`) до возврата из Telegram. Недоступное хранилище — вход без метки не пройдёт. */
 export function rememberLoginState(state: string): void {
   try {

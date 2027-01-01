@@ -11,6 +11,7 @@
 mod admin_audit;
 mod context;
 pub mod init_data;
+pub mod oauth;
 pub mod session;
 pub mod telegram_login;
 pub mod web;
@@ -148,7 +149,8 @@ impl Principals {
 #[derive(Debug, Clone, Copy)]
 pub struct WebUser {
     pub user_id: i64,
-    pub telegram_id: i64,
+    /// Нет — Telegram не привязан.
+    pub telegram_id: Option<i64>,
 }
 
 /// Имя принципала сессии сайта; ботом не является и в реестре ботов не значится.
@@ -193,11 +195,10 @@ async fn admin_principal(
         .resolve(&token)
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    req.extensions_mut().insert(AdminUser {
-        telegram_id: session.telegram_id,
-    });
+    let telegram_id = session.telegram_id.ok_or(ApiError::Unauthorized)?;
+    req.extensions_mut().insert(AdminUser { telegram_id });
     Ok(Principal {
-        name: admin_principal_name(session.telegram_id),
+        name: admin_principal_name(telegram_id),
         scopes: vec![Scope::Admin],
     })
 }

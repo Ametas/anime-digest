@@ -7,6 +7,7 @@ pub mod arena;
 pub mod arena_frames;
 pub mod auth;
 pub mod auth_admin;
+pub mod auth_oauth;
 pub mod catalog;
 pub mod channel_posts;
 pub mod csp;

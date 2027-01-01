@@ -15,7 +15,7 @@ pub const HUB_TOKEN: &str = "777:HUB-test-token";
 const SITE: &str = "site.example";
 
 /// Поля входа, как Telegram кладёт их во фрагмент `#tgAuthResult`: `id` и `auth_date` числами, подпись по описанию Telegram.
-fn signed_fields(token: &str, tg_id: i64, auth_date: i64) -> serde_json::Value {
+pub fn signed_fields(token: &str, tg_id: i64, auth_date: i64) -> serde_json::Value {
     let mut fields = [
         ("auth_date".to_string(), auth_date.to_string()),
         ("first_name".to_string(), "Аня".to_string()),
@@ -50,7 +50,7 @@ pub fn now() -> i64 {
 }
 
 /// Значение cookie из заголовков ответа (`Set-Cookie`); `None`, если такой cookie не ставили.
-fn set_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub fn set_cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers
         .get_all("set-cookie")
         .iter()
@@ -67,7 +67,7 @@ pub fn cookie_token(headers: &HeaderMap, name: &str) -> Option<String> {
 }
 
 /// Отказ во входе: `401 login_rejected` с причиной в `extra.reason`, сессия не выдана.
-fn assert_rejected(r: &Resp, reason: &str) {
+pub fn assert_rejected(r: &Resp, reason: &str) {
     assert_eq!(r.status, StatusCode::UNAUTHORIZED, "{:?}", r.body);
     assert_eq!(r.code(), "login_rejected");
     assert_eq!(r.body["extra"]["reason"], reason, "{:?}", r.body);

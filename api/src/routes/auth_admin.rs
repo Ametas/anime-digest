@@ -19,7 +19,7 @@ use super::auth::no_content;
 use crate::{
     auth::{
         AdminStatus,
-        session::{ADMIN_ABSOLUTE_TTL_SECS, Session},
+        session::ADMIN_ABSOLUTE_TTL_SECS,
         web::{self, ADMIN_COOKIE, SESSION_COOKIE},
     },
     error::{ApiError, Problem},
@@ -31,33 +31,43 @@ fn not_found() -> ApiError {
     ApiError::NotFound("not found".into())
 }
 
-/// Администратор, вошедший на сайт: сессия сайта (пользователь и Telegram id). Не вошёл или не администратор — 404.
+/// Администратор, вошедший на сайт.
+pub(super) struct SiteAdmin {
+    pub user_id: i64,
+    pub telegram_id: i64,
+}
+
+/// Администратор по сессии сайта. Не вошёл, не привязал Telegram или не администратор — 404.
 pub(super) async fn site_admin(
     state: &AppState,
     headers: &HeaderMap,
     fresh: bool,
-) -> Result<Session, ApiError> {
+) -> Result<SiteAdmin, ApiError> {
     let token = web::cookie_value(headers, SESSION_COOKIE).ok_or_else(not_found)?;
     let session = state
         .sessions()
         .resolve(token)
         .await?
         .ok_or_else(not_found)?;
-    if !moderators::is_admin(state, session.telegram_id, fresh).await {
+    let telegram_id = session.telegram_id.ok_or_else(not_found)?;
+    if !moderators::is_admin(state, telegram_id, fresh).await {
         return Err(not_found());
     }
-    Ok(session)
+    Ok(SiteAdmin {
+        user_id: session.user_id,
+        telegram_id,
+    })
 }
 
 /// Заводит админскую сессию и отвечает `204` с cookie `__Host-admin`.
 pub(super) async fn open_admin_session(
     state: &AppState,
-    admin: &Session,
+    admin: &SiteAdmin,
 ) -> Result<Response, ApiError> {
     // Сессия привязана к пользователю: блокировка и «выйти везде» закрывают и её.
     let token = state
         .admin_sessions()
-        .create(admin.user_id, admin.telegram_id)
+        .create(admin.user_id, Some(admin.telegram_id))
         .await?;
     tracing::info!(telegram_id = admin.telegram_id, "admin session opened");
     Ok((
@@ -115,11 +125,11 @@ async fn admin_state(
 pub(super) async fn status_at_hand(
     state: &AppState,
     headers: &HeaderMap,
-    telegram_id: i64,
+    telegram_id: Option<i64>,
 ) -> Result<Option<Option<AdminStatus>>, ApiError> {
-    if !moderators::configured(state) {
+    let Some(telegram_id) = telegram_id.filter(|_| moderators::configured(state)) else {
         return Ok(Some(None));
-    }
+    };
     Ok(match moderators::known(state, telegram_id).await {
         None => None,
         Some(false) => Some(None),
@@ -178,10 +188,11 @@ pub async fn verify(
         .resolve(token)
         .await?
         .ok_or_else(not_found)?;
+    let telegram_id = session.telegram_id.ok_or_else(not_found)?;
     Ok((
         StatusCode::NO_CONTENT,
         AppendHeaders([
-            ("x-admin-id", session.telegram_id.to_string()),
+            ("x-admin-id", telegram_id.to_string()),
             ("cache-control", "no-store".to_string()),
         ]),
     )

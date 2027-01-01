@@ -9,6 +9,7 @@ use super::{
     diary::{list_view::ListView, settings::DiarySettings},
     entitlements::Entitlements,
     events::{self, topic},
+    logins::TELEGRAM,
     site::Appearance,
 };
 use crate::{
@@ -40,13 +41,26 @@ pub async fn ensure(
     telegram_id: i64,
     referral_code: Option<&str>,
 ) -> Result<(i64, bool), ApiError> {
-    let (user_id, created): (i64, bool) = sqlx::query_as(
-        "select uid, was_created from hub.ensure_user_ex('telegram', $1, null, null, $2)",
-    )
-    .bind(telegram_id.to_string())
-    .bind(referral_code)
-    .fetch_one(db)
-    .await?;
+    ensure_by(db, TELEGRAM, &telegram_id.to_string(), None, referral_code).await
+}
+
+/// То же для любого способа входа (`hub.identities.provider`). `names` — имя в сервисе и имя для нового аккаунта.
+pub async fn ensure_by(
+    db: &PgPool,
+    provider: &str,
+    external_id: &str,
+    names: Option<(&str, &str)>,
+    referral_code: Option<&str>,
+) -> Result<(i64, bool), ApiError> {
+    let (user_id, created): (i64, bool) =
+        sqlx::query_as("select uid, was_created from hub.ensure_user_ex($1, $2, $3, $4, $5)")
+            .bind(provider)
+            .bind(external_id)
+            .bind(names.map(|n| n.0))
+            .bind(names.map(|n| n.1))
+            .bind(referral_code)
+            .fetch_one(db)
+            .await?;
     // статус читаем отдельным запросом: строка, созданная функцией, в её же команде для соединения не видна
     ensure_not_blocked(db, user_id).await?;
     Ok((user_id, created))

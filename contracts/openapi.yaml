@@ -3644,6 +3644,104 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
       security: []
+  /v1/auth/oauth/finish:
+    post:
+      tags:
+      - auth
+      summary: |-
+        Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+        `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+        `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+      operationId: oauth_finish
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OauthFinishBody'
+        required: true
+      responses:
+        '204':
+          description: Готово. При входе — cookie `__Host-session`
+        '401':
+          description: Отказ; `code = login_rejected`, причина в `extra.reason`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+  /v1/auth/oauth/{provider}/start:
+    post:
+      tags:
+      - auth
+      summary: 'Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.'
+      operationId: oauth_start
+      parameters:
+      - name: provider
+        in: path
+        description: Сервис входа
+        required: true
+        schema:
+          $ref: '#/components/schemas/Provider'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OauthStartBody'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OauthStart'
+        '401':
+          description: Привязка без входа на сайт
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub`, чужой Origin или аккаунт заблокирован'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Вход через этот сервис не настроен
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+  /v1/auth/providers:
+    get:
+      tags:
+      - auth
+      summary: Какие кнопки входа показать рядом с Telegram.
+      operationId: login_providers
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginProviders'
+      security: []
   /v1/auth/telegram/config:
     get:
       tags:
@@ -3658,6 +3756,41 @@ paths:
                 $ref: '#/components/schemas/TelegramLoginConfig'
         '404':
           description: Вход с сайта не настроен (нет токена бота хаба)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+  /v1/auth/telegram/link:
+    post:
+      tags:
+      - auth
+      summary: |-
+        Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+        Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+      operationId: telegram_link
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelegramLoginBody'
+        required: true
+      responses:
+        '204':
+          description: Telegram привязан, сессия этого браузера обновлена
+        '401':
+          description: Отказ; `code = login_rejected`, причина в `extra.reason`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
           content:
             application/problem+json:
               schema:
@@ -6773,6 +6906,79 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '503':
           description: Поисковый сервис не отвечает
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/logins:
+    get:
+      tags:
+      - me
+      summary: Мои способы входа на сайт.
+      operationId: list_logins
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Login'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/logins/{provider}:
+    delete:
+      tags:
+      - me
+      summary: Отвязать способ входа. Telegram и единственный оставшийся способ не отвязываются. В ответе — что осталось.
+      operationId: remove_login
+      parameters:
+      - name: provider
+        in: path
+        description: '`google` или `discord`'
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Login'
+        '401':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Такой способ не привязан
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Telegram или единственный способ входа
           content:
             application/problem+json:
               schema:
@@ -10177,6 +10383,7 @@ components:
       description: 'Можно ли боту дневника написать пользователю: уведомления приходят только тем, кто открывал бота и не блокировал его.'
       enum:
       - ok
+      - not_linked
       - never_started
       - blocked
       - left
@@ -14450,6 +14657,38 @@ components:
             $ref: '#/components/schemas/LlmPurposeSpend'
         total:
           $ref: '#/components/schemas/LlmSpend'
+    Login:
+      type: object
+      description: Привязанный способ входа.
+      required:
+      - provider
+      - linked_at
+      - removable
+      properties:
+        linked_at:
+          type: string
+          format: date-time
+        provider:
+          type: string
+          description: '`telegram`, `google` или `discord`.'
+        removable:
+          type: boolean
+          description: 'Можно ли отвязать: не Telegram и не единственный способ входа.'
+        username:
+          type:
+          - string
+          - 'null'
+          description: Имя в этом сервисе, если известно.
+    LoginProviders:
+      type: object
+      description: Сервисы, через которые сейчас можно войти, кроме Telegram.
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Provider'
     MangaBrief:
       type: object
       description: Что есть только у манги.
@@ -14802,6 +15041,38 @@ components:
           type: integer
           format: int32
           description: Наибольшее допустимое значение (минуты).
+    OauthFinishBody:
+      type: object
+      description: Что сервис вернул в адресе.
+      required:
+      - state
+      - code
+      properties:
+        code:
+          type: string
+          description: Одноразовый код сервиса.
+        state:
+          type: string
+          description: 'Метка из адреса возврата: должна совпасть с cookie `__Host-oauth`.'
+      additionalProperties: false
+    OauthStart:
+      type: object
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          description: 'Страница подтверждения сервиса: браузер уходит на неё в этой же вкладке.'
+    OauthStartBody:
+      type: object
+      properties:
+        language:
+          $ref: '#/components/schemas/Lang'
+          description: 'Язык страницы: достаётся новому аккаунту.'
+        link:
+          type: boolean
+          description: Привязать к аккаунту, в который уже вошли, а не войти.
+      additionalProperties: false
     OnHoldItem:
       type: object
       description: Отложенный тайтл.
@@ -15743,6 +16014,12 @@ components:
           format: int32
         title:
           $ref: '#/components/schemas/TitleBrief'
+    Provider:
+      type: string
+      description: Сервис, через который можно войти. Код совпадает с `hub.identities.provider`.
+      enum:
+      - google
+      - discord
     ProviderCoverage:
       type: object
       required:

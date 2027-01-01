@@ -90,6 +90,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0106_clean_descriptions` | чистка сохранённых описаний (тайтлы и записи источников): `[[слово]]`, оригиналы имён в скобках, неразрывные и лишние пробелы; правила те же, что в `clean_description` |
 | `0107_user_dubs` | `hub.users.dubs` (`ru`, `none`, пусто — «как язык»): предлагать ли русскую озвучку. Правило — макрос `ru_dubs!` в API, `docs/i18n-design.md` |
 | `0108_title_texts` | `catalog.title_texts`: название и описание тайтла на другом языке, автор описания (`credit`), когда проверяли; заполняет воркер из Kitsu, `docs/i18n-design.md` |
+| `0109_oauth_logins` | вход через Google и Discord: `hub.identities.provider` принимает `google` и `discord`, у человека не больше одного аккаунта каждого сервиса; `docs/logins.md` |
 
 ## Запуск и проверка
 

@@ -184,6 +184,7 @@ const (
 	BotReachBlocked      BotReach = "blocked"
 	BotReachLeft         BotReach = "left"
 	BotReachNeverStarted BotReach = "never_started"
+	BotReachNotLinked    BotReach = "not_linked"
 	BotReachOk           BotReach = "ok"
 )
 
@@ -195,6 +196,8 @@ func (e BotReach) Valid() bool {
 	case BotReachLeft:
 		return true
 	case BotReachNeverStarted:
+		return true
+	case BotReachNotLinked:
 		return true
 	case BotReachOk:
 		return true
@@ -1028,6 +1031,24 @@ func (e PrefLevel) Valid() bool {
 	case PrefLevelNone:
 		return true
 	case PrefLevelRatings:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for Provider.
+const (
+	Discord Provider = "discord"
+	Google  Provider = "google"
+)
+
+// Valid indicates whether the value is a known member of the Provider enum.
+func (e Provider) Valid() bool {
+	switch e {
+	case Discord:
+		return true
+	case Google:
 		return true
 	default:
 		return false
@@ -4488,6 +4509,25 @@ type LlmUsage struct {
 	Total    LlmSpend          `json:"total"`
 }
 
+// Login Привязанный способ входа.
+type Login struct {
+	LinkedAt time.Time `json:"linked_at"`
+
+	// Provider `telegram`, `google` или `discord`.
+	Provider string `json:"provider"`
+
+	// Removable Можно ли отвязать: не Telegram и не единственный способ входа.
+	Removable bool `json:"removable"`
+
+	// Username Имя в этом сервисе, если известно.
+	Username *string `json:"username"`
+}
+
+// LoginProviders Сервисы, через которые сейчас можно войти, кроме Telegram.
+type LoginProviders struct {
+	Items []Provider `json:"items"`
+}
+
 // MangaBrief Что есть только у манги.
 type MangaBrief struct {
 	// ChaptersTotal Глав всего; пусто — неизвестно (обычно у выходящей).
@@ -4678,6 +4718,30 @@ type NotifySettings struct {
 
 	// MaxLeadMinutes Наибольшее допустимое значение (минуты).
 	MaxLeadMinutes int32 `json:"max_lead_minutes"`
+}
+
+// OauthFinishBody Что сервис вернул в адресе.
+type OauthFinishBody struct {
+	// Code Одноразовый код сервиса.
+	Code string `json:"code"`
+
+	// State Метка из адреса возврата: должна совпасть с cookie `__Host-oauth`.
+	State string `json:"state"`
+}
+
+// OauthStart defines model for OauthStart.
+type OauthStart struct {
+	// Url Страница подтверждения сервиса: браузер уходит на неё в этой же вкладке.
+	Url string `json:"url"`
+}
+
+// OauthStartBody defines model for OauthStartBody.
+type OauthStartBody struct {
+	// Language Язык страницы: достаётся новому аккаунту.
+	Language *Lang `json:"language,omitempty"`
+
+	// Link Привязать к аккаунту, в который уже вошли, а не войти.
+	Link *bool `json:"link,omitempty"`
 }
 
 // OnHoldItem Отложенный тайтл.
@@ -5142,6 +5206,9 @@ type ProfileWatching struct {
 	// Title Тайтл рядом с записью: достаточно, чтобы нарисовать строку списка и карточку.
 	Title TitleBrief `json:"title"`
 }
+
+// Provider Сервис, через который можно войти. Код совпадает с `hub.identities.provider`.
+type Provider string
 
 // ProviderCoverage defines model for ProviderCoverage.
 type ProviderCoverage struct {
@@ -8286,6 +8353,15 @@ type UserUnblockJSONRequestBody = ReasonBody
 // AdminPasskeyLoginVerifyJSONRequestBody defines body for AdminPasskeyLoginVerify for application/json ContentType.
 type AdminPasskeyLoginVerifyJSONRequestBody = PasskeyLoginBody
 
+// OauthFinishJSONRequestBody defines body for OauthFinish for application/json ContentType.
+type OauthFinishJSONRequestBody = OauthFinishBody
+
+// OauthStartJSONRequestBody defines body for OauthStart for application/json ContentType.
+type OauthStartJSONRequestBody = OauthStartBody
+
+// TelegramLinkJSONRequestBody defines body for TelegramLink for application/json ContentType.
+type TelegramLinkJSONRequestBody = TelegramLoginBody
+
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = TelegramLoginBody
 
@@ -9531,10 +9607,63 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/auth/logout-all (the `LogoutAll` operationId).
 	LogoutAll(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// OauthFinishWithBody Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+	OauthFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthFinish Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+	OauthFinish(ctx context.Context, body OauthFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthStartWithBody Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+	OauthStartWithBody(ctx context.Context, provider Provider, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OauthStart Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+	OauthStart(ctx context.Context, provider Provider, body OauthStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// LoginProviders Какие кнопки входа показать рядом с Telegram.
+	//
+	// Corresponds with GET /v1/auth/providers (the `LoginProviders` operationId).
+	LoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// LoginConfig Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 	//
 	// Corresponds with GET /v1/auth/telegram/config (the `LoginConfig` operationId).
 	LoginConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TelegramLinkWithBody Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+	TelegramLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TelegramLink Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+	TelegramLink(ctx context.Context, body TelegramLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// LoginWithBody Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
 	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
@@ -10292,6 +10421,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/me/identify (the `IdentifyFrame` operationId).
 	IdentifyFrameWithBody(ctx context.Context, params *IdentifyFrameParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListLogins Мои способы входа на сайт.
+	//
+	// Corresponds with GET /v1/me/logins (the `ListLogins` operationId).
+	ListLogins(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveLogin Отвязать способ входа. Telegram и единственный оставшийся способ не отвязываются. В ответе — что осталось.
+	//
+	// Corresponds with DELETE /v1/me/logins/{provider} (the `RemoveLogin` operationId).
+	RemoveLogin(ctx context.Context, provider string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AckNotifyDeliveryWithBody Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
 	//
@@ -13292,11 +13431,134 @@ func (c *Client) LogoutAll(ctx context.Context, reqEditors ...RequestEditorFn) (
 	return c.Client.Do(req)
 }
 
+// OauthFinishWithBody Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+func (c *Client) OauthFinishWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthFinishRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthFinish Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+func (c *Client) OauthFinish(ctx context.Context, body OauthFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthFinishRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthStartWithBody Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+func (c *Client) OauthStartWithBody(ctx context.Context, provider Provider, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthStartRequestWithBody(c.Server, provider, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OauthStart Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+func (c *Client) OauthStart(ctx context.Context, provider Provider, body OauthStartJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOauthStartRequest(c.Server, provider, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// LoginProviders Какие кнопки входа показать рядом с Telegram.
+//
+// Corresponds with GET /v1/auth/providers (the `LoginProviders` operationId).
+func (c *Client) LoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewLoginProvidersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // LoginConfig Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 //
 // Corresponds with GET /v1/auth/telegram/config (the `LoginConfig` operationId).
 func (c *Client) LoginConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewLoginConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TelegramLinkWithBody Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+func (c *Client) TelegramLinkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTelegramLinkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TelegramLink Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+func (c *Client) TelegramLink(ctx context.Context, body TelegramLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTelegramLinkRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -15254,6 +15516,36 @@ func (c *Client) GetIdentifyStatus(ctx context.Context, reqEditors ...RequestEdi
 // Corresponds with POST /v1/me/identify (the `IdentifyFrame` operationId).
 func (c *Client) IdentifyFrameWithBody(ctx context.Context, params *IdentifyFrameParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewIdentifyFrameRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListLogins Мои способы входа на сайт.
+//
+// Corresponds with GET /v1/me/logins (the `ListLogins` operationId).
+func (c *Client) ListLogins(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLoginsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveLogin Отвязать способ входа. Telegram и единственный оставшийся способ не отвязываются. В ответе — что осталось.
+//
+// Corresponds with DELETE /v1/me/logins/{provider} (the `RemoveLogin` operationId).
+func (c *Client) RemoveLogin(ctx context.Context, provider string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveLoginRequest(c.Server, provider)
 	if err != nil {
 		return nil, err
 	}
@@ -21848,6 +22140,120 @@ func NewLogoutAllRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewOauthFinishRequest calls the generic OauthFinish builder with application/json body
+func NewOauthFinishRequest(server string, body OauthFinishJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOauthFinishRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOauthFinishRequestWithBody constructs an http.Request for the OauthFinish method, with any body, and a specified content type
+func NewOauthFinishRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/oauth/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewOauthStartRequest calls the generic OauthStart builder with application/json body
+func NewOauthStartRequest(server string, provider Provider, body OauthStartJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOauthStartRequestWithBody(server, provider, "application/json", bodyReader)
+}
+
+// NewOauthStartRequestWithBody constructs an http.Request for the OauthStart method, with any body, and a specified content type
+func NewOauthStartRequestWithBody(server string, provider Provider, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "provider", provider, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/oauth/" + pathParam0 + "/start"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewLoginProvidersRequest constructs an http.Request for the LoginProviders method
+func NewLoginProvidersRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewLoginConfigRequest constructs an http.Request for the LoginConfig method
 func NewLoginConfigRequest(server string) (*http.Request, error) {
 	var err error
@@ -21871,6 +22277,46 @@ func NewLoginConfigRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewTelegramLinkRequest calls the generic TelegramLink builder with application/json body
+func NewTelegramLinkRequest(server string, body TelegramLinkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewTelegramLinkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewTelegramLinkRequestWithBody constructs an http.Request for the TelegramLink method, with any body, and a specified content type
+func NewTelegramLinkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/auth/telegram/link"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -25926,6 +26372,67 @@ func NewIdentifyFrameRequestWithBody(server string, params *IdentifyFrameParams,
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListLoginsRequest constructs an http.Request for the ListLogins method
+func NewListLoginsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/logins"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRemoveLoginRequest constructs an http.Request for the RemoveLogin method
+func NewRemoveLoginRequest(server string, provider string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "provider", provider, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/logins/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -30259,12 +30766,67 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/auth/logout-all (the `LogoutAll` operationId).
 	LogoutAllWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LogoutAllResponse, error)
 
+	// OauthFinishWithBodyWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+	OauthFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthFinishResponse, error)
+
+	// OauthFinishWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+	// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+	// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+	OauthFinishWithResponse(ctx context.Context, body OauthFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthFinishResponse, error)
+
+	// OauthStartWithBodyWithResponse Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+	OauthStartWithBodyWithResponse(ctx context.Context, provider Provider, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthStartResponse, error)
+
+	// OauthStartWithResponse Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+	OauthStartWithResponse(ctx context.Context, provider Provider, body OauthStartJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthStartResponse, error)
+
+	// LoginProvidersWithResponse Какие кнопки входа показать рядом с Telegram.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/auth/providers (the `LoginProviders` operationId).
+	LoginProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LoginProvidersResponse, error)
+
 	// LoginConfigWithResponse Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /v1/auth/telegram/config (the `LoginConfig` operationId).
 	LoginConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LoginConfigResponse, error)
+
+	// TelegramLinkWithBodyWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+	TelegramLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TelegramLinkResponse, error)
+
+	// TelegramLinkWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+	// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+	TelegramLinkWithResponse(ctx context.Context, body TelegramLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*TelegramLinkResponse, error)
 
 	// LoginWithBodyWithResponse Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
 	// Отказ — `401 login_rejected` с причиной в `extra.reason`: `state`, `signature`, `expired`, `replay`, `malformed`, `disabled`.
@@ -31144,6 +31706,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /v1/me/identify (the `IdentifyFrame` operationId).
 	IdentifyFrameWithBodyWithResponse(ctx context.Context, params *IdentifyFrameParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*IdentifyFrameResponse, error)
+
+	// ListLoginsWithResponse Мои способы входа на сайт.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/logins (the `ListLogins` operationId).
+	ListLoginsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLoginsResponse, error)
+
+	// RemoveLoginWithResponse Отвязать способ входа. Telegram и единственный оставшийся способ не отвязываются. В ответе — что осталось.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/me/logins/{provider} (the `RemoveLogin` operationId).
+	RemoveLoginWithResponse(ctx context.Context, provider string, reqEditors ...RequestEditorFn) (*RemoveLoginResponse, error)
 
 	// AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
 	//
@@ -37883,6 +38459,171 @@ func (r LogoutAllResponse) ContentType() string {
 	return ""
 }
 
+type OauthFinishResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r OauthFinishResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OauthFinishResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OauthFinishResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r OauthFinishResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OauthFinishResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OauthFinishResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OauthFinishResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OauthStartResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OauthStart
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OauthStartResponse) GetJSON200() *OauthStart {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r OauthStartResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r OauthStartResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r OauthStartResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r OauthStartResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r OauthStartResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OauthStartResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OauthStartResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OauthStartResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type LoginProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *LoginProviders
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r LoginProvidersResponse) GetJSON200() *LoginProviders {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r LoginProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r LoginProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r LoginProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r LoginProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type LoginConfigResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -37932,6 +38673,61 @@ func (r LoginConfigResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r LoginConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TelegramLinkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r TelegramLinkResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r TelegramLinkResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TelegramLinkResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r TelegramLinkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TelegramLinkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TelegramLinkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TelegramLinkResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -42624,6 +43420,130 @@ func (r IdentifyFrameResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r IdentifyFrameResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListLoginsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Login
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListLoginsResponse) GetJSON200() *[]Login {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListLoginsResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListLoginsResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r ListLoginsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLoginsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLoginsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLoginsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveLoginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *[]Login
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveLoginResponse) GetJSON200() *[]Login {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RemoveLoginResponse) GetApplicationproblemJSON401() *Problem {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RemoveLoginResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveLoginResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveLoginResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveLoginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveLoginResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -48303,6 +49223,75 @@ func (c *ClientWithResponses) LogoutAllWithResponse(ctx context.Context, reqEdit
 	return ParseLogoutAllResponse(rsp)
 }
 
+// OauthFinishWithBodyWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+func (c *ClientWithResponses) OauthFinishWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthFinishResponse, error) {
+	rsp, err := c.OauthFinishWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthFinishResponse(rsp)
+}
+
+// OauthFinishWithResponse Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/oauth/finish (the `OauthFinish` operationId).
+func (c *ClientWithResponses) OauthFinishWithResponse(ctx context.Context, body OauthFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthFinishResponse, error) {
+	rsp, err := c.OauthFinish(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthFinishResponse(rsp)
+}
+
+// OauthStartWithBodyWithResponse Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+func (c *ClientWithResponses) OauthStartWithBodyWithResponse(ctx context.Context, provider Provider, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OauthStartResponse, error) {
+	rsp, err := c.OauthStartWithBody(ctx, provider, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthStartResponse(rsp)
+}
+
+// OauthStartWithResponse Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/oauth/{provider}/start (the `OauthStart` operationId).
+func (c *ClientWithResponses) OauthStartWithResponse(ctx context.Context, provider Provider, body OauthStartJSONRequestBody, reqEditors ...RequestEditorFn) (*OauthStartResponse, error) {
+	rsp, err := c.OauthStart(ctx, provider, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOauthStartResponse(rsp)
+}
+
+// LoginProvidersWithResponse Какие кнопки входа показать рядом с Telegram.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/auth/providers (the `LoginProviders` operationId).
+func (c *ClientWithResponses) LoginProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*LoginProvidersResponse, error) {
+	rsp, err := c.LoginProviders(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseLoginProvidersResponse(rsp)
+}
+
 // LoginConfigWithResponse Данные для кнопки «Войти через Telegram» и метка начатого входа (ставится в cookie `__Host-login`).
 //
 // Returns a wrapper object for the known response body format(s).
@@ -48314,6 +49303,34 @@ func (c *ClientWithResponses) LoginConfigWithResponse(ctx context.Context, reqEd
 		return nil, err
 	}
 	return ParseLoginConfigResponse(rsp)
+}
+
+// TelegramLinkWithBodyWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+func (c *ClientWithResponses) TelegramLinkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TelegramLinkResponse, error) {
+	rsp, err := c.TelegramLinkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTelegramLinkResponse(rsp)
+}
+
+// TelegramLinkWithResponse Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/auth/telegram/link (the `TelegramLink` operationId).
+func (c *ClientWithResponses) TelegramLinkWithResponse(ctx context.Context, body TelegramLinkJSONRequestBody, reqEditors ...RequestEditorFn) (*TelegramLinkResponse, error) {
+	rsp, err := c.TelegramLink(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTelegramLinkResponse(rsp)
 }
 
 // LoginWithBodyWithResponse Вход: проверяет метку, подпись и свежесть полей Telegram, заводит сессию и ставит cookie `__Host-session`.
@@ -49913,6 +50930,32 @@ func (c *ClientWithResponses) IdentifyFrameWithBodyWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseIdentifyFrameResponse(rsp)
+}
+
+// ListLoginsWithResponse Мои способы входа на сайт.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/logins (the `ListLogins` operationId).
+func (c *ClientWithResponses) ListLoginsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLoginsResponse, error) {
+	rsp, err := c.ListLogins(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLoginsResponse(rsp)
+}
+
+// RemoveLoginWithResponse Отвязать способ входа. Telegram и единственный оставшийся способ не отвязываются. В ответе — что осталось.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/me/logins/{provider} (the `RemoveLogin` operationId).
+func (c *ClientWithResponses) RemoveLoginWithResponse(ctx context.Context, provider string, reqEditors ...RequestEditorFn) (*RemoveLoginResponse, error) {
+	rsp, err := c.RemoveLogin(ctx, provider, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveLoginResponse(rsp)
 }
 
 // AckNotifyDeliveryWithBodyWithResponse Реакция на уведомление: `open` — открыл дневник, `unsubscribe` — отписался (подписка снимается). Идемпотентно. Чужое уведомление — `404`.
@@ -55515,6 +56558,129 @@ func ParseLogoutAllResponse(rsp *http.Response) (*LogoutAllResponse, error) {
 	return response, nil
 }
 
+// ParseOauthFinishResponse parses an HTTP response from a OauthFinishWithResponse call
+func ParseOauthFinishResponse(rsp *http.Response) (*OauthFinishResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OauthFinishResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOauthStartResponse parses an HTTP response from a OauthStartWithResponse call
+func ParseOauthStartResponse(rsp *http.Response) (*OauthStartResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OauthStartResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OauthStart
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseLoginProvidersResponse parses an HTTP response from a LoginProvidersWithResponse call
+func ParseLoginProvidersResponse(rsp *http.Response) (*LoginProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &LoginProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest LoginProviders
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseLoginConfigResponse parses an HTTP response from a LoginConfigWithResponse call
 func ParseLoginConfigResponse(rsp *http.Response) (*LoginConfigResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -55542,6 +56708,49 @@ func ParseLoginConfigResponse(rsp *http.Response) (*LoginConfigResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTelegramLinkResponse parses an HTTP response from a TelegramLinkWithResponse call
+func ParseTelegramLinkResponse(rsp *http.Response) (*TelegramLinkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TelegramLinkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem
@@ -58927,6 +60136,100 @@ func ParseIdentifyFrameResponse(rsp *http.Response) (*IdentifyFrameResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListLoginsResponse parses an HTTP response from a ListLoginsWithResponse call
+func ParseListLoginsResponse(rsp *http.Response) (*ListLoginsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLoginsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Login
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveLoginResponse parses an HTTP response from a RemoveLoginWithResponse call
+func ParseRemoveLoginResponse(rsp *http.Response) (*RemoveLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest []Login
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

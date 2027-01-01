@@ -100,7 +100,7 @@ describe('вход и выход', () => {
       return json(401, { status: 401, title: 'Unauthorized' });
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'Врата Штейна' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Войти' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: /Разделы/ })).toBeNull();
     expect(assign).not.toHaveBeenCalled();
   });
@@ -122,7 +122,7 @@ describe('вход и выход', () => {
     expect(screen.getByText('386, вышла 9 июля на английском')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'MangaUpdates' })).toHaveAttribute('href', 'https://www.mangaupdates.com/series/njeqwry');
     expect(screen.getByRole('link', { name: 'Клеймор' })).toHaveAttribute('href', '/manga/8-claymore');
-    expect(screen.getByRole('button', { name: 'Войти через Telegram' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Войти' })).toBeInTheDocument();
     expect(assign).not.toHaveBeenCalled();
     expect(paths.filter((x) => x !== '/v1/me' && !x.startsWith('/v1/public/'))).toEqual([]);
   });

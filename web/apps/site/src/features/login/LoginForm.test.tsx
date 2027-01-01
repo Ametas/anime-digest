@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import site from '../../../locales/ru/site.json';
 import { LoginForm } from './LoginForm';
+import { readIntent } from './model';
 
 interface Call { method: string; path: string; body: unknown; headers: Headers }
 
@@ -14,7 +15,7 @@ const json = (status: number, body: unknown) => (status === 204 ? new Response(n
 const encode = (value: unknown) => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(value))));
 const FIELDS = { id: 42, first_name: 'Аня', auth_date: 1_780_000_000, hash: 'ab'.repeat(32) };
 
-async function renderForm(hash: string, reply: (c: Call) => Response) {
+async function renderForm(address: string, reply: (c: Call) => Response) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
     const req = input instanceof Request ? input : new Request(input, init);
@@ -23,7 +24,7 @@ async function renderForm(hash: string, reply: (c: Call) => Response) {
     calls.push(call);
     return reply(call);
   });
-  window.history.replaceState(null, '', `/login.html${hash}`);
+  window.history.replaceState(null, '', `/login.html${address}`);
   const assign = vi.fn();
   const replace = vi.fn();
   vi.stubGlobal('location', { ...window.location, assign, replace });
@@ -38,7 +39,13 @@ async function renderForm(hash: string, reply: (c: Call) => Response) {
   return { calls, assign, replace };
 }
 
-const config = (c: Call) => (c.path === '/v1/auth/telegram/config' ? json(200, { bot_id: '777', state: 's1' }) : json(204, null));
+const GOOGLE = 'https://accounts.google.com/o/oauth2/v2/auth?state=g1';
+const config = (c: Call) => {
+  if (c.path === '/v1/auth/telegram/config') return json(200, { bot_id: '777', state: 's1' });
+  if (c.path === '/v1/auth/providers') return json(200, { items: ['google', 'discord'] });
+  if (c.path.endsWith('/start')) return json(200, { url: GOOGLE });
+  return json(204, null);
+};
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -49,7 +56,7 @@ afterEach(() => {
 describe('LoginForm', () => {
   it('кнопка берёт номер бота и метку, запоминает метку и уходит в Telegram в этой же вкладке', async () => {
     const { assign } = await renderForm('', config);
-    await userEvent.click(screen.getByRole('button', { name: site.login.button }));
+    await userEvent.click(screen.getByRole('button', { name: 'Войти через Telegram' }));
     await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce());
     const url = new URL(assign.mock.calls[0]![0] as string);
     expect(url.origin + url.pathname).toBe('https://oauth.telegram.org/auth');
@@ -73,7 +80,7 @@ describe('LoginForm', () => {
   it('с английской страницы Telegram возвращает на английскую', async () => {
     document.documentElement.lang = 'en';
     const { assign } = await renderForm('', config);
-    await userEvent.click(screen.getByRole('button', { name: site.login.button }));
+    await userEvent.click(screen.getByRole('button', { name: 'Войти через Telegram' }));
     await vi.waitFor(() => expect(assign).toHaveBeenCalledOnce());
     expect(new URL(assign.mock.calls[0]![0] as string).searchParams.get('return_to')).toBe(`${window.location.origin}/login.html?lang=en`);
   });
@@ -94,13 +101,60 @@ describe('LoginForm', () => {
 
   it('если API не отдал настройки — сообщение, а не пустая страница; лимит — своё сообщение', async () => {
     await renderForm('', () => json(404, {}));
-    await userEvent.click(screen.getByRole('button', { name: site.login.button }));
+    await userEvent.click(screen.getByRole('button', { name: 'Войти через Telegram' }));
     expect(await screen.findByText(site.login.unavailable)).toBeTruthy();
   });
 
   it('лимит попыток: сообщение «Слишком много попыток»', async () => {
     await renderForm('', () => json(429, { code: 'rate_limited', title: 'x' }));
-    await userEvent.click(screen.getByRole('button', { name: site.login.button }));
+    await userEvent.click(screen.getByRole('button', { name: 'Войти через Telegram' }));
     expect(await screen.findByText(site.login.error.rate)).toBeTruthy();
+  });
+
+  it('без ключей остаётся один Telegram, с ключами — кнопки остальных сервисов', async () => {
+    await renderForm('', (c) => (c.path === '/v1/auth/providers' ? json(200, { items: [] }) : config(c)));
+    await vi.waitFor(() => expect(screen.getAllByRole('button')).toHaveLength(import.meta.env.DEV ? 2 : 1));
+    expect(screen.queryByRole('button', { name: 'Войти через Google' })).toBeNull();
+  });
+
+  it('Google: берёт адрес у API и уходит на него, язык страницы достаётся новому аккаунту', async () => {
+    document.documentElement.lang = 'en';
+    const { calls, assign } = await renderForm('', config);
+    await userEvent.click(await screen.findByRole('button', { name: 'Войти через Google' }));
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith(GOOGLE));
+    const start = calls.find((c) => c.path === '/v1/auth/oauth/google/start')!;
+    expect(start.body).toEqual({ language: 'en', link: false });
+    expect(start.headers.get('x-requested-with')).toBe('anime-hub');
+    expect(readIntent()).toEqual({ link: false, lang: 'en' });
+  });
+
+  it('возврат из Google: код и метка уходят в API и пропадают из адреса, затем открывается главная', async () => {
+    const { calls, replace } = await renderForm('?state=g1&code=c1&scope=openid', config);
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?from=login'));
+    expect(calls.filter((c) => c.path === '/v1/auth/oauth/finish').map((c) => c.body)).toEqual([{ state: 'g1', code: 'c1' }]);
+    expect(new URL(document.URL).search).toBe('');
+  });
+
+  it('человек передумал у сервиса: говорим об этом, API не спрашиваем', async () => {
+    const { calls } = await renderForm('?state=g1&error=access_denied', config);
+    expect(await screen.findByText(site.login.error.denied)).toBeTruthy();
+    expect(calls.some((c) => c.path === '/v1/auth/oauth/finish')).toBe(false);
+  });
+
+  it('привязка: Telegram уходит в свою ручку, при удаче открываются настройки', async () => {
+    window.sessionStorage.setItem('ah:login-intent', '{"link":true,"lang":"ru"}');
+    const { calls, replace } = await renderForm(`#tgAuthResult=${encode(FIELDS)}`, config);
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?settings=1'));
+    expect(calls.some((c) => c.path === '/v1/auth/telegram/link')).toBe(true);
+    expect(calls.some((c) => c.path === '/v1/auth/telegram/login')).toBe(false);
+  });
+
+  it('привязка не удалась: причина и возврат в настройки вместо кнопок входа', async () => {
+    window.sessionStorage.setItem('ah:login-intent', '{"link":true,"lang":"ru"}');
+    const { assign } = await renderForm('?state=g1&code=c1', (c) => (c.path === '/v1/auth/oauth/finish' ? json(401, { code: 'login_rejected', title: 'x', extra: { reason: 'taken' } }) : config(c)));
+    expect(await screen.findByText(site.login.error.taken)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Войти через Google' })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: site.login.back }));
+    expect(assign).toHaveBeenCalledWith('/?settings=1');
   });
 });

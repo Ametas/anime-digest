@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { clearHash, readTelegramResult, rememberLoginState, takeLoginState, telegramAuthUrl } from './telegramLogin';
+import { readTelegramResult, rememberLoginState, takeLoginState, telegramAuthUrl } from './telegramLogin';
 
 const encode = (value: unknown, urlSafe = false) => {
   const bytes = new TextEncoder().encode(JSON.stringify(value));
@@ -44,10 +44,5 @@ describe('метка входа и адрес', () => {
     rememberLoginState('abc');
     expect(takeLoginState()).toBe('abc');
     expect(takeLoginState()).toBe('');
-  });
-  it('clearHash убирает фрагмент, но оставляет путь и запрос', () => {
-    window.history.replaceState(null, '', '/login.html?x=1#tgAuthResult=zzz');
-    clearHash();
-    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/login.html?x=1');
   });
 });

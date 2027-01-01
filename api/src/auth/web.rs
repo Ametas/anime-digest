@@ -15,6 +15,8 @@ pub const SESSION_COOKIE: &str = "__Host-session";
 pub const ADMIN_COOKIE: &str = "__Host-admin";
 /// Одноразовая метка начатого входа: привязывает возврат из Telegram к тому же браузеру (защита от login CSRF).
 pub const LOGIN_STATE_COOKIE: &str = "__Host-login";
+/// То же для входа через сторонний сервис (`auth::oauth`): своя cookie, чтобы два начатых входа не мешали друг другу.
+pub const OAUTH_STATE_COOKIE: &str = "__Host-oauth";
 /// Случайный номер гостя для учёта посещений (`services::visits`): с аккаунтом не связывается и после входа стирается.
 pub const GUEST_COOKIE: &str = "__Host-guest";
 /// Отказ от учёта посещений в этом браузере.
