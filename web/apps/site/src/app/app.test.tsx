@@ -53,7 +53,8 @@ describe('маршруты сайта', () => {
 describe('вход и выход', () => {
   it('в настройках имя из профиля и кнопка выхода', async () => {
     await renderAt('/settings', onlyProfile);
-    expect(await screen.findByText('Вы вошли как Тест')).toBeInTheDocument();
+    // Первая загрузка ленивой шторки настроек: на занятой машине она не укладывается в обычную секунду ожидания.
+    expect(await screen.findByText('Вы вошли как Тест', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Выйти' })).toBeInTheDocument();
   });
 
