@@ -29,6 +29,19 @@ async fn main() -> Result<()> {
     if let Err(err) = anime_api::services::opinions::runs::fail_stale(&db).await {
         tracing::error!(error = %err, "cannot close interrupted opinion runs");
     }
+    match anime_api::services::recommend::ai_jobs::fail_interrupted(
+        &db,
+        &state.redis,
+        &state.config.rate.prefix,
+    )
+    .await
+    {
+        Ok(0) => {}
+        Ok(questions) => {
+            tracing::info!(questions, "returned turns of interrupted mascot questions")
+        }
+        Err(err) => tracing::error!(error = %err, "cannot return turns of interrupted questions"),
+    }
     // пакетные прогоны разметки живут у поставщика: продолжаем ждать их результатов
     let resumed = match anime_api::services::llm::registry::load(&db, &llm).await {
         Ok(active) => anime_api::services::tags::batch::resume(&db, &active).await?,

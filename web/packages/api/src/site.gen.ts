@@ -1843,10 +1843,28 @@ export interface paths {
         get: operations["get_ai_chat"];
         put?: never;
         /**
-         * Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-         *     если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+         * Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+         *     лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+         *     задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
          */
         post: operations["ask_ai_chat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/recommendations/ai/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Ответ маскота по номеру вопроса: ещё думает, готов или не ответил. Ответ хранится час. */
+        get: operations["get_ai_answer"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3047,9 +3065,22 @@ export interface components {
              */
             passkeys: number;
         };
+        AiAnswer: {
+            /** Format: uuid */
+            id: string;
+            reply?: components["schemas"]["AiReply"] | null;
+            status: components["schemas"]["AiAnswerStatus"];
+        };
+        /** @enum {string} */
+        AiAnswerStatus: "pending" | "done" | "failed";
         AiAsk: {
             /** @description Последние ходы разговора (не больше 12 сообщений), старые первыми. */
             history?: components["schemas"]["AiTurn"][];
+            /**
+             * Format: uuid
+             * @description Номер вопроса, его придумывает страница. Повтор с тем же номером (ответ на запрос потерялся) не тратит второй ход.
+             */
+            id: string;
             persona?: components["schemas"]["Mascot"] | null;
             /** @description Вопрос пользователя, до 1000 знаков. */
             text: string;
@@ -10859,12 +10890,12 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AiReply"];
+                    "application/json": components["schemas"]["AiAnswer"];
                 };
             };
             400: {
@@ -10911,8 +10942,30 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Модель не ответила */
-            503: {
+        };
+    };
+    get_ai_answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description номер вопроса */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiAnswer"];
+                };
+            };
+            /** @description Нет такого вопроса, или ответ уже не хранится */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

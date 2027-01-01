@@ -7,6 +7,7 @@ export type Taste = components['schemas']['TasteSummary'];
 export type Mood = components['schemas']['Mood'];
 export type AiStatus = components['schemas']['AiStatus'];
 export type AiAsk = components['schemas']['AiAsk'];
+export type AiReply = components['schemas']['AiReply'];
 export type Persona = components['schemas']['Mascot'];
 export type TitleBrief = components['schemas']['TitleBrief'];
 

@@ -1,8 +1,11 @@
 //! ИИ-чат маскота на сайте (R16) через HTTP: доступ по тарифу, модель сайта из админки, служебная строка с названиями → карточки каталога,
 //! дневной лимит и возврат хода, когда модель не ответила. Поставщики заменены сервером-заглушкой. Нужны DATABASE_URL и TEST_REDIS_URL.
 
+use std::time::Duration;
+
 use crate::common;
 
+use anime_api::services::recommend::ai_jobs::fail_interrupted;
 use axum::http::Method;
 use axum::http::StatusCode;
 use common::Resp;
@@ -11,18 +14,181 @@ use common::admin_session::marker;
 use common::mock::Reply;
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 const AI: &str = "/v1/me/recommendations/ai";
 
 /// Сайт ходит в `/v1/me/*` сессией сайта, админка — админской: здесь обе у одного человека.
-async fn me(rig: &Rig, body: Option<Value>) -> Resp {
+async fn call(rig: &Rig, path: &str, body: Option<Value>) -> Resp {
     let (method, extra) = match body {
         Some(_) => (Method::POST, marker().to_vec()),
         None => (Method::GET, Vec::new()),
     };
     rig.app
-        .session_call(method, AI, Some(&rig.site), &extra, body)
+        .session_call(method, path, Some(&rig.site), &extra, body)
         .await
+}
+
+/// Ждёт, пока вопрос перестанет быть `pending`.
+async fn settled(rig: &Rig, id: &Value) -> Value {
+    let path = format!("{AI}/{}", id.as_str().unwrap());
+    for _ in 0..500 {
+        let r = call(rig, &path, None).await;
+        assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
+        if r.body["status"] != "pending" {
+            return r.body;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the question is still pending");
+}
+
+/// Состояние чата (без тела) или вопрос до конца, как его задаёт страница: номер, приём, ожидание. Готовый ответ — `200` с ответом маскота,
+/// неудача — `503`.
+async fn me(rig: &Rig, body: Option<Value>) -> Resp {
+    let Some(mut body) = body else {
+        return call(rig, AI, None).await;
+    };
+    body["id"] = json!(Uuid::new_v4());
+    let mut r = call(rig, AI, Some(body.clone())).await;
+    if r.status != StatusCode::ACCEPTED {
+        return r;
+    }
+    let mut answer = settled(rig, &body["id"]).await;
+    r.status = match answer["status"].as_str() {
+        Some("done") => StatusCode::OK,
+        _ => StatusCode::SERVICE_UNAVAILABLE,
+    };
+    r.body = answer["reply"].take();
+    r
+}
+
+/// Чат открыт: тариф Pro, модель сайта — Gemini, поставщик отвечает `replies` по порядку.
+async fn open_chat(pool: PgPool, replies: Vec<Reply>) -> Rig {
+    let rig = rig(pool, &[("RECOMMENDATIONS_ENABLED", "true")]).await;
+    let g = rig.app.grant_pro(ADMIN_TG, 30).await;
+    assert!(g.status.is_success(), "{:?}", g.body);
+    let set = rig
+        .put("/v1/admin/arena/site-model", json!({"model": GEMINI}))
+        .await;
+    assert_eq!(set.status, StatusCode::OK, "{:?}", set.body);
+    rig.llm.on("generateContent", replies);
+    rig
+}
+
+async fn remaining(rig: &Rig) -> Value {
+    me(rig, None).await.body["remaining"].clone()
+}
+
+/// Ответ на запрос потерялся, страница повторила его с тем же номером: вопрос один, ход один, ответ дождался. Чужой номер не виден.
+#[sqlx::test]
+async fn a_repeated_question_joins_the_first_one_and_costs_one_turn(pool: PgPool) {
+    let slow = gemini("Смотри «Монстра».").slow(Duration::from_millis(300));
+    let rig = open_chat(pool, vec![slow]).await;
+    let body = json!({"id": Uuid::new_v4(), "text": "что посмотреть"});
+    let (first, again) = tokio::join!(
+        call(&rig, AI, Some(body.clone())),
+        call(&rig, AI, Some(body.clone()))
+    );
+    for r in [&first, &again] {
+        assert_eq!(r.status, StatusCode::ACCEPTED, "{:?}", r.body);
+        assert_eq!(
+            r.body,
+            json!({"id": body["id"], "status": "pending", "reply": null})
+        );
+    }
+    let answer = settled(&rig, &body["id"]).await;
+    assert_eq!(answer["reply"]["text"], "Смотри «Монстра».");
+    // и после ответа тот же номер отдаёт его же
+    let late = call(&rig, AI, Some(body.clone())).await;
+    assert_eq!(late.body, answer);
+    assert_eq!(rig.requests("generateContent").len(), 1);
+    assert_eq!(remaining(&rig).await, 29);
+
+    let other = rig.app.site_sign_in(777).await;
+    let path = format!("{AI}/{}", body["id"].as_str().unwrap());
+    let r = rig
+        .app
+        .session_call(Method::GET, &path, Some(&other), &[], None)
+        .await;
+    assert_eq!(r.status, StatusCode::NOT_FOUND, "{:?}", r.body);
+}
+
+/// Страница отключилась, не дождавшись приёма вопроса: ответ всё равно готовится и ждёт её.
+#[sqlx::test]
+async fn a_dropped_connection_does_not_lose_the_answer(pool: PgPool) {
+    let slow = gemini("Смотри «Монстра».").slow(Duration::from_millis(300));
+    let rig = open_chat(pool, vec![slow]).await;
+    let body = json!({"id": Uuid::new_v4(), "text": "что посмотреть"});
+    let path = format!("{AI}/{}", body["id"].as_str().unwrap());
+    {
+        // запрос бросаем, как только вопрос записан, — так axum поступает с обработчиком при обрыве
+        let ask = call(&rig, AI, Some(body.clone()));
+        let taken = async {
+            while call(&rig, &path, None).await.status != StatusCode::OK {
+                tokio::task::yield_now().await;
+            }
+        };
+        tokio::select! { _ = ask => {}, () = taken => {} }
+    }
+    let answer = settled(&rig, &body["id"]).await;
+    assert_eq!(answer["reply"]["text"], "Смотри «Монстра».");
+    assert_eq!(remaining(&rig).await, 29);
+}
+
+/// Модель не ответила: ход вернулся, тот же номер задаёт вопрос заново. Кончился лимит: номер не занят.
+#[sqlx::test]
+async fn a_failed_question_returns_the_turn_and_can_be_asked_again(pool: PgPool) {
+    let rig = open_chat(pool, vec![Reply::status(400), gemini("Теперь отвечу.")]).await;
+    let body = json!({"id": Uuid::new_v4(), "text": "что посмотреть"});
+    call(&rig, AI, Some(body.clone())).await;
+    let failed = settled(&rig, &body["id"]).await;
+    assert_eq!(failed["status"], "failed");
+    assert_eq!(remaining(&rig).await, 30);
+
+    call(&rig, AI, Some(body.clone())).await;
+    let answer = settled(&rig, &body["id"]).await;
+    assert_eq!(answer["reply"]["text"], "Теперь отвечу.");
+    assert_eq!(remaining(&rig).await, 29);
+
+    sqlx::query("update billing.usage_counters set used = 30 where feature_key = $1")
+        .bind("recommend.ai_turns_day")
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    let body = json!({"id": Uuid::new_v4(), "text": "ещё"});
+    for _ in 0..2 {
+        let r = call(&rig, AI, Some(body.clone())).await;
+        assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{:?}", r.body);
+    }
+}
+
+async fn restart(rig: &Rig) -> usize {
+    let app = &rig.app;
+    fail_interrupted(&app.pool, &app.redis, &app.config.rate.prefix)
+        .await
+        .unwrap()
+}
+
+/// API перезапустили, пока модель думала: при запуске ход возвращается, страница видит отказ. Отвеченные вопросы это не трогает, второй раз ход
+/// не возвращается.
+#[sqlx::test]
+async fn a_restart_returns_the_turns_of_unanswered_questions(pool: PgPool) {
+    let slow = gemini("Поздно.").slow(Duration::from_secs(60));
+    let rig = open_chat(pool, vec![gemini("Успел."), slow]).await;
+    let done = json!({"id": Uuid::new_v4(), "text": "первый"});
+    call(&rig, AI, Some(done.clone())).await;
+    settled(&rig, &done["id"]).await;
+    let lost = json!({"id": Uuid::new_v4(), "text": "второй"});
+    call(&rig, AI, Some(lost.clone())).await;
+    assert_eq!(remaining(&rig).await, 28);
+
+    assert_eq!(restart(&rig).await, 1);
+    assert_eq!(settled(&rig, &lost["id"]).await["status"], "failed");
+    assert_eq!(settled(&rig, &done["id"]).await["status"], "done");
+    assert_eq!(remaining(&rig).await, 29);
+    assert_eq!(restart(&rig).await, 0);
+    assert_eq!(remaining(&rig).await, 29);
 }
 
 #[sqlx::test]

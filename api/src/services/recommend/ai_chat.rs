@@ -2,6 +2,8 @@
 //! и выбирается администратором в арене (`arena.site_model`; не выбрана — первая подключённая). Доступ и дневной лимит ходов — фича тарифа
 //! `recommend.ai_turns_day` (до выкатки Pro есть только у владельца). Разговор не хранится: клиент присылает последние ходы.
 //!
+//! Здесь сам ответ; приём вопроса, ход лимита и доставка — в `ai_jobs`.
+//!
 //! Вопрос проходит три заслона: чистка и пределы длины (`ai_history`), проверка дешёвой моделью (`ai_guard`) и правило для основной модели (`TOPIC_RULE`).
 //!
 //! Модель называет тайтлы словами, а карточки собирает код: в конце ответа она перечисляет оригинальные названия служебной строкой, сервер
@@ -10,6 +12,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgPool};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::{
     error::ApiError,
@@ -81,6 +84,8 @@ pub struct AiTurn {
 #[derive(Debug, Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AiAsk {
+    /// Номер вопроса, его придумывает страница. Повтор с тем же номером (ответ на запрос потерялся) не тратит второй ход.
+    pub id: Uuid,
     /// Вопрос пользователя, до 1000 знаков.
     pub text: String,
     /// Характер маскота; не задан — первый из `personas` состояния.
@@ -169,26 +174,49 @@ fn validate(req: &AiAsk) -> Result<String, ApiError> {
     Ok(text)
 }
 
-/// Ответ маскота на вопрос пользователя. Ход списывается до запросов к моделям и возвращается, если модель не ответила. Отказ проверки ход тратит:
-/// иначе её можно было бы перебирать без конца. `secret` — ключ подписи разговора.
-pub async fn ask(
-    db: &PgPool,
-    llm: &Llm,
-    secret: &[u8],
-    user_id: i64,
-    req: &AiAsk,
-) -> Result<AiReply, ApiError> {
-    let text = validate(req)?;
+/// Проверенный вопрос и модель, которая на него ответит.
+pub struct Question {
+    model: ModelSpec,
+    text: String,
+    persona: Mascot,
+    history: Vec<AiTurn>,
+}
+
+/// Проверка вопроса до траты хода: длина и подключённая модель.
+pub async fn check(db: &PgPool, llm: &Llm, req: AiAsk) -> Result<Question, ApiError> {
+    let text = validate(&req)?;
     let Some(model) = site_model(db, llm).await? else {
         return Err(ApiError::Conflict(
             "no model is configured for the site".into(),
         ));
     };
-    let used = entitlements::consume(db, user_id, FEATURE, None).await?;
-    let persona = req.persona.unwrap_or_default();
+    Ok(Question {
+        model: model.clone(),
+        text,
+        persona: req.persona.unwrap_or_default(),
+        history: req.history,
+    })
+}
+
+/// Ответ маскота на вопрос пользователя. Ход уже списан, при ошибке его возвращает вызывающий. Отказ проверки ход тратит: иначе её можно было бы
+/// перебирать без конца. `secret` — ключ подписи разговора, `remaining` — остаток ходов после списания.
+pub async fn answer(
+    db: &PgPool,
+    llm: &Llm,
+    secret: &[u8],
+    user_id: i64,
+    question: Question,
+    remaining: Option<i64>,
+) -> Result<AiReply, ApiError> {
+    let Question {
+        model,
+        text,
+        persona,
+        history,
+    } = question;
     let lang = language::of_user(db, user_id).await?;
     let english = lang != language::RUSSIAN;
-    let mut turns = ai_history::trusted(secret, user_id, &req.history);
+    let mut turns = ai_history::trusted(secret, user_id, &history);
     if let Some(guard) = ai_guard::model(db, llm).await? {
         let questions = turns.iter().filter(|t| t.role == Role::User);
         let mut earlier: Vec<&str> = questions
@@ -205,7 +233,7 @@ pub async fn ask(
                 seal: None,
                 picks: Vec::new(),
                 latency_ms: 0,
-                remaining: used.remaining,
+                remaining,
             });
         }
     }
@@ -229,18 +257,11 @@ pub async fn ask(
         max_tokens: llm.config().max_output_tokens,
         effort: None,
     };
-    let reply = match llm.tagged("site").chat(model, &chat).await {
-        Ok(r) => r,
-        Err(e) => {
-            // модель не ответила — ход не засчитываем
-            let mut conn = db.acquire().await?;
-            entitlements::release_conn(&mut conn, user_id, FEATURE, 1).await?;
-            tracing::warn!(error = %e, "ai chat: the model did not answer");
-            return Err(ApiError::SourceUnavailable(
-                "the model did not answer, try again".into(),
-            ));
-        }
-    };
+    let reply = llm
+        .tagged("site")
+        .chat(&model, &chat)
+        .await
+        .map_err(|e| ApiError::SourceUnavailable(format!("the model did not answer: {e}")))?;
     let (answer, names) = split_picks(&reply.text);
     let mut picks = find_picks(db, &names).await?;
     language::briefs(db, &lang, picks.iter_mut().collect()).await?;
@@ -255,7 +276,7 @@ pub async fn ask(
         refused: false,
         picks,
         latency_ms: reply.latency_ms,
-        remaining: used.remaining,
+        remaining,
     })
 }
 

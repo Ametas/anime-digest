@@ -7694,8 +7694,9 @@ paths:
       tags:
       - recommendations
       summary: |-
-        Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-        если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+        Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+        лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+        задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
       operationId: ask_ai_chat
       requestBody:
         content:
@@ -7704,11 +7705,11 @@ paths:
               $ref: '#/components/schemas/AiAsk'
         required: true
       responses:
-        '200':
+        '202':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AiReply'
+                $ref: '#/components/schemas/AiAnswer'
         '400':
           content:
             application/problem+json:
@@ -7738,8 +7739,31 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
-        '503':
-          description: Модель не ответила
+      security:
+      - on_behalf_of: []
+        service_token: []
+  /v1/me/recommendations/ai/{id}:
+    get:
+      tags:
+      - recommendations
+      summary: 'Ответ маскота по номеру вопроса: ещё думает, готов или не ответил. Ответ хранится час.'
+      operationId: get_ai_answer
+      parameters:
+      - name: id
+        in: path
+        description: номер вопроса
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiAnswer'
+        '404':
+          description: Нет такого вопроса, или ответ уже не хранится
           content:
             application/problem+json:
               schema:
@@ -10142,9 +10166,32 @@ components:
           type:
           - string
           - 'null'
+    AiAnswer:
+      type: object
+      required:
+      - id
+      - status
+      properties:
+        id:
+          type: string
+          format: uuid
+        reply:
+          oneOf:
+          - $ref: '#/components/schemas/AiReply'
+            description: Ответ маскота; есть только у `done`.
+          - type: 'null'
+        status:
+          $ref: '#/components/schemas/AiAnswerStatus'
+    AiAnswerStatus:
+      type: string
+      enum:
+      - pending
+      - done
+      - failed
     AiAsk:
       type: object
       required:
+      - id
       - text
       properties:
         history:
@@ -10152,6 +10199,10 @@ components:
           items:
             $ref: '#/components/schemas/AiTurn'
           description: Последние ходы разговора (не больше 12 сообщений), старые первыми.
+        id:
+          type: string
+          format: uuid
+          description: Номер вопроса, его придумывает страница. Повтор с тем же номером (ответ на запрос потерялся) не тратит второй ход.
         persona:
           oneOf:
           - $ref: '#/components/schemas/Mascot'

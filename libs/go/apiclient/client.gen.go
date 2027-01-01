@@ -134,6 +134,27 @@ func (e AckAction) Valid() bool {
 	}
 }
 
+// Defines values for AiAnswerStatus.
+const (
+	AiAnswerStatusDone    AiAnswerStatus = "done"
+	AiAnswerStatusFailed  AiAnswerStatus = "failed"
+	AiAnswerStatusPending AiAnswerStatus = "pending"
+)
+
+// Valid indicates whether the value is a known member of the AiAnswerStatus enum.
+func (e AiAnswerStatus) Valid() bool {
+	switch e {
+	case AiAnswerStatusDone:
+		return true
+	case AiAnswerStatusFailed:
+		return true
+	case AiAnswerStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AiRole.
 const (
 	AiRoleAssistant AiRole = "assistant"
@@ -2053,11 +2074,24 @@ type AdminUserView struct {
 	Username   *string `json:"username"`
 }
 
+// AiAnswer defines model for AiAnswer.
+type AiAnswer struct {
+	Id     openapi_types.UUID `json:"id"`
+	Reply  *AiReply           `json:"reply"`
+	Status AiAnswerStatus     `json:"status"`
+}
+
+// AiAnswerStatus defines model for AiAnswerStatus.
+type AiAnswerStatus string
+
 // AiAsk defines model for AiAsk.
 type AiAsk struct {
 	// History Последние ходы разговора (не больше 12 сообщений), старые первыми.
 	History *[]AiTurn `json:"history,omitempty"`
-	Persona *Mascot   `json:"persona"`
+
+	// Id Номер вопроса, его придумывает страница. Повтор с тем же номером (ответ на запрос потерялся) не тратит второй ход.
+	Id      openapi_types.UUID `json:"id"`
+	Persona *Mascot            `json:"persona"`
 
 	// Text Вопрос пользователя, до 1000 знаков.
 	Text string `json:"text"`
@@ -10945,21 +10979,28 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/me/recommendations/ai (the `GetAiChat` operationId).
 	GetAiChat(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AskAiChatWithBody Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+	// AskAiChatWithBody Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+	// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+	// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
 	AskAiChatWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// AskAiChat Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+	// AskAiChat Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+	// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+	// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
 	AskAiChat(ctx context.Context, body AskAiChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAiAnswer Ответ маскота по номеру вопроса: ещё думает, готов или не ответил. Ответ хранится час.
+	//
+	// Corresponds with GET /v1/me/recommendations/ai/{id} (the `GetAiAnswer` operationId).
+	GetAiAnswer(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetContinuations Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
@@ -16439,8 +16480,9 @@ func (c *Client) GetAiChat(ctx context.Context, reqEditors ...RequestEditorFn) (
 	return c.Client.Do(req)
 }
 
-// AskAiChatWithBody Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+// AskAiChatWithBody Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes any type of body and a specified content type.
 //
@@ -16457,14 +16499,30 @@ func (c *Client) AskAiChatWithBody(ctx context.Context, contentType string, body
 	return c.Client.Do(req)
 }
 
-// AskAiChat Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+// AskAiChat Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
 func (c *Client) AskAiChat(ctx context.Context, body AskAiChatJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAskAiChatRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAiAnswer Ответ маскота по номеру вопроса: ещё думает, готов или не ответил. Ответ хранится час.
+//
+// Corresponds with GET /v1/me/recommendations/ai/{id} (the `GetAiAnswer` operationId).
+func (c *Client) GetAiAnswer(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAiAnswerRequest(c.Server, id)
 	if err != nil {
 		return nil, err
 	}
@@ -28203,6 +28261,40 @@ func NewAskAiChatRequestWithBody(server string, contentType string, body io.Read
 	return req, nil
 }
 
+// NewGetAiAnswerRequest constructs an http.Request for the GetAiAnswer method
+func NewGetAiAnswerRequest(server string, id openapi_types.UUID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/recommendations/ai/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetContinuationsRequest constructs an http.Request for the GetContinuations method
 func NewGetContinuationsRequest(server string, params *GetContinuationsParams) (*http.Request, error) {
 	var err error
@@ -33277,21 +33369,30 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/me/recommendations/ai (the `GetAiChat` operationId).
 	GetAiChatWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetAiChatResponse, error)
 
-	// AskAiChatWithBodyWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+	// AskAiChatWithBodyWithResponse Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+	// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+	// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
 	AskAiChatWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskAiChatResponse, error)
 
-	// AskAiChatWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-	// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+	// AskAiChatWithResponse Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+	// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+	// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /v1/me/recommendations/ai (the `AskAiChat` operationId).
 	AskAiChatWithResponse(ctx context.Context, body AskAiChatJSONRequestBody, reqEditors ...RequestEditorFn) (*AskAiChatResponse, error)
+
+	// GetAiAnswerWithResponse Ответ маскота по номеру вопроса: ещё думает, готов или не ответил. Ответ хранится час.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/me/recommendations/ai/{id} (the `GetAiAnswer` operationId).
+	GetAiAnswerWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAiAnswerResponse, error)
 
 	// GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
 	// являются. Побочные истории и приквелы сюда не входят; предыдущая часть брошена или не понравилась — продолжения нет.
@@ -46100,8 +46201,8 @@ func (r GetAiChatResponse) ContentType() string {
 type AskAiChatResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *AiReply
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *AiAnswer
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
@@ -46112,13 +46213,11 @@ type AskAiChatResponse struct {
 	ApplicationproblemJSON409 *Problem
 	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
 	ApplicationproblemJSON429 *Problem
-	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
-	ApplicationproblemJSON503 *Problem
 }
 
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r AskAiChatResponse) GetJSON200() *AiReply {
-	return r.JSON200
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r AskAiChatResponse) GetJSON202() *AiAnswer {
+	return r.JSON202
 }
 
 // GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
@@ -46146,11 +46245,6 @@ func (r AskAiChatResponse) GetApplicationproblemJSON429() *Problem {
 	return r.ApplicationproblemJSON429
 }
 
-// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
-func (r AskAiChatResponse) GetApplicationproblemJSON503() *Problem {
-	return r.ApplicationproblemJSON503
-}
-
 // GetBody returns the raw response body bytes
 func (r AskAiChatResponse) GetBody() []byte {
 	return r.Body
@@ -46174,6 +46268,54 @@ func (r AskAiChatResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AskAiChatResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAiAnswerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AiAnswer
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAiAnswerResponse) GetJSON200() *AiAnswer {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetAiAnswerResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAiAnswerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAiAnswerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAiAnswerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAiAnswerResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -53496,8 +53638,9 @@ func (c *ClientWithResponses) GetAiChatWithResponse(ctx context.Context, reqEdit
 	return ParseGetAiChatResponse(rsp)
 }
 
-// AskAiChatWithBodyWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+// AskAiChatWithBodyWithResponse Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -53510,8 +53653,9 @@ func (c *ClientWithResponses) AskAiChatWithBodyWithResponse(ctx context.Context,
 	return ParseAskAiChatResponse(rsp)
 }
 
-// AskAiChatWithResponse Вопрос маскоту: ответ выбранного характера по дневнику пользователя и карточки названных тайтлов из каталога. Ход тратит дневной лимит;
-// если модель не ответила, ход возвращается. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
+// AskAiChatWithResponse Вопрос маскоту по дневнику пользователя. Принимается сразу, ответ забирают по номеру: `GET /v1/me/recommendations/ai/{id}`. Ход тратит дневной
+// лимит; если модель не ответила, ход возвращается. Повтор с тем же номером отдаёт состояние начатого вопроса и ход не тратит, а неудавшийся
+// задаёт заново. Вопрос не по теме получает отказ (`refused`) и тоже тратит ход.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -53522,6 +53666,19 @@ func (c *ClientWithResponses) AskAiChatWithResponse(ctx context.Context, body As
 		return nil, err
 	}
 	return ParseAskAiChatResponse(rsp)
+}
+
+// GetAiAnswerWithResponse Ответ маскота по номеру вопроса: ещё думает, готов или не ответил. Ответ хранится час.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/me/recommendations/ai/{id} (the `GetAiAnswer` operationId).
+func (c *ClientWithResponses) GetAiAnswerWithResponse(ctx context.Context, id openapi_types.UUID, reqEditors ...RequestEditorFn) (*GetAiAnswerResponse, error) {
+	rsp, err := c.GetAiAnswer(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAiAnswerResponse(rsp)
 }
 
 // GetContinuationsWithResponse Продолжения: тайтлы, которые продолжают то, что вы смотрите или досмотрели (и которых нет в дневнике), с пометкой, продолжением чего они
@@ -63383,12 +63540,12 @@ func ParseAskAiChatResponse(rsp *http.Response) (*AskAiChatResponse, error) {
 	}
 
 	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest AiReply
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest AiAnswer
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.JSON200 = &dest
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Problem
@@ -63425,12 +63582,38 @@ func ParseAskAiChatResponse(rsp *http.Response) (*AskAiChatResponse, error) {
 		}
 		response.ApplicationproblemJSON429 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+	}
+
+	return response, nil
+}
+
+// ParseGetAiAnswerResponse parses an HTTP response from a GetAiAnswerWithResponse call
+func ParseGetAiAnswerResponse(rsp *http.Response) (*GetAiAnswerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAiAnswerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AiAnswer
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
-		response.ApplicationproblemJSON503 = &dest
+		response.ApplicationproblemJSON404 = &dest
 
 	}
 
