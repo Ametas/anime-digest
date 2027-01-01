@@ -7,9 +7,6 @@ target/
 .DS_Store
 tmp/
 
-# Собранные бинарники ботов (go build ./... кладёт их рядом с кодом)
-/bots/diary/diary
-
 # Веб-клиент
 web/node_modules/
 web/**/node_modules/
@@ -17,3 +14,9 @@ web/**/dist/
 web/**/storybook-static/
 web/**/*.tsbuildinfo
 dump.rdb
+
+# Бинарник ложится в каталог бота под его именем: файлы без расширения там не коммитим
+/bots/*/*
+!/bots/*/*.*
+!/bots/*/*/
+!/bots/*/Dockerfile
