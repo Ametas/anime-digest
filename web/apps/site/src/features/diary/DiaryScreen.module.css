@@ -1,3 +1,5 @@
+.top { display: flex; flex-wrap: wrap; align-items: start; gap: 12px; }
+
 .hero { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); gap: clamp(16px, 1.4vw, 28px); margin-bottom: 48px; }
 
 /* раздел манги: «Продолжить» во всю ширину, рядом с ним ставить нечего */
