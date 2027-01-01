@@ -77,14 +77,23 @@ fn words(lang: Lang) -> Words {
     }
 }
 
-fn names(voices: &[CharacterVoice]) -> String {
-    let names: Vec<&str> = voices.iter().map(|v| v.name.as_str()).collect();
+/// Голоса персонажа в его главном аниме: фраза говорит именно о нём. Кто там звучал, не знаем — все.
+fn names(c: &CharacterCard) -> String {
+    let main = c.titles.first().map(|t| t.id);
+    let here = |v: &&CharacterVoice| main.is_some_and(|id| v.title_ids.contains(&id));
+    let known = c.voices.iter().any(|v| here(&v));
+    let names: Vec<&str> = c
+        .voices
+        .iter()
+        .filter(|v| !known || here(v))
+        .map(|v| v.name.as_str())
+        .collect();
     names.join(", ")
 }
 
 /// Главное одной фразой: из какого аниме и кто озвучил. Спойлеров здесь быть не может.
 fn summary(c: &CharacterCard, lang: Lang) -> String {
-    let voices = names(&c.voices);
+    let voices = names(c);
     let mut text = match (lang, c.titles.first()) {
         (Lang::Ru, Some(t)) => format!("Главный персонаж аниме «{}».", t.name),
         (Lang::En, Some(t)) => format!("A main character of {}.", t.name),

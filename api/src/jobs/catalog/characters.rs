@@ -76,6 +76,7 @@ async fn save_heroes(db: &PgPool, title: i64, heroes: &[Character]) -> Result<()
         .bind(&ids)
         .execute(&mut *tx)
         .await?;
+        cast::confirm(&mut tx, title).await?;
     }
     sqlx::query(
         "insert into catalog.title_characters_state (title_id) values ($1)
@@ -201,6 +202,17 @@ async fn save_details(
         .bind(rank)
         .execute(&mut *tx)
         .await?;
+    }
+    // состав тайтла могли узнать раньше, чем голоса героя
+    let known: Vec<i64> = sqlx::query_scalar(
+        "select tc.title_id from catalog.title_characters tc
+         where tc.character_id = $1 and exists (select 1 from catalog.title_cast c where c.title_id = tc.title_id)",
+    )
+    .bind(character)
+    .fetch_all(&mut *tx)
+    .await?;
+    for title in known {
+        cast::confirm(&mut tx, title).await?;
     }
     Ok(tx.commit().await?)
 }

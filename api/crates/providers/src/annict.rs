@@ -20,6 +20,7 @@ use serde_json::Value;
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, NameEntry, NameKind,
     Page, Provider, ProviderError, SourceTitle,
+    cast::CastMember,
     config::ProviderSettings,
     read_json,
     text::{is_numeric_id, numeric_ids},
@@ -27,6 +28,8 @@ use super::{
 };
 
 const PAGE: u32 = 50;
+/// Сколько страниц состава читаем: главные герои в нём первые.
+const CAST_PAGES: u32 = 3;
 
 pub struct AnnictProvider {
     settings: ProviderSettings,
@@ -51,8 +54,13 @@ impl AnnictProvider {
         })
     }
 
-    async fn get(&self, call: Call, query: &[(&str, String)]) -> Result<Value, ProviderError> {
-        let url = format!("{}/v1/works", self.settings.base_url);
+    async fn get(
+        &self,
+        call: Call,
+        what: &str,
+        query: &[(&str, String)],
+    ) -> Result<Value, ProviderError> {
+        let url = format!("{}/v1/{what}", self.settings.base_url);
         let response = self
             .gate
             .execute(call.class, call.wait, || {
@@ -135,6 +143,7 @@ impl Provider for AnnictProvider {
         let json = self
             .get(
                 call,
+                "works",
                 &[
                     ("filter_title", query.to_string()),
                     ("per_page", limit.clamp(1, PAGE).to_string()),
@@ -162,6 +171,28 @@ impl Provider for AnnictProvider {
         }
     }
 
+    async fn cast(&self, call: Call, external_id: &str) -> Result<Vec<CastMember>, ProviderError> {
+        if !is_numeric_id(external_id, 12) {
+            return Err(ProviderError::NotFound);
+        }
+        let mut cast = Vec::new();
+        for page in 1..=CAST_PAGES {
+            let query = [
+                ("filter_work_id", external_id.to_string()),
+                ("fields", CAST_FIELDS.to_string()),
+                ("sort_sort_number", "asc".to_string()),
+                ("per_page", PAGE.to_string()),
+                ("page", page.to_string()),
+            ];
+            let json = self.get(call, "casts", &query).await?;
+            cast.extend(parse_cast(&json)?);
+            if json.get("next_page").is_none_or(Value::is_null) {
+                break;
+            }
+        }
+        Ok(cast)
+    }
+
     async fn get_many(
         &self,
         call: Call,
@@ -174,6 +205,7 @@ impl Provider for AnnictProvider {
         let json = self
             .get(
                 call,
+                "works",
                 &[
                     ("filter_ids", ids.join(",")),
                     ("per_page", PAGE.to_string()),
@@ -182,6 +214,30 @@ impl Provider for AnnictProvider {
             .await?;
         parse_works_page(&json)
     }
+}
+
+const CAST_FIELDS: &str = "id,name,name_en,character.name,person.name,person.name_en";
+
+/// Ответ `GET /v1/casts` (<https://wikino.app/s/annict/pages/377>); строка без имени персонажа или человека пропускается.
+pub fn parse_cast(json: &Value) -> Result<Vec<CastMember>, ProviderError> {
+    let list = json
+        .get("casts")
+        .and_then(Value::as_array)
+        .ok_or_else(|| ProviderError::BadResponse("annict: no casts in response".into()))?;
+    let member = |c: &Value| {
+        let person = c.get("person");
+        // `name` — как человека записали в этом тайтле, `person.name` — его основное имя
+        let name = person.and_then(|p| s(p, "name")).or_else(|| s(c, "name"))?;
+        let en = person
+            .and_then(|p| s(p, "name_en"))
+            .or_else(|| s(c, "name_en"));
+        Some(CastMember {
+            character: s(c.get("character")?, "name")?.into(),
+            person: name.into(),
+            person_en: en.map(Into::into),
+        })
+    };
+    Ok(list.iter().filter_map(member).collect())
 }
 
 fn s<'a>(v: &'a Value, key: &str) -> Option<&'a str> {
@@ -427,5 +483,25 @@ mod tests {
         let last = parse_works_page(&json!({"works": [], "next_page": null})).unwrap();
         assert!(!last.has_more && last.items.is_empty());
         assert!(parse_works_page(&json!({"errors": []})).is_err());
+    }
+
+    #[test]
+    fn a_cast_keeps_rows_with_both_names() {
+        // первая строка — образец из документации
+        let cast = parse_cast(&json!({"casts": [
+            {"id": 43414, "name": "東山奈央", "name_en": "Touyama, Nao", "sort_number": 10, "character": {"id": 32268, "name": "志摩リン"}, "person": {"id": 1411, "name": "東山奈央"}},
+            {"id": 2, "name": "", "character": {"name": "犬"}, "person": null},
+            {"id": 3, "name": "花守ゆみり", "character": null}
+        ], "next_page": null}))
+        .unwrap();
+        assert_eq!(
+            cast,
+            [CastMember {
+                character: "志摩リン".into(),
+                person: "東山奈央".into(),
+                person_en: Some("Touyama, Nao".into())
+            }]
+        );
+        assert!(parse_cast(&json!({"errors": []})).is_err());
     }
 }

@@ -1549,6 +1549,7 @@
       "error": "Couldn't load the character. Please try again later.",
       "about": "Description, may contain spoilers",
       "voice": "Japanese voice",
+      "voiceTitles": "In: {{titles}}",
       "roles": "Other leading roles",
       "titles": "Anime with this character",
       "page": "Character page",
