@@ -4,8 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { afterEach, describe, expect, it } from 'vitest';
 import site from '../../../locales/ru/site.json';
-import { addressLanguage, InLanguage, useTagLabel, withoutLanguage } from '.';
-import { twinAddress } from './address';
+import { addressLanguage, InLanguage, useTagLabel } from '.';
+import { twinAddress, withoutLanguage } from './address';
 
 function Page() {
   const { t } = useTranslation('site');

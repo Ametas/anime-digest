@@ -1,7 +1,7 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { useEffect, useState } from 'react';
 import { inTelegram } from '../telegram';
-import { takeArrival } from './arrival';
+import { takeArrival, takeCounted } from './arrival';
 import { notice } from './notice';
 import { createTracker, REPORT_MS, type VisitEvent } from './tracker';
 
@@ -15,7 +15,11 @@ const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'scroll', 'wheel'] as 
 
 /** Учёт посещений: какие страницы открывают и сколько на них проводят. Один на приложение, вызывается в каркасе. */
 export function useVisits(path: string): void {
-  const [visits] = useState(() => createTracker(send));
+  const [visits] = useState(() => {
+    const tracker = createTracker(send);
+    if (takeCounted()) tracker.resume(path);
+    return tracker;
+  });
 
   useEffect(() => visits.open(path), [visits, path]);
 

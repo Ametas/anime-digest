@@ -16,6 +16,7 @@ function Guest() {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   focusManager.setFocused(undefined);
   onlineManager.setOnline(true);
 });
@@ -66,8 +67,28 @@ describe('SessionGate', () => {
         </QueryClientProvider>
       </I18nextProvider>,
     );
-    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/anime/7?x=1'));
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith(`${window.location.origin}/anime/7?x=1`));
     expect(screen.queryByText('кабинет')).toBeNull();
     window.history.replaceState(null, '', '/');
+  });
+
+  it('гостя с иностранным браузером переводит на английскую страницу, русского текста не показывая', async () => {
+    const replace = vi.fn();
+    vi.stubGlobal('location', { ...window.location, pathname: '/anime/7', search: '?x=1', hash: '', origin: window.location.origin, replace });
+    vi.stubGlobal('navigator', { languages: ['de-DE', 'en'], userAgent: 'Mozilla/5.0 Chrome/143', webdriver: false, onLine: true });
+    vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({ resolvedOptions: () => ({ timeZone: 'Europe/Berlin' }) } as never);
+    vi.stubGlobal('fetch', async () => new Response('{}', { status: 401, headers: { 'content-type': 'application/problem+json' } }));
+    const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient()}>
+          <SessionGate guest={<Guest />}><p>кабинет</p></SessionGate>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith(`${window.location.origin}/en/anime/7?x=1`));
+    expect(screen.queryByText('гость')).toBeNull();
+    expect(sessionStorage.getItem('language-moved')).toBe('1');
+    sessionStorage.clear();
   });
 });
