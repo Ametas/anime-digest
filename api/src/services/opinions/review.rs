@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use utoipa::{IntoParams, ToSchema};
 
-use super::{OpinionStatus, mascot, source};
+use super::{OpinionStatus, mascot, source, voice::OpinionVoice};
 use crate::{
     error::ApiError,
     services::{catalog::slug::slug, providers::MediaType},
@@ -39,7 +39,10 @@ pub struct OpinionItem {
     pub media_type: MediaType,
     pub year: Option<i32>,
     pub description: Option<String>,
+    /// Кто написал этот текст.
     pub mascot: Mascot,
+    /// Кто говорит о тайтле сейчас: после смены маскота отличается от автора, пока текст не переписан. Пусто — ещё не выбирали.
+    pub voice: Option<OpinionVoice>,
     pub text: String,
     pub status: OpinionStatus,
     /// Замечания проверки; пусто — чисто.
@@ -73,6 +76,9 @@ struct Row {
     year: Option<i32>,
     description: Option<String>,
     mascot: String,
+    voice: Option<String>,
+    reason: Option<String>,
+    manual: Option<bool>,
     text: String,
     status: OpinionStatus,
     notes: Vec<String>,
@@ -90,6 +96,11 @@ impl From<Row> for OpinionItem {
             year: r.year,
             description: r.description,
             mascot: mascot(&r.mascot),
+            voice: r.voice.map(|key| OpinionVoice {
+                mascot: mascot(&key),
+                reason: r.reason,
+                manual: r.manual.unwrap_or_default(),
+            }),
             text: r.text,
             status: r.status,
             notes: r.notes,
@@ -106,8 +117,9 @@ macro_rules! item_sql {
             " as name, t.name_orig, t.media_type, extract(year from t.aired_on)::int as year,
                 case when o.lang = 'ru' then t.description
                      else (select x.description from catalog.title_texts x where x.title_id = t.id and x.lang = o.lang) end as description,
-                o.mascot, o.text, o.status, o.notes, o.updated_at
-             from catalog.mascot_opinions o join catalog.titles t on t.id = o.title_id where ",
+                o.mascot, v.mascot as voice, v.reason, v.manual, o.text, o.status, o.notes, o.updated_at
+             from catalog.mascot_opinions o join catalog.titles t on t.id = o.title_id
+             left join catalog.opinion_voices v on v.title_id = o.title_id where ",
             $filter
         )
     };

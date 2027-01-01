@@ -1,0 +1,8 @@
+.root { position: relative; display: inline-flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; }
+
+/* увеличенная область нажатия до 44 px */
+.root::after { content: ''; position: absolute; inset: -12px; }
+
+.root:has(:disabled) { opacity: 0.35; cursor: default; }
+
+.box { flex: 0 0 auto; width: 20px; height: 20px; margin: 0; accent-color: var(--fill); cursor: inherit; }

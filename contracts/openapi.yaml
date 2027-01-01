@@ -2049,6 +2049,31 @@ paths:
                 $ref: '#/components/schemas/ApprovedCount'
       security:
       - service_token: []
+  /v1/admin/opinions/bulk:
+    post:
+      tags:
+      - admin
+      summary: 'Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.'
+      operationId: opinions_bulk
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OpinionBulk'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpinionsChanged'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/opinions/preview:
     get:
       tags:
@@ -15811,6 +15836,33 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OnHoldItem'
+    OpinionAction:
+      type: string
+      enum:
+      - publish
+      - hide
+      - rewrite
+      - delete
+      - voice
+    OpinionBulk:
+      type: object
+      required:
+      - items
+      - action
+      properties:
+        action:
+          $ref: '#/components/schemas/OpinionAction'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpinionKey'
+          description: От 1 до 200 текстов.
+        mascot:
+          oneOf:
+          - $ref: '#/components/schemas/Mascot'
+            description: Только для `voice`.
+          - type: 'null'
+      additionalProperties: false
     OpinionItem:
       type: object
       description: 'Текст и то, что нужно для решения: название и описание, по которому он написан.'
@@ -15834,6 +15886,7 @@ components:
           type: string
         mascot:
           $ref: '#/components/schemas/Mascot'
+          description: Кто написал этот текст.
         media_type:
           $ref: '#/components/schemas/MediaType'
         name:
@@ -15855,11 +15908,29 @@ components:
         updated_at:
           type: string
           format: date-time
+        voice:
+          oneOf:
+          - $ref: '#/components/schemas/OpinionVoice'
+            description: 'Кто говорит о тайтле сейчас: после смены маскота отличается от автора, пока текст не переписан. Пусто — ещё не выбирали.'
+          - type: 'null'
         year:
           type:
           - integer
           - 'null'
           format: int32
+    OpinionKey:
+      type: object
+      description: Какой текст.
+      required:
+      - title_id
+      - lang
+      properties:
+        lang:
+          type: string
+        title_id:
+          type: integer
+          format: int64
+      additionalProperties: false
     OpinionList:
       type: object
       description: Тексты, популярные тайтлы сначала.
@@ -15957,6 +16028,32 @@ components:
       - draft
       - approved
       - rejected
+    OpinionVoice:
+      type: object
+      description: Выбранный маскот.
+      required:
+      - mascot
+      - manual
+      properties:
+        manual:
+          type: boolean
+          description: Выбран владельцем, а не моделью.
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+        reason:
+          type:
+          - string
+          - 'null'
+          description: Почему он, словами модели.
+    OpinionsChanged:
+      type: object
+      required:
+      - changed
+      properties:
+        changed:
+          type: integer
+          format: int64
+          minimum: 0
     OpinionsOverview:
       type: object
       required:

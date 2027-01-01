@@ -20,6 +20,7 @@ use sqlx::PgPool;
 const IP: &str = "198.51.100.45";
 const GOOD: &str = "Дракон под одеялом боится темноты сильнее первоклассника, и на этом месте уже не хочется спорить. Бери, если вечером нужно, чтобы \
 никто никого не спасал и все успели поесть! Ждёшь погонь и заговоров? Иди мимо, заскучаешь к третьей чашке чая. А мне нравится, что взрослые тут тоже не знают, что делать!";
+const YUKI: &str = "yuki: тихая история о доме, она такое замечает";
 const GOOD_EN: &str = "The dragon under the blanket is more scared of the dark than a first grader, and I gave up arguing right there. Take it if you want an \
 evening where nobody saves anybody and everyone gets dinner! Waiting for chases and plots? Walk past, you will be bored by the third cup of tea.";
 
@@ -79,6 +80,17 @@ async fn only_an_admin_session_can_spend_money(pool: PgPool) {
         let r = app.call(method, path, Some(TOK_ADMIN), None, None).await;
         assert_eq!(r.status, StatusCode::FORBIDDEN, "{path}: {:?}", r.body);
     }
+    let body = json!({"items": [{"title_id": 1, "lang": "ru"}], "action": "delete"});
+    let r = app
+        .call(
+            Method::POST,
+            "/v1/admin/opinions/bulk",
+            Some(TOK_ADMIN),
+            None,
+            Some(body),
+        )
+        .await;
+    assert_eq!(r.status, StatusCode::FORBIDDEN, "{:?}", r.body);
 }
 
 #[sqlx::test]
@@ -86,7 +98,8 @@ async fn the_most_popular_title_gets_a_text_that_waits_for_the_owner(pool: PgPoo
     let rig = admin_rig::rig(pool, &[]).await;
     let top = rig.catalog_title(8001, 900).await;
     rig.catalog_title(8002, 100).await;
-    rig.llm.on("POST /v1/messages", vec![reply(GOOD)]);
+    rig.llm
+        .on("POST /v1/messages", vec![reply(YUKI), reply(GOOD)]);
 
     let p = rig
         .get(&format!(
@@ -121,7 +134,7 @@ async fn the_most_popular_title_gets_a_text_that_waits_for_the_owner(pool: PgPoo
         "{run}"
     );
     assert!(
-        (run["cost"].as_f64().unwrap() - 0.004).abs() < 1e-9,
+        (run["cost"].as_f64().unwrap() - 0.008).abs() < 1e-9,
         "{run}"
     );
     let sent = &rig.requests("/v1/messages")[0];
@@ -177,13 +190,19 @@ async fn a_text_with_remarks_is_rewritten_once_and_what_is_left_is_shown(pool: P
     );
     rig.llm.on(
         "POST /v1/messages",
-        vec![reply(&bad), reply(&bad), reply(&worse), reply(GOOD)],
+        vec![
+            reply(YUKI),
+            reply(&bad),
+            reply(&bad),
+            reply(&worse),
+            reply(GOOD),
+        ],
     );
 
     finished(&rig, start(&rig, order(1, &["ru"])).await).await;
     let asked = rig.requests("/v1/messages");
-    assert_eq!(asked.len(), 2, "переписываем один раз");
-    let remark = asked[1]["messages"][2]["content"].to_string();
+    assert_eq!(asked.len(), 3, "выбор маскота, текст и одно переписывание");
+    let remark = asked[2]["messages"][2]["content"].to_string();
     assert!(
         remark.contains("число, которого нет в карточке"),
         "{remark}"
@@ -291,5 +310,117 @@ async fn both_languages_of_the_open_page_show_their_own_text(pool: PgPool) {
         )
         .await;
         assert!(json.contains("\"opinion\":{\"mascot\":\"aya\""), "{json}");
+    }
+}
+
+async fn bulk(rig: &Rig, items: &[(i64, &str)], action: &str) -> common::Resp {
+    let items: Vec<Value> = items
+        .iter()
+        .map(|(t, l)| json!({"title_id": t, "lang": l}))
+        .collect();
+    rig.post(
+        "/v1/admin/opinions/bulk",
+        json!({"items": items, "action": action}),
+    )
+    .await
+}
+
+#[sqlx::test]
+async fn the_mascot_is_cast_once_and_the_owner_can_recast(pool: PgPool) {
+    let rig = admin_rig::rig(pool, &[]).await;
+    let title = rig.catalog_title(8001, 900).await;
+    sqlx::query("insert into catalog.title_texts (title_id, lang, name, description, source) values ($1, 'en', 'English One', repeat('A story. ', 30), 'kitsu')")
+        .bind(title)
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    rig.llm.on(
+        "POST /v1/messages",
+        vec![reply(YUKI), reply(GOOD), reply(GOOD_EN)],
+    );
+    finished(&rig, start(&rig, order(1, &["ru", "en"])).await).await;
+    let casting = rig.requests("/v1/messages")[0]["system"].to_string();
+    for key in ["aya", "rei", "yuki", "kai"] {
+        assert!(casting.contains(key), "{casting}");
+    }
+    let list = texts(&rig, "status=draft").await;
+    assert_eq!(list["total"], 2, "{list}");
+    for item in list["items"].as_array().unwrap() {
+        assert_eq!(item["mascot"], "yuki", "{item}");
+        assert_eq!(
+            item["voice"],
+            json!({"mascot": "yuki", "reason": "тихая история о доме, она такое замечает", "manual": false}),
+            "{item}"
+        );
+    }
+
+    // владелец отдал тайтл Каю по одному из текстов: оба языка ждут переписывания, выбор больше не спрашиваем
+    let r = rig
+        .post(
+            "/v1/admin/opinions/bulk",
+            json!({"items": [{"title_id": title, "lang": "ru"}], "action": "voice", "mascot": "kai"}),
+        )
+        .await;
+    assert_eq!(r.body["changed"], 2, "{:?}", r.body);
+    let before = rig.requests("/v1/messages").len();
+    finished(&rig, start(&rig, order(1, &["ru"])).await).await;
+    let sent = rig.requests("/v1/messages");
+    assert!(!sent[before]["system"].to_string().contains("rei ("));
+    let list = texts(&rig, "status=draft").await;
+    assert_eq!(
+        (
+            list["items"][0]["mascot"].as_str(),
+            list["items"][0]["voice"]["manual"].as_bool()
+        ),
+        (Some("kai"), Some(true)),
+        "{list}"
+    );
+}
+
+#[sqlx::test]
+async fn one_action_changes_every_selected_text(pool: PgPool) {
+    let rig = admin_rig::rig(pool, &[]).await;
+    let mut ids = Vec::new();
+    for i in 0..3 {
+        ids.push(rig.catalog_title(8001 + i, 100).await);
+    }
+    sqlx::query("insert into catalog.mascot_opinions (title_id, lang, mascot, text) select unnest($1::bigint[]), 'ru', 'aya', 'Текст'")
+        .bind(&ids)
+        .execute(&rig.app.pool)
+        .await
+        .unwrap();
+    let two = [(ids[0], "ru"), (ids[1], "ru")];
+    for (action, status) in [
+        ("publish", "approved"),
+        ("hide", "draft"),
+        ("rewrite", "rejected"),
+    ] {
+        let r = bulk(&rig, &two, action).await;
+        assert_eq!(r.body["changed"], 2, "{action}: {:?}", r.body);
+        let again = bulk(&rig, &two, action).await;
+        assert_eq!(again.body["changed"], 0, "{action}: {:?}", again.body);
+        let left = if status == "draft" { 3 } else { 2 };
+        assert_eq!(
+            texts(&rig, &format!("status={status}")).await["total"],
+            left
+        );
+    }
+    let r = bulk(&rig, &two, "delete").await;
+    assert_eq!(r.body["changed"], 2, "{:?}", r.body);
+    assert_eq!(
+        texts(&rig, "status=draft").await["items"][0]["title_id"],
+        ids[2]
+    );
+
+    // другой язык того же тайтла не задет; пустой список и маскот не к месту — ошибка запроса
+    assert_eq!(
+        bulk(&rig, &[(ids[2], "en")], "delete").await.body["changed"],
+        0
+    );
+    for r in [
+        bulk(&rig, &[], "delete").await,
+        bulk(&rig, &two, "voice").await,
+    ] {
+        assert_eq!(r.status, StatusCode::BAD_REQUEST, "{:?}", r.body);
     }
 }

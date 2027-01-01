@@ -50,6 +50,7 @@ fn opinions_routes() -> Router<AppState> {
         )
         .route("/admin/opinions/runs/{id}/stop", post(opinions::stop_run))
         .route("/admin/opinions/texts", get(opinions::list_texts))
+        .route("/admin/opinions/bulk", post(opinions::bulk))
         .route("/admin/opinions/approve", post(opinions::approve_clean))
         .route(
             "/admin/opinions/texts/{title_id}/{lang}",

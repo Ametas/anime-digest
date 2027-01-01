@@ -983,6 +983,33 @@ func (e NoteSection) Valid() bool {
 	}
 }
 
+// Defines values for OpinionAction.
+const (
+	Delete  OpinionAction = "delete"
+	Hide    OpinionAction = "hide"
+	Publish OpinionAction = "publish"
+	Rewrite OpinionAction = "rewrite"
+	Voice   OpinionAction = "voice"
+)
+
+// Valid indicates whether the value is a known member of the OpinionAction enum.
+func (e OpinionAction) Valid() bool {
+	switch e {
+	case Delete:
+		return true
+	case Hide:
+		return true
+	case Publish:
+		return true
+	case Rewrite:
+		return true
+	case Voice:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OpinionRunStatus.
 const (
 	OpinionRunStatusDone    OpinionRunStatus = "done"
@@ -4966,12 +4993,24 @@ type OnHoldTitles struct {
 	Items []OnHoldItem `json:"items"`
 }
 
+// OpinionAction defines model for OpinionAction.
+type OpinionAction string
+
+// OpinionBulk defines model for OpinionBulk.
+type OpinionBulk struct {
+	Action OpinionAction `json:"action"`
+
+	// Items От 1 до 200 текстов.
+	Items  []OpinionKey `json:"items"`
+	Mascot *Mascot      `json:"mascot"`
+}
+
 // OpinionItem Текст и то, что нужно для решения: название и описание, по которому он написан.
 type OpinionItem struct {
 	Description *string `json:"description"`
 	Lang        string  `json:"lang"`
 
-	// Mascot Маскот.
+	// Mascot Кто написал этот текст.
 	Mascot Mascot `json:"mascot"`
 
 	// MediaType Что за произведение: колонка `media_type` каталога.
@@ -4987,7 +5026,14 @@ type OpinionItem struct {
 	Text      string        `json:"text"`
 	TitleId   int64         `json:"title_id"`
 	UpdatedAt time.Time     `json:"updated_at"`
+	Voice     *OpinionVoice `json:"voice"`
 	Year      *int32        `json:"year"`
+}
+
+// OpinionKey Какой текст.
+type OpinionKey struct {
+	Lang    string `json:"lang"`
+	TitleId int64  `json:"title_id"`
 }
 
 // OpinionList Тексты, популярные тайтлы сначала.
@@ -5028,6 +5074,23 @@ type OpinionRunStatus string
 
 // OpinionStatus Состояние текста.
 type OpinionStatus string
+
+// OpinionVoice Выбранный маскот.
+type OpinionVoice struct {
+	// Manual Выбран владельцем, а не моделью.
+	Manual bool `json:"manual"`
+
+	// Mascot Маскот.
+	Mascot Mascot `json:"mascot"`
+
+	// Reason Почему он, словами модели.
+	Reason *string `json:"reason"`
+}
+
+// OpinionsChanged defines model for OpinionsChanged.
+type OpinionsChanged struct {
+	Changed int64 `json:"changed"`
+}
 
 // OpinionsOverview defines model for OpinionsOverview.
 type OpinionsOverview struct {
@@ -8720,6 +8783,9 @@ type AdminEditorialWithdrawJSONRequestBody = EditorialVersion
 // AdminFeatureSwitchJSONRequestBody defines body for AdminFeatureSwitch for application/json ContentType.
 type AdminFeatureSwitchJSONRequestBody = ProviderSwitchBody
 
+// OpinionsBulkJSONRequestBody defines body for OpinionsBulk for application/json ContentType.
+type OpinionsBulkJSONRequestBody = OpinionBulk
+
 // OpinionsStartRunJSONRequestBody defines body for OpinionsStartRun for application/json ContentType.
 type OpinionsStartRunJSONRequestBody = StartOpinionRun
 
@@ -9677,6 +9743,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /v1/admin/opinions/approve (the `OpinionsApproveClean` operationId).
 	OpinionsApproveClean(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsBulkWithBody Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+	OpinionsBulkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpinionsBulk Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+	OpinionsBulk(ctx context.Context, body OpinionsBulkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// OpinionsPreview Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.
 	//
@@ -13024,6 +13104,40 @@ func (c *Client) OpinionsOverview(ctx context.Context, reqEditors ...RequestEdit
 // Corresponds with POST /v1/admin/opinions/approve (the `OpinionsApproveClean` operationId).
 func (c *Client) OpinionsApproveClean(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewOpinionsApproveCleanRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsBulkWithBody Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+func (c *Client) OpinionsBulkWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsBulkRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpinionsBulk Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+func (c *Client) OpinionsBulk(ctx context.Context, body OpinionsBulkJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpinionsBulkRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -20729,6 +20843,46 @@ func NewOpinionsApproveCleanRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewOpinionsBulkRequest calls the generic OpinionsBulk builder with application/json body
+func NewOpinionsBulkRequest(server string, body OpinionsBulkJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOpinionsBulkRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewOpinionsBulkRequestWithBody constructs an http.Request for the OpinionsBulk method, with any body, and a specified content type
+func NewOpinionsBulkRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/opinions/bulk"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -31901,6 +32055,20 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/admin/opinions/approve (the `OpinionsApproveClean` operationId).
 	OpinionsApproveCleanWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*OpinionsApproveCleanResponse, error)
 
+	// OpinionsBulkWithBodyWithResponse Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+	OpinionsBulkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpinionsBulkResponse, error)
+
+	// OpinionsBulkWithResponse Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+	OpinionsBulkWithResponse(ctx context.Context, body OpinionsBulkJSONRequestBody, reqEditors ...RequestEditorFn) (*OpinionsBulkResponse, error)
+
 	// OpinionsPreviewWithResponse Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -37668,6 +37836,54 @@ func (r OpinionsApproveCleanResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r OpinionsApproveCleanResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpinionsBulkResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OpinionsChanged
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r OpinionsBulkResponse) GetJSON200() *OpinionsChanged {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r OpinionsBulkResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetBody returns the raw response body bytes
+func (r OpinionsBulkResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpinionsBulkResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpinionsBulkResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpinionsBulkResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -50942,6 +51158,32 @@ func (c *ClientWithResponses) OpinionsApproveCleanWithResponse(ctx context.Conte
 	return ParseOpinionsApproveCleanResponse(rsp)
 }
 
+// OpinionsBulkWithBodyWithResponse Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+func (c *ClientWithResponses) OpinionsBulkWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpinionsBulkResponse, error) {
+	rsp, err := c.OpinionsBulkWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsBulkResponse(rsp)
+}
+
+// OpinionsBulkWithResponse Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/admin/opinions/bulk (the `OpinionsBulk` operationId).
+func (c *ClientWithResponses) OpinionsBulkWithResponse(ctx context.Context, body OpinionsBulkJSONRequestBody, reqEditors ...RequestEditorFn) (*OpinionsBulkResponse, error) {
+	rsp, err := c.OpinionsBulk(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpinionsBulkResponse(rsp)
+}
+
 // OpinionsPreviewWithResponse Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -57455,6 +57697,39 @@ func ParseOpinionsApproveCleanResponse(rsp *http.Response) (*OpinionsApproveClea
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpinionsBulkResponse parses an HTTP response from a OpinionsBulkWithResponse call
+func ParseOpinionsBulkResponse(rsp *http.Response) (*OpinionsBulkResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpinionsBulkResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OpinionsChanged
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
 
 	}
 

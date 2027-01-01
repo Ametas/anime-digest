@@ -948,6 +948,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/opinions/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту. */
+        post: operations["opinions_bulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/opinions/preview": {
         parameters: {
             query?: never;
@@ -2922,10 +2939,19 @@ export interface components {
          * @enum {string}
          */
         NoteSection: "details" | "microscope" | "news" | "other";
+        /** @enum {string} */
+        OpinionAction: "publish" | "hide" | "rewrite" | "delete" | "voice";
+        OpinionBulk: {
+            action: components["schemas"]["OpinionAction"];
+            /** @description От 1 до 200 текстов. */
+            items: components["schemas"]["OpinionKey"][];
+            mascot?: components["schemas"]["Mascot"] | null;
+        };
         /** @description Текст и то, что нужно для решения: название и описание, по которому он написан. */
         OpinionItem: {
             description?: string | null;
             lang: string;
+            /** @description Кто написал этот текст. */
             mascot: components["schemas"]["Mascot"];
             media_type: components["schemas"]["MediaType"];
             name: string;
@@ -2938,8 +2964,15 @@ export interface components {
             title_id: number;
             /** Format: date-time */
             updated_at: string;
+            voice?: components["schemas"]["OpinionVoice"] | null;
             /** Format: int32 */
             year?: number | null;
+        };
+        /** @description Какой текст. */
+        OpinionKey: {
+            lang: string;
+            /** Format: int64 */
+            title_id: number;
         };
         /** @description Тексты, популярные тайтлы сначала. */
         OpinionList: {
@@ -2992,6 +3025,18 @@ export interface components {
          * @enum {string}
          */
         OpinionStatus: "draft" | "approved" | "rejected";
+        /** @description Выбранный маскот. */
+        OpinionVoice: {
+            /** @description Выбран владельцем, а не моделью. */
+            manual: boolean;
+            mascot: components["schemas"]["Mascot"];
+            /** @description Почему он, словами модели. */
+            reason?: string | null;
+        };
+        OpinionsChanged: {
+            /** Format: int64 */
+            changed: number;
+        };
         OpinionsOverview: {
             /**
              * Format: int64
@@ -6690,6 +6735,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApprovedCount"];
+                };
+            };
+        };
+    };
+    opinions_bulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpinionBulk"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpinionsChanged"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
                 };
             };
         };

@@ -95,6 +95,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0111_characters` | главные герои аниме и японская озвучка: `catalog.characters`, `catalog.people`, связи `title_characters` и `character_voices`, `title_characters_state` (когда спрашивали героев тайтла); заполняет воркер с Shikimori, `docs/characters.md` |
 | `0112_title_cast` | кто из сэйю озвучил героя именно в этом аниме: состав от Annict `catalog.title_cast`, `title_cast_state` (когда спрашивали) и сверенный с героями итог `title_voices`; заполняет воркер, `docs/characters.md` |
 | `0113_index_now_sent` | `catalog.index_now_sent` вместо `index_now_pages`: о каких страницах сайта (не только тайтлах) уже сообщили поисковикам; страница — `title:{id}` или путь, отправленное перенесено |
+| `0114_opinion_voices` | кто из маскотов говорит о тайтле (`catalog.opinion_voices`): выбор модели с причиной или владельца |
 
 ## Запуск и проверка
 
