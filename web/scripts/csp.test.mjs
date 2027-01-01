@@ -141,10 +141,10 @@ test('микрофон доступен только самому сайту в�
   assert.match(snippet('voice_permissions'), /header @voice_page Permissions-Policy "camera=\(\), microphone=\(self\), geolocation=\(\), payment=\(\), usb=\(\)"/);
   assert.match(caddyfile, /@voice_page not path \/admin \/admin\/\*/);
   assert.equal(caddyfile.match(/microphone=\(self\)/g)?.length, 1);
-  assert.equal(caddyfile.match(/import voice_permissions/g)?.length, 3);
-  for (const name of ['title_page', 'shelf_page', 'app']) {
-    assert.ok(caddyfile.includes(`handle @${name} {\n\t\timport app_csp\n\t\timport voice_permissions`));
-  }
+  // Права документа не меняются при переходах внутри SPA, а миниапп входит без перезагрузки: оболочка без права оставит человека без микрофона.
+  const shells = [...caddyfile.matchAll(/handle @(\w+) \{((?:(?!\n\t+handle )[\s\S])*?)rewrite \* \/[\w-]+\.html/g)];
+  assert.deepEqual(shells.map((m) => m[1]).sort(), ['app', 'guest_home', 'guest_home_en', 'home_lost', 'page_lost', 'shelf_page', 'title_page']);
+  for (const [, name, body] of shells) assert.match(body, /import voice_permissions/, name);
 });
 
 test('только Worker локальной диктовки получает право компилировать WASM, без сети', () => {
