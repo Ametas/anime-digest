@@ -168,6 +168,13 @@ pub(in super::super) async fn franchise_entries(
     Ok(entries)
 }
 
+/// Ключ сортировки по названию: то же название на языке профиля (`$10`), что видит человек.
+macro_rules! name_key {
+    () => {
+        concat!("lower(", title_name!("t", "$10"), ")")
+    };
+}
+
 pub async fn list(
     db: &PgPool,
     user_id: i64,
@@ -218,15 +225,15 @@ pub async fn list(
             .await?
         }
         Sort::Name => sqlx::query_as(concat!(
-            entry_select!(", lower(coalesce(t.name_ru, t.name_orig)) as sort_key"),
+            entry_select!(concat!(", ", name_key!(), " as sort_key")),
             " where e.user_id = $1 and ",
             visible_media!("t", "$9"),
             " and ($2::text is null or e.status = $2)
               and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = t.id and tg.genre_id = $6))
               and ($7::smallint is null or e.rating = $7)
               and ", tracked_cond!("e.user_id", "t.id", "$8"), "
-              and ($3::text is null or (lower(coalesce(t.name_ru, t.name_orig)), e.title_id) > ($3, $4))
-            order by lower(coalesce(t.name_ru, t.name_orig)), e.title_id limit $5"
+              and ($3::text is null or (", name_key!(), ", e.title_id) > ($3, $4))
+            order by ", name_key!(), ", e.title_id limit $5"
         ))
         .bind(user_id)
         .bind(status)
@@ -237,6 +244,7 @@ pub async fn list(
         .bind(rating)
         .bind(tracked)
         .bind(filter.media.as_str())
+        .bind(language::of_user(db, user_id).await?)
         .fetch_all(db)
         .await?,
     };

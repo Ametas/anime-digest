@@ -143,7 +143,7 @@ func runBot(t *testing.T, api *fakeAPI, want int, updates ...string) []sentMessa
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	b := &Bot{api: hub, mw: botmw.New(botmw.Config{API: hub, BotCode: "template", Log: log}), log: log}
-	tg, err := bot.New(testToken, b.options(bot.WithServerURL(tgSrv.URL))...)
+	tg, err := bot.New(testToken, b.options(bot.WithServerURL(tgSrv.URL), bot.WithNotAsyncHandlers())...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,51 +203,14 @@ func TestStartDoesNotSayPongWhenTheAPIFails(t *testing.T) {
 	}
 }
 
-func TestPlanShowsTheTariffAndLimits(t *testing.T) {
-	routes := baseRoutes()
-	routes["/v1/me/entitlements"] = ok(`{"plan":{"code":"free","name":"Free","ends_at":null,"auto_renew":null,"source":null,"subscription_id":null},
-	  "features":[
-	    {"key":"diary.max_entries","kind":"limit","enabled":true,"limit":300,"period":"none","used":12,"remaining":288,"period_start":"1970-01-01","description":null},
-	    {"key":"diary.import","kind":"flag","enabled":false,"limit":null,"period":"none","used":null,"remaining":null,"period_start":null,"description":null}]}`)
-	msgs := runBot(t, &fakeAPI{routes: routes}, 1, messageUpdate(1, "/plan"))
-	for _, want := range []string{"Free", "diary.max_entries: 12 из 300", "diary.import: недоступно на вашем тарифе"} {
-		if !strings.Contains(msgs[0].Text, want) {
-			t.Errorf("в ответе нет %q:\n%s", want, msgs[0].Text)
+// Команды шаблона боту не нужны: `/use` списывала лимит пользователя.
+func TestTemplateCommandsAreGone(t *testing.T) {
+	api := &fakeAPI{routes: baseRoutes()}
+	// ответ один, на /start: к нему обработаны и обе команды до него
+	runBot(t, api, 1, messageUpdate(1, "/plan"), messageUpdate(2, "/use diary.max_entries"), messageUpdate(3, "/start"))
+	for _, path := range []string{"/v1/me/entitlements", "/v1/me/usage/diary.max_entries"} {
+		if calls := api.called(path); len(calls) != 0 {
+			t.Errorf("лишний запрос %s: %+v", path, calls)
 		}
-	}
-}
-
-func TestUseConsumesALimit(t *testing.T) {
-	routes := baseRoutes()
-	routes["/v1/me/usage/diary.max_entries"] = ok(`{"key":"diary.max_entries","used":3,"limit":10,"remaining":7,"period":"none","period_start":"1970-01-01"}`)
-	api := &fakeAPI{routes: routes}
-	msgs := runBot(t, api, 1, messageUpdate(1, "/use diary.max_entries"))
-	if !strings.Contains(msgs[0].Text, "Использовано: 3 из 10") {
-		t.Errorf("reply = %q", msgs[0].Text)
-	}
-	if len(api.called("/v1/me/usage/diary.max_entries")) != 1 {
-		t.Errorf("лимит должен потребляться один раз: %+v", api.calls)
-	}
-}
-
-func TestExhaustedLimitShowsAButtonToTheHub(t *testing.T) {
-	routes := baseRoutes()
-	routes["/v1/me/usage/diary.max_entries"] = problem(429,
-		`{"type":"x","title":"Limit exceeded","status":429,"code":"limit_exceeded","detail":"limit exhausted","request_id":"r","extra":{"feature":"diary.max_entries","limit":10,"used":10}}`)
-	routes["/v1/bots"] = ok(`[{"code":"hub","name":"Хаб","description":null,"username":"anime_hub_bot","url":"https://t.me/anime_hub_bot"}]`)
-	msgs := runBot(t, &fakeAPI{routes: routes}, 1, messageUpdate(1, "/use diary.max_entries"))
-
-	if !strings.Contains(msgs[0].Text, "Лимит исчерпан") || !strings.Contains(msgs[0].Text, "10 из 10") {
-		t.Errorf("текст: %q", msgs[0].Text)
-	}
-	if !strings.Contains(msgs[0].Markup, "https://t.me/anime_hub_bot?start=from_template-plan_pro") || !strings.Contains(msgs[0].Markup, "Купить Pro") {
-		t.Errorf("кнопка в хаб с контекстом не найдена: %s", msgs[0].Markup)
-	}
-}
-
-func TestUseWithoutAKeyExplainsUsage(t *testing.T) {
-	msgs := runBot(t, &fakeAPI{routes: baseRoutes()}, 1, messageUpdate(1, "/use"))
-	if !strings.Contains(msgs[0].Text, "/use diary.max_entries") {
-		t.Errorf("reply = %q", msgs[0].Text)
 	}
 }

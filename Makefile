@@ -2,6 +2,8 @@
 SHELL := /bin/bash
 
 DC      := docker compose
+# Вместе со всеми профилями: остановить и показать надо и то, что включается отдельно.
+DC_ALL  := $(DC) --profile edge --profile speech --profile stubs
 DC_DEV  := docker compose -f docker-compose.yml -f docker-compose.dev.yml
 # Веб (web/, pnpm). Без pnpm цели gen/lint/test пропускают веб с предупреждением; CI проверяет его всегда.
 WEB_IF_PNPM := if command -v pnpm >/dev/null 2>&1; then
@@ -42,15 +44,15 @@ dev: .env ## Dev-режим с hot reload (api на localhost:8080)
 
 .PHONY: down
 down: ## Остановить (тома сохраняются)
-	$(DC) --profile edge --profile speech down
+	$(DC_ALL) down
 
 .PHONY: reset
 reset: ## Остановить и УДАЛИТЬ тома (база, redis, бэкапы)
-	$(DC) --profile edge --profile speech down -v
+	$(DC_ALL) down -v
 
 .PHONY: ps
 ps: ## Статус сервисов
-	$(DC) --profile edge --profile speech ps
+	$(DC_ALL) ps
 
 .PHONY: logs
 logs: ## Логи (make logs s=api — один сервис)

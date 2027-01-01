@@ -3,6 +3,7 @@
 
 use crate::common;
 
+use anime_api::services::catalog::franchise_link;
 use axum::http::{Method, StatusCode};
 use common::{TOK_DIARY, TestApp, shiki::Fixture};
 use serde_json::{Value, json};
@@ -123,4 +124,109 @@ async fn a_person_with_another_language_never_meets_russian_texts(pool: PgPool) 
     assert_eq!(back["name"], "Тетрадь смерти");
     assert_eq!(back["description"], "Русское описание");
     assert!(back.get("description_credit").is_none());
+}
+
+/// Названия по страницам списка `path` (по одной записи на страницу): порядок и курсор проверяются вместе.
+async fn names_page_by_page(app: &TestApp, path: &str) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut next = String::new();
+    loop {
+        let body = get(app, &format!("{path}?sort=name&limit=1{next}")).await;
+        for item in body["items"].as_array().unwrap() {
+            let name = [
+                &item["title"]["name"],
+                &item["entry"]["title"]["name"],
+                &item["franchise"]["name"],
+            ]
+            .into_iter()
+            .find_map(Value::as_str);
+            names.push(name.unwrap().to_string());
+        }
+        match body["next_cursor"].as_str() {
+            Some(c) => next = format!("&cursor={c}"),
+            None => return names,
+        }
+        assert!(names.len() < 10, "курсор не двигается: {names:?}");
+    }
+}
+
+#[sqlx::test]
+async fn the_diary_is_sorted_by_the_names_the_person_sees(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    app.user_id(USER).await;
+    // порядок по-русски и по-английски противоположный; у «Бэ» перевода нет — видно оригинал
+    let mut titles = Vec::new();
+    for (id, orig, ru, en) in [
+        (1, "Zeta", "Аа", Some("Yankee")),
+        (2, "Mike", "Бэ", None),
+        (3, "Omega", "Вэ", Some("Alpha")),
+        (4, "Sigma", "Гэ", Some("Bravo")),
+        (5, "Tau", "Дэ", Some("Zulu")),
+    ] {
+        let t = app.seed(&Fixture::new(id, orig, ru, "released")).await;
+        if let Some(en) = en {
+            sqlx::query("insert into catalog.title_texts (title_id, lang, name, source) values ($1, 'en', $2, 'kitsu')")
+                .bind(t)
+                .bind(en)
+                .execute(&app.pool)
+                .await
+                .unwrap();
+        }
+        let r = app
+            .post(
+                "/v1/me/diary/entries",
+                TOK_DIARY,
+                USER,
+                json!({"title_id": t, "status": "planned"}),
+            )
+            .await;
+        assert_eq!(r.status, StatusCode::CREATED, "{:?}", r.body);
+        titles.push(t);
+    }
+    // две франшизы: «Вэ» + «Гэ» и «Аа» + «Дэ»; название группы — у первого тайтла
+    let mut tx = app.pool.begin().await.unwrap();
+    for (key, pair) in [
+        ("one", [titles[2], titles[3]]),
+        ("two", [titles[0], titles[4]]),
+    ] {
+        franchise_link::link(&mut tx, "shikimori", key, &pair)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    for (lang, entries, grouped, chips) in [
+        (
+            "ru",
+            vec!["Аа", "Бэ", "Вэ", "Гэ", "Дэ"],
+            vec!["Аа", "Бэ", "Вэ"],
+            vec!["Аа", "Вэ"],
+        ),
+        (
+            "en",
+            vec!["Alpha", "Bravo", "Mike", "Yankee", "Zulu"],
+            vec!["Alpha", "Mike", "Yankee"],
+            vec!["Alpha", "Yankee"],
+        ),
+    ] {
+        language(&app, lang).await;
+        assert_eq!(
+            names_page_by_page(&app, "/v1/me/diary/entries").await,
+            entries,
+            "{lang}"
+        );
+        assert_eq!(
+            names_page_by_page(&app, "/v1/me/diary/groups").await,
+            grouped,
+            "{lang}"
+        );
+        let body = get(&app, "/v1/me/diary/franchises").await;
+        let names: Vec<&str> = body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(names, chips, "{lang}");
+    }
 }
