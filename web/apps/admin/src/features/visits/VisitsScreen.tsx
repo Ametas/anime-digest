@@ -1,10 +1,10 @@
 import { useTranslation } from '@anime-hub/i18n';
-import { Chip, EmptyState, Segmented, SkeletonTiles } from '@anime-hub/ui';
+import { Button, Chip, EmptyState, Segmented, SkeletonTiles } from '@anime-hub/ui';
 import { useSearchParams } from 'react-router';
 import { ChipRow } from '../../shared/ChipRow';
 import { ScreenGrid } from '../../shared/ScreenGrid';
 import { FunnelPanel, HoursPanel } from './Habits';
-import { type Audience, type Filters, useReport } from './hooks';
+import { type Audience, type Filters, useExport, useReport } from './hooks';
 import { Journal } from './Journal';
 import { useLabels } from './labels';
 import { Shares } from './Shares';
@@ -27,6 +27,7 @@ export function VisitsScreen() {
   const person = raw && /^\d{1,15}$/.test(raw) ? Number(raw) : null;
   const filters: Filters = { days: Number(days), ...(who ? { who } : {}), staff: params.get('staff') === '1' };
   const report = useReport(filters);
+  const file = useExport(filters);
   const put = (key: string, value: string | null) => setParams((old) => {
     if (value === null) old.delete(key);
     else old.set(key, value);
@@ -41,7 +42,9 @@ export function VisitsScreen() {
         <ChipRow label={t('visits.filters.staffLabel')}>
           <Chip pressed={filters.staff} onPressedChange={(on) => put('staff', on ? '1' : null)}>{t('visits.filters.staff')}</Chip>
         </ChipRow>
+        <Button size="sm" loading={file.isPending} onClick={() => file.mutate()}>{t('visits.export.button')}</Button>
       </div>
+      {file.isError && <p role="alert">{t('visits.export.error')}</p>}
       {report.isPending && <SkeletonTiles count={8} aria-label={t('common.loading')} />}
       {report.isError && <p role="alert">{t('visits.error')}</p>}
       {report.data && report.data.totals.visits === 0 && report.data.previous.visits === 0 && <EmptyState title={t('visits.nothing.title')}>{t('visits.nothing.hint')}</EmptyState>}

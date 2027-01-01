@@ -208,6 +208,7 @@ fn system_routes() -> Router<AppState> {
         .route("/admin/csp-reports", get(csp::admin_list))
         .route("/admin/visits", get(visits::admin_list))
         .route("/admin/visits/report", get(visits::admin_report))
+        .route("/admin/visits/export", get(visits::admin_export))
         .route("/admin/visits/{id}", get(visits::admin_details))
         .route("/admin/features", get(admin::features))
         .route("/admin/features/{key}", put(admin::feature_switch))
