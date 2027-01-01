@@ -155,7 +155,8 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
 #[sqlx::test]
 async fn a_title_without_an_english_synopsis_stays_out_of_english_search(db: PgPool) {
     let (app, t) = stand(db).await;
-    sqlx::query("update catalog.titles set release_status = 'released'")
+    // малоизвестные: у популярных страница открыта и без описания
+    sqlx::query("update catalog.titles set release_status = 'released', members = 0")
         .execute(&app.pool)
         .await
         .unwrap();

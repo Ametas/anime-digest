@@ -344,8 +344,12 @@ pub async fn home_html(state: &AppState, lang: Lang) -> Result<Arc<str>, ApiErro
         .await
 }
 
-/// Достоин ли тайтл поиска и на другом языке: о нём должно быть что сказать (`facts::worth_indexing`).
-async fn twin(state: &AppState, card: &card::TitleCard, lang: Lang) -> Result<bool, ApiError> {
+/// Популярен ли тайтл и достоин ли он поиска на другом языке: там о нём тоже должно быть что сказать (`facts::worth_indexing`).
+async fn indexing(
+    state: &AppState,
+    card: &card::TitleCard,
+    lang: Lang,
+) -> Result<page::Indexing, ApiError> {
     let about: Option<i32> = match lang {
         Lang::Ru => sqlx::query_scalar(
             "select char_length(description) from catalog.title_texts where title_id = $1 and lang = 'en'",
@@ -358,10 +362,17 @@ async fn twin(state: &AppState, card: &card::TitleCard, lang: Lang) -> Result<bo
     .fetch_optional(&state.db)
     .await?
     .flatten();
-    Ok(facts::worth_indexing(&facts::Substance {
+    let members: i32 = sqlx::query_scalar("select members from catalog.titles where id = $1")
+        .bind(card.title.id)
+        .fetch_one(&state.db)
+        .await?;
+    let popular = members >= pages::popular_floor(&state.db, page::media_of(card)).await?;
+    let twin = facts::worth_indexing(&facts::Substance {
         about: about.map_or(0, |n| usize::try_from(n).unwrap_or_default()),
+        popular,
         ..facts::Substance::of(&card.title)
-    }))
+    });
+    Ok(page::Indexing { popular, twin })
 }
 
 /// HTML-фрагмент страницы тайтла для оболочки сайта (`page::render`); тайтла в этом разделе нет — `None` (манга по адресу `/anime/…` второй страницей не станет).
@@ -396,7 +407,7 @@ pub async fn page_html(
                     &similar,
                     &shelves(state, media, lang).await?,
                     site(state, lang),
-                    twin(state, &card, lang).await?,
+                    indexing(state, &card, lang).await?,
                     chrono::Utc::now(),
                 ))
             },
