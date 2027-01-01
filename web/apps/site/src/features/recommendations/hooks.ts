@@ -1,6 +1,7 @@
 import { createSiteClient } from '@anime-hub/api/site';
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Media, mediaQuery } from '../media';
+import { askMascot } from './askMascot';
 import { type AiAsk, type AiStatus, type Filters, MAX_OFFSET, PAGE, toQuery } from './model';
 
 const KEY = ['recommendations'] as const;
@@ -136,17 +137,15 @@ export function useAiStatus() {
   });
 }
 
-/** Вопрос маскоту. Вопросы идут одной очередью; остаток на сегодня берём из ответа, статус не перезапрашиваем. */
+/** Вопрос маскоту. Вопросы идут одной очередью; остаток на сегодня берём из ответа, статус перезапрашиваем только после неудачи. */
 export function useAiAsk() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationKey: [...KEY, 'ai', 'ask'],
     scope: { id: 'recommendations-ai' },
-    mutationFn: async (body: AiAsk) => {
-      const { data, error } = await createSiteClient().POST('/v1/me/recommendations/ai', { body });
-      if (!data) throw error ?? new Error('ai ask');
-      return data;
-    },
+    mutationFn: (body: AiAsk) => askMascot(body),
     onSuccess: (reply) => queryClient.setQueryData<AiStatus>([...KEY, 'ai'], (s) => (s ? { ...s, remaining: reply.remaining } : s)),
+    // вернулся ли ход, знает только сервер
+    onError: () => queryClient.invalidateQueries({ queryKey: [...KEY, 'ai'], exact: true }),
   });
 }
