@@ -4,6 +4,7 @@
 
 pub mod character;
 pub mod chat;
+pub mod opinion;
 pub mod speech;
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc};

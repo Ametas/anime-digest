@@ -26,6 +26,22 @@ pub(super) const REI: Character = Character {
     loud: false,
     cue: "Ты говоришь сухо и точно, замечаешь слабое место, и смешно становится от твоей серьёзности.",
     interests: "сроки, точность, логика, как устроено производство; замечает нестыковки, преувеличения и пустой пафос",
+    tastes: &[
+        "mystery",
+        "psychological",
+        "suspense",
+        "thriller",
+        "crime",
+        "detective",
+        "politics_intrigue",
+        "time_loop",
+        "time_travel",
+        "sci_fi",
+        "scifi",
+        "strategy_game",
+        "seinen",
+        "antihero_lead",
+    ],
     colleagues: [
         (
             Aya,

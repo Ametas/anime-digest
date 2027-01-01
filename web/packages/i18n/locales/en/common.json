@@ -200,6 +200,7 @@
       "role": "resident troublemaker",
       "about": "Dares you and never blushes",
       "advised": "Recommended by Aya",
+      "opinion": "Aya’s take",
       "hello": "Well, hello there. I've seen your ratings, and I have a couple of awkward questions. Will you confess, or shall I start?",
       "thinking": [
         "Leafing through your diary, there's plenty to discuss",
@@ -216,6 +217,7 @@
       "role": "editor",
       "about": "Dry wit and honest flaws",
       "advised": "Recommended by Rei",
+      "opinion": "Rei’s take",
       "hello": "Good evening. I've read your diary, and I have questions. But yours first.",
       "thinking": [
         "Checking against your ratings",
@@ -232,6 +234,7 @@
       "role": "archivist",
       "about": "Calm, with centuries of memory",
       "advised": "Recommended by Yuki",
+      "opinion": "Yuki’s take",
       "hello": "Do sit down. Tell me what you enjoyed last, and I'll remember something like it.",
       "thinking": [
         "Remembering, that was some forty years ago",
@@ -248,6 +251,7 @@
       "role": "enthusiast",
       "about": "All energy, will argue till he's hoarse",
       "advised": "Recommended by Kai",
+      "opinion": "Kai’s take",
       "hello": "Oh, hey! Tell me what you're after! I just finished something and I desperately need to talk to someone about it!",
       "thinking": [
         "Hang on, it's on the tip of my tongue!",

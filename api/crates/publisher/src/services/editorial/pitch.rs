@@ -70,7 +70,7 @@ fn accept(choice: Choice, found: &[EditorialFact], least: i32) -> Option<Pitch> 
     let fits = choice.score >= least
         && facts.len() >= 2
         && topics::plain_line(&hook, 10, 300)
-        && channel_voice::numbers_within(&hook, &facts::brief(&facts));
+        && anime_mascots::speech::numbers_within(&hook, &facts::brief(&facts));
     fits.then_some(Pitch { facts, hook })
 }
 

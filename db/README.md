@@ -91,6 +91,7 @@ PostgreSQL **18** (`postgres:18-alpine`, версия зафиксирована
 | `0107_user_dubs` | `hub.users.dubs` (`ru`, `none`, пусто — «как язык»): предлагать ли русскую озвучку. Правило — макрос `ru_dubs!` в API, `docs/i18n-design.md` |
 | `0108_title_texts` | `catalog.title_texts`: название и описание тайтла на другом языке, автор описания (`credit`), когда проверяли; заполняет воркер из Kitsu, `docs/i18n-design.md` |
 | `0109_oauth_logins` | вход через Google и Discord: `hub.identities.provider` принимает `google` и `discord`, у человека не больше одного аккаунта каждого сервиса; `docs/logins.md` |
+| `0110_mascot_opinions` | «Мнение маскота»: `catalog.opinion_runs` (запуски генерации из админки, одновременно идёт один) и `catalog.mascot_opinions` (текст на языке, маскот, замечания проверки, `draft`/`approved`/`rejected`; на сайте только `approved`), `docs/mascot-opinions.md` |
 
 ## Запуск и проверка
 

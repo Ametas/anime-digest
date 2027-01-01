@@ -3,7 +3,7 @@
 use sqlx::{AssertSqlSafe, PgConnection};
 
 /// Таблицы и колонки с id модели. Новая колонка с id модели — новая строка здесь.
-pub const REFERENCES: [(&str, &str); 9] = [
+pub const REFERENCES: [(&str, &str); 10] = [
     ("hub.digest_settings", "model"),
     ("hub.editorial_rubrics", "model"),
     ("hub.editorial_rubrics", "reader"),
@@ -13,6 +13,7 @@ pub const REFERENCES: [(&str, &str); 9] = [
     ("arena.battles", "model_a"),
     ("arena.battles", "model_b"),
     ("catalog.tag_runs", "model"),
+    ("catalog.opinion_runs", "model"),
 ];
 
 pub(super) async fn references(

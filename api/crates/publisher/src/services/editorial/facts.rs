@@ -71,7 +71,7 @@ fn confirmed(facts: Vec<EditorialFact>, source: &str) -> Vec<EditorialFact> {
                 && !f.fact.contains("://")
                 // границы слов: цитата не должна совпасть с серединой слова
                 && source.contains(&format!(" {quote} "))
-                && channel_voice::numbers_within(&f.fact, &f.quote)
+                && anime_mascots::speech::numbers_within(&f.fact, &f.quote)
                 && seen.insert(quote)
         })
         .take(12)

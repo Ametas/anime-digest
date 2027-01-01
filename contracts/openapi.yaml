@@ -2016,6 +2016,252 @@ paths:
                 $ref: '#/components/schemas/Problem'
       security:
       - service_token: []
+  /v1/admin/opinions:
+    get:
+      tags:
+      - admin
+      summary: Состояние текстов и доступные модели.
+      operationId: opinions_overview
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpinionsOverview'
+        '403':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/opinions/approve:
+    post:
+      tags:
+      - admin
+      summary: Одобрить все черновики, к которым у проверки нет замечаний.
+      operationId: opinions_approve_clean
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApprovedCount'
+      security:
+      - service_token: []
+  /v1/admin/opinions/preview:
+    get:
+      tags:
+      - admin
+      summary: 'Оценка запуска: сколько тайтлов и текстов, примерная цена. Ничего не тратит.'
+      operationId: opinions_preview
+      parameters:
+      - name: model
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: langs
+        in: query
+        description: 'Языки через запятую: `ru,en`.'
+        required: true
+        schema:
+          type: string
+      - name: media
+        in: query
+        description: Раздел каталога; без значения — аниме.
+        required: false
+        schema:
+          $ref: '#/components/schemas/MediaType'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpinionPreview'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Такой модели нет
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/opinions/runs:
+    get:
+      tags:
+      - admin
+      summary: Последние запуски.
+      operationId: opinions_list_runs
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OpinionRun'
+      security:
+      - service_token: []
+    post:
+      tags:
+      - admin
+      summary: 'Запустить генерацию: самые популярные тайтлы без текста. Идёт в фоне.'
+      operationId: opinions_start_run
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartOpinionRun'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpinionRun'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Такой модели нет
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '409':
+          description: Запуск уже идёт или писать нечего
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/opinions/runs/{id}/stop:
+    post:
+      tags:
+      - admin
+      summary: Остановить запуск. Написанное остаётся.
+      operationId: opinions_stop_run
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpinionRun'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/opinions/texts:
+    get:
+      tags:
+      - admin
+      summary: Тексты в одном состоянии, популярные тайтлы сначала.
+      operationId: opinions_list_texts
+      parameters:
+      - name: status
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/OpinionStatus'
+      - name: lang
+        in: query
+        description: Только один язык (`ru` или `en`).
+        required: false
+        schema:
+          type: string
+      - name: flagged
+        in: query
+        description: Только с замечаниями проверки (`true`) или только без них (`false`).
+        required: false
+        schema:
+          type: boolean
+      - name: limit
+        in: query
+        description: До 200, без значения 20.
+        required: false
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpinionList'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
+  /v1/admin/opinions/texts/{title_id}/{lang}:
+    put:
+      tags:
+      - admin
+      summary: 'Сохранить текст и решение: одобрить, оставить черновиком или отклонить.'
+      operationId: opinions_save_text
+      parameters:
+      - name: title_id
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      - name: lang
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutOpinion'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OpinionItem'
+        '400':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - service_token: []
   /v1/admin/overview:
     get:
       tags:
@@ -10011,6 +10257,15 @@ components:
         updated_at:
           type: string
           format: date-time
+    ApprovedCount:
+      type: object
+      required:
+      - approved
+      properties:
+        approved:
+          type: integer
+          format: int64
+          minimum: 0
     ArenaBattle:
       type: object
       required:
@@ -14968,6 +15223,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RememberedPost'
+    MascotOpinion:
+      type: object
+      description: Текст маскота о тайтле.
+      required:
+      - mascot
+      - text
+      properties:
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+        text:
+          type: string
     MascotRecall:
       type: object
       description: Что маскот получит в запросе, если будет писать следующий пост.
@@ -15250,6 +15516,187 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/OnHoldItem'
+    OpinionItem:
+      type: object
+      description: 'Текст и то, что нужно для решения: название и описание, по которому он написан.'
+      required:
+      - title_id
+      - lang
+      - name
+      - slug
+      - media_type
+      - mascot
+      - text
+      - status
+      - notes
+      - updated_at
+      properties:
+        description:
+          type:
+          - string
+          - 'null'
+        lang:
+          type: string
+        mascot:
+          $ref: '#/components/schemas/Mascot'
+        media_type:
+          $ref: '#/components/schemas/MediaType'
+        name:
+          type: string
+        notes:
+          type: array
+          items:
+            type: string
+          description: Замечания проверки; пусто — чисто.
+        slug:
+          type: string
+        status:
+          $ref: '#/components/schemas/OpinionStatus'
+        text:
+          type: string
+        title_id:
+          type: integer
+          format: int64
+        updated_at:
+          type: string
+          format: date-time
+        year:
+          type:
+          - integer
+          - 'null'
+          format: int32
+    OpinionList:
+      type: object
+      description: Тексты, популярные тайтлы сначала.
+      required:
+      - items
+      - total
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OpinionItem'
+        total:
+          type: integer
+          format: int64
+    OpinionPreview:
+      type: object
+      description: Что уйдёт в работу и примерно во сколько обойдётся.
+      required:
+      - titles
+      - texts
+      - pending_titles
+      properties:
+        estimated_cost:
+          type:
+          - number
+          - 'null'
+          format: double
+          description: Доллары; `null` — у модели не указаны цены.
+        pending_titles:
+          type: integer
+          format: int64
+          description: Сколько всего тайтлов раздела ждут текста.
+        texts:
+          type: integer
+          format: int64
+        titles:
+          type: integer
+          format: int64
+    OpinionRun:
+      type: object
+      description: Запуск генерации.
+      required:
+      - id
+      - model
+      - status
+      - planned
+      - done
+      - failed
+      - cost
+      - created_at
+      properties:
+        cost:
+          type: number
+          format: double
+        created_at:
+          type: string
+          format: date-time
+        done:
+          type: integer
+          format: int32
+        error:
+          type:
+          - string
+          - 'null'
+          description: Последняя ошибка.
+        failed:
+          type: integer
+          format: int32
+        finished_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        id:
+          type: integer
+          format: int64
+        model:
+          type: string
+        planned:
+          type: integer
+          format: int32
+        status:
+          $ref: '#/components/schemas/OpinionRunStatus'
+    OpinionRunStatus:
+      type: string
+      enum:
+      - running
+      - done
+      - stopped
+      - failed
+    OpinionStatus:
+      type: string
+      description: Состояние текста.
+      enum:
+      - draft
+      - approved
+      - rejected
+    OpinionsOverview:
+      type: object
+      required:
+      - models
+      - max_titles
+      - drafts
+      - flagged
+      - approved
+      - rejected
+      properties:
+        approved:
+          type: integer
+          format: int64
+          description: На сайте.
+        drafts:
+          type: integer
+          format: int64
+          description: Ждут решения.
+        flagged:
+          type: integer
+          format: int64
+          description: Из них с замечаниями проверки.
+        max_titles:
+          type: integer
+          format: int64
+          description: Сколько тайтлов берёт один запуск.
+        models:
+          type: array
+          items:
+            type: string
+          description: Модели, которыми можно писать.
+        rejected:
+          type: integer
+          format: int64
+          description: 'Отклонены: следующий запуск напишет их заново.'
     Overview:
       type: object
       required:
@@ -16514,6 +16961,19 @@ components:
           - 'null'
           format: int32
           description: То же числом минут (0..=180). Нужно ровно одно из полей `lead` и `lead_minutes`.
+      additionalProperties: false
+    PutOpinion:
+      type: object
+      description: Решение владельца. Текст уходит целиком, даже если не менялся.
+      required:
+      - text
+      - status
+      properties:
+        status:
+          $ref: '#/components/schemas/OpinionStatus'
+        text:
+          type: string
+          description: До 1000 знаков, одним абзацем.
       additionalProperties: false
     PutPrefs:
       type: object
@@ -18341,6 +18801,29 @@ components:
           type: string
           description: Ник пользователя на внешнем сервисе (публичный список).
       additionalProperties: false
+    StartOpinionRun:
+      type: object
+      description: Что запустить.
+      required:
+      - model
+      - limit
+      - langs
+      properties:
+        langs:
+          type: array
+          items:
+            type: string
+          description: 'Языки текстов: `ru`, `en`.'
+        limit:
+          type: integer
+          format: int64
+          description: Сколько самых популярных тайтлов без текста взять.
+        media:
+          $ref: '#/components/schemas/MediaType'
+          description: Раздел каталога; без значения — аниме.
+        model:
+          type: string
+      additionalProperties: false
     StartRun:
       type: object
       required:
@@ -19571,6 +20054,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/TagBadge'
+        opinion:
+          oneOf:
+          - $ref: '#/components/schemas/MascotOpinion'
+            description: «Мнение маскота» на языке читателя; поля нет, пока текст не одобрен.
+          - type: 'null'
         tags:
           type: array
           items:

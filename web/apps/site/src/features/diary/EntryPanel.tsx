@@ -52,7 +52,7 @@ export function EntryPanel({ entry, saving, style }: { entry: Entry; saving: boo
         <span className={styles.label}>{t('diary.sheet.rating')}</span>
         <Segmented variant="pills" size="sm" aria-label={t('diary.sheet.ratingLabel')} value={entry.rating ? String(entry.rating) : ''} onValueChange={(v) => set({ rating: Number(v) })} options={RATINGS.map((r) => ({ value: r, label: r }))} />
       </div>
-      {entry.advised_by && <MascotSign id={entry.advised_by} compact advised />}
+      {entry.advised_by && <MascotSign id={entry.advised_by} compact as="advised" />}
     </section>
   );
 }

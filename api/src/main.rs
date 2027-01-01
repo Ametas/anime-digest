@@ -26,6 +26,9 @@ async fn main() -> Result<()> {
     }
     // прогоны разметки, оборванные прошлым перезапуском, остались бы «идущими» навсегда
     anime_api::services::tags::runs::fail_stale(&db).await?;
+    if let Err(err) = anime_api::services::opinions::runs::fail_stale(&db).await {
+        tracing::error!(error = %err, "cannot close interrupted opinion runs");
+    }
     // пакетные прогоны разметки живут у поставщика: продолжаем ждать их результатов
     let resumed = match anime_api::services::llm::registry::load(&db, &llm).await {
         Ok(active) => anime_api::services::tags::batch::resume(&db, &active).await?,
