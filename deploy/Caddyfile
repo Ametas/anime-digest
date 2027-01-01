@@ -74,6 +74,7 @@
 	import secure_headers
 
 	# Шторка дневника открывается поверх любого экрана сайта. Переходы внутри SPA не меняют права документа.
+	# Поэтому микрофон разрешён каждой оболочке, и гостевой тоже: миниапп при первом запуске получает её и входит без перезагрузки.
 	@voice_page not path /admin /admin/*
 
 	handle /health {
@@ -208,6 +209,7 @@
 	}
 	handle @guest_home {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		header +Vary Cookie
 		root * /srv/site
@@ -223,6 +225,7 @@
 	}
 	handle @guest_home_en {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		header +Vary Cookie
 		root * /srv/site
@@ -341,6 +344,7 @@
 		@home_lost expression `{err.status_code} >= 400 && path('/', '/en', '/en/')`
 		handle @page_lost {
 			import app_csp
+			import voice_permissions
 			header Cache-Control "no-cache"
 			root * /srv/site
 			rewrite * /index.html
@@ -348,6 +352,7 @@
 		}
 		handle @home_lost {
 			import app_csp
+			import voice_permissions
 			header Cache-Control "no-cache"
 			root * /srv/site
 			rewrite * /index.html
