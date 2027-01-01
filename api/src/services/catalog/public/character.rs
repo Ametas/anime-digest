@@ -35,7 +35,9 @@ pub async fn list(db: &PgPool, only: Option<i64>) -> Result<Vec<Listed>, sqlx::E
     let floor = pages::floor(db, MediaType::Anime, TOP).await?;
     let rows: Vec<(i64, String, String)> = sqlx::query_as(concat!(
         "select c.id, c.name, md5(concat_ws('|', c.name, c.name_ru, c.name_ja, c.poster_url, c.description,
-                (select string_agg(cv.person_id::text, ',' order by cv.rank, cv.person_id) from catalog.character_voices cv where cv.character_id = c.id)))
+                (select string_agg(cv.person_id::text, ',' order by cv.rank, cv.person_id) from catalog.character_voices cv where cv.character_id = c.id),
+                (select string_agg(concat(tv.title_id, ':', tv.person_id), ',' order by tv.title_id, tv.person_id)
+                 from catalog.title_voices tv where tv.character_id = c.id)))
          from catalog.characters c
          join catalog.title_characters tc on tc.character_id = c.id join catalog.titles t on t.id = tc.title_id
          where ($1::bigint is null or c.id = $1) and t.members >= $2
@@ -77,14 +79,23 @@ fn words(lang: Lang) -> Words {
     }
 }
 
-fn names(voices: &[CharacterVoice]) -> String {
-    let names: Vec<&str> = voices.iter().map(|v| v.name.as_str()).collect();
+/// Голоса персонажа в его главном аниме: фраза говорит именно о нём. Кто там звучал, не знаем — все.
+fn names(c: &CharacterCard) -> String {
+    let main = c.titles.first().map(|t| t.id);
+    let here = |v: &&CharacterVoice| main.is_some_and(|id| v.title_ids.contains(&id));
+    let known = c.voices.iter().any(|v| here(&v));
+    let names: Vec<&str> = c
+        .voices
+        .iter()
+        .filter(|v| !known || here(v))
+        .map(|v| v.name.as_str())
+        .collect();
     names.join(", ")
 }
 
 /// Главное одной фразой: из какого аниме и кто озвучил. Спойлеров здесь быть не может.
 fn summary(c: &CharacterCard, lang: Lang) -> String {
-    let voices = names(&c.voices);
+    let voices = names(c);
     let mut text = match (lang, c.titles.first()) {
         (Lang::Ru, Some(t)) => format!("Главный персонаж аниме «{}».", t.name),
         (Lang::En, Some(t)) => format!("A main character of {}.", t.name),
