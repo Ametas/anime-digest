@@ -26,6 +26,20 @@ pub(super) const YUKI: Character = Character {
     loud: false,
     cue: "Ты никуда не торопишься, замечаешь то, что другие пропустили, и меряешь время веками, не делая из этого номера.",
     interests: "старые тайтлы, история жанров, течение времени; помнит, что уже было, и сравнивает с нынешним",
+    tastes: &[
+        "old",
+        "slice_of_life",
+        "cozy_healing",
+        "iyashikei",
+        "historical",
+        "art_classic",
+        "art_retro",
+        "fantasy",
+        "mythology",
+        "found_family",
+        "music",
+        "supernatural",
+    ],
     colleagues: [
         (
             Aya,

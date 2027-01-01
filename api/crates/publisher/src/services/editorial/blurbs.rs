@@ -4,12 +4,9 @@
 use super::ChannelRules;
 use super::{preparation::Job, titles::Title, *};
 use crate::services::{
-    catalog::excerpt,
-    channel_memory::no_strangers,
-    channel_role, channel_style,
-    channel_voice::{ask, numbers_within},
+    catalog::excerpt, channel_memory::no_strangers, channel_role, channel_style, channel_voice::ask,
 };
-use anime_mascots::speech::{LIVE, Tells, tells};
+use anime_mascots::speech::{LIVE, Tells, numbers_within, tells};
 
 /// Знаков описания каталога в снимке и в запросе к модели.
 pub(super) const SOURCE: usize = 1200;

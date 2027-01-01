@@ -6,6 +6,7 @@ use super::super::*;
 pub(in super::super) fn routes() -> Router<AppState> {
     Router::new()
         .merge(tags_routes())
+        .merge(opinions_routes())
         .merge(arena_routes())
         .merge(achievements_routes())
         .merge(catalog_routes())
@@ -36,6 +37,24 @@ fn tags_routes() -> Router<AppState> {
             put(tags::review_save),
         )
         .route("/admin/tags/runs/{id}/metrics", get(tags::run_metrics))
+}
+
+/// «Мнение маскота» на страницах тайтлов.
+fn opinions_routes() -> Router<AppState> {
+    Router::new()
+        .route("/admin/opinions", get(opinions::overview))
+        .route("/admin/opinions/preview", get(opinions::preview))
+        .route(
+            "/admin/opinions/runs",
+            get(opinions::list_runs).post(opinions::start_run),
+        )
+        .route("/admin/opinions/runs/{id}/stop", post(opinions::stop_run))
+        .route("/admin/opinions/texts", get(opinions::list_texts))
+        .route("/admin/opinions/approve", post(opinions::approve_clean))
+        .route(
+            "/admin/opinions/texts/{title_id}/{lang}",
+            put(opinions::save_text),
+        )
 }
 
 /// Арена моделей и кадры.

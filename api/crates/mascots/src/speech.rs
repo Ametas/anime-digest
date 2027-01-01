@@ -144,6 +144,18 @@ pub fn tells(text: &str) -> Tells {
     found
 }
 
+/// Все числа текста есть в источнике.
+pub fn numbers_within(text: &str, source: &str) -> bool {
+    let numbers = |s: &str| -> Vec<String> {
+        s.split(|c: char| !c.is_ascii_digit())
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let known = numbers(source);
+    numbers(text).iter().all(|n| known.contains(n))
+}
+
 /// Текст, в котором от каждой цитаты и названия остались одни кавычки.
 fn unquoted(line: &str) -> String {
     let mut depth = 0_u32;

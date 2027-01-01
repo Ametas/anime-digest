@@ -10,6 +10,7 @@ import { useShelves } from '../catalog/hooks';
 import { mediaOf, wordsFor } from '../media';
 import { Answers } from './Answers';
 import { useAnswers } from './hooks';
+import { MascotOpinion } from './MascotOpinion';
 import styles from './TitleScreen.module.css';
 
 type Card = components['schemas']['TitleCard'];
@@ -92,6 +93,7 @@ export function TitleAbout({ card, guest }: { card: Card; guest: boolean }) {
       <div className={styles.main}>
         {title.description && <About text={title.description} credit={title.description_credit} />}
         <Answers items={answers.data?.items} />
+        {card.opinion && <MascotOpinion opinion={card.opinion} titleId={title.id} guest={guest} />}
         <ReadNext card={card} heading="h2" className={styles.sec} />
         {(title.genres.length > 0 || card.tags.length > 0) && (
           <section className={styles.sec} aria-label={t('titlePage.genres')}>

@@ -36,7 +36,7 @@ export const EntryCard = memo(function EntryCard({ saving, entry }: { saving: bo
         <span>{total === null ? t('diary.episodes.open', { count: entry.progress, context }) : t('diary.episodes.of', { current: entry.progress, total })}</span>
         <span>{watching && total !== null ? `${share}%` : t(`diary.status.${entry.status}`, { context }).toLowerCase()}</span>
       </div>
-      {entry.advised_by && <MascotSign id={entry.advised_by} size="sm" advised />}
+      {entry.advised_by && <MascotSign id={entry.advised_by} size="sm" as="advised" />}
     </li>
   );
 });

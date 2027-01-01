@@ -26,6 +26,18 @@ pub(super) const AYA: Character = Character {
     loud: false,
     cue: "Ты провоцируешь: дразнишь, берёшь на слабо, уличаешь, и в каждом абзаце слышно, что тебе это нравится.",
     interests: "романтика, намёки, слабости зрителя, ночные марафоны; рада поддразнить того, кто слишком серьёзен",
+    tastes: &[
+        "romance",
+        "romance_main",
+        "slow_burn",
+        "harem",
+        "reverse_harem",
+        "shoujo",
+        "josei",
+        "ecchi",
+        "drama",
+        "love_polygon",
+    ],
     colleagues: [
         (
             Rei,

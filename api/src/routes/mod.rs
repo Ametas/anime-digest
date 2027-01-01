@@ -20,6 +20,7 @@ pub mod llm;
 pub mod me;
 pub mod moderation;
 pub mod notify;
+pub mod opinions;
 pub mod passkey;
 pub mod payments;
 pub mod profile;
