@@ -9,7 +9,7 @@ use super::{
     adaptation::{self, AnimeSource},
     brief::MangaBrief,
     chapters::{self, LatestChapter},
-    personal,
+    language, other_names, personal,
     season::{Season, TitleSeason},
     upcoming,
 };
@@ -31,6 +31,9 @@ pub struct TitleDetails {
     pub id: i64,
     pub name: String,
     pub name_orig: String,
+    /// Как ещё называют тайтл: другие переводы, английское и японское названия. Поля нет — других не знаем.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub other_names: Vec<String>,
     /// Часть адреса страницы тайтла после id (`/anime/{id}-{slug}`); пустая — адрес только из id.
     pub slug: String,
     pub kind: Option<String>,
@@ -233,6 +236,7 @@ pub async fn card(
             name: r.name,
             slug: super::slug::slug(&r.name_orig),
             name_orig: r.name_orig,
+            other_names: Vec::new(),
             kind: r.kind,
             year: r.year,
             release_status: r.release_status,
@@ -272,6 +276,10 @@ pub async fn card(
     let marked = crate::services::recommend::tag_filters::of_title(db, r_id).await?;
     (card.tags, card.levels) = (marked.tags, marked.levels);
     personal::decorate_card(db, providers, user_id, &mut card.title).await?;
+    let t = &card.title;
+    let lang = language::of_user(db, user_id).await?;
+    let other = other_names::of_title(db, &lang, t.id, &[&t.name, &t.name_orig]).await?;
+    card.title.other_names = other;
     let t = &card.title;
     card.title.upcoming = upcoming::upcoming(
         &t.release_status,

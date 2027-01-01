@@ -56,6 +56,7 @@ function Details({ card }: { card: Card }) {
   const context = wordsFor(mediaOf(title));
   const aired = title.aired_on ? new Intl.DateTimeFormat(i18n.language, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(title.aired_on)) : null;
   const rows: ({ key: string; label: string; value: ReactNode } | null)[] = [
+    title.other_names?.length ? { key: 'names', label: t('titlePage.details.otherNames'), value: title.other_names.join(' · ') } : null,
     { key: 'status', label: t('titlePage.details.status'), value: t(`titlePage.status.${title.release_status}`, { context, defaultValue: title.release_status }) },
     title.season ? { key: 'season', label: t('titlePage.details.season'), value: <SeasonLink season={title.season} /> } : null,
     aired ? { key: 'aired', label: t('titlePage.details.aired', { context }), value: aired } : null,

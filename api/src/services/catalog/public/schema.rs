@@ -46,6 +46,9 @@ pub fn title(card: &TitleCard, site: Site) -> String {
     if t.name_orig != t.name {
         meta(&mut out, "alternateName", &t.name_orig);
     }
+    for name in &t.other_names {
+        meta(&mut out, "alternateName", name);
+    }
     link(
         &mut out,
         "url",
