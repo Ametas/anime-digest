@@ -267,6 +267,12 @@ impl Jobs<'_> {
                 || self.with_sources(catalog::sync_title_texts(db, registry))
             ),
             self.every(
+                "catalog_characters",
+                cfg.catalog_details_interval,
+                &stats.catalog,
+                || self.with_sources(catalog::sync_characters(db, registry))
+            ),
+            self.every(
                 "editorial_news",
                 Duration::from_secs(1800),
                 self.uncounted,

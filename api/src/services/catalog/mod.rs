@@ -11,6 +11,7 @@ pub mod admission;
 pub mod brief;
 pub mod card;
 pub mod chapters;
+pub mod characters;
 pub mod discover;
 pub mod excerpt;
 pub mod franchise;

@@ -41,7 +41,7 @@ use chrono::NaiveDate;
 
 pub use self::cache::PublicCache;
 use self::{cache::Miss, site::Site};
-use super::{card, language::Lang, similar};
+use super::{card, characters, language::Lang, similar};
 use crate::{
     error::ApiError,
     services::{billing, diary::groups, providers::MediaType},
@@ -96,6 +96,26 @@ pub async fn similar_json(state: &AppState, id: i64, lang: Lang) -> Result<Arc<s
                 )
             },
         )
+        .await
+}
+
+/// Главные герои тайтла (JSON `TitleCharacters`).
+pub async fn characters_json(state: &AppState, id: i64, lang: Lang) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(key(lang, format!("characters:{id}")), async {
+            json(&characters::of_title(&state.db, state.providers.config(), id, lang).await?)
+        })
+        .await
+}
+
+/// Персонаж целиком (JSON `CharacterCard`).
+pub async fn character_json(state: &AppState, id: i64, lang: Lang) -> Result<Arc<str>, ApiError> {
+    state
+        .public_cache
+        .get_or(key(lang, format!("character:{id}")), async {
+            json(&characters::card(&state.db, state.providers.config(), id, lang).await?)
+        })
         .await
 }
 

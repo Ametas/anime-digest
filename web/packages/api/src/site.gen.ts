@@ -2261,6 +2261,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/public/characters/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Персонаж: имена, описание и сэйю с другими ролями из каталога. */
+        get: operations["get_public_character"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/public/csp-report": {
         parameters: {
             query?: never;
@@ -2555,6 +2572,23 @@ export interface paths {
          *     вопроса нет.
          */
         get: operations["get_public_title_answers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/titles/{id}/characters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Главные герои аниме с именами и сэйю. Личного здесь нет, поэтому ручка одна и для вошедших. Пусто, пока список не загружен. */
+        get: operations["get_public_title_characters"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3265,6 +3299,35 @@ export interface components {
             check: number[];
             /** @description Удалить из канала. */
             remove: components["schemas"]["ChannelRemoval"][];
+        };
+        CharacterBrief: {
+            /** Format: int64 */
+            id: number;
+            image_url?: string | null;
+            name: string;
+            /** @description Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем. */
+            voices: components["schemas"]["VoiceBrief"][];
+        };
+        CharacterCard: {
+            /** @description Часто раскрывает сюжет: показываем только по нажатию. Есть только по-русски. */
+            description?: string | null;
+            /** Format: int64 */
+            id: number;
+            image_url?: string | null;
+            name: string;
+            name_ja?: string | null;
+            /** @description Имя латиницей. */
+            name_orig: string;
+            voices: components["schemas"]["CharacterVoice"][];
+        };
+        CharacterVoice: {
+            /** Format: int64 */
+            id: number;
+            image_url?: string | null;
+            name: string;
+            name_ja?: string | null;
+            /** @description Другие главные роли, популярные первыми. */
+            roles: components["schemas"]["VoiceRole"][];
         };
         CodeBody: {
             code: string;
@@ -5980,6 +6043,10 @@ export interface components {
             tags: components["schemas"]["TagBadge"][];
             title: components["schemas"]["TitleDetails"];
         };
+        TitleCharacters: {
+            /** @description Главные герои в порядке источника. */
+            items: components["schemas"]["CharacterBrief"][];
+        };
         TitleDetails: {
             /** @description Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен. */
             adapted_from?: components["schemas"]["AnimeSource"][];
@@ -6206,6 +6273,21 @@ export interface components {
             path: string;
             /** Format: int32 */
             seconds: number;
+        };
+        /** @description Сэйю рядом с героем. */
+        VoiceBrief: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+        };
+        /** @description Роль сэйю в другом аниме каталога. */
+        VoiceRole: {
+            /** Format: int64 */
+            character_id: number;
+            image_url?: string | null;
+            name: string;
+            /** @description Самый популярный тайтл с этим персонажем. */
+            title: components["schemas"]["TitleBrief"];
         };
         /** @description Ссылка записи дневника и вердикт по её сайту. */
         WatchLink: {
@@ -11826,6 +11908,48 @@ export interface operations {
             };
         };
     };
+    get_public_character: {
+        parameters: {
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description id персонажа в каталоге */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CharacterCard"];
+                };
+            };
+            /** @description Нет такого персонажа (или все его тайтлы скрыты) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     csp_report: {
         parameters: {
             query?: never;
@@ -12436,6 +12560,39 @@ export interface operations {
                 };
                 content: {
                     "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_public_title_characters: {
+        parameters: {
+            query?: {
+                /** @description `en` — английские названия, описания и слова; по умолчанию русские. */
+                lang?: components["schemas"]["Lang"];
+            };
+            header?: never;
+            path: {
+                /** @description id тайтла в каталоге */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleCharacters"];
                 };
             };
             429: {

@@ -20,6 +20,7 @@ use crate::{
         billing::PlanInfo,
         catalog::{
             TitleCard,
+            characters::{CharacterCard, TitleCharacters},
             language::Lang,
             public,
             public::answers::TitleAnswers,
@@ -111,6 +112,57 @@ pub async fn similar(
     limit(&state, &headers).await?;
     Ok(respond(
         public::similar_json(&state, id, l.lang).await?,
+        "application/json",
+    ))
+}
+
+/// Главные герои аниме с именами и сэйю. Личного здесь нет, поэтому ручка одна и для вошедших. Пусто, пока список не загружен.
+#[utoipa::path(
+    get,
+    path = "/v1/public/titles/{id}/characters",
+    operation_id = "get_public_title_characters",
+    tag = "public",
+    params(("id" = i64, Path, description = "id тайтла в каталоге"), PageLang),
+    responses(
+        (status = 200, body = TitleCharacters),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn title_characters(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(l): ApiQuery<PageLang>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::characters_json(&state, id, l.lang).await?,
+        "application/json",
+    ))
+}
+
+/// Персонаж: имена, описание и сэйю с другими ролями из каталога.
+#[utoipa::path(
+    get,
+    path = "/v1/public/characters/{id}",
+    operation_id = "get_public_character",
+    tag = "public",
+    params(("id" = i64, Path, description = "id персонажа в каталоге"), PageLang),
+    responses(
+        (status = 200, body = CharacterCard),
+        (status = 404, description = "Нет такого персонажа (или все его тайтлы скрыты)", body = Problem, content_type = "application/problem+json"),
+        (status = 429, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn character(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(l): ApiQuery<PageLang>,
+) -> Result<Response, ApiError> {
+    limit(&state, &headers).await?;
+    Ok(respond(
+        public::character_json(&state, id, l.lang).await?,
         "application/json",
     ))
 }

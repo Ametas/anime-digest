@@ -19,6 +19,7 @@ mod channel_reactions;
 mod channel_schedule;
 mod channel_slides;
 mod chapters;
+mod characters;
 mod commands_access;
 mod commands_find;
 mod commands_preview;

@@ -5,15 +5,18 @@
 //! * [`sync_pending_details`] — тайтлы без деталей и тайтлы, которых у Shikimori ещё нет, пачкой по id (id Shikimori равен id MyAnimeList);
 //! * [`sync_manga_titles`] — манга, которая ещё выходит, по номеру;
 //! * [`sync_unbulked_titles`] — онгоинги и анонсы, которых не обновляет массовый обход ни один источник (тайтл создан Kitsu, AniList и т. п.): по их собственным id;
+//! * [`sync_characters`] — главные герои и их сэйю;
 //! * [`sync_schedule`] — события выхода серий (Япония и русская озвучка);
 //! * [`resolve_quarantine`] — повторное сопоставление записей, ждавших свой тайтл.
 //!
 //! Любой отказ источника (лимит, 429, выключатель, сеть) останавливает прогон по этому провайдеру, не роняя воркер; остальные продолжают.
 //! Запись идемпотентна, прогоны безопасны при нескольких воркерах (блокировки по идентификаторам внутри приёма, `ON CONFLICT`).
 
+mod characters;
 mod dub_history;
 mod news;
 mod title_texts;
+pub use characters::sync_characters;
 pub use dub_history::sync_dub_history;
 pub use news::sync_news;
 pub use title_texts::sync_title_texts;

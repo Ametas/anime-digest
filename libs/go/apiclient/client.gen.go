@@ -2596,6 +2596,41 @@ type ChannelWork struct {
 	Remove []ChannelRemoval `json:"remove"`
 }
 
+// CharacterBrief defines model for CharacterBrief.
+type CharacterBrief struct {
+	Id       int64   `json:"id"`
+	ImageUrl *string `json:"image_url"`
+	Name     string  `json:"name"`
+
+	// Voices Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем.
+	Voices []VoiceBrief `json:"voices"`
+}
+
+// CharacterCard defines model for CharacterCard.
+type CharacterCard struct {
+	// Description Часто раскрывает сюжет: показываем только по нажатию. Есть только по-русски.
+	Description *string `json:"description"`
+	Id          int64   `json:"id"`
+	ImageUrl    *string `json:"image_url"`
+	Name        string  `json:"name"`
+	NameJa      *string `json:"name_ja"`
+
+	// NameOrig Имя латиницей.
+	NameOrig string           `json:"name_orig"`
+	Voices   []CharacterVoice `json:"voices"`
+}
+
+// CharacterVoice defines model for CharacterVoice.
+type CharacterVoice struct {
+	Id       int64   `json:"id"`
+	ImageUrl *string `json:"image_url"`
+	Name     string  `json:"name"`
+	NameJa   *string `json:"name_ja"`
+
+	// Roles Другие главные роли, популярные первыми.
+	Roles []VoiceRole `json:"roles"`
+}
+
 // CoWatchStatus defines model for CoWatchStatus.
 type CoWatchStatus struct {
 	Failed int64 `json:"failed"`
@@ -7128,6 +7163,12 @@ type TitleCard struct {
 	Title TitleDetails `json:"title"`
 }
 
+// TitleCharacters defines model for TitleCharacters.
+type TitleCharacters struct {
+	// Items Главные герои в порядке источника.
+	Items []CharacterBrief `json:"items"`
+}
+
 // TitleDetails defines model for TitleDetails.
 type TitleDetails struct {
 	// AdaptedFrom Аниме: манга, манхва и ранобэ, по которым оно снято, и до какой главы дошло. Поля нет — не знаем или раздел «Манга» выключен.
@@ -7633,6 +7674,22 @@ type VocabEntry struct {
 	// Kind `flag` или `level`.
 	Kind string `json:"kind"`
 	Ru   string `json:"ru"`
+}
+
+// VoiceBrief Сэйю рядом с героем.
+type VoiceBrief struct {
+	Id   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// VoiceRole Роль сэйю в другом аниме каталога.
+type VoiceRole struct {
+	CharacterId int64   `json:"character_id"`
+	ImageUrl    *string `json:"image_url"`
+	Name        string  `json:"name"`
+
+	// Title Самый популярный тайтл с этим персонажем.
+	Title TitleBrief `json:"title"`
 }
 
 // WatchLink Ссылка записи дневника и вердикт по её сайту.
@@ -8344,6 +8401,12 @@ type TranscribeSpeechParams struct {
 	Lang string `form:"lang" json:"lang"`
 }
 
+// GetPublicCharacterParams defines parameters for GetPublicCharacter.
+type GetPublicCharacterParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
 // GetPublicFranchiseParams defines parameters for GetPublicFranchise.
 type GetPublicFranchiseParams struct {
 	// MainOnly Только основная история (по умолчанию да): по признаку из каталога, источник не спрашиваем.
@@ -8446,6 +8509,12 @@ type GetPublicTitleParams struct {
 
 // GetPublicTitleAnswersParams defines parameters for GetPublicTitleAnswers.
 type GetPublicTitleAnswersParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
+// GetPublicTitleCharactersParams defines parameters for GetPublicTitleCharacters.
+type GetPublicTitleCharactersParams struct {
 	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
 	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
@@ -11083,6 +11152,11 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/public/appearance (the `GetPublicAppearance` operationId).
 	GetPublicAppearance(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPublicCharacter Персонаж: имена, описание и сэйю с другими ролями из каталога.
+	//
+	// Corresponds with GET /v1/public/characters/{id} (the `GetPublicCharacter` operationId).
+	GetPublicCharacter(ctx context.Context, id int64, params *GetPublicCharacterParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CspReportWithBody Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
 	// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
 	// и испорченном теле. Тело — до 16 КБ.
@@ -11174,6 +11248,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id}/answers (the `GetPublicTitleAnswers` operationId).
 	GetPublicTitleAnswers(ctx context.Context, id int64, params *GetPublicTitleAnswersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicTitleCharacters Главные герои аниме с именами и сэйю. Личного здесь нет, поэтому ручка одна и для вошедших. Пусто, пока список не загружен.
+	//
+	// Corresponds with GET /v1/public/titles/{id}/characters (the `GetPublicTitleCharacters` operationId).
+	GetPublicTitleCharacters(ctx context.Context, id int64, params *GetPublicTitleCharactersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicTitleSimilar «С этим смотрят» без входа.
 	//
@@ -16912,6 +16991,21 @@ func (c *Client) GetPublicAppearance(ctx context.Context, reqEditors ...RequestE
 	return c.Client.Do(req)
 }
 
+// GetPublicCharacter Персонаж: имена, описание и сэйю с другими ролями из каталога.
+//
+// Corresponds with GET /v1/public/characters/{id} (the `GetPublicCharacter` operationId).
+func (c *Client) GetPublicCharacter(ctx context.Context, id int64, params *GetPublicCharacterParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicCharacterRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CspReportWithBody Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
 // (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
 // и испорченном теле. Тело — до 16 КБ.
@@ -17164,6 +17258,21 @@ func (c *Client) GetPublicTitle(ctx context.Context, id int64, params *GetPublic
 // Corresponds with GET /v1/public/titles/{id}/answers (the `GetPublicTitleAnswers` operationId).
 func (c *Client) GetPublicTitleAnswers(ctx context.Context, id int64, params *GetPublicTitleAnswersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetPublicTitleAnswersRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicTitleCharacters Главные герои аниме с именами и сэйю. Личного здесь нет, поэтому ручка одна и для вошедших. Пусто, пока список не загружен.
+//
+// Corresponds with GET /v1/public/titles/{id}/characters (the `GetPublicTitleCharacters` operationId).
+func (c *Client) GetPublicTitleCharacters(ctx context.Context, id int64, params *GetPublicTitleCharactersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicTitleCharactersRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -29081,6 +29190,67 @@ func NewGetPublicAppearanceRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetPublicCharacterRequest constructs an http.Request for the GetPublicCharacter method
+func NewGetPublicCharacterRequest(server string, id int64, params *GetPublicCharacterParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/characters/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCspReportRequestWithBody constructs an http.Request for the CspReport method, with any body, and a specified content type
 func NewCspReportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
 	var err error
@@ -29973,6 +30143,67 @@ func NewGetPublicTitleAnswersRequest(server string, id int64, params *GetPublicT
 	}
 
 	operationPath := "/v1/public/titles/" + pathParam0 + "/answers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetPublicTitleCharactersRequest constructs an http.Request for the GetPublicTitleCharacters method
+func NewGetPublicTitleCharactersRequest(server string, id int64, params *GetPublicTitleCharactersParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/titles/" + pathParam0 + "/characters"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -33204,6 +33435,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/public/appearance (the `GetPublicAppearance` operationId).
 	GetPublicAppearanceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetPublicAppearanceResponse, error)
 
+	// GetPublicCharacterWithResponse Персонаж: имена, описание и сэйю с другими ролями из каталога.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/characters/{id} (the `GetPublicCharacter` operationId).
+	GetPublicCharacterWithResponse(ctx context.Context, id int64, params *GetPublicCharacterParams, reqEditors ...RequestEditorFn) (*GetPublicCharacterResponse, error)
+
 	// CspReportWithBodyWithResponse Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
 	// (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
 	// и испорченном теле. Тело — до 16 КБ.
@@ -33327,6 +33565,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/titles/{id}/answers (the `GetPublicTitleAnswers` operationId).
 	GetPublicTitleAnswersWithResponse(ctx context.Context, id int64, params *GetPublicTitleAnswersParams, reqEditors ...RequestEditorFn) (*GetPublicTitleAnswersResponse, error)
+
+	// GetPublicTitleCharactersWithResponse Главные герои аниме с именами и сэйю. Личного здесь нет, поэтому ручка одна и для вошедших. Пусто, пока список не загружен.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/titles/{id}/characters (the `GetPublicTitleCharacters` operationId).
+	GetPublicTitleCharactersWithResponse(ctx context.Context, id int64, params *GetPublicTitleCharactersParams, reqEditors ...RequestEditorFn) (*GetPublicTitleCharactersResponse, error)
 
 	// GetPublicTitleSimilarWithResponse «С этим смотрят» без входа.
 	//
@@ -47221,6 +47466,61 @@ func (r GetPublicAppearanceResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicCharacterResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CharacterCard
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicCharacterResponse) GetJSON200() *CharacterCard {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetPublicCharacterResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicCharacterResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicCharacterResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicCharacterResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicCharacterResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicCharacterResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CspReportResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -48059,6 +48359,54 @@ func (r GetPublicTitleAnswersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetPublicTitleAnswersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetPublicTitleCharactersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TitleCharacters
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPublicTitleCharactersResponse) GetJSON200() *TitleCharacters {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicTitleCharactersResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicTitleCharactersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicTitleCharactersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicTitleCharactersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicTitleCharactersResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -53468,6 +53816,19 @@ func (c *ClientWithResponses) GetPublicAppearanceWithResponse(ctx context.Contex
 	return ParseGetPublicAppearanceResponse(rsp)
 }
 
+// GetPublicCharacterWithResponse Персонаж: имена, описание и сэйю с другими ролями из каталога.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/characters/{id} (the `GetPublicCharacter` operationId).
+func (c *ClientWithResponses) GetPublicCharacterWithResponse(ctx context.Context, id int64, params *GetPublicCharacterParams, reqEditors ...RequestEditorFn) (*GetPublicCharacterResponse, error) {
+	rsp, err := c.GetPublicCharacter(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicCharacterResponse(rsp)
+}
+
 // CspReportWithBodyWithResponse Отчёт браузера о нарушении политики CSP: старый формат `report-uri` (`application/csp-report`) и Reporting API
 // (`application/reports+json`). Без входа и без cookie. Ответ всегда `204`: отправителю нечего узнавать, даже при отказе лимита
 // и испорченном теле. Тело — до 16 КБ.
@@ -53692,6 +54053,19 @@ func (c *ClientWithResponses) GetPublicTitleAnswersWithResponse(ctx context.Cont
 		return nil, err
 	}
 	return ParseGetPublicTitleAnswersResponse(rsp)
+}
+
+// GetPublicTitleCharactersWithResponse Главные герои аниме с именами и сэйю. Личного здесь нет, поэтому ручка одна и для вошедших. Пусто, пока список не загружен.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/titles/{id}/characters (the `GetPublicTitleCharacters` operationId).
+func (c *ClientWithResponses) GetPublicTitleCharactersWithResponse(ctx context.Context, id int64, params *GetPublicTitleCharactersParams, reqEditors ...RequestEditorFn) (*GetPublicTitleCharactersResponse, error) {
+	rsp, err := c.GetPublicTitleCharacters(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicTitleCharactersResponse(rsp)
 }
 
 // GetPublicTitleSimilarWithResponse «С этим смотрят» без входа.
@@ -63929,6 +64303,46 @@ func ParseGetPublicAppearanceResponse(rsp *http.Response) (*GetPublicAppearanceR
 	return response, nil
 }
 
+// ParseGetPublicCharacterResponse parses an HTTP response from a GetPublicCharacterWithResponse call
+func ParseGetPublicCharacterResponse(rsp *http.Response) (*GetPublicCharacterResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicCharacterResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CharacterCard
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCspReportResponse parses an HTTP response from a CspReportWithResponse call
 func ParseCspReportResponse(rsp *http.Response) (*CspReportResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -64508,6 +64922,39 @@ func ParseGetPublicTitleAnswersResponse(rsp *http.Response) (*GetPublicTitleAnsw
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicTitleCharactersResponse parses an HTTP response from a GetPublicTitleCharactersWithResponse call
+func ParseGetPublicTitleCharactersResponse(rsp *http.Response) (*GetPublicTitleCharactersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicTitleCharactersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TitleCharacters
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
 		var dest Problem
