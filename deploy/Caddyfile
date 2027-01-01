@@ -173,12 +173,12 @@
 		}
 	}
 
-	# Страница тайтла `/anime/{id}-{слово}` или `/manga/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
+	# Страница тайтла `/anime/{id}-{слово}` или `/manga/{id}-{слово}` и персонажа `/character/{id}-{слово}` — открыта без входа (W22). Отдаётся оболочка сайта (`anime.html`, её пишет
 	# `web/scripts/anime-shell.mjs`) с HTML тайтла от API: подзапрос `httpInclude` к `/api/v1/public/pages/{раздел}/{id}`. В подзапрос
 	# идут только раздел и id из совпадения пути, а не адрес целиком. Нет тайтла — `httpError 404` в шаблоне, ниже `handle_errors` отдаёт обычную
 	# оболочку сайта с кодом 404 (экран «Такого тайтла нет»). Английские страницы — те же адреса под `/en` (`docs/i18n-design.md`): приставка — первая
 	# группа, оболочка по ней выбирает язык.
-	@title_page path_regexp title ^/(en/)?(anime|manga)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
+	@title_page path_regexp title ^/(en/)?(anime|manga|character)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
 	handle @title_page {
 		import app_csp
 		import voice_permissions

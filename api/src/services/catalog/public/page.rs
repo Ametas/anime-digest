@@ -12,9 +12,12 @@ use anime_mascots::opinion;
 use chrono::{DateTime, Utc};
 
 use super::{
-    super::{brief::MangaBrief, card::TitleCard, excerpt, language::Lang, similar::SimilarTitles},
+    super::{
+        brief::MangaBrief, card::TitleCard, characters::TitleCharacters, excerpt, language::Lang,
+        similar::SimilarTitles,
+    },
     answers::{self, TitleAnswers},
-    facts, like, schema,
+    character, facts, like, schema,
     shelf::{self, ShelfKind, Shelves},
     site::{Noun, Site, count, kind_word},
 };
@@ -213,6 +216,7 @@ pub struct Around<'a> {
     pub franchise: Option<&'a FranchiseView>,
     pub similar: &'a SimilarTitles,
     pub answers: &'a TitleAnswers,
+    pub characters: &'a TitleCharacters,
     /// Полки каталога, на которые можно сослаться.
     pub known: &'a Shelves,
 }
@@ -222,6 +226,7 @@ fn body(card: &TitleCard, around: &Around, site: Site, now: DateTime<Utc>) -> St
         franchise,
         similar,
         answers,
+        characters,
         known,
     } = *around;
     let (t, w) = (&card.title, site.words());
@@ -290,6 +295,7 @@ fn body(card: &TitleCard, around: &Around, site: Site, now: DateTime<Utc>) -> St
             esc(&s.name)
         );
     }
+    character::cast(&mut b, site, &characters.items);
     if let Some(f) = franchise.filter(|f| f.titles.len() > 1) {
         let others = f
             .titles

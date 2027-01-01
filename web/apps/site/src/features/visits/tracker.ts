@@ -9,7 +9,7 @@ export const REPORT_MS = 60_000;
 const IDLE_MS = 60_000;
 
 /** Страница тайтла без слова в адресе (`/anime/7`) сразу меняет его на полный (`/anime/7-steins-gate`): это одно посещение, а не два. */
-const pageOf = (path: string) => path.replace(/^(\/(?:anime|manga)\/\d+)-[^/]*$/, '$1');
+const pageOf = (path: string) => path.replace(/^(\/(?:anime|manga|character)\/\d+)-[^/]*$/, '$1');
 
 /**
  * Считает, сколько страницу действительно смотрят: окно видно и человек что-то делал в последнюю минуту. Отчёт уходит на каждый переход, раз в минуту

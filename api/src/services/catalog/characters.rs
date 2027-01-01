@@ -9,6 +9,7 @@ use super::{
     brief::{TitleBrief, TitleBriefRow},
     language::Lang,
     personal,
+    slug::slug,
 };
 use crate::{
     error::ApiError,
@@ -18,6 +19,8 @@ use crate::{
 const SOURCE: &str = "shikimori";
 /// Сколько других ролей показываем у одного сэйю.
 const ROLES: i64 = 12;
+/// Сколько аниме с персонажем показываем: у героев длинных франшиз их десятки.
+const TITLES: i64 = 12;
 
 /// Имя на языке читателя: русское — только русскому, остальным латиница.
 macro_rules! name {
@@ -47,6 +50,8 @@ pub struct VoiceBrief {
 pub struct CharacterBrief {
     pub id: i64,
     pub name: String,
+    /// Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера.
+    pub slug: String,
     pub image_url: Option<String>,
     /// Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем.
     pub voices: Vec<VoiceBrief>,
@@ -84,11 +89,15 @@ pub struct CharacterCard {
     pub name: String,
     /// Имя латиницей.
     pub name_orig: String,
+    /// Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера.
+    pub slug: String,
     pub name_ja: Option<String>,
     pub image_url: Option<String>,
     /// Часто раскрывает сюжет: показываем только по нажатию. Есть только по-русски.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// Аниме, где это главный герой, популярные первыми. Хотя бы одно есть всегда.
+    pub titles: Vec<TitleBrief>,
     pub voices: Vec<CharacterVoice>,
 }
 
@@ -96,6 +105,7 @@ pub struct CharacterCard {
 struct BriefRow {
     id: i64,
     name: String,
+    name_orig: String,
     image_url: Option<String>,
     voice_ids: Vec<i64>,
     voice_names: Vec<String>,
@@ -145,7 +155,7 @@ pub async fn of_title(
     let rows: Vec<BriefRow> = sqlx::query_as(concat!(
         "select c.id, ",
         name!("c", "$2"),
-        " as name, c.poster_url as image_url,
+        " as name, c.name as name_orig, c.poster_url as image_url,
                 coalesce(v.ids, '{}') as voice_ids, coalesce(v.names, '{}') as voice_names
          from catalog.title_characters tc
          join catalog.titles t on t.id = tc.title_id
@@ -171,6 +181,7 @@ pub async fn of_title(
             .map(|r| CharacterBrief {
                 id: r.id,
                 name: r.name,
+                slug: slug(&r.name_orig),
                 image_url: r.image_url.filter(|_| images),
                 voices: r
                     .voice_ids
@@ -211,12 +222,37 @@ pub async fn card(
     Ok(CharacterCard {
         id: c.id,
         name: c.name,
+        slug: slug(&c.name_orig),
         name_orig: c.name_orig,
         name_ja: c.name_ja,
         image_url: c.image_url.filter(|_| images),
         description: c.description,
+        titles: titles(db, cfg, id, lang).await?,
         voices: voices(db, cfg, id, lang).await?,
     })
+}
+
+async fn titles(
+    db: &PgPool,
+    cfg: &ProvidersConfig,
+    character: i64,
+    lang: Lang,
+) -> Result<Vec<TitleBrief>, ApiError> {
+    let rows: Vec<TitleBriefRow> = sqlx::query_as(concat!(
+        "select ",
+        title_brief_cols!("t"),
+        " from catalog.title_characters tc join catalog.titles t on t.id = tc.title_id
+         where tc.character_id = $1 and ",
+        visible!("t"),
+        " order by t.members desc nulls last, t.id limit $2"
+    ))
+    .bind(character)
+    .bind(TITLES)
+    .fetch_all(db)
+    .await?;
+    let mut titles: Vec<TitleBrief> = rows.into_iter().map(TitleBrief::from).collect();
+    personal::decorate_briefs(db, cfg, lang.guest(), titles.iter_mut().collect()).await?;
+    Ok(titles)
 }
 
 async fn voices(

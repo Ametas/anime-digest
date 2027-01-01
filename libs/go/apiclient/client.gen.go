@@ -2602,6 +2602,9 @@ type CharacterBrief struct {
 	ImageUrl *string `json:"image_url"`
 	Name     string  `json:"name"`
 
+	// Slug Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера.
+	Slug string `json:"slug"`
+
 	// Voices Японская озвучка; несколько — обычно взрослый и детский голос. Пусто — не знаем.
 	Voices []VoiceBrief `json:"voices"`
 }
@@ -2616,8 +2619,14 @@ type CharacterCard struct {
 	NameJa      *string `json:"name_ja"`
 
 	// NameOrig Имя латиницей.
-	NameOrig string           `json:"name_orig"`
-	Voices   []CharacterVoice `json:"voices"`
+	NameOrig string `json:"name_orig"`
+
+	// Slug Слово для адреса страницы `/character/{id}-{slug}`; пусто — адрес из одного номера.
+	Slug string `json:"slug"`
+
+	// Titles Аниме, где это главный герой, популярные первыми. Хотя бы одно есть всегда.
+	Titles []TitleBrief     `json:"titles"`
+	Voices []CharacterVoice `json:"voices"`
 }
 
 // CharacterVoice defines model for CharacterVoice.
@@ -8416,6 +8425,12 @@ type GetPublicFranchiseParams struct {
 	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
 }
 
+// GetPublicCharacterPageParams defines parameters for GetPublicCharacterPage.
+type GetPublicCharacterPageParams struct {
+	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
+	Lang *Lang `form:"lang,omitempty" json:"lang,omitempty"`
+}
+
 // GetPublicHomePageParams defines parameters for GetPublicHomePage.
 type GetPublicHomePageParams struct {
 	// Lang `en` — английские названия, описания и слова; по умолчанию русские.
@@ -11175,6 +11190,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/public/indexnow.txt (the `GetIndexNowKey` operationId).
 	GetIndexNowKey(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPublicCharacterPage HTML страницы персонажа для оболочки сайта (Caddy, `/character/*`): те же части, что у тайтла. Нет такого — пустой ответ.
+	//
+	// Corresponds with GET /v1/public/pages/character/{id} (the `GetPublicCharacterPage` operationId).
+	GetPublicCharacterPage(ctx context.Context, id int64, params *GetPublicCharacterPageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetPublicHomePage HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
 	//
@@ -17045,6 +17065,21 @@ func (c *Client) GetPublicFranchise(ctx context.Context, id int64, params *GetPu
 // Corresponds with GET /v1/public/indexnow.txt (the `GetIndexNowKey` operationId).
 func (c *Client) GetIndexNowKey(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetIndexNowKeyRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPublicCharacterPage HTML страницы персонажа для оболочки сайта (Caddy, `/character/*`): те же части, что у тайтла. Нет такого — пустой ответ.
+//
+// Corresponds with GET /v1/public/pages/character/{id} (the `GetPublicCharacterPage` operationId).
+func (c *Client) GetPublicCharacterPage(ctx context.Context, id int64, params *GetPublicCharacterPageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPublicCharacterPageRequest(c.Server, id, params)
 	if err != nil {
 		return nil, err
 	}
@@ -29380,6 +29415,67 @@ func NewGetIndexNowKeyRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetPublicCharacterPageRequest constructs an http.Request for the GetPublicCharacterPage method
+func NewGetPublicCharacterPageRequest(server string, id int64, params *GetPublicCharacterPageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/public/pages/character/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Lang != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", *params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetPublicHomePageRequest constructs an http.Request for the GetPublicHomePage method
 func NewGetPublicHomePageRequest(server string, params *GetPublicHomePageParams) (*http.Request, error) {
 	var err error
@@ -33464,6 +33560,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/public/indexnow.txt (the `GetIndexNowKey` operationId).
 	GetIndexNowKeyWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetIndexNowKeyResponse, error)
+
+	// GetPublicCharacterPageWithResponse HTML страницы персонажа для оболочки сайта (Caddy, `/character/*`): те же части, что у тайтла. Нет такого — пустой ответ.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/public/pages/character/{id} (the `GetPublicCharacterPage` operationId).
+	GetPublicCharacterPageWithResponse(ctx context.Context, id int64, params *GetPublicCharacterPageParams, reqEditors ...RequestEditorFn) (*GetPublicCharacterPageResponse, error)
 
 	// GetPublicHomePageWithResponse HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
 	//
@@ -47658,6 +47761,47 @@ func (r GetIndexNowKeyResponse) ContentType() string {
 	return ""
 }
 
+type GetPublicCharacterPageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r GetPublicCharacterPageResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPublicCharacterPageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPublicCharacterPageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPublicCharacterPageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPublicCharacterPageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetPublicHomePageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -53868,6 +54012,19 @@ func (c *ClientWithResponses) GetIndexNowKeyWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseGetIndexNowKeyResponse(rsp)
+}
+
+// GetPublicCharacterPageWithResponse HTML страницы персонажа для оболочки сайта (Caddy, `/character/*`): те же части, что у тайтла. Нет такого — пустой ответ.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/public/pages/character/{id} (the `GetPublicCharacterPage` operationId).
+func (c *ClientWithResponses) GetPublicCharacterPageWithResponse(ctx context.Context, id int64, params *GetPublicCharacterPageParams, reqEditors ...RequestEditorFn) (*GetPublicCharacterPageResponse, error) {
+	rsp, err := c.GetPublicCharacterPage(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPublicCharacterPageResponse(rsp)
 }
 
 // GetPublicHomePageWithResponse HTML гостевой главной для оболочки сайта (Caddy, `/` без сессии): канонический адрес, превью и ссылки на популярные тайтлы. Части — через `<!--body-->`.
@@ -64421,6 +64578,32 @@ func ParseGetIndexNowKeyResponse(rsp *http.Response) (*GetIndexNowKeyResponse, e
 	}
 
 	response := &GetIndexNowKeyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPublicCharacterPageResponse parses an HTTP response from a GetPublicCharacterPageWithResponse call
+func ParseGetPublicCharacterPageResponse(rsp *http.Response) (*GetPublicCharacterPageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPublicCharacterPageResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
