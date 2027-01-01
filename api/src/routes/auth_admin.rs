@@ -23,64 +23,12 @@ use crate::{
         web::{self, ADMIN_COOKIE, SESSION_COOKIE},
     },
     error::{ApiError, Problem},
+    services::moderators,
     state::AppState,
 };
 
-/// Сколько помним «это администратор» (сек): положительный ответ дольше, отрицательный короче, чтобы новый админ не ждал.
-const ADMIN_CHECK_TTL_SECS: i64 = 300;
-const NOT_ADMIN_CHECK_TTL_SECS: i64 = 60;
-
 fn not_found() -> ApiError {
     ApiError::NotFound("not found".into())
-}
-
-fn moderation_token(state: &AppState) -> Result<&str, ApiError> {
-    state
-        .config
-        .web
-        .moderation_bot_token
-        .as_deref()
-        .filter(|_| state.config.web.moderation_chat_id.is_some())
-        .ok_or_else(not_found)
-}
-
-fn admin_key(state: &AppState, telegram_id: i64) -> String {
-    format!("{}admin:is:{telegram_id}", state.config.rate.prefix)
-}
-
-/// Недавний ответ «администратор ли человек» из Redis; `None` — его нет, спросить можно только Telegram.
-async fn known_admin(state: &AppState, telegram_id: i64) -> Option<bool> {
-    let cached: Option<String> = redis::cmd("GET")
-        .arg(admin_key(state, telegram_id))
-        .query_async(&mut state.redis.clone())
-        .await
-        .ok()?;
-    cached.map(|v| v == "1")
-}
-
-/// Администратор ли человек: `getChatMember` с кешем в Redis. `fresh` пропускает кеш (при повышении сессии проверка всегда свежая).
-pub(super) async fn is_admin(state: &AppState, telegram_id: i64, fresh: bool) -> bool {
-    let Ok(token) = moderation_token(state) else {
-        return false;
-    };
-    if !fresh && let Some(known) = known_admin(state, telegram_id).await {
-        return known;
-    }
-    let key = admin_key(state, telegram_id);
-    let mut redis = state.redis.clone();
-    let admin = is_moderation_admin(state, token, telegram_id).await;
-    let _ = redis::cmd("SET")
-        .arg(&key)
-        .arg(if admin { "1" } else { "0" })
-        .arg("EX")
-        .arg(if admin {
-            ADMIN_CHECK_TTL_SECS
-        } else {
-            NOT_ADMIN_CHECK_TTL_SECS
-        })
-        .query_async::<()>(&mut redis)
-        .await;
-    admin
 }
 
 /// Администратор, вошедший на сайт: сессия сайта (пользователь и Telegram id). Не вошёл или не администратор — 404.
@@ -95,7 +43,7 @@ pub(super) async fn site_admin(
         .resolve(token)
         .await?
         .ok_or_else(not_found)?;
-    if !is_admin(state, session.telegram_id, fresh).await {
+    if !moderators::is_admin(state, session.telegram_id, fresh).await {
         return Err(not_found());
     }
     Ok(session)
@@ -169,10 +117,10 @@ pub(super) async fn status_at_hand(
     headers: &HeaderMap,
     telegram_id: i64,
 ) -> Result<Option<Option<AdminStatus>>, ApiError> {
-    if moderation_token(state).is_err() {
+    if !moderators::configured(state) {
         return Ok(Some(None));
     }
-    Ok(match known_admin(state, telegram_id).await {
+    Ok(match moderators::known(state, telegram_id).await {
         None => None,
         Some(false) => Some(None),
         Some(true) => Some(Some(admin_state(state, headers, telegram_id).await?)),
@@ -204,50 +152,6 @@ pub async fn session(
         .await?;
     let admin = site_admin(&state, &headers, true).await?;
     open_admin_session(&state, &admin).await
-}
-
-/// Состоит ли человек в чате модерации создателем или администратором (`getChatMember`). Любой сбой Telegram — отказ.
-async fn is_moderation_admin(state: &AppState, token: &str, telegram_id: i64) -> bool {
-    let Some(chat_id) = state.config.web.moderation_chat_id else {
-        return false;
-    };
-    let Ok(client) = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .build()
-    else {
-        return false;
-    };
-    let url = format!(
-        "{}/bot{token}/getChatMember",
-        state.config.web.telegram_api_url
-    );
-    let reply: Result<serde_json::Value, reqwest::Error> = async {
-        client
-            .get(url)
-            .query(&[
-                ("chat_id", chat_id.to_string()),
-                ("user_id", telegram_id.to_string()),
-            ])
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await
-    }
-    .await;
-    match reply {
-        Ok(body) => {
-            body["ok"] == true
-                && matches!(
-                    body["result"]["status"].as_str(),
-                    Some("creator" | "administrator")
-                )
-        }
-        Err(err) => {
-            tracing::warn!(error = %err.without_url(), "telegram getChatMember failed");
-            false
-        }
-    }
 }
 
 /// Проверка для `forward_auth` Caddy: `204` только для действующей админской сессии, `404` во всех остальных случаях. Не 401 и не редирект:
