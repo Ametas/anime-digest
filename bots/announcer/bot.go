@@ -2,10 +2,8 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"slices"
-	"strings"
 
 	"github.com/go-telegram/bot"
 	"github.com/go-telegram/bot/models"
@@ -19,18 +17,8 @@ import (
 
 func init() {
 	i18n.Register("ru", map[string]string{
-		"tpl.pong":        "pong",
-		"tpl.api_down":    "API недоступен, попробуйте позже",
-		"tpl.plan":        "Ваш тариф: {plan}{until}",
-		"tpl.plan_until":  ", действует до {date}",
-		"tpl.feature":     "• {key}: {value}",
-		"tpl.unlimited":   "без ограничений",
-		"tpl.off":         "недоступно на вашем тарифе",
-		"tpl.on":          "доступно",
-		"tpl.used_of":     "{used} из {limit}",
-		"tpl.used":        "использовано {used}",
-		"tpl.use_usage":   "Использовано: {used}{of}",
-		"tpl.use_example": "Укажите ключ лимита, например: /use diary.max_entries",
+		"tpl.pong":     "pong",
+		"tpl.api_down": "API недоступен, попробуйте позже",
 	})
 }
 
@@ -38,8 +26,6 @@ func init() {
 type HubAPI interface {
 	botmw.API
 	Ping(ctx context.Context) (*apiclient.Pong, error)
-	Entitlements(ctx context.Context) (*apiclient.Entitlements, error)
-	Consume(ctx context.Context, key string, amount int64) (*apiclient.UsageResult, error)
 }
 
 // build собирает бота для общего запуска (`libs/go/botrun`): запуск, healthcheck, консьюмер и регистрация в хабе — там.
@@ -74,8 +60,6 @@ func (b *Bot) options(extra ...bot.Option) []bot.Option {
 		bot.WithAllowedUpdates(append(slices.Clone(botmw.AllowedUpdates), "channel_post", "edited_channel_post")),
 		bot.WithMiddlewares(b.mw.Wrap),
 		bot.WithMessageTextHandler("start", bot.MatchTypeCommandStartOnly, b.handleStart),
-		bot.WithMessageTextHandler("plan", bot.MatchTypeCommandStartOnly, b.handlePlan),
-		bot.WithMessageTextHandler("use", bot.MatchTypeCommandStartOnly, b.handleUse),
 	}
 	return append(opts, extra...)
 }
@@ -98,72 +82,6 @@ func (b *Bot) handleStart(ctx context.Context, tg *bot.Bot, update *models.Updat
 		text = i18n.T(s.Lang, "tpl.api_down")
 	}
 	b.reply(ctx, tg, s, text)
-}
-
-// handlePlan показывает тариф и фичи с остатками лимитов (данные из API всегда свежие).
-func (b *Bot) handlePlan(ctx context.Context, tg *bot.Bot, update *models.Update) {
-	s := botmw.SessionFrom(ctx)
-	if s == nil {
-		return
-	}
-	ent, err := b.api.Entitlements(ctx)
-	if err != nil {
-		b.log.Error("entitlements", "request_id", s.RequestID, "err", err)
-		b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.api_down"))
-		return
-	}
-	until := ""
-	if ent.Plan.EndsAt != nil {
-		until = i18n.T(s.Lang, "tpl.plan_until", "date", ent.Plan.EndsAt.Format("02.01.2006"))
-	}
-	lines := []string{i18n.T(s.Lang, "tpl.plan", "plan", ent.Plan.Name, "until", until)}
-	for _, f := range ent.Features {
-		value := i18n.T(s.Lang, "tpl.on")
-		switch {
-		case !f.Enabled:
-			value = i18n.T(s.Lang, "tpl.off")
-		case f.Kind == "limit" && f.Limit == nil:
-			value = i18n.T(s.Lang, "tpl.unlimited")
-		case f.Kind == "limit":
-			value = i18n.T(s.Lang, "tpl.used_of", "used", deref(f.Used), "limit", *f.Limit)
-		}
-		lines = append(lines, i18n.T(s.Lang, "tpl.feature", "key", f.Key, "value", value))
-	}
-	b.reply(ctx, tg, s, strings.Join(lines, "\n"))
-}
-
-func deref(v *int64) int64 {
-	if v == nil {
-		return 0
-	}
-	return *v
-}
-
-// handleUse потребляет лимит (`/use diary.max_entries`). Исчерпан лимит или фича недоступна на тарифе:
-// общий хелпер отвечает пользователю и показывает кнопку «Купить Pro» в бота-хаб.
-func (b *Bot) handleUse(ctx context.Context, tg *bot.Bot, update *models.Update) {
-	s := botmw.SessionFrom(ctx)
-	if s == nil {
-		return
-	}
-	fields := strings.Fields(update.Message.Text)
-	if len(fields) < 2 {
-		b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.use_example"))
-		return
-	}
-	res, err := b.api.Consume(ctx, fields[1], 1)
-	if err != nil {
-		if !b.mw.ReplyAPIError(ctx, tg, s, err) {
-			b.log.Error("consume", "request_id", s.RequestID, "err", err)
-			b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.api_down"))
-		}
-		return
-	}
-	of := ""
-	if res.Limit != nil {
-		of = fmt.Sprintf(" из %d", *res.Limit)
-	}
-	b.reply(ctx, tg, s, i18n.T(s.Lang, "tpl.use_usage", "used", res.Used, "of", of))
 }
 
 // handleEvent получает события API из Redis Stream, адресованные этому боту.
