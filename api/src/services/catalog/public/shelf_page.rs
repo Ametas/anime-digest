@@ -154,9 +154,15 @@ pub fn render(site: Site, address: &Address, shelf: &CatalogShelf, known: &Shelv
     if shelf.kind.is_some() {
         crumbs.push((shelf.name.clone(), address.path()));
     }
+    // у франшизы это порядок просмотра: дополнительное в него не входит
+    let listed = shelf.items.iter().filter(|i| !i.side).map(|i| {
+        let t = &i.title;
+        (t.name.clone(), title_path(address.media, t.id, &t.slug))
+    });
     format!(
-        "{head}{PAGE_SPLIT}{}{PAGE_SPLIT}{}",
+        "{head}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}",
         body(site, address, shelf, known),
+        schema::list(site, &shelf.title, listed),
         schema::breadcrumbs(site, &crumbs)
     )
 }

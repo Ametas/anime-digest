@@ -459,11 +459,19 @@ pub fn render(
         ),
         (t.name.clone(), path(media, t.id, &t.slug)),
     ];
+    let series = around.franchise.and_then(|f| {
+        let slug = f.page.as_ref()?;
+        Some((
+            f.name.as_str(),
+            shelf::path(media, ShelfKind::Franchise, slug),
+        ))
+    });
     format!(
-        "{}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}",
+        "{}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}{}",
         head(card, site, indexing, now),
         body(card, around, site, now),
-        schema::title(card, site),
+        schema::title(card, series, site),
+        schema::questions(around.answers),
         schema::breadcrumbs(site, &crumbs)
     )
 }
