@@ -32,21 +32,25 @@ deploy: .env ## Пересобрать и перезапустить один с
 up-edge: .env ## То же + edge-прокси Caddy (порты 80/443)
 	$(DC) --profile edge up -d --build --wait
 
+.PHONY: up-asr
+up-asr: .env ## Собрать и поднять распознавание речи (после make up; включается в админке, «Настройки → Функции»)
+	$(DC) --profile speech up -d --build --wait asr
+
 .PHONY: dev
 dev: .env ## Dev-режим с hot reload (api на localhost:8080)
 	$(DC_DEV) up -d --build --wait
 
 .PHONY: down
 down: ## Остановить (тома сохраняются)
-	$(DC) --profile edge down
+	$(DC) --profile edge --profile speech down
 
 .PHONY: reset
 reset: ## Остановить и УДАЛИТЬ тома (база, redis, бэкапы)
-	$(DC) --profile edge down -v
+	$(DC) --profile edge --profile speech down -v
 
 .PHONY: ps
 ps: ## Статус сервисов
-	$(DC) --profile edge ps
+	$(DC) --profile edge --profile speech ps
 
 .PHONY: logs
 logs: ## Логи (make logs s=api — один сервис)
