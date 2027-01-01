@@ -168,6 +168,25 @@ fn user_rates_are_mapped_and_unknown_statuses_are_bad() {
 }
 
 #[test]
+fn the_russian_edition_gives_a_second_name_unless_it_only_repeats_the_first() {
+    let names = |russian: &str, licensed: &str| -> Vec<String> {
+        let el = serde_json::json!({"id": "1", "name": "Orig", "russian": russian, "licenseNameRu": licensed, "status": "released"});
+        let title = parse_title(&el, "https://shikimori.example").unwrap();
+        title.names.into_iter().map(|n| n.name).collect()
+    };
+    assert_eq!(
+        names("Ван-Пис", "One Piece. Большой куш"),
+        ["Ван-Пис", "Orig", "One Piece. Большой куш"]
+    );
+    for repeated in ["Атака титанов 3", "Атака титанов 3. Часть 2"] {
+        assert_eq!(
+            names("Атака титанов 3. Часть 2", repeated),
+            ["Атака титанов 3. Часть 2", "Orig"]
+        );
+    }
+}
+
+#[test]
 fn nicknames_are_percent_encoded_and_ids_are_sanitized() {
     assert_eq!(encode_segment("a b/c?"), "a%20b%2Fc%3F");
     assert_eq!(encode_segment("ё"), "%D1%91");

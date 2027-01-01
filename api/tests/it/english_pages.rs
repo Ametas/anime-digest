@@ -39,6 +39,12 @@ async fn stand(db: PgPool) -> (TestApp, Vec<i64>) {
         .execute(&db)
         .await
         .unwrap();
+    // как ещё называют первый: на английской странице русского варианта быть не должно
+    sqlx::query("insert into catalog.title_names (title_id, name, kind) select $1, unnest(array['Первый тайтл', 'The First One', '最初']), 'synonym'")
+        .bind(titles[0])
+        .execute(&db)
+        .await
+        .unwrap();
     // франшиза из трёх частей: у неё своя страница
     sqlx::query(
         "with f as (insert into catalog.franchises default values returning id)
@@ -99,6 +105,8 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
         ),
         r#"<meta property="og:locale" content="en_US">"#.into(),
         "<p>Synopsis by Viz</p>".into(),
+        "<p>Also known as: The First One · 最初</p>".into(),
+        r#"<meta itemprop="alternateName" content="The First One">"#.into(),
         r#"<a href="/en/anime/genre/slice-of-life">Slice of Life</a>"#.into(),
         r#"<a href="/en/anime/season/fall-2025">Fall 2025</a>"#.into(),
         "<h2>The franchise in release order</h2>".into(),
@@ -134,6 +142,12 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
         home.contains(&format!(r#"<link rel="canonical" href="{SITE}/en">"#))
             && home.contains("/og-en.jpg"),
         "{home}"
+    );
+
+    let russian_title = page(&app, &format!("pages/anime/{}", t[0]), "ru").await;
+    assert!(
+        russian_title.contains("<p>Другие названия: Первый тайтл · The First One · 最初</p>"),
+        "{russian_title}"
     );
 
     // пара языков объявлена одинаково с обеих сторон

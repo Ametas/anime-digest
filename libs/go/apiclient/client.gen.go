@@ -6980,7 +6980,10 @@ type TitleDetails struct {
 	NameOrig string      `json:"name_orig"`
 
 	// NextEpisodeAt Когда выйдет следующая серия (только у идущих).
-	NextEpisodeAt *time.Time   `json:"next_episode_at"`
+	NextEpisodeAt *time.Time `json:"next_episode_at"`
+
+	// OtherNames Как ещё называют тайтл: другие переводы, английское и японское названия. Поля нет — других не знаем.
+	OtherNames    *[]string    `json:"other_names,omitempty"`
 	PosterUrl     *string      `json:"poster_url"`
 	ReleaseStatus string       `json:"release_status"`
 	Score         *float64     `json:"score"`

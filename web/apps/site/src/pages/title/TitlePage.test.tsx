@@ -13,7 +13,7 @@ const brief = (id: number, name: string, slug: string, extra: object = {}) => ({
 const title = {
   ...brief(5, 'Врата Штейна', 'steins-gate', { name_orig: 'Steins;Gate', year: 2011, episodes_total: 24, episodes_aired: 24, score: 9.1 }),
   description: 'Окабэ Ринтаро собирает «телефонную микроволновку».', genres: ['Фантастика', 'Триллер'], links: [{ provider: 'shikimori', url: 'https://shikimori.io/animes/9253' }],
-  upcoming: [], franchise_id: 7, aired_on: '2011-04-06', duration_min: 24, age_rating: 'pg_13', sources: [{ code: 'shikimori', name: 'Shikimori' }],
+  upcoming: [], franchise_id: 7, aired_on: '2011-04-06', duration_min: 24, age_rating: 'pg_13', other_names: ['Врата Штайнера', 'シュタインズ・ゲート'], sources: [{ code: 'shikimori', name: 'Shikimori' }],
 };
 const card = { title, entry: null, dub_subscribed: false, dub_subscription_available: false, tags: [{ key: 'time', ru: 'путешествия во времени', level: null }], levels: [{ key: 'drama', ru: 'Драма', level: 3 }] };
 const entry = { title: brief(5, 'Врата Штейна', 'steins-gate'), status: 'watching', progress: 14, rating: null, updated_at: '2026-01-01T00:00:00Z', completed_now: false };
@@ -99,6 +99,7 @@ describe('страница тайтла', () => {
     expect(screen.getByText('путешествия во времени')).toBeInTheDocument();
     expect(screen.getByText('24 минуты')).toBeInTheDocument();
     expect(screen.getByText('13+')).toBeInTheDocument();
+    expect(screen.getByText('Врата Штайнера · シュタインズ・ゲート')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Shikimori' })).toHaveAttribute('href', 'https://shikimori.io/animes/9253');
     // тайтла нет в дневнике — кнопка добавления
     expect(await screen.findByRole('button', { name: 'В дневник' })).toBeInTheDocument();
