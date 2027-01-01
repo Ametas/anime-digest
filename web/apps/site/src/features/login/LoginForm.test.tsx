@@ -157,4 +157,41 @@ describe('LoginForm', () => {
     await userEvent.click(screen.getByRole('button', { name: site.login.back }));
     expect(assign).toHaveBeenCalledWith('/?settings=1');
   });
+
+  describe('у человека уже есть второй аккаунт', () => {
+    const PREVIEW = { keep: { name: 'Аня', logins: ['telegram'], entries: 120 }, join: { name: 'Anna', logins: ['google'], entries: 1 }, shared: 2 };
+    const link = (confirmed: (c: Call) => Response) => {
+      window.sessionStorage.setItem('ah:login-intent', JSON.stringify({ link: true, lang: 'ru' }));
+      return renderForm('?state=g1&code=c1', (c) => {
+        if (c.path === '/v1/auth/oauth/finish') return json(401, { code: 'login_rejected', status: 401, extra: { reason: 'merge' } });
+        if (c.path === '/v1/auth/merge') return c.method === 'GET' ? json(200, PREVIEW) : confirmed(c);
+        return config(c);
+      });
+    };
+
+    it('показывает, что сольётся, и объединяет только после подтверждения', async () => {
+      const { calls, replace } = await link(() => json(204, null));
+      expect(await screen.findByText('Аня, вход через Telegram')).toBeInTheDocument();
+      expect(screen.getByText('120 тайтлов в дневнике')).toBeInTheDocument();
+      expect(screen.getByText(/2 тайтла есть в обоих дневниках/)).toBeInTheDocument();
+      expect(calls.some((c) => c.path === '/v1/auth/merge' && c.method === 'POST')).toBe(false);
+      await userEvent.click(screen.getByRole('button', { name: 'Объединить' }));
+      await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/?settings=1'));
+      expect(calls.find((c) => c.method === 'POST' && c.path === '/v1/auth/merge')!.headers.get('x-requested-with')).toBe('anime-hub');
+    });
+
+    it('отказ оставляет оба аккаунта и возвращает в настройки', async () => {
+      const { calls, replace } = await link(() => json(204, null));
+      await userEvent.click(await screen.findByRole('button', { name: 'Не объединять' }));
+      expect(replace).toHaveBeenCalledWith('/?settings=1');
+      expect(calls.some((c) => c.path === '/v1/auth/merge' && c.method === 'POST')).toBe(false);
+    });
+
+    it('слить нельзя: причина словами', async () => {
+      await link(() => json(401, { code: 'login_rejected', status: 401, extra: { reason: 'busy' } }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Объединить' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent('ещё идёт импорт');
+      expect(screen.queryByRole('button', { name: 'Объединить' })).toBeNull();
+    });
+  });
 });

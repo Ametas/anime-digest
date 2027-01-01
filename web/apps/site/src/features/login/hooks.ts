@@ -15,6 +15,20 @@ export function useLoginProviders() {
   });
 }
 
+/** Что сольётся, если подтвердить объединение двух моих аккаунтов. Отказ не повторяем: предложение устарело. */
+export function useMergePreview() {
+  return useQuery({
+    queryKey: ['merge'],
+    queryFn: async ({ signal }) => (await createSiteClient().GET('/v1/auth/merge', { signal })).data!,
+    staleTime: Infinity,
+    retry: false,
+  });
+}
+
+export function useMerge(onDone: () => void) {
+  return useMutation({ mutationFn: () => createSiteClient().POST('/v1/auth/merge'), onSuccess: onDone });
+}
+
 /** Мои способы входа. */
 export function useLogins() {
   return useQuery({

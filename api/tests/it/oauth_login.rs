@@ -12,9 +12,9 @@ use crate::{
     web_login::{HUB_TOKEN, assert_rejected, cookie_token, now, signed_fields},
 };
 
-const MARK: (&str, &str) = ("x-requested-with", "anime-hub");
+pub const MARK: (&str, &str) = ("x-requested-with", "anime-hub");
 
-async fn rig(pool: PgPool) -> (TestApp, Mock) {
+pub async fn rig(pool: PgPool) -> (TestApp, Mock) {
     let mock = Mock::start().await;
     let app = TestApp::with_vars(
         pool,
@@ -33,7 +33,7 @@ async fn rig(pool: PgPool) -> (TestApp, Mock) {
 }
 
 /// Google подтвердит, что это человек с номером `sub`.
-fn google_is(mock: &Mock, sub: &str) {
+pub fn google_is(mock: &Mock, sub: &str) {
     mock.inner.routes.lock().unwrap().clear();
     mock.on(
         "POST /token",
@@ -93,7 +93,7 @@ async fn finish(app: &TestApp, state: &str, label: &str, session: Option<&str>) 
 }
 
 /// Вход через Google целиком; возвращает сессию.
-async fn google_login(app: &TestApp, mock: &Mock, sub: &str) -> String {
+pub async fn google_login(app: &TestApp, mock: &Mock, sub: &str) -> String {
     google_is(mock, sub);
     let s = start(app, "google", None).await;
     let r = finish(app, &s.state, &s.state, None).await;
@@ -101,12 +101,12 @@ async fn google_login(app: &TestApp, mock: &Mock, sub: &str) -> String {
     cookie_token(&r.headers, "__Host-session").unwrap()
 }
 
-async fn link_google(app: &TestApp, session: &str) -> Resp {
+pub async fn link_google(app: &TestApp, session: &str) -> Resp {
     let s = start(app, "google", Some(session)).await;
     finish(app, &s.state, &s.state, Some(session)).await
 }
 
-async fn telegram(app: &TestApp, path: &str, tg_id: i64, session: Option<&str>) -> Resp {
+pub async fn telegram(app: &TestApp, path: &str, tg_id: i64, session: Option<&str>) -> Resp {
     let state = app.begin_login().await;
     let mut cookie = format!("__Host-login={state}");
     if let Some(s) = session {
@@ -119,24 +119,24 @@ async fn telegram(app: &TestApp, path: &str, tg_id: i64, session: Option<&str>) 
         .await
 }
 
-async fn telegram_login(app: &TestApp, tg_id: i64) -> String {
+pub async fn telegram_login(app: &TestApp, tg_id: i64) -> String {
     let r = telegram(app, "/v1/auth/telegram/login", tg_id, None).await;
     assert_eq!(r.status, StatusCode::NO_CONTENT, "{:?}", r.body);
     cookie_token(&r.headers, "__Host-session").unwrap()
 }
 
-async fn get(app: &TestApp, path: &str, session: &str) -> Resp {
+pub async fn get(app: &TestApp, path: &str, session: &str) -> Resp {
     let cookie = format!("__Host-session={session}");
     app.web(Method::GET, path, Some(&cookie), &[], None).await
 }
 
-async fn me(app: &TestApp, session: &str) -> Value {
+pub async fn me(app: &TestApp, session: &str) -> Value {
     let r = get(app, "/v1/me", session).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     r.body
 }
 
-async fn providers_of(app: &TestApp, session: &str) -> Vec<(String, bool)> {
+pub async fn providers_of(app: &TestApp, session: &str) -> Vec<(String, bool)> {
     let r = get(app, "/v1/me/logins", session).await;
     assert_eq!(r.status, StatusCode::OK, "{:?}", r.body);
     r.body
@@ -282,9 +282,12 @@ async fn someone_elses_login_is_not_taken_over(pool: PgPool) {
     let (app, mock) = rig(pool).await;
     let google = google_login(&app, &mock, "108").await;
     let telegram_user = telegram_login(&app, 42).await;
-    assert_rejected(&link_google(&app, &telegram_user).await, "taken");
+    // сама привязка чужого не отнимает: только предлагает слить аккаунты (`account_merge`)
+    assert_rejected(&link_google(&app, &telegram_user).await, "merge");
     let r = telegram(&app, "/v1/auth/telegram/link", 42, Some(&google)).await;
-    assert_rejected(&r, "taken");
+    assert_rejected(&r, "merge");
+    assert_eq!(providers_of(&app, &google).await.len(), 1);
+    assert_eq!(providers_of(&app, &telegram_user).await.len(), 1);
 
     // привязку начал один, а закончить пытается другой человек в том же браузере
     google_is(&mock, "200");

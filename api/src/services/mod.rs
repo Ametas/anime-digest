@@ -35,6 +35,7 @@ pub mod images;
 pub mod llm;
 pub mod logins;
 pub mod mascot_picks;
+pub mod merge;
 pub mod moderators;
 pub mod notify;
 pub mod payload;

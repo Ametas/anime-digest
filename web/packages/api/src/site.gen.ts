@@ -158,6 +158,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Что сольётся: имена, способы входа и размеры дневников обоих аккаунтов. */
+        get: operations["merge_preview"];
+        put?: never;
+        /**
+         * Слить аккаунты. Отменить нельзя. Второй аккаунт исчезает вместе со своими сессиями; если исчез тот, в который вошли, браузер получает
+         *     сессию оставшегося.
+         */
+        post: operations["merge_accounts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/oauth/finish": {
         parameters: {
             query?: never;
@@ -170,7 +191,7 @@ export interface paths {
         /**
          * Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
          *     `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-         *     `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+         *     `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
          */
         post: operations["oauth_finish"];
         delete?: never;
@@ -241,7 +262,7 @@ export interface paths {
         put?: never;
         /**
          * Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-         *     Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+         *     Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
          */
         post: operations["telegram_link"];
         delete?: never;
@@ -4531,6 +4552,29 @@ export interface components {
          * @enum {string}
          */
         MediaType: "anime" | "manga";
+        /** @description Что получится после слияния. Показываем до подтверждения: отменить слияние нельзя. */
+        MergePreview: {
+            /** @description Аккаунт, который вольётся в него и исчезнет. */
+            join: components["schemas"]["MergeSide"];
+            /** @description Аккаунт, который останется: его имя, настройки и друзья сохранятся. */
+            keep: components["schemas"]["MergeSide"];
+            /**
+             * Format: int64
+             * @description Тайтлов, которые есть в обоих дневниках: останется запись с большим прогрессом.
+             */
+            shared: number;
+        };
+        /** @description Один из двух аккаунтов глазами человека. */
+        MergeSide: {
+            /**
+             * Format: int64
+             * @description Тайтлов в дневнике.
+             */
+            entries: number;
+            /** @description Способы входа: `telegram`, `google`, `discord`. */
+            logins: string[];
+            name?: string | null;
+        };
         /** @description Данные запуска миниаппа, как их передал Telegram. */
         MiniAppLoginBody: {
             /** @description Строка `initData` целиком: подпись покрывает все её поля. */
@@ -6470,6 +6514,78 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergePreview"];
+                };
+            };
+            /** @description Нет сессии либо `login_rejected`: `state` (предложение устарело), `taken`, `another`, `disabled` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    merge_accounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Аккаунты слиты */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Нет сессии либо `login_rejected`: `state` (предложение устарело), `busy` (в исчезающем аккаунте идёт импорт), `taken`, `another`, `disabled` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

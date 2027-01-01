@@ -3644,6 +3644,53 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
       security: []
+  /v1/auth/merge:
+    get:
+      tags:
+      - auth
+      summary: 'Что сольётся: имена, способы входа и размеры дневников обоих аккаунтов.'
+      operationId: merge_preview
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MergePreview'
+        '401':
+          description: 'Нет сессии либо `login_rejected`: `state` (предложение устарело), `taken`, `another`, `disabled`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
+    post:
+      tags:
+      - auth
+      summary: |-
+        Слить аккаунты. Отменить нельзя. Второй аккаунт исчезает вместе со своими сессиями; если исчез тот, в который вошли, браузер получает
+        сессию оставшегося.
+      operationId: merge_accounts
+      responses:
+        '204':
+          description: Аккаунты слиты
+        '401':
+          description: 'Нет сессии либо `login_rejected`: `state` (предложение устарело), `busy` (в исчезающем аккаунте идёт импорт), `taken`, `another`, `disabled`'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: 'Нет заголовка `X-Requested-With: anime-hub` или чужой Origin'
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '429':
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security: []
   /v1/auth/oauth/finish:
     post:
       tags:
@@ -3651,7 +3698,7 @@ paths:
       summary: |-
         Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
         `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-        `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+        `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
       operationId: oauth_finish
       requestBody:
         content:
@@ -3772,7 +3819,7 @@ paths:
       - auth
       summary: |-
         Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-        Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+        Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
       operationId: telegram_link
       requestBody:
         content:
@@ -14924,6 +14971,44 @@ components:
       enum:
       - anime
       - manga
+    MergePreview:
+      type: object
+      description: 'Что получится после слияния. Показываем до подтверждения: отменить слияние нельзя.'
+      required:
+      - keep
+      - join
+      - shared
+      properties:
+        join:
+          $ref: '#/components/schemas/MergeSide'
+          description: Аккаунт, который вольётся в него и исчезнет.
+        keep:
+          $ref: '#/components/schemas/MergeSide'
+          description: 'Аккаунт, который останется: его имя, настройки и друзья сохранятся.'
+        shared:
+          type: integer
+          format: int64
+          description: 'Тайтлов, которые есть в обоих дневниках: останется запись с большим прогрессом.'
+    MergeSide:
+      type: object
+      description: Один из двух аккаунтов глазами человека.
+      required:
+      - logins
+      - entries
+      properties:
+        entries:
+          type: integer
+          format: int64
+          description: Тайтлов в дневнике.
+        logins:
+          type: array
+          items:
+            type: string
+          description: 'Способы входа: `telegram`, `google`, `discord`.'
+        name:
+          type:
+          - string
+          - 'null'
     MiniAppLoginBody:
       type: object
       description: Данные запуска миниаппа, как их передал Telegram.

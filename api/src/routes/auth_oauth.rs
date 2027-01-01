@@ -19,6 +19,7 @@ use super::auth::{
     LOGIN_PER_MIN, LOGIN_STATE_TTL_SECS, TelegramLoginBody, blocked_to_rejected, entered,
     no_content_cookies, redeem, same_secret,
 };
+use super::auth_merge;
 use crate::{
     auth::{
         oauth::{self, ExchangeError, Provider},
@@ -107,7 +108,8 @@ fn pending_key(state: &AppState, label: &str) -> String {
     format!("{prefix}web:oauth:{}", session::token_hash(label))
 }
 
-async fn current(state: &AppState, headers: &HeaderMap) -> Result<Session, ApiError> {
+/// Кто вошёл на сайт в этом браузере.
+pub(super) async fn current(state: &AppState, headers: &HeaderMap) -> Result<Session, ApiError> {
     let token = web::cookie_value(headers, SESSION_COOKIE).ok_or(ApiError::Unauthorized)?;
     let session = state.sessions().resolve(token).await?;
     let session = session.ok_or(ApiError::Unauthorized)?;
@@ -193,7 +195,7 @@ pub struct OauthFinishBody {
 
 /// Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
 /// `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
-/// `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+/// `merge` (этим способом человек входит в другой свой аккаунт: их можно слить, `/v1/auth/merge`), `taken` (слить нельзя: Telegram есть у обоих), `another` (у человека привязан другой аккаунт сервиса).
 #[utoipa::path(
     post,
     path = "/v1/auth/oauth/finish",
@@ -305,13 +307,15 @@ async fn attach(
 ) -> Result<(), ApiError> {
     match logins::attach(&state.db, user_id, provider, external_id, username).await? {
         Attached::Done => Ok(()),
-        Attached::Taken => Err(rejected("taken")),
+        Attached::Taken(other) => {
+            auth_merge::propose(state, user_id, other, provider, external_id).await
+        }
         Attached::Another => Err(rejected("another")),
     }
 }
 
 /// Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
-/// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+/// Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `merge`, `taken` и `another`.
 #[utoipa::path(
     post,
     path = "/v1/auth/telegram/link",

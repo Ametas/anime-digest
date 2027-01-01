@@ -2,6 +2,7 @@
 //! (около 55 раз), теперь один раз. Тесты разных файлов идут параллельно в общем пуле потоков. Нужны DATABASE_URL (sqlx::test) и TEST_REDIS_URL.
 //! Запуск части: `cargo test --features db-tests --test it <модуль>::` (например, `db::` — тесты схемы).
 
+mod account_merge;
 mod achievements;
 mod admin_access;
 mod admin_panel;
