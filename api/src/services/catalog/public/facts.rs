@@ -88,22 +88,26 @@ pub struct Substance {
     pub released: bool,
     /// Известна дата премьеры или следующей серии.
     pub dated: bool,
+    /// Из самых популярных своего раздела (`pages::popular_floor`): такое ищут, даже когда сказать о нём почти нечего.
+    pub popular: bool,
 }
 
 impl Substance {
+    /// Всё, что видно по самому тайтлу; популярность знает только каталог, вызывающий добавляет её сам.
     pub fn of(t: &TitleDetails) -> Self {
         Self {
             about: t.description.as_deref().map_or(0, |d| d.chars().count()),
             released: !matches!(t.release_status.as_str(), "anons" | "ongoing"),
             dated: t.aired_on.is_some() || t.next_episode_at.is_some(),
+            popular: false,
         }
     }
 }
 
 /// Отдавать ли страницу поисковикам и в карту сайта. Тысячи почти пустых страниц роняют оценку всего сайта, поэтому нужны описание или, пока тайтл
-/// не вышел целиком, дата: «когда выйдет» — отдельный и частый вопрос.
+/// не вышел целиком, дата: «когда выйдет» — отдельный и частый вопрос. Самые популярные открыты всегда (решение владельца, 01.01.2027).
 pub fn worth_indexing(s: &Substance) -> bool {
-    s.about >= ENOUGH_CHARS || (!s.released && s.dated)
+    s.popular || s.about >= ENOUGH_CHARS || (!s.released && s.dated)
 }
 
 #[cfg(test)]
@@ -117,9 +121,16 @@ mod tests {
                 about,
                 released,
                 dated,
+                popular: false,
             })
         };
         assert!(page(200, true, false));
+        assert!(worth_indexing(&Substance {
+            about: 0,
+            released: true,
+            dated: false,
+            popular: true,
+        }));
         assert!(
             !page(199, true, true),
             "вышел давно, а сказать о нём нечего"

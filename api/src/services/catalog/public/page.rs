@@ -123,7 +123,7 @@ pub(super) fn cover(site: Site) -> String {
 
 /// `<head>`-часть: канонический адрес и превью должны быть абсолютными и вести на основной домен, с
 /// какого бы адреса страницу ни открыли. Адреса нет — остаётся путь.
-fn head(card: &TitleCard, site: Site, twins: bool, now: DateTime<Utc>) -> String {
+fn head(card: &TitleCard, site: Site, indexing: Indexing, now: DateTime<Utc>) -> String {
     let t = &card.title;
     let year = t.year.map(|y| format!(" ({y})")).unwrap_or_default();
     // объём: серии у аниме, главы у манги (у выходящей источник их числа не знает)
@@ -146,7 +146,10 @@ fn head(card: &TitleCard, site: Site, twins: bool, now: DateTime<Utc>) -> String
         Some(news) => excerpt::cut(&format!("{news} {about}"), META_CHARS),
         None => excerpt::cut(about, META_CHARS),
     };
-    let indexed = facts::worth_indexing(&facts::Substance::of(t));
+    let indexed = facts::worth_indexing(&facts::Substance {
+        popular: indexing.popular,
+        ..facts::Substance::of(t)
+    });
     let mut h = social(
         site,
         &title,
@@ -157,7 +160,7 @@ fn head(card: &TitleCard, site: Site, twins: bool, now: DateTime<Utc>) -> String
         } else {
             "video.tv_show"
         },
-        indexed && twins,
+        indexed && indexing.twin,
     );
     if !indexed {
         h.push_str(r#"<meta name="robots" content="noindex, follow">"#);
@@ -416,14 +419,23 @@ pub fn home(
     format!("{head}{PAGE_SPLIT}{body}{PAGE_SPLIT}{schema}")
 }
 
-/// Все части страницы через `PAGE_SPLIT`. `twins` — на другом языке этот тайтл тоже достоин поиска.
+/// Что о тайтле знает только каталог, а поиску это важно.
+#[derive(Debug, Clone, Copy)]
+pub struct Indexing {
+    /// Из самых популярных своего раздела.
+    pub popular: bool,
+    /// На другом языке этот тайтл тоже достоин поиска.
+    pub twin: bool,
+}
+
+/// Все части страницы через `PAGE_SPLIT`.
 pub fn render(
     card: &TitleCard,
     franchise: Option<&FranchiseView>,
     similar: &SimilarTitles,
     known: &Shelves,
     site: Site,
-    twins: bool,
+    indexing: Indexing,
     now: DateTime<Utc>,
 ) -> String {
     let media = media_of(card);
@@ -437,7 +449,7 @@ pub fn render(
     ];
     format!(
         "{}{PAGE_SPLIT}{}{PAGE_SPLIT}{}{}",
-        head(card, site, twins, now),
+        head(card, site, indexing, now),
         body(card, franchise, similar, known, site, now),
         schema::title(card, site),
         schema::breadcrumbs(site, &crumbs)

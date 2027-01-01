@@ -60,7 +60,7 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
     let hidden = app
         .seed(&Fixture::new(77, "Hidden One", "Скрытый", "released").genre(12, "Hentai", "Хентай"))
         .await;
-    sqlx::query("update catalog.titles set description = $2 where id = $1")
+    sqlx::query("update catalog.titles set description = $2, members = 0 where id = $1")
         .bind(main)
         .bind("Окабэ <b>учёный</b> и {{ httpInclude \"/v1/me\" }} микроволновка.")
         .execute(&app.pool)
@@ -144,6 +144,29 @@ async fn guests_read_the_catalog_title_page_without_personal_data(pool: PgPool) 
         body.contains(&format!(r#"<a href="/anime/{zero}-steins-gate-0">"#)),
         "{body}"
     );
+    // стоит тайтлу оказаться среди популярных, и та же короткая страница открыта поиску
+    sqlx::query("update catalog.titles set members = 500 where id = $1")
+        .bind(main)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    let (status, _, popular) = get(
+        &TestApp::with_vars(
+            app.pool.clone(),
+            &[("SITE_PUBLIC_URL", "https://neksa.example")],
+        )
+        .await,
+        &format!("/v1/public/pages/anime/{main}"),
+        "198.51.100.1",
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!popular.contains("noindex"), "{popular}");
+    sqlx::query("update catalog.titles set members = 0 where id = $1")
+        .bind(main)
+        .execute(&app.pool)
+        .await
+        .unwrap();
     // нет тайтла — пустой ответ (Caddy отдаст 404)
     let (status, _, empty) = get(
         &app,
@@ -385,6 +408,11 @@ async fn search_engines_hear_about_new_and_changed_pages_once(pool: PgPool) {
         .await;
     sqlx::query("update catalog.titles set description = repeat('Описание. ', 20) where id = $1")
         .bind(full)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    // тайтлы малоизвестные: у популярного пустая страница ушла бы в поиск на обоих языках
+    sqlx::query("update catalog.titles set members = 0")
         .execute(&app.pool)
         .await
         .unwrap();
