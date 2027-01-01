@@ -10,6 +10,7 @@ use super::{
     billing::{self, SubscriptionInfo},
     entitlements::{self, PlanState},
     events::{self, topic},
+    logins,
 };
 use crate::error::ApiError;
 
@@ -51,10 +52,15 @@ pub async fn grant(
         return Err(ApiError::invalid("reason is required (1..200 characters)"));
     }
     let mut tx = db.begin().await?;
-    let user_id: i64 = sqlx::query_scalar("select uid from hub.ensure_user_ex('telegram', $1)")
-        .bind(telegram_id.to_string())
-        .fetch_one(&mut *tx)
-        .await?;
+    // подписку можно выдать и тому, кто ещё не заходил; без Telegram — только существующему аккаунту
+    let user_id: i64 = if telegram_id < 0 {
+        logins::by_admin_key(&mut *tx, telegram_id).await?
+    } else {
+        sqlx::query_scalar("select uid from hub.ensure_user_ex('telegram', $1)")
+            .bind(telegram_id.to_string())
+            .fetch_one(&mut *tx)
+            .await?
+    };
     let sub = billing::grant_period(&mut tx, user_id, &req.plan_code, req.days, "grant", None)
         .await?
         .ok_or_else(|| {
@@ -160,8 +166,14 @@ pub struct PaymentBrief {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AdminUserView {
     pub user_id: i64,
-    pub telegram_id: i64,
+    /// Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.
+    pub key: i64,
+    /// Нет — Telegram не привязан.
+    pub telegram_id: Option<i64>,
     pub username: Option<String>,
+    pub display_name: Option<String>,
+    /// Способы входа: `telegram`, `google`, `discord`.
+    pub logins: Vec<String>,
     pub status: String,
     pub language: String,
     pub timezone: String,
@@ -175,17 +187,25 @@ pub struct AdminUserView {
     pub payments: Vec<PaymentBrief>,
 }
 
-pub async fn view_user(db: &PgPool, telegram_id: i64) -> Result<AdminUserView, ApiError> {
-    type Row = (i64, Option<String>, String, String, String, DateTime<Utc>);
+pub async fn view_user(db: &PgPool, key: i64) -> Result<AdminUserView, ApiError> {
+    type Row = (
+        Option<String>,
+        Option<String>,
+        String,
+        String,
+        String,
+        DateTime<Utc>,
+    );
+    let user_id = logins::by_admin_key(db, key).await?;
     let row: Option<Row> = sqlx::query_as(
-        "select u.id, i.username, u.status, u.language, u.timezone, u.created_at
-         from hub.identities i join hub.users u on u.id = i.user_id
-         where i.provider = 'telegram' and i.external_id = $1",
+        "select i.username, u.display_name, u.status, u.language, u.timezone, u.created_at
+         from hub.users u left join hub.identities i on i.user_id = u.id and i.provider = 'telegram'
+         where u.id = $1",
     )
-    .bind(telegram_id.to_string())
+    .bind(user_id)
     .fetch_optional(db)
     .await?;
-    let (user_id, username, status, language, timezone, created_at) =
+    let (username, display_name, status, language, timezone, created_at) =
         row.ok_or_else(|| ApiError::NotFound("user not found".into()))?;
     let subscriptions: Vec<SubscriptionInfo> = sqlx::query_as(concat!(
         "select ",
@@ -212,8 +232,15 @@ pub async fn view_user(db: &PgPool, telegram_id: i64) -> Result<AdminUserView, A
         blocked_reason: block.as_ref().map(|b| b.0.clone()),
         blocked_at: block.map(|b| b.1),
         user_id,
-        telegram_id,
+        key,
+        telegram_id: (key > 0).then_some(key),
         username,
+        display_name,
+        logins: logins::list(db, user_id)
+            .await?
+            .into_iter()
+            .map(|l| l.provider)
+            .collect(),
         status,
         language,
         timezone,

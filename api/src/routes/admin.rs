@@ -57,7 +57,7 @@ pub async fn me(
     path = "/v1/admin/users/{telegram_id}",
     tag = "admin",
     security(("service_token" = [])),
-    params(("telegram_id" = i64, Path, description = "Telegram id пользователя")),
+    params(("telegram_id" = i64, Path, description = "Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`")),
     responses(
         (status = 200, body = AdminUserView),
         (status = 403, body = Problem, content_type = "application/problem+json"),
@@ -77,7 +77,7 @@ pub async fn view_user(
     path = "/v1/admin/users/{telegram_id}/subscriptions",
     tag = "admin",
     security(("service_token" = [])),
-    params(("telegram_id" = i64, Path, description = "Telegram id пользователя")),
+    params(("telegram_id" = i64, Path, description = "Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`")),
     request_body = GrantRequest,
     responses(
         (status = 200, body = SubscriptionInfo),

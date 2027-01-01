@@ -6,7 +6,7 @@ import { USER_FILTERS, type UserFilter, useUserList } from './useUserList';
 
 const STATUS_TONE = { active: 'ok', blocked: 'bad', deleted: 'off' } as const;
 
-/** Список пользователей: поиск по Telegram id, имени и @нику, чипы фильтров со счётчиками, «Показать ещё». Выбор строки отдаёт Telegram id наружу. */
+/** Список пользователей: поиск по Telegram id, имени и @нику, чипы фильтров со счётчиками, «Показать ещё». Выбор строки отдаёт наружу ключ человека (Telegram id, а без Telegram — минус номер аккаунта). */
 export function UserList({ initial = '', selected, onSelect }: { /** С какого запроса начать. */ initial?: string; selected: number | null; onSelect: (telegramId: number) => void }) {
   const { t } = useTranslation('admin');
   const { date, number } = useFormat();
@@ -43,8 +43,8 @@ export function UserList({ initial = '', selected, onSelect }: { /** С како
             dim: u.status !== 'active',
             open: true,
             cells: [
-              <Button key="b" variant="row" aria-current={selected === u.telegram_id ? 'true' : undefined} onClick={() => onSelect(u.telegram_id)}>
-                {u.username ? `@${u.username}` : (u.display_name ?? u.telegram_id)}
+              <Button key="b" variant="row" aria-current={selected === u.key ? 'true' : undefined} onClick={() => onSelect(u.key)}>
+                {u.username ? `@${u.username}` : (u.display_name ?? u.key)}
               </Button>,
               <Badge key="p" tone={u.plan_code === 'free' ? 'neutral' : 'pro'}>{u.plan_name}</Badge>,
               u.last_active_at ? date(u.last_active_at) : '—',

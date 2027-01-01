@@ -30,10 +30,11 @@ export function UserCard({ telegramId }: { telegramId: number }) {
 
   return (
     <>
-      <Panel title={u.username ? `@${u.username}` : String(u.telegram_id)} aside={<Badge key={u.plan.code} tone={u.plan.code === 'free' ? 'neutral' : 'pro'}>{u.plan.name}</Badge>} flow>
+      <Panel title={u.username ? `@${u.username}` : (u.display_name ?? String(u.key))} aside={<Badge key={u.plan.code} tone={u.plan.code === 'free' ? 'neutral' : 'pro'}>{u.plan.name}</Badge>} flow>
         <Facts
           items={[
-            { label: t('users.profile.id'), value: u.telegram_id },
+            { label: t('users.profile.id'), value: u.telegram_id ?? t('users.profile.noTelegram') },
+            { label: t('users.profile.logins'), value: u.logins.map((l) => t(`users.login.${l}`, { defaultValue: l })).join(', ') },
             { label: t('users.profile.since'), value: date(u.created_at) },
             { label: t('users.profile.language'), value: u.language },
             { label: t('users.profile.timezone'), value: u.timezone },
@@ -43,12 +44,12 @@ export function UserCard({ telegramId }: { telegramId: number }) {
         <Cluster>
           <Button size="sm" variant="fill" aria-expanded={action === 'grant'} onClick={() => toggle('grant')}>{t('users.grant.title')}</Button>
           <Button size="sm" aria-expanded={action === 'block'} onClick={() => toggle('block')}>{t(blocked ? 'users.block.lift' : 'users.block.title')}</Button>
-          <Button asChild size="sm" variant="ghost"><Link to={`/visits?u=${u.telegram_id}&days=90`}>{t('users.visits')}</Link></Button>
+          {u.telegram_id != null && <Button asChild size="sm" variant="ghost"><Link to={`/visits?u=${u.telegram_id}&days=90`}>{t('users.visits')}</Link></Button>}
         </Cluster>
       </Panel>
       <Reveal open={action !== null}>
-        {action === 'grant' && <Panel title={t('users.grant.title')}><GrantForm telegramId={u.telegram_id} onDone={done} /></Panel>}
-        {action === 'block' && <BlockPanel telegramId={u.telegram_id} blocked={blocked} reason={u.blocked_reason} since={u.blocked_at} onDone={done} />}
+        {action === 'grant' && <Panel title={t('users.grant.title')}><GrantForm telegramId={u.key} onDone={done} /></Panel>}
+        {action === 'block' && <BlockPanel telegramId={u.key} blocked={blocked} reason={u.blocked_reason} since={u.blocked_at} onDone={done} />}
       </Reveal>
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
         <TabsList aria-label={t('users.tabs')}>
@@ -57,9 +58,9 @@ export function UserCard({ telegramId }: { telegramId: number }) {
           <TabsTrigger value="awards">{t('common:awards.title')}</TabsTrigger>
         </TabsList>
         <TabsPages values={['subs', 'payments', 'awards']} value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-          {tab === 'subs' && <Panel>{u.subscriptions.length > 0 ? <SubscriptionsTable telegramId={u.telegram_id} items={u.subscriptions} /> : <EmptyState title={t('users.subs.empty')} />}</Panel>}
+          {tab === 'subs' && <Panel>{u.subscriptions.length > 0 ? <SubscriptionsTable telegramId={u.key} items={u.subscriptions} /> : <EmptyState title={t('users.subs.empty')} />}</Panel>}
           {tab === 'payments' && <Panel>{u.payments.length > 0 ? <PaymentsTable items={u.payments} /> : <EmptyState title={t('users.payments.empty')} />}</Panel>}
-          {tab === 'awards' && <AwardPanel telegramId={u.telegram_id} timezone={u.timezone} created={u.created_at} />}
+          {tab === 'awards' && <AwardPanel telegramId={u.key} timezone={u.timezone} created={u.created_at} />}
         </TabsPages>
       </Tabs>
     </>

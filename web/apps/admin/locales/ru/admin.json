@@ -218,8 +218,15 @@
     "notFound": "Пользователь не найден",
     "notFoundHint": "Проверьте Telegram ID: пользователь появляется после первого входа в бота.",
     "error": "Не удалось загрузить пользователя.",
+    "login": {
+      "telegram": "Telegram",
+      "google": "Google",
+      "discord": "Discord"
+    },
     "profile": {
       "id": "Telegram ID",
+      "noTelegram": "не привязан",
+      "logins": "Вход через",
       "since": "С нами с",
       "language": "Язык",
       "timezone": "Часовой пояс",

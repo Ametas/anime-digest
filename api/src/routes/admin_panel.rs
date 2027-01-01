@@ -50,7 +50,7 @@ pub async fn users_list(
     path = "/v1/admin/users/{telegram_id}/block",
     tag = "admin",
     security(("service_token" = [])),
-    params(("telegram_id" = i64, Path, description = "Telegram id пользователя")),
+    params(("telegram_id" = i64, Path, description = "Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`")),
     request_body = ReasonBody,
     responses(
         (status = 200, body = BlockResult),
@@ -84,7 +84,7 @@ pub async fn user_block(
     path = "/v1/admin/users/{telegram_id}/unblock",
     tag = "admin",
     security(("service_token" = [])),
-    params(("telegram_id" = i64, Path, description = "Telegram id пользователя")),
+    params(("telegram_id" = i64, Path, description = "Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`")),
     request_body = ReasonBody,
     responses(
         (status = 200, body = BlockResult),

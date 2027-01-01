@@ -2988,7 +2988,7 @@ paths:
       parameters:
       - name: telegram_id
         in: path
-        description: Telegram id пользователя
+        description: Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`
         required: true
         schema:
           type: integer
@@ -3124,7 +3124,7 @@ paths:
       parameters:
       - name: telegram_id
         in: path
-        description: Telegram id пользователя
+        description: Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`
         required: true
         schema:
           type: integer
@@ -3172,7 +3172,7 @@ paths:
       parameters:
       - name: telegram_id
         in: path
-        description: Telegram id пользователя
+        description: Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`
         required: true
         schema:
           type: integer
@@ -3220,7 +3220,7 @@ paths:
       parameters:
       - name: telegram_id
         in: path
-        description: Telegram id пользователя
+        description: Telegram id пользователя; у аккаунта без Telegram — минус его `user_id`
         required: true
         schema:
           type: integer
@@ -9647,7 +9647,8 @@ components:
       type: object
       required:
       - user_id
-      - telegram_id
+      - key
+      - logins
       - status
       - language
       - timezone
@@ -9669,8 +9670,21 @@ components:
         created_at:
           type: string
           format: date-time
+        display_name:
+          type:
+          - string
+          - 'null'
+        key:
+          type: integer
+          format: int64
+          description: 'Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.'
         language:
           type: string
+        logins:
+          type: array
+          items:
+            type: string
+          description: 'Способы входа: `telegram`, `google`, `discord`.'
         payments:
           type: array
           items:
@@ -9685,8 +9699,11 @@ components:
           items:
             $ref: '#/components/schemas/SubscriptionInfo'
         telegram_id:
-          type: integer
+          type:
+          - integer
+          - 'null'
           format: int64
+          description: Нет — Telegram не привязан.
         timezone:
           type: string
         user_id:
@@ -19886,7 +19903,7 @@ components:
       type: object
       required:
       - user_id
-      - telegram_id
+      - key
       - status
       - plan_code
       - plan_name
@@ -19899,6 +19916,10 @@ components:
           type:
           - string
           - 'null'
+        key:
+          type: integer
+          format: int64
+          description: 'Чем называть человека в остальных ручках админки: Telegram id, а без Telegram — минус `user_id`.'
         last_active_at:
           type:
           - string
@@ -19912,8 +19933,11 @@ components:
           type: string
           description: '`active`, `blocked` или `deleted` (ждёт удаления).'
         telegram_id:
-          type: integer
+          type:
+          - integer
+          - 'null'
           format: int64
+          description: Нет — Telegram не привязан.
         user_id:
           type: integer
           format: int64
