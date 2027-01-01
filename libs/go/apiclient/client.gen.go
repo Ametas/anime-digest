@@ -1185,6 +1185,7 @@ func (e SearchStatus) Valid() bool {
 const (
 	ShelfKindFranchise ShelfKind = "franchise"
 	ShelfKindGenre     ShelfKind = "genre"
+	ShelfKindLike      ShelfKind = "like"
 	ShelfKindSeason    ShelfKind = "season"
 )
 
@@ -1194,6 +1195,8 @@ func (e ShelfKind) Valid() bool {
 	case ShelfKindFranchise:
 		return true
 	case ShelfKindGenre:
+		return true
+	case ShelfKindLike:
 		return true
 	case ShelfKindSeason:
 		return true
@@ -6285,6 +6288,9 @@ type Silence string
 // SimilarTitles defines model for SimilarTitles.
 type SimilarTitles struct {
 	Items []TitleBrief `json:"items"`
+
+	// Page Слово адреса страницы «похожие на …» (`/anime/like/{page}`); поля нет — страницы у тайтла нет.
+	Page *string `json:"page"`
 }
 
 // SiteReview Итог проверки сайта.

@@ -45,7 +45,7 @@ function fakeApi(inDiary: boolean, guest = false, extra: object = {}) {
       return unauthorized();
     }
     if (path === '/v1/catalog/titles/5') return ok({ ...card, ...extra });
-    if (path === '/v1/catalog/titles/5/similar') return ok({ items: [brief(11, 'Монстр', 'monster', { year: 2004 })] });
+    if (path === '/v1/catalog/titles/5/similar') return ok({ page: '5-steins-gate', items: [brief(11, 'Монстр', 'monster', { year: 2004 })] });
     if (path === '/v1/me/diary/franchises/7') return ok(franchise(url.searchParams.get('main_only') === 'true'));
     if (path === '/v1/me/diary/entries/5') return inDiary ? ok(entry) : missing();
     if (path === '/v1/me') return ok({ user_id: 1, timezone: 'UTC' });
@@ -159,6 +159,7 @@ describe('страница тайтла', () => {
     expect(calls.some((c) => c.path === '/v1/me/diary/franchises/7' && c.query.includes('main_only=false'))).toBe(true);
     const similar = await screen.findByRole('group', { name: 'С этим смотрят' });
     expect(within(similar).getByRole('link', { name: 'Монстр' })).toHaveAttribute('href', '/anime/11-monster');
+    expect(screen.getByRole('link', { name: 'Все похожие' })).toHaveAttribute('href', '/anime/like/5-steins-gate');
   });
 
   it('не число вместо id — «Такого тайтла нет»', async () => {

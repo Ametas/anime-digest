@@ -9,7 +9,7 @@ use sqlx::PgPool;
 
 const IP: &str = "198.51.100.9";
 
-async fn json(app: &TestApp, path: &str) -> Value {
+pub async fn json(app: &TestApp, path: &str) -> Value {
     let (status, _, body) = get(app, path, IP).await;
     assert_eq!(status, StatusCode::OK, "{path}: {body}");
     serde_json::from_str(&body).unwrap()
@@ -20,7 +20,7 @@ fn slugs(list: &Value) -> Vec<&str> {
     list.iter().map(|s| s["slug"].as_str().unwrap()).collect()
 }
 
-fn ids(shelf: &Value) -> Vec<i64> {
+pub fn ids(shelf: &Value) -> Vec<i64> {
     let list = shelf["items"].as_array().unwrap();
     list.iter()
         .map(|i| i["title"]["id"].as_i64().unwrap())
@@ -28,7 +28,7 @@ fn ids(shelf: &Value) -> Vec<i64> {
 }
 
 /// Тринадцать драм осени 2025 и один хентай среди них.
-async fn stand(db: PgPool) -> (TestApp, Vec<i64>) {
+pub async fn stand(db: PgPool) -> (TestApp, Vec<i64>) {
     let titles = shelf(&db, "slice_of_life", 100..114, 8.0, 1000).await;
     sqlx::query("update catalog.titles set aired_on = '2025-10-04', name_ru = 'Тайтл ' || id")
         .execute(&db)

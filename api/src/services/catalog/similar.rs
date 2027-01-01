@@ -8,8 +8,12 @@ use utoipa::ToSchema;
 use super::{
     brief::{TitleBrief, TitleBriefRow},
     personal,
+    public::like,
 };
-use crate::{error::ApiError, services::providers::ProvidersConfig};
+use crate::{
+    error::ApiError,
+    services::providers::{MediaType, ProvidersConfig},
+};
 
 /// Сколько похожих показываем на странице.
 pub const LIMIT: i64 = 12;
@@ -17,6 +21,9 @@ pub const LIMIT: i64 = 12;
 #[derive(Debug, Serialize, ToSchema)]
 pub struct SimilarTitles {
     pub items: Vec<TitleBrief>,
+    /// Слово адреса страницы «похожие на …» (`/anime/like/{page}`); поля нет — страницы у тайтла нет.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -50,5 +57,13 @@ pub async fn of_title(
         .map(|r| TitleBrief::from(r.title))
         .collect();
     personal::decorate_briefs(db, cfg, user_id, items.iter_mut().collect()).await?;
-    Ok(SimilarTitles { items })
+    let media = items.first().map(|i| match i.manga {
+        Some(_) => MediaType::Manga,
+        None => MediaType::Anime,
+    });
+    let page = match media {
+        Some(media) => like::list(db, media, Some(title_id)).await?.pop(),
+        None => None,
+    };
+    Ok(SimilarTitles { items, page })
 }

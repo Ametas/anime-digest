@@ -49,6 +49,13 @@ test('каждый экран сайта есть в списке прокси: 
   assert.deepEqual(routes.filter((r) => !open(sample(r))), [], 'добавьте экран в `@app path` в deploy/Caddyfile');
 });
 
+test('каждый вид полки из API открывается прямой ссылкой на обоих языках', () => {
+  const kinds = readFileSync(join(web, 'packages/api/src/site.gen.ts'), 'utf8').match(/ShelfKind: ([^;]+);/)[1].match(/\w+/g);
+  assert.ok(kinds.includes('genre'), kinds.join());
+  const shelf = new RegExp(caddyfile.match(/@shelf_page path_regexp shelf (\S+)/)[1]);
+  assert.deepEqual(kinds.flatMap((k) => [`/anime/${k}/5-x`, `/en/anime/${k}/5-x`]).filter((path) => !shelf.test(path)), [], 'добавьте вид в `@shelf_page` в deploy/Caddyfile');
+});
+
 test('robots.txt не закрывает адреса, которые спрашивает сайт: иначе Google видит ошибку вместо страницы', () => {
   const rules = [...caddyfile.matchAll(/^\t+Disallow: (\/\S+)$/gm)].map((m) => m[1]);
   assert.deepEqual(rules, ['/admin']);

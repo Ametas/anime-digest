@@ -19,13 +19,18 @@ const POPULAR: i64 = 3_000;
 
 /// Сколько людей должно быть у тайтла, чтобы он входил в самые популярные раздела. Без людей популярных нет.
 pub async fn popular_floor(db: &PgPool, media: MediaType) -> Result<i32, sqlx::Error> {
+    floor(db, media, POPULAR).await
+}
+
+/// То же для первых `top` тайтлов раздела.
+pub(super) async fn floor(db: &PgPool, media: MediaType, top: i64) -> Result<i32, sqlx::Error> {
     let last: Option<i32> = sqlx::query_scalar(concat!(
         "select t.members from catalog.titles t where ",
         visible_any!("t"),
         " and t.media_type = $1 order by t.members desc offset $2 limit 1"
     ))
     .bind(media.as_str())
-    .bind(POPULAR - 1)
+    .bind(top - 1)
     .fetch_optional(db)
     .await?;
     Ok(last.unwrap_or_default().max(1))

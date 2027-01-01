@@ -1,5 +1,5 @@
 //! Открытые полки каталога: разделы (`/anime`, `/manga`), сезоны (`/anime/season/winter-2027`) и жанры (`/anime/genre/fantasy`). По ним тайтлы находят
-//! из поиска: «аниме зимы 2027», «лучшее фэнтези». Франшизы с порядком просмотра (`/anime/franchise/…`) — в `franchise`. Заголовок и подпись пишет API, одни и те же для сайта и для HTML поисковикам (`shelf_page`).
+//! из поиска: «аниме зимы 2027», «лучшее фэнтези». Франшизы с порядком просмотра (`/anime/franchise/…`) — в `franchise`, похожие на тайтл (`/anime/like/…`) — в `like`. Заголовок и подпись пишет API, одни и те же для сайта и для HTML поисковикам (`shelf_page`).
 
 use std::collections::HashMap;
 
@@ -17,6 +17,7 @@ use super::{
     answers::Answer,
     franchise,
     genre_group::GenreGroup,
+    like,
     shelf_rows::{self as rows, Part, not_a_clip},
     shelf_words::Words,
     site::Site,
@@ -46,6 +47,8 @@ pub enum ShelfKind {
     Season,
     /// Порядок просмотра франшизы; слово адреса — номер и название.
     Franchise,
+    /// Похожие на популярный тайтл (`like`); слово адреса — номер тайтла и название.
+    Like,
 }
 
 impl ShelfKind {
@@ -54,6 +57,7 @@ impl ShelfKind {
             Self::Genre => "genre",
             Self::Season => "season",
             Self::Franchise => "franchise",
+            Self::Like => "like",
         }
     }
 }
@@ -78,23 +82,25 @@ impl Address {
             (Some("genre"), Some(slug)) => Some((ShelfKind::Genre, slug.to_owned())),
             (Some("season"), Some(slug)) => Some((ShelfKind::Season, slug.to_owned())),
             (Some("franchise"), Some(slug)) => Some((ShelfKind::Franchise, slug.to_owned())),
+            (Some("like"), Some(slug)) => Some((ShelfKind::Like, slug.to_owned())),
             _ => return None,
         };
         parts.next().is_none().then_some(Self { media, shelf })
     }
 
-    /// Номер франшизы, если это её страница: `366-death-note` → 366.
-    pub fn franchise_id(&self) -> Option<i64> {
-        let (ShelfKind::Franchise, slug) = self.shelf.as_ref()? else {
+    /// Номер в адресе франшизы или «похожих»: `366-death-note` → 366.
+    pub fn number(&self) -> Option<(ShelfKind, i64)> {
+        let (kind, slug) = self.shelf.as_ref()?;
+        if !matches!(kind, ShelfKind::Franchise | ShelfKind::Like) {
             return None;
-        };
-        slug.split('-').next()?.parse().ok()
+        }
+        Some((*kind, slug.split('-').next()?.parse().ok()?))
     }
 
-    /// Ключ кеша: у франшизы только номер, иначе выдуманные слова после него плодили бы одинаковые записи.
+    /// Ключ кеша: страницу с номером находит он один, иначе выдуманные слова после него плодили бы одинаковые записи.
     pub fn key(&self) -> String {
-        match self.franchise_id() {
-            Some(id) => format!("franchise:{id}"),
+        match self.number() {
+            Some((kind, id)) => path(self.media, kind, &id.to_string()),
             None => self.path(),
         }
     }
@@ -148,8 +154,8 @@ impl Shelves {
         let list = match kind {
             ShelfKind::Genre => &self.genres,
             ShelfKind::Season => &self.seasons,
-            // франшиз сотни, их страницы находит номер (`franchise`)
-            ShelfKind::Franchise => return None,
+            // таких страниц сотни, их находит номер
+            ShelfKind::Franchise | ShelfKind::Like => return None,
         };
         list.iter().find(|s| s.slug == slug)
     }
@@ -290,11 +296,13 @@ pub async fn shelf(
     now: DateTime<Utc>,
 ) -> Result<Option<CatalogShelf>, ApiError> {
     let media = address.media;
-    if let Some((ShelfKind::Franchise, _)) = &address.shelf {
-        return match address.franchise_id().filter(|_| media.is_anime()) {
-            Some(id) => franchise::shelf(db, cfg, id, site.lang, now).await,
-            None => Ok(None),
-        };
+    match address.number() {
+        Some((ShelfKind::Like, id)) => return like::shelf(db, cfg, media, id, site.lang).await,
+        Some((_, id)) if media.is_anime() => {
+            return franchise::shelf(db, cfg, id, site.lang, now).await;
+        }
+        Some(_) => return Ok(None),
+        None => {}
     }
     let (rows, entry) = match &address.shelf {
         None => (
@@ -360,6 +368,7 @@ mod tests {
             "anime/season/winter-2027",
             "manga/genre/slice-of-life",
             "anime/franchise/366-death-note",
+            "manga/like/5-berserk",
         ] {
             assert_eq!(Address::parse(raw).unwrap().path(), format!("/{raw}"));
         }
@@ -376,14 +385,15 @@ mod tests {
     }
 
     #[test]
-    fn a_franchise_is_found_by_its_number_whatever_the_words() {
-        let id = |raw| Address::parse(raw).unwrap().franchise_id();
+    fn a_numbered_page_is_found_by_its_number_whatever_the_words() {
+        let id = |raw| Address::parse(raw).unwrap().number().map(|(_, id)| id);
         assert_eq!(id("anime/franchise/366-death-note"), Some(366));
         assert_eq!(id("anime/franchise/366"), Some(366));
         assert_eq!(id("anime/franchise/death-note"), None);
         assert_eq!(id("anime/genre/366"), None);
         let key = |raw| Address::parse(raw).unwrap().key();
         assert_eq!(key("anime/franchise/366-a"), key("anime/franchise/366-b"));
+        assert_ne!(key("anime/franchise/366"), key("anime/like/366"));
     }
 
     #[test]

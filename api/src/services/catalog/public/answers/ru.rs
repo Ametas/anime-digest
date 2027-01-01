@@ -12,6 +12,7 @@ use super::{
     Episodes, Fact, NAMED, Next, Place, Whole,
     order::{Order, Start},
 };
+use crate::services::providers::MediaType;
 
 fn count(n: i64, noun: Noun) -> String {
     site::count(Lang::Ru, n, noun)
@@ -284,5 +285,33 @@ pub(super) fn order(name: &str, o: &Order) -> Vec<(String, String)> {
         ),
     };
     all.push((format!("«{name}»: будет ли продолжение?"), more));
+    all
+}
+
+/// Вопросы и ответы о похожем на `name`.
+pub(super) fn like(
+    media: MediaType,
+    name: &str,
+    first: &[&ShelfTitle],
+    genres: &[&str],
+) -> Vec<(String, String)> {
+    let question = if media.is_anime() {
+        format!("Что посмотреть, если понравилось «{name}»?")
+    } else {
+        format!("Что почитать, если понравилось «{name}»?")
+    };
+    let mut all = vec![(
+        question,
+        format!(
+            "Начните с этих, они похожи больше всего: {}.",
+            following(first)
+        ),
+    )];
+    if !genres.is_empty() {
+        all.push((
+            format!("«{name}» и похожие: что у них общего?"),
+            format!("Чаще всего совпадают жанры: {}.", genres.join(", ")),
+        ));
+    }
     all
 }
