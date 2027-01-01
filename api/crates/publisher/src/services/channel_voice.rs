@@ -290,18 +290,6 @@ pub(super) async fn ask_within(
     answer(patience, llm, model, request).await
 }
 
-/// Все числа текста есть в источнике.
-pub(super) fn numbers_within(text: &str, source: &str) -> bool {
-    let numbers = |s: &str| -> Vec<String> {
-        s.split(|c: char| !c.is_ascii_digit())
-            .filter(|n| !n.is_empty())
-            .map(str::to_owned)
-            .collect()
-    };
-    let known = numbers(source);
-    numbers(text).iter().all(|n| known.contains(n))
-}
-
 /// Метки частей поста, см. `editorial/prose.rs`.
 const MARKS: [&str; 5] = ["Коротко:", "Итог:", "==", "- ", "• "];
 
@@ -334,7 +322,7 @@ fn faithful(text: &str, notes: &str) -> Option<String> {
     ((80..=1700).contains(&text.chars().count())
         && !text.contains(['@', '|', '<', '>', '#'])
         && !text.contains("://")
-        && numbers_within(&text, notes))
+        && speech::numbers_within(&text, notes))
     .then_some(text)
 }
 
