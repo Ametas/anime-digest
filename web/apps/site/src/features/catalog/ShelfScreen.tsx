@@ -1,10 +1,10 @@
-import { ApiError, type components } from '@anime-hub/api/site';
+import type { components } from '@anime-hub/api/site';
 import { useTranslation } from '@anime-hub/i18n';
 import { Button, EmptyState, PageHeader, SearchField, Section, SkeletonCards, useDebounce } from '@anime-hub/ui';
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import type { Media } from '../media';
-import { Answers, CoverCard, useDocumentTitle } from '../title';
+import { Answers, CoverCard, PageError, useDocumentTitle } from '../title';
 import { CatalogFilters } from './CatalogFilters';
 import { type Choice, choiceOf, isEmpty } from './choice';
 import { Found } from './Found';
@@ -101,11 +101,10 @@ export function ShelfScreen({ media, address, search, focusSearch }: { media: Me
   useRealAddress(media, address, shelf.data);
   useDocumentTitle(shelf.data?.title, shelf.data?.title ?? '', t('title'));
 
-  const missing = shelf.error instanceof ApiError && shelf.error.status < 500;
   const own = line.word ? undefined : shelf.data;
   const body = () => {
     if (line.word) return <Found media={media} query={line.word} />;
-    if (shelf.isError) return <EmptyState title={t(missing ? 'catalog.notFound.title' : 'catalog.error')}>{missing && t('catalog.notFound.hint')}</EmptyState>;
+    if (shelf.isError) return <PageError error={shelf.error} missing={{ title: t('catalog.notFound.title'), hint: t('catalog.notFound.hint') }} onRetry={() => void shelf.refetch()} />;
     if (!shelf.data) return <SkeletonCards count={12} aria-label={t('catalog.loading')} />;
     if (shelf.data.items.length === 0) return <EmptyState title={t('catalog.empty.title')}>{t('catalog.empty.hint')}</EmptyState>;
     const items = <><Answers items={shelf.data.answers} /><Items media={media} shelf={shelf.data} choice={choice} /></>;

@@ -143,7 +143,7 @@ test('микрофон доступен только самому сайту в�
   assert.equal(caddyfile.match(/microphone=\(self\)/g)?.length, 1);
   // Права документа не меняются при переходах внутри SPA, а миниапп входит без перезагрузки: оболочка без права оставит человека без микрофона.
   const shells = [...caddyfile.matchAll(/handle @(\w+) \{((?:(?!\n\t+handle )[\s\S])*?)rewrite \* \/[\w-]+\.html/g)];
-  assert.deepEqual(shells.map((m) => m[1]).sort(), ['app', 'guest_home', 'guest_home_en', 'home_lost', 'page_lost', 'shelf_page', 'title_page']);
+  assert.deepEqual(shells.map((m) => m[1]).sort(), ['app', 'guest_home', 'guest_home_en', 'home_lost', 'page_busy', 'page_lost', 'shelf_page', 'title_page']);
   for (const [, name, body] of shells) assert.match(body, /import voice_permissions/, name);
 });
 
