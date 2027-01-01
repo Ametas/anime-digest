@@ -54,6 +54,7 @@ make e2e
 |---|---|
 | `make up` / `make up-edge` | поднять всё / то же с прокси Caddy (профиль `edge`, порты 80/443) |
 | `make up-asr` | поднять [распознавание речи](docs/voice-input.md#запуск-и-откат) (профиль `speech`); включается отдельно в админке |
+| `docker compose --profile stubs up -d --build` | поднять ещё и ботов-заглушек (`calendar`, `subs`, `whatanime`); по умолчанию они не запускаются |
 | `make dev` | dev-режим с hot reload (cargo-watch, air); api на `localhost:8080` |
 | `make down` / `make reset` | остановить / остановить и удалить тома |
 | `make logs s=api` | логи сервиса (без `s` — всех) |

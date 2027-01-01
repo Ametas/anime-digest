@@ -17,7 +17,7 @@ use super::{
 use crate::{
     error::ApiError,
     services::{
-        catalog::{brief::TitleBrief, personal, slug::slug},
+        catalog::{brief::TitleBrief, language, personal, slug::slug},
         providers::ProvidersConfig,
     },
 };
@@ -139,8 +139,8 @@ struct GroupRow {
 /// Группы пользователя: одна строка на франшизу (если в ней 2+ записей) или на одиночную запись. Идентификатор группы: id франшизы
 /// у франшиз, `-id тайтла` у одиночных записей (не пересекаются).
 macro_rules! groups_cte {
-    // условия видимости записи и первого тайтла франшизы: раздел аниме или манги
-    ($visible:expr, $first:expr) => {
+    // условия видимости записи и первого тайтла франшизы: раздел аниме или манги; номер параметра с языком названий
+    ($visible:expr, $first:expr, $lang:literal) => {
         concat!(
             "with base as (
         select e.title_id, e.updated_at, e.status, e.rating, ft.franchise_id,
@@ -149,7 +149,7 @@ macro_rules! groups_cte {
                and ($6::bigint is null or exists (select 1 from catalog.title_genres tg where tg.title_id = e.title_id and tg.genre_id = $6))
                and ($7::smallint is null or e.rating = $7)
                and ", tracked_cond!("e.user_id", "e.title_id", "$8"), ") as matches,
-               t.poster_url, coalesce(t.name_ru, t.name_orig) as title_name
+               t.poster_url, ", title_name!("t", $lang), " as title_name
         from diary.entries e
         join catalog.titles t on t.id = e.title_id
         left join catalog.franchise_titles ft on ft.title_id = e.title_id
@@ -171,7 +171,9 @@ macro_rules! groups_cte {
                case when f.first_title is not null then f.first_name else g.rep_name end as name
         from grp g
         left join lateral (
-            select t2.id as first_title, coalesce(t2.name_ru, t2.name_orig) as first_name
+            select t2.id as first_title, ",
+            title_name!("t2", $lang),
+            " as first_name
             from catalog.franchise_titles f2 join catalog.titles t2 on t2.id = f2.title_id
             where g.fid is not null and g.total >= 2 and f2.franchise_id = g.fid
               and ",
@@ -233,6 +235,7 @@ pub async fn list(
         return Err(ApiError::invalid(format!("limit must be 1..{MAX_PAGE}")));
     }
     let cur = cursor.map(Cursor::decode).transpose()?;
+    let lang = language::of_user(db, user_id).await?;
     let rows: Vec<GroupRow> = match sort {
         Sort::Recent => {
             let ts: Option<DateTime<Utc>> = match &cur {
@@ -244,7 +247,7 @@ pub async fn list(
                 None => None,
             };
             sqlx::query_as(concat!(
-                groups_cte!(visible_media!("t", "$9"), visible_media!("t2", "$9")),
+                groups_cte!(visible_media!("t", "$9"), visible_media!("t2", "$9"), "$10"),
                 "
                  select gid, fid, total, completed, avg_rating, matched, last_at, rep_title, rep_poster, first_title, name,
                         to_char(last_at at time zone 'utc', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') as sort_key
@@ -261,12 +264,13 @@ pub async fn list(
             .bind(rating)
             .bind(tracked)
             .bind(filter.media.as_str())
+            .bind(&lang)
             .fetch_all(db)
             .await?
         }
         Sort::Name => {
             sqlx::query_as(concat!(
-                groups_cte!(visible_media!("t", "$9"), visible_media!("t2", "$9")),
+                groups_cte!(visible_media!("t", "$9"), visible_media!("t2", "$9"), "$10"),
                 "
                  select gid, fid, total, completed, avg_rating, matched, last_at, rep_title, rep_poster, first_title, name, lower(name) as sort_key
                  from named
@@ -282,6 +286,7 @@ pub async fn list(
             .bind(rating)
             .bind(tracked)
             .bind(filter.media.as_str())
+            .bind(&lang)
             .fetch_all(db)
             .await?
         }

@@ -10,7 +10,6 @@ publish = false
 anime-core = { path = "../core" }
 anime-providers = { path = "../providers" }
 anyhow = { workspace = true }
-chrono = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
