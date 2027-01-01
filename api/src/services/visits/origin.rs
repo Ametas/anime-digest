@@ -56,6 +56,13 @@ fn within(host: &str, sites: &[&str]) -> bool {
     })
 }
 
+/// Приложения поисковиков на Android: вместо адреса приходит `android-app://<имя пакета>/`.
+const SEARCH_APPS: [&str; 3] = [
+    "com.google.android.googlequicksearchbox",
+    "ru.yandex.searchplugin",
+    "com.yandex.searchapp",
+];
+
 /// `google.ru`, `www.google.com`, `yandex.kz`, `search.brave.com`: у поисковиков много доменов, сверяем предпоследнюю часть.
 fn searches(host: &str) -> bool {
     let mut parts = host.rsplit('.');
@@ -65,7 +72,9 @@ fn searches(host: &str) -> bool {
     if matches!(name, "co" | "com") {
         name = parts.next().unwrap_or_default();
     }
-    SEARCH.contains(&name) || within(host, &["search.brave.com", "go.mail.ru"])
+    SEARCH.contains(&name)
+        || SEARCH_APPS.contains(&host)
+        || within(host, &["search.brave.com", "go.mail.ru"])
 }
 
 /// Метка из ссылки (`?from=channel-news`): короткий код без пробелов.
@@ -117,7 +126,7 @@ pub fn origin(referrer: Option<&str>, tag: Option<&str>, own: Option<&str>) -> O
     }
 }
 
-const PAGES: [&str; 13] = [
+const PAGES: [&str; 16] = [
     "/",
     "/diary",
     "/schedule",
@@ -131,6 +140,19 @@ const PAGES: [&str; 13] = [
     "/privacy",
     "/sources",
     "/login",
+    "/anime",
+    "/manga",
+    "/anime/schedule",
+];
+
+/// Полки каталога: начало адреса и шаблон. Какая именно полка, не храним.
+const SHELVES: [(&str, &str); 6] = [
+    ("/anime/genre/", "/anime/genre"),
+    ("/anime/season/", "/anime/season"),
+    ("/anime/franchise/", "/anime/franchise"),
+    ("/manga/genre/", "/manga/genre"),
+    ("/manga/season/", "/manga/season"),
+    ("/manga/franchise/", "/manga/franchise"),
 ];
 
 /// Шаблон страницы и тайтл, если это страница тайтла. Неизвестный путь (и админку) не считаем.
@@ -146,6 +168,10 @@ pub fn page(path: &str) -> Option<(&'static str, Option<i64>)> {
     }
     if let Some(id) = path.strip_prefix("/friends/") {
         return (!id.is_empty() && !id.contains('/')).then_some(("/friends/:id", None));
+    }
+    if let Some((prefix, page)) = SHELVES.iter().find(|(prefix, _)| path.starts_with(prefix)) {
+        let slug = &path[prefix.len()..];
+        return (!slug.is_empty() && !slug.contains('/')).then_some((*page, None));
     }
     let (page, rest) = [("/anime/:id", "/anime/"), ("/manga/:id", "/manga/")]
         .into_iter()
@@ -170,6 +196,11 @@ mod tests {
             ("https://www.google.co.uk/", "", "search"),
             ("https://yandex.kz/search?text=secret", "", "search"),
             ("https://ya.ru/", "", "search"),
+            (
+                "android-app://com.google.android.googlequicksearchbox/",
+                "",
+                "search",
+            ),
             ("https://search.brave.com/", "", "search"),
             ("https://gemini.google.com/app", "", "ai"),
             ("https://web.telegram.org/k/", "", "telegram"),
@@ -205,7 +236,24 @@ mod tests {
             Some(("/anime/:id", Some(42)))
         );
         assert_eq!(page("/manga/7-berserk"), Some(("/manga/:id", Some(7))));
-        for unknown in ["/admin", "/admin/users", "/anime/x", "/.env", "diary"] {
+        for (shelf, expected) in [
+            ("/anime", "/anime"),
+            ("/manga/", "/manga"),
+            ("/anime/schedule", "/anime/schedule"),
+            ("/anime/season/winter-2027", "/anime/season"),
+            ("/manga/genre/fantasy", "/manga/genre"),
+            ("/anime/franchise/366-death-note", "/anime/franchise"),
+        ] {
+            assert_eq!(page(shelf), Some((expected, None)), "{shelf}");
+        }
+        for unknown in [
+            "/anime/genre/a/b",
+            "/admin",
+            "/admin/users",
+            "/anime/x",
+            "/.env",
+            "diary",
+        ] {
             assert_eq!(page(unknown), None, "{unknown}");
         }
     }

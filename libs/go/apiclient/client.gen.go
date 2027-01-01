@@ -1403,6 +1403,24 @@ func (e AdminVisitsParamsWho) Valid() bool {
 	}
 }
 
+// Defines values for AdminVisitExportParamsWho.
+const (
+	AdminVisitExportParamsWhoGuest AdminVisitExportParamsWho = "guest"
+	AdminVisitExportParamsWhoUser  AdminVisitExportParamsWho = "user"
+)
+
+// Valid indicates whether the value is a known member of the AdminVisitExportParamsWho enum.
+func (e AdminVisitExportParamsWho) Valid() bool {
+	switch e {
+	case AdminVisitExportParamsWhoGuest:
+		return true
+	case AdminVisitExportParamsWhoUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AdminVisitReportParamsWho.
 const (
 	AdminVisitReportParamsWhoGuest AdminVisitReportParamsWho = "guest"
@@ -7596,6 +7614,19 @@ type AdminVisitsParams struct {
 // AdminVisitsParamsWho defines parameters for AdminVisits.
 type AdminVisitsParamsWho string
 
+// AdminVisitExportParams defines parameters for AdminVisitExport.
+type AdminVisitExportParams struct {
+	// Days Сколько последних дней, считая сегодняшний: 1..=90.
+	Days *int32                     `form:"days,omitempty" json:"days,omitempty"`
+	Who  *AdminVisitExportParamsWho `form:"who,omitempty" json:"who,omitempty"`
+
+	// Staff Показать и администраторов.
+	Staff *bool `form:"staff,omitempty" json:"staff,omitempty"`
+}
+
+// AdminVisitExportParamsWho defines parameters for AdminVisitExport.
+type AdminVisitExportParamsWho string
+
 // AdminVisitReportParams defines parameters for AdminVisitReport.
 type AdminVisitReportParams struct {
 	// Days Сколько последних дней, считая сегодняшний: 1..=90.
@@ -9434,6 +9465,11 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
 	AdminVisits(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AdminVisitExport Визиты за период таблицей CSV, строка на визит: для сверки с отчётами поисковиков.
+	//
+	// Corresponds with GET /v1/admin/visits/export (the `AdminVisitExport` operationId).
+	AdminVisitExport(ctx context.Context, params *AdminVisitExportParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AdminVisitReport Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
 	//
@@ -13061,6 +13097,21 @@ func (c *Client) UserUnblock(ctx context.Context, telegramId int64, body UserUnb
 // Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
 func (c *Client) AdminVisits(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewAdminVisitsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AdminVisitExport Визиты за период таблицей CSV, строка на визит: для сверки с отчётами поисковиков.
+//
+// Corresponds with GET /v1/admin/visits/export (the `AdminVisitExport` operationId).
+func (c *Client) AdminVisitExport(ctx context.Context, params *AdminVisitExportParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAdminVisitExportRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -21355,6 +21406,84 @@ func NewAdminVisitsRequest(server string, params *AdminVisitsParams) (*http.Requ
 		if params.Before != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "before", *params.Before, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAdminVisitExportRequest constructs an http.Request for the AdminVisitExport method
+func NewAdminVisitExportRequest(server string, params *AdminVisitExportParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/admin/visits/export"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Days != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "days", *params.Days, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Who != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "who", *params.Who, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Staff != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "staff", *params.Staff, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -30045,6 +30174,13 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/admin/visits (the `AdminVisits` operationId).
 	AdminVisitsWithResponse(ctx context.Context, params *AdminVisitsParams, reqEditors ...RequestEditorFn) (*AdminVisitsResponse, error)
 
+	// AdminVisitExportWithResponse Визиты за период таблицей CSV, строка на визит: для сверки с отчётами поисковиков.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/admin/visits/export (the `AdminVisitExport` operationId).
+	AdminVisitExportWithResponse(ctx context.Context, params *AdminVisitExportParams, reqEditors ...RequestEditorFn) (*AdminVisitExportResponse, error)
+
 	// AdminVisitReportWithResponse Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -37178,6 +37314,54 @@ func (r AdminVisitsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r AdminVisitsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AdminVisitExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Problem
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r AdminVisitExportResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AdminVisitExportResponse) GetApplicationproblemJSON403() *Problem {
+	return r.ApplicationproblemJSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r AdminVisitExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AdminVisitExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AdminVisitExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AdminVisitExportResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -47962,6 +48146,19 @@ func (c *ClientWithResponses) AdminVisitsWithResponse(ctx context.Context, param
 	return ParseAdminVisitsResponse(rsp)
 }
 
+// AdminVisitExportWithResponse Визиты за период таблицей CSV, строка на визит: для сверки с отчётами поисковиков.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/admin/visits/export (the `AdminVisitExport` operationId).
+func (c *ClientWithResponses) AdminVisitExportWithResponse(ctx context.Context, params *AdminVisitExportParams, reqEditors ...RequestEditorFn) (*AdminVisitExportResponse, error) {
+	rsp, err := c.AdminVisitExport(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAdminVisitExportResponse(rsp)
+}
+
 // AdminVisitReportWithResponse Сводка посещений за период: числа со сравнением, дни и часы, источники, страницы, устройства, путь гостя и возвращаемость.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -54883,6 +55080,39 @@ func ParseAdminVisitsResponse(rsp *http.Response) (*AdminVisitsResponse, error) 
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAdminVisitExportResponse parses an HTTP response from a AdminVisitExportWithResponse call
+func ParseAdminVisitExportResponse(rsp *http.Response) (*AdminVisitExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AdminVisitExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

@@ -34,6 +34,7 @@ const DETAILS = {
 
 function api(report: Report = REPORT) {
   return stubApi((c) => {
+    if (c.path === '/v1/admin/visits/export') return { body: 'csv' };
     if (c.path === '/v1/admin/visits/report') return { body: report };
     if (c.path === '/v1/admin/visits/7') return { body: DETAILS };
     if (c.path === '/v1/admin/visits') return { body: c.query.includes('before=') ? { items: [row(1)], next: null } : { items: [row(7), row(6, { name: 'Аня', telegram_id: 42, guest: null, repeated: true })], next: 6 } };
@@ -87,6 +88,19 @@ describe('аналитика', () => {
     expect(calls.some((c) => c.path === '/v1/admin/visits' && c.query.includes('telegram_id=42'))).toBe(true);
     await userEvent.click(screen.getByRole('button', { name: 'Показать всех' }));
     expect(await screen.findByText('Журнал визитов')).toBeInTheDocument();
+  });
+
+  it('CSV скачивается с теми же отборами, что на экране', async () => {
+    const calls = api();
+    const saved: string[] = [];
+    URL.createObjectURL = vi.fn(() => 'blob:visits');
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download); });
+    await renderApp(<VisitsScreen />, '/?days=7&who=guest');
+    await userEvent.click(await screen.findByRole('button', { name: 'Скачать CSV' }));
+    await vi.waitFor(() => expect(saved).toEqual(['neksa-visits-7d.csv']));
+    expect(calls.some((c) => c.path === '/v1/admin/visits/export' && c.query === '?days=7&who=guest&staff=false')).toBe(true);
+    click.mockRestore();
   });
 
   it('пустой сайт: объяснение вместо нулей', async () => {

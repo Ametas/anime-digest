@@ -7,6 +7,7 @@
 pub mod actions;
 mod client;
 mod daily;
+pub mod export;
 pub mod journal;
 mod origin;
 pub mod report;
