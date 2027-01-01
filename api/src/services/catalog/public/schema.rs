@@ -7,6 +7,7 @@ use std::fmt::Write;
 
 use super::{
     super::{card::TitleCard, excerpt},
+    answers::TitleAnswers,
     page::{SITE_NAME, esc, media_of, path},
     site::Site,
 };
@@ -34,8 +35,16 @@ fn kind(card: &TitleCard) -> &'static str {
     }
 }
 
-/// Тайтл. Без адреса сайта разметки нет: ссылки в ней обязаны быть абсолютными. Клип — не сериал и не фильм, а `VideoObject` требует самого видео.
-pub fn title(card: &TitleCard, site: Site) -> String {
+/// Вложенный объект: `<div itemprop itemscope>` без закрывающего тега.
+fn nested(out: &mut String, name: &str, kind: &str) {
+    let _ = write!(
+        out,
+        r#"<div itemprop="{name}" itemscope itemtype="https://schema.org/{kind}">"#
+    );
+}
+
+/// Тайтл и франшиза, частью которой он стоит на странице (`series` — название и путь). Без адреса сайта разметки нет: ссылки в ней обязаны быть абсолютными. Клип — не сериал и не фильм, а `VideoObject` требует самого видео.
+pub fn title(card: &TitleCard, series: Option<(&str, String)>, site: Site) -> String {
     let kind = kind(card);
     if site.origin.is_empty() || kind == "VideoObject" {
         return String::new();
@@ -71,8 +80,17 @@ pub fn title(card: &TitleCard, site: Site) -> String {
     if let Some(n) = t.episodes_total.filter(|_| kind == "TVSeries") {
         meta(&mut out, "numberOfEpisodes", &n.to_string());
     }
+    if let Some(min) = t.duration_min.filter(|n| *n > 0 && kind == "Movie") {
+        meta(&mut out, "duration", &format!("PT{min}M"));
+    }
     for g in &t.genres {
         meta(&mut out, "genre", g);
+    }
+    if let Some((name, path)) = series {
+        nested(&mut out, "isPartOf", "CreativeWorkSeries");
+        meta(&mut out, "name", name);
+        link(&mut out, "url", &site.url(&path));
+        out.push_str("</div>");
     }
     out.push_str("</div>");
     out
@@ -86,13 +104,46 @@ pub fn breadcrumbs(site: Site, crumbs: &[(String, String)]) -> String {
     let mut out = open("BreadcrumbList");
     let home = (SITE_NAME.to_owned(), "/".to_owned());
     for (i, (name, path)) in std::iter::once(&home).chain(crumbs).enumerate() {
-        out.push_str(
-            r#"<div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem">"#,
-        );
+        nested(&mut out, "itemListElement", "ListItem");
         meta(&mut out, "position", &(i + 1).to_string());
         meta(&mut out, "name", name);
         link(&mut out, "item", &site.url(path));
         out.push_str("</div>");
+    }
+    out.push_str("</div>");
+    out
+}
+
+/// Список страницы по порядку: лучшее жанра, премьеры сезона, порядок просмотра. `items` — название и путь; то, что на странице видно, и ничего больше.
+pub fn list(site: Site, name: &str, items: impl Iterator<Item = (String, String)>) -> String {
+    if site.origin.is_empty() {
+        return String::new();
+    }
+    let mut out = open("ItemList");
+    meta(&mut out, "name", name);
+    for (i, (name, path)) in items.enumerate() {
+        nested(&mut out, "itemListElement", "ListItem");
+        meta(&mut out, "position", &(i + 1).to_string());
+        meta(&mut out, "name", &name);
+        link(&mut out, "url", &site.url(&path));
+        out.push_str("</div>");
+    }
+    out.push_str("</div>");
+    out
+}
+
+/// Вопросы и ответы, которые стоят на странице текстом.
+pub fn questions(answers: &TitleAnswers) -> String {
+    if answers.items.is_empty() {
+        return String::new();
+    }
+    let mut out = open("FAQPage");
+    for a in &answers.items {
+        nested(&mut out, "mainEntity", "Question");
+        meta(&mut out, "name", &a.question);
+        nested(&mut out, "acceptedAnswer", "Answer");
+        meta(&mut out, "text", &a.answer);
+        out.push_str("</div></div>");
     }
     out.push_str("</div>");
     out

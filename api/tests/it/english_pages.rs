@@ -114,6 +114,8 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
         "<h2>Quick answers</h2><h3>How many episodes".into(),
         "<h3>Where do I start with “English One”?</h3><p>Right here: it is the first part of the main story.".into(),
         r#"itemprop="inLanguage" content="en""#.into(),
+        r#"itemtype="https://schema.org/FAQPage"><div itemprop="mainEntity" itemscope itemtype="https://schema.org/Question"><meta itemprop="name" content="How many episodes"#.into(),
+        format!(r#"<div itemprop="isPartOf" itemscope itemtype="https://schema.org/CreativeWorkSeries"><meta itemprop="name" content="English One"><link itemprop="url" href="{SITE}/en/anime/franchise/{franchise}-"#),
     ] {
         assert!(title.contains(&part), "{part}: {title}");
     }
@@ -134,6 +136,13 @@ async fn english_pages_have_no_russian_and_link_to_each_other(db: PgPool) {
     )
     .await;
     assert!(order.contains(": watch order</title>"), "{order}");
+    assert!(
+        order.contains(&format!(
+            r#"itemtype="https://schema.org/ItemList"><meta itemprop="name" content="English One"><div itemprop="itemListElement" itemscope itemtype="https://schema.org/ListItem"><meta itemprop="position" content="1"><meta itemprop="name" content="English One"><link itemprop="url" href="{SITE}/en/anime/{}-"#,
+            t[0]
+        )),
+        "{order}"
+    );
     let week = page(&app, "pages/shelf?address=anime/schedule", "en").await;
     assert!(
         week.contains("<li>18:00 — ") && week.contains(", episode 5</li>"),
