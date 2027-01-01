@@ -77,6 +77,8 @@
 - [ ] Решить, какие скиллы из `.skills/` подключать в `.claude/skills/`; для архитектуры — найти пакет под Rust/Go (сейчас примеры на Python)
 - [ ] Закрепить версию modern-web-guidance, если понадобится `npx`-режим (сейчас в SKILL.md `@latest`)
 
+- [ ] Чуть больше ориентира в 500 строк остались `jobs/catalog.rs`, `jobs/notify.rs`, `routes/public.rs`, `services/arena/battles.rs`, `services/catalog/franchise.rs`. Делить, когда файл снова меняется по делу. `anilist.rs` и `mal.rs` заморожены, их не трогаем.
+
 ## Дальше — БД
 
 - [ ] Решения по ревью схемы (`db/REVIEW.md`): запрет удаления тарифа `free`, роли `migrator`/`app`/`backup` вместо суперпользователя, CHECK на код бота, индексы и хранение `audit_log`, `when (old.* is distinct from new.*)` у триггеров `updated_at`
