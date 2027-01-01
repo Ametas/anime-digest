@@ -11,6 +11,8 @@ import { capture, toPcm } from './capture';
 import * as engine from './localEngine';
 import { serverRecognizer } from './recognizer';
 import { selectMode } from './preference';
+import { PROFILE_KEY } from '../session';
+import { SpeechWarmup } from './SpeechWarmup';
 import { VoiceInput, type Destination } from './VoiceInput';
 
 function deferred<T>() {
@@ -53,6 +55,13 @@ const status = { languages: ['ru', 'en', 'uk'], max_seconds: 30, sample_rate_hz:
 const json = (v: unknown) => Response.json(v);
 const button = (name: string) => screen.findByRole('button', { name });
 
+/** Профиль уже в кеше, как на экранах сайта за `SessionGate`. */
+function signedIn(speechDevice = true) {
+  const client = new QueryClient();
+  client.setQueryData(PROFILE_KEY, { features: { speech_device: speechDevice } });
+  return client;
+}
+
 async function setup(send = async () => json({ text: 'Фририн' }), note?: string) {
   const mic = device();
   const post = vi.fn<(request: Request) => Promise<Response>>(() => send());
@@ -64,7 +73,7 @@ async function setup(send = async () => json({ text: 'Фририн' }), note?: s
   const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
   const view = render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={signedIn()}>
         <UiProvider><MemoryRouter><VoiceInput {...destination} /></MemoryRouter></UiProvider>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -251,5 +260,28 @@ describe('приватная диктовка', () => {
     act(() => selectMode('device'));
     await waitFor(() => expect(track.stop).toHaveBeenCalled());
     expect(post).not.toHaveBeenCalled();
+  });
+
+  it('выключен в админке: микрофона и прогрева нет, сервер вместо устройства не спрашиваем', async () => {
+    device();
+    selectMode('warm');
+    vi.stubGlobal('fetch', vi.fn());
+    const prepare = vi.spyOn(engine, 'prepare').mockResolvedValue({} as Worker);
+    const i18n = await createI18n({ ru: { ...commonResources.ru, site } });
+    const client = signedIn(false);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={client}>
+          <UiProvider><MemoryRouter><SpeechWarmup /><VoiceInput kind="search" min={2} max={100} apply={vi.fn()} /></MemoryRouter></UiProvider>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    await new Promise((done) => { setTimeout(done, 50); });
+    expect(screen.queryByRole('button', { name: 'Голосовой поиск' })).toBeNull();
+    expect(prepare).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    act(() => { client.setQueryData(PROFILE_KEY, { features: { speech_device: true } }); });
+    expect(await button('Голосовой поиск')).toBeInTheDocument();
+    await waitFor(() => expect(prepare).toHaveBeenCalled());
   });
 });

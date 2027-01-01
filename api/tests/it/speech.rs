@@ -30,10 +30,14 @@ fn restricts_audio_destination_to_internal_service_or_loopback() {
 }
 
 async fn switch(app: &TestApp, enabled: bool) {
+    switch_feature(app, "speech_server", enabled).await;
+}
+
+async fn switch_feature(app: &TestApp, key: &str, enabled: bool) {
     let resp = app
         .call(
             Method::PUT,
-            "/v1/admin/features/speech_server",
+            &format!("/v1/admin/features/{key}"),
             Some(TOK_ADMIN),
             None,
             Some(json!({"enabled":enabled})),
@@ -151,4 +155,18 @@ async fn hides_internal_errors_and_propagates_capacity(pool: PgPool) {
         assert!(!r.body.to_string().contains("private"));
     }
     assert_eq!(mock.count("POST /transcribe"), 4);
+}
+
+#[sqlx::test]
+async fn on_device_recognition_is_off_until_the_admin_allows_it(pool: PgPool) {
+    let app = TestApp::new(pool).await;
+    let allowed =
+        async || app.get("/v1/me", TOK_DIARY, USER).await.body["features"]["speech_device"].clone();
+    assert_eq!(allowed().await, json!(false));
+    switch_feature(&app, "speech_device", true).await;
+    assert_eq!(allowed().await, json!(true));
+    // Разрешение для устройства не включает сервер.
+    assert_eq!(app.get(PATH, TOK_DIARY, USER).await.status, 404);
+    switch_feature(&app, "speech_device", false).await;
+    assert_eq!(allowed().await, json!(false));
 }

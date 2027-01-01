@@ -1230,7 +1230,7 @@ async fn the_profile_says_which_menu_features_are_on(pool: PgPool) {
     let me = app.get("/v1/me", TOK_DIARY, 1).await.body;
     assert_eq!(
         me["features"],
-        json!({"recommendations": true, "identify": false})
+        json!({"recommendations": true, "identify": false, "speech_device": false})
     );
     // ответ на правку профиля такой же: клиент кладёт его на место прежнего
     let patched = app

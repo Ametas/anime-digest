@@ -90,6 +90,7 @@ describe('каталог в админке', () => {
   it.each([
     ['dub_subscriptions', 'Подписка на русскую озвучку', 'в .env: выключен', 'Как в .env'],
     ['speech_server', 'Распознавание речи на сервере', 'По умолчанию выключено', 'Вернуть по умолчанию'],
+    ['speech_device', 'Распознавание речи на устройстве', 'По умолчанию выключено', 'Вернуть по умолчанию'],
   ])('функции: включение и сброс %s', async (key, name, badge, reset) => {
     let state = { key, enabled: false, default_enabled: false };
     const calls = stubApi((c) => {

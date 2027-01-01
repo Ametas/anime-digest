@@ -7,6 +7,8 @@
       "device": "On device",
       "default": "Neksa processes the recording on its server when you stop. You can install the model in this browser instead.",
       "hint": "Audio stays in this browser. If the model is unavailable, you can still type. This choice applies to every account in this browser.",
+      "disabled": "On-device recognition is currently turned off. Audio is not sent to the server unless you choose it.",
+      "absent": "The model is not installed.",
       "package": "TinyASR {{version}} · {{size}} MiB · Russian, English, Ukrainian.",
       "missing": "Download the model to transcribe audio.",
       "checking": "Checking installation…",

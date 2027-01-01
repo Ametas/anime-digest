@@ -3559,11 +3559,13 @@ export interface components {
              */
             used?: number | null;
         };
-        /** @description Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком. */
+        /** @description Включённые функции, от которых зависят пункты меню и настройки. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком. */
         Features: {
             /** @description «Что за аниме»: поиск по кадру. */
             identify: boolean;
             recommendations: boolean;
+            /** @description Распознавание речи в браузере: можно ли установить модель и диктовать без сервера. */
+            speech_device: boolean;
         };
         FeedItem: {
             event: components["schemas"]["FriendEvent"];

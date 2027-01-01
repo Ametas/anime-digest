@@ -12248,16 +12248,20 @@ components:
           type: string
     Features:
       type: object
-      description: 'Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.'
+      description: 'Включённые функции, от которых зависят пункты меню и настройки. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.'
       required:
       - recommendations
       - identify
+      - speech_device
       properties:
         identify:
           type: boolean
           description: '«Что за аниме»: поиск по кадру.'
         recommendations:
           type: boolean
+        speech_device:
+          type: boolean
+          description: 'Распознавание речи в браузере: можно ли установить модель и диктовать без сервера.'
     FeaturesList:
       type: object
       description: Переключаемые функции (замена флагов `.env`).

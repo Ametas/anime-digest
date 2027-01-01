@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { activate, download, fileSize, installed, removePackage, supportsLocal } from './modelStore';
 import manifest from './package-manifest.json';
 import { changes, invalidateModel, selectMode, useMode, useRevision, type Mode } from './preference';
+import { useDeviceAllowed } from './useDeviceAllowed';
 import styles from './Speech.module.css';
 
 export function SpeechSettings() {
@@ -16,6 +17,7 @@ export function SpeechSettings() {
   const [percent, setPercent] = useState(0);
   const pending = useRef<AbortController | null>(null);
   const supported = supportsLocal();
+  const allowed = useDeviceAllowed();
   const local = current !== 'server';
   const info = useQuery({
     queryKey: ['speech', 'installed', revision], retry: false, gcTime: 0, networkMode: 'always',
@@ -69,30 +71,33 @@ export function SpeechSettings() {
   }
 
   const size = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(fileSize / 1048576);
+  // Выключено в админке: строка нужна только тем, кому есть что вернуть или удалить.
+  if (!allowed && !local && !info.data) return null;
+  const hint = !allowed ? 'disabled' : local ? 'hint' : 'default';
   const action = ready ? 'reinstall' : info.data ? 'update' : 'install';
   return (
     <>
-      <SettingRow title={t('speech.local.title')} hint={t(local ? 'speech.local.hint' : 'speech.local.default')}>
+      <SettingRow title={t('speech.local.title')} hint={t('speech.local.' + hint)}>
         <Select label={t('speech.local.title')} hideLabel disabled={busy} value={local ? 'device' : 'server'}
           onValueChange={(v) => choose(v === 'device' ? 'device' : 'server')}
-          options={[{ value: 'server', label: t('speech.local.server') }, { value: 'device', label: t('speech.local.device') }]} />
+          options={[{ value: 'server', label: t('speech.local.server') }, ...(allowed || local ? [{ value: 'device', label: t('speech.local.device') }] : [])]} />
       </SettingRow>
-      {local && !supported && <p role="status" className={styles.hint}>{t('speech.local.unsupported')}</p>}
+      {allowed && local && !supported && <p role="status" className={styles.hint}>{t('speech.local.unsupported')}</p>}
       {supported && (local || info.data) && (
         <div className={styles.form}>
           <div className={styles.hint} role="status">
             {t('speech.local.package', { size, version: manifest.version })}{' '}
-            {t(info.isPending ? 'speech.local.checking' : ready ? 'speech.local.installed' : 'speech.local.missing')}
+            {t(info.isPending ? 'speech.local.checking' : ready ? 'speech.local.installed' : allowed ? 'speech.local.missing' : 'speech.local.absent')}
           </div>
           {operation === 'install' && <Progress value={percent} aria-label={t('speech.local.install')} />}
           <div className={styles.actions}>
             {operation === 'install'
               ? <Button size="sm" onClick={() => pending.current?.abort()}>{t('speech.cancel')}</Button>
-              : local && <Button size="sm" variant={ready ? 'outline' : 'fill'} disabled={busy || info.isPending || info.isError}
+              : allowed && local && <Button size="sm" variant={ready ? 'outline' : 'fill'} disabled={busy || info.isPending || info.isError}
                   onClick={() => void manage(false)}>{t('speech.local.' + action)}</Button>}
             {info.data && <Button size="sm" variant="danger" disabled={busy} onClick={() => void manage(true)}>{t('speech.local.remove')}</Button>}
           </div>
-          {local && ready && <SettingRow title={t('speech.local.warm')} hint={t('speech.local.warmHint')}>
+          {allowed && local && ready && <SettingRow title={t('speech.local.warm')} hint={t('speech.local.warmHint')}>
             <Switch aria-label={t('speech.local.warm')} checked={current === 'warm'} disabled={busy}
               onCheckedChange={(on) => choose(on ? 'warm' : 'device')} />
           </SettingRow>}
