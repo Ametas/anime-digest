@@ -72,12 +72,14 @@ pub struct Settings {
     pub quiet_to: Option<String>,
 }
 
-/// Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
+/// Включённые функции, от которых зависят пункты меню и настройки. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
 #[derive(Debug, Clone, Copy, Default, Serialize, ToSchema)]
 pub struct Features {
     pub recommendations: bool,
     /// «Что за аниме»: поиск по кадру.
     pub identify: bool,
+    /// Распознавание речи в браузере: можно ли установить модель и диктовать без сервера.
+    pub speech_device: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

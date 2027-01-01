@@ -3,6 +3,7 @@ import { Button } from '@anime-hub/ui';
 import { type CSSProperties, useState } from 'react';
 import { ShareTitle, TitleFriends } from '../friends';
 import { CatalogPreview } from './CatalogPreview';
+import { EntryNote } from './EntryNote';
 import { EntryPanel } from './EntryPanel';
 import { FranchiseNav } from './FranchiseNav';
 import { TitleSheetSkeleton } from './SheetSkeleton';
@@ -62,6 +63,7 @@ export function TitleSheetBody({ entry: saved }: { entry: Entry }) {
       </div>
       {card.data && <div {...at(1)}><FactTiles card={card.data} /></div>}
       <EntryPanel entry={entry} saving={saving} {...at(2)} />
+      <div {...at(3)}><EntryNote key={id} id={id} saved={saved.note ?? ''} /></div>
       <WatchLinkSection name={entry.title.name} titleId={id} media={manga ? 'manga' : 'anime'} {...at(3)} />
       {card.data && <ReadNext key={`next${id}`} card={card.data} onOpen={openTitle} {...at(4)} />}
       {card.data && <TitleMarkup card={card.data} {...at(4)} />}

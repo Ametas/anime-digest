@@ -29,6 +29,7 @@ fn with_features(state: &AppState, mut profile: Profile) -> Json<Profile> {
     profile.features = Features {
         recommendations: config.recommendations.get(),
         identify: config.identify.get(),
+        speech_device: config.speech_device.get(),
     };
     Json(profile)
 }

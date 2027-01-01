@@ -25,14 +25,18 @@
 
 # Заголовки безопасности. COOP здесь нет: его задаёт политика страниц (`app_csp`), потому что общий блок применяется последним (в нём `-Server`).
 (secure_headers) {
+	header Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		Referrer-Policy no-referrer
-		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
 		-Server
 	}
+}
+
+(voice_permissions) {
+	header @voice_page Permissions-Policy "camera=(), microphone=(self), geolocation=(), payment=(), usb=()"
 }
 
 # Шлюз админки: пропускает дальше только действующую админскую сессию. Проверка — запрос в API (`/v1/auth/admin/verify`, он же продлевает простой
@@ -68,6 +72,10 @@
 	encode zstd gzip
 
 	import secure_headers
+
+	# Шторка дневника открывается поверх любого экрана сайта. Переходы внутри SPA не меняют права документа.
+	# Поэтому микрофон разрешён каждой оболочке, и гостевой тоже: миниапп при первом запуске получает её и входит без перезагрузки.
+	@voice_page not path /admin /admin/*
 
 	handle /health {
 		reverse_proxy api:8080
@@ -173,6 +181,7 @@
 	@title_page path_regexp title ^/(en/)?(anime|manga)/([0-9]{1,12})(?:-[a-z0-9-]{0,80})?$
 	handle @title_page {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		root * /srv/site
 		rewrite * /anime.html
@@ -184,6 +193,7 @@
 	@shelf_page path_regexp shelf ^/(en/)?(anime/schedule|(?:anime|manga)(?:/(?:genre|season|franchise)/[a-z0-9-]{1,80})?)/?$
 	handle @shelf_page {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		root * /srv/site
 		rewrite * /shelf.html
@@ -199,6 +209,7 @@
 	}
 	handle @guest_home {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		header +Vary Cookie
 		root * /srv/site
@@ -214,6 +225,7 @@
 	}
 	handle @guest_home_en {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		header +Vary Cookie
 		root * /srv/site
@@ -264,6 +276,21 @@
 		}
 	}
 
+	# WASM разрешён только внутри выделенного обработчика. Даже он не отправляет запросов.
+	handle /speech/v1/recognizer.js {
+		header Content-Security-Policy "default-src 'none'; script-src 'wasm-unsafe-eval'; connect-src 'none'; frame-ancestors 'none'"
+		header Cache-Control "no-cache"
+		root * /srv/site
+		file_server
+	}
+
+	handle /speech/* {
+		import app_csp
+		header Cache-Control "no-store"
+		root * /srv/site
+		file_server
+	}
+
 	# Файлы сборки: имя меняется вместе с содержимым, поэтому браузер хранит их год и не переспрашивает. `route` держит порядок как написано: раньше
 	# общий `no-cache` применялся последним, и каждое открытие страницы сверяло с сервером все полсотни файлов. Нет файла (вкладка во время
 	# выкладки) — 404 без хранения, а не оболочка сайта: её под именем скрипта браузер запомнил бы на год.
@@ -287,6 +314,7 @@
 	@app path / /en /en/ /en/privacy /en/sources /diary /schedule /recommendations /search /identify /stats /profile /friends /friends/* /settings /admin /admin/* /pro /privacy /sources
 	handle @app {
 		import app_csp
+		import voice_permissions
 		header Cache-Control "no-cache"
 		header X-Robots-Tag "noindex"
 		root * /srv/site
@@ -316,6 +344,7 @@
 		@home_lost expression `{err.status_code} >= 400 && path('/', '/en', '/en/')`
 		handle @page_lost {
 			import app_csp
+			import voice_permissions
 			header Cache-Control "no-cache"
 			root * /srv/site
 			rewrite * /index.html
@@ -323,6 +352,7 @@
 		}
 		handle @home_lost {
 			import app_csp
+			import voice_permissions
 			header Cache-Control "no-cache"
 			root * /srv/site
 			rewrite * /index.html

@@ -40,6 +40,10 @@ pub struct ProvidersConfig {
     pub identify: Switch,
     /// Значение `IDENTIFY_ENABLED` из `.env`.
     pub identify_default: bool,
+    /// Серверное распознавание включается только через админку.
+    pub speech_server: Switch,
+    /// Распознавание в браузере (модель качает сам человек) включается только через админку.
+    pub speech_device: Switch,
     /// Манга в каталоге и дневнике (по умолчанию выключена, пока экраны не готовы; `docs/manga/README.md`). Ключ функции `manga`.
     pub manga: Switch,
     /// Значение `MANGA_ENABLED` из `.env`.
@@ -140,6 +144,8 @@ impl ProvidersConfig {
             recommendations_default,
             identify: Switch::new(identify_default),
             identify_default,
+            speech_server: Switch::new(false),
+            speech_device: Switch::new(false),
             manga: Switch::new(manga_default),
             manga_default,
         })

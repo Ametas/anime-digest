@@ -1,3 +1,4 @@
+import { SpeechWarmup } from '../features/speech';
 import { resetRise, useEnterAnimation } from '@anime-hub/ui';
 import { useState } from 'react';
 import { matchPath, Outlet, useLocation } from 'react-router';
@@ -33,6 +34,7 @@ export function Layout() {
   return (
     <>
       <SessionGate guest={open ? <GuestLayout /> : undefined}>
+        <SpeechWarmup />
         <LookEffects />
         <Rail />
         <TitleSheetHost />

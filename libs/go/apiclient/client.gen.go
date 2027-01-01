@@ -3162,11 +3162,14 @@ type FeatureStatus struct {
 	Key     string `json:"key"`
 }
 
-// Features Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
+// Features Включённые функции, от которых зависят пункты меню и настройки. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
 type Features struct {
 	// Identify «Что за аниме»: поиск по кадру.
 	Identify        bool `json:"identify"`
 	Recommendations bool `json:"recommendations"`
+
+	// SpeechDevice Распознавание речи в браузере: можно ли установить модель и диктовать без сервера.
+	SpeechDevice bool `json:"speech_device"`
 }
 
 // FeaturesList Переключаемые функции (замена флагов `.env`).
@@ -4529,7 +4532,7 @@ type Profile struct {
 	// Dubs Русская озвучка: выбор человека.
 	Dubs Dubs `json:"dubs"`
 
-	// Features Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
+	// Features Включённые функции, от которых зависят пункты меню и настройки. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.
 	Features Features `json:"features"`
 	Language string   `json:"language"`
 
@@ -5669,6 +5672,14 @@ type SourceSearchPage struct {
 	Status SearchStatus `json:"status"`
 }
 
+// SpeechStatus defines model for SpeechStatus.
+type SpeechStatus struct {
+	Languages         []string `json:"languages"`
+	MaxSeconds        int32    `json:"max_seconds"`
+	RequestsPerMinute int32    `json:"requests_per_minute"`
+	SampleRateHz      int32    `json:"sample_rate_hz"`
+}
+
 // Start То, что сайт спрашивал при каждом открытии отдельными запросами. Каждая часть совпадает с ответом своей ручки.
 type Start struct {
 	Access        *AdminStatus  `json:"access"`
@@ -6449,6 +6460,12 @@ type TitleWatchLink struct {
 	Status  string `json:"status"`
 	TitleId int64  `json:"title_id"`
 	Url     string `json:"url"`
+}
+
+// Transcript defines model for Transcript.
+type Transcript struct {
+	// Text Черновик. Пустая строка, если распознать речь не удалось.
+	Text string `json:"text"`
 }
 
 // UnlinkBody defines model for UnlinkBody.
@@ -7462,6 +7479,12 @@ type GetScheduleParams struct {
 
 // GetScheduleParamsScope defines parameters for GetSchedule.
 type GetScheduleParamsScope string
+
+// TranscribeSpeechParams defines parameters for TranscribeSpeech.
+type TranscribeSpeechParams struct {
+	// Lang Один код языка из ответа GET /v1/me/speech.
+	Lang string `form:"lang" json:"lang"`
+}
 
 // GetPublicFranchiseParams defines parameters for GetPublicFranchise.
 type GetPublicFranchiseParams struct {
@@ -9882,6 +9905,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/me/settings (the `PutSettings` operationId).
 	PutSettings(ctx context.Context, body PutSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSpeechStatus performs a GET /v1/me/speech (the `GetSpeechStatus` operationId) request.
+	GetSpeechStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TranscribeSpeechWithBody Распознать запись без сохранения. Тело — PCM signed 16-bit little-endian, моно 16 кГц, без заголовка.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/me/speech (the `TranscribeSpeech` operationId).
+	TranscribeSpeechWithBody(ctx context.Context, params *TranscribeSpeechParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostUsageWithBody Атомарно потребить лимит: счётчик растёт не выше предела (одна SQL-операция). Исчерпан: 429 `limit_exceeded`;
 	// фича выключена на тарифе: 403 `feature_disabled`.
@@ -15070,6 +15103,36 @@ func (c *Client) PutSettingsWithBody(ctx context.Context, contentType string, bo
 // Corresponds with PUT /v1/me/settings (the `PutSettings` operationId).
 func (c *Client) PutSettings(ctx context.Context, body PutSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSpeechStatus performs a GET /v1/me/speech (the `GetSpeechStatus` operationId) request.
+func (c *Client) GetSpeechStatus(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSpeechStatusRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TranscribeSpeechWithBody Распознать запись без сохранения. Тело — PCM signed 16-bit little-endian, моно 16 кГц, без заголовка.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/me/speech (the `TranscribeSpeech` operationId).
+func (c *Client) TranscribeSpeechWithBody(ctx context.Context, params *TranscribeSpeechParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTranscribeSpeechRequestWithBody(c.Server, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -26250,6 +26313,85 @@ func NewPutSettingsRequestWithBody(server string, contentType string, body io.Re
 	return req, nil
 }
 
+// NewGetSpeechStatusRequest constructs an http.Request for the GetSpeechStatus method
+func NewGetSpeechStatusRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/speech"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewTranscribeSpeechRequestWithBody constructs an http.Request for the TranscribeSpeech method, with any body, and a specified content type
+func NewTranscribeSpeechRequestWithBody(server string, params *TranscribeSpeechParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/me/speech"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "lang", params.Lang, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostUsageRequest calls the generic PostUsage builder with application/json body
 func NewPostUsageRequest(server string, key string, body PostUsageJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -30414,6 +30556,18 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/me/settings (the `PutSettings` operationId).
 	PutSettingsWithResponse(ctx context.Context, body PutSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*PutSettingsResponse, error)
+
+	// GetSpeechStatusWithResponse performs a GET /v1/me/speech (the `GetSpeechStatus` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	GetSpeechStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSpeechStatusResponse, error)
+
+	// TranscribeSpeechWithBodyWithResponse Распознать запись без сохранения. Тело — PCM signed 16-bit little-endian, моно 16 кГц, без заголовка.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/me/speech (the `TranscribeSpeech` operationId).
+	TranscribeSpeechWithBodyWithResponse(ctx context.Context, params *TranscribeSpeechParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TranscribeSpeechResponse, error)
 
 	// PostUsageWithBodyWithResponse Атомарно потребить лимит: счётчик растёт не выше предела (одна SQL-операция). Исчерпан: 429 `limit_exceeded`;
 	// фича выключена на тарифе: 403 `feature_disabled`.
@@ -42692,6 +42846,130 @@ func (r PutSettingsResponse) ContentType() string {
 	return ""
 }
 
+type GetSpeechStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SpeechStatus
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSpeechStatusResponse) GetJSON200() *SpeechStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetSpeechStatusResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetSpeechStatusResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSpeechStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSpeechStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSpeechStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSpeechStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type TranscribeSpeechResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Transcript
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *Problem
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *Problem
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TranscribeSpeechResponse) GetJSON200() *Transcript {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TranscribeSpeechResponse) GetApplicationproblemJSON400() *Problem {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TranscribeSpeechResponse) GetApplicationproblemJSON404() *Problem {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TranscribeSpeechResponse) GetApplicationproblemJSON429() *Problem {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TranscribeSpeechResponse) GetApplicationproblemJSON503() *Problem {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r TranscribeSpeechResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TranscribeSpeechResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TranscribeSpeechResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TranscribeSpeechResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostUsageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -48989,6 +49267,30 @@ func (c *ClientWithResponses) PutSettingsWithResponse(ctx context.Context, body 
 		return nil, err
 	}
 	return ParsePutSettingsResponse(rsp)
+}
+
+// GetSpeechStatusWithResponse performs a GET /v1/me/speech (the `GetSpeechStatus` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) GetSpeechStatusWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSpeechStatusResponse, error) {
+	rsp, err := c.GetSpeechStatus(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSpeechStatusResponse(rsp)
+}
+
+// TranscribeSpeechWithBodyWithResponse Распознать запись без сохранения. Тело — PCM signed 16-bit little-endian, моно 16 кГц, без заголовка.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/me/speech (the `TranscribeSpeech` operationId).
+func (c *ClientWithResponses) TranscribeSpeechWithBodyWithResponse(ctx context.Context, params *TranscribeSpeechParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*TranscribeSpeechResponse, error) {
+	rsp, err := c.TranscribeSpeechWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTranscribeSpeechResponse(rsp)
 }
 
 // PostUsageWithBodyWithResponse Атомарно потребить лимит: счётчик растёт не выше предела (одна SQL-операция). Исчерпан: 429 `limit_exceeded`;
@@ -58294,6 +58596,103 @@ func ParsePutSettingsResponse(rsp *http.Response) (*PutSettingsResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSpeechStatusResponse parses an HTTP response from a GetSpeechStatusWithResponse call
+func ParseGetSpeechStatusResponse(rsp *http.Response) (*GetSpeechStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSpeechStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SpeechStatus
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseTranscribeSpeechResponse parses an HTTP response from a TranscribeSpeechWithResponse call
+func ParseTranscribeSpeechResponse(rsp *http.Response) (*TranscribeSpeechResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TranscribeSpeechResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Transcript
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case rsp.StatusCode == 413:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
 
 	}
 

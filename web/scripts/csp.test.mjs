@@ -135,3 +135,25 @@ test('заголовки безопасности на месте: nosniff, за
     assert.ok(headers.includes(needle), `в secure_headers нет ${needle}`);
   }
 });
+
+test('микрофон доступен только самому сайту внутри оболочки приложения', () => {
+  assert.match(snippet('secure_headers'), /microphone=\(\)/);
+  assert.match(snippet('voice_permissions'), /header @voice_page Permissions-Policy "camera=\(\), microphone=\(self\), geolocation=\(\), payment=\(\), usb=\(\)"/);
+  assert.match(caddyfile, /@voice_page not path \/admin \/admin\/\*/);
+  assert.equal(caddyfile.match(/microphone=\(self\)/g)?.length, 1);
+  // Права документа не меняются при переходах внутри SPA, а миниапп входит без перезагрузки: оболочка без права оставит человека без микрофона.
+  const shells = [...caddyfile.matchAll(/handle @(\w+) \{((?:(?!\n\t+handle )[\s\S])*?)rewrite \* \/[\w-]+\.html/g)];
+  assert.deepEqual(shells.map((m) => m[1]).sort(), ['app', 'guest_home', 'guest_home_en', 'home_lost', 'page_lost', 'shelf_page', 'title_page']);
+  for (const [, name, body] of shells) assert.match(body, /import voice_permissions/, name);
+});
+
+test('только Worker локальной диктовки получает право компилировать WASM, без сети', () => {
+  const block = caddyfile.match(/handle \/speech\/v1\/recognizer\.js \{([\s\S]*?)\n\t\}/)?.[1];
+  assert.ok(block);
+  const csp = directives(block.match(/Content-Security-Policy "([^"]+)"/)[1]);
+  assert.deepEqual(csp['default-src'], ["'none'"]);
+  assert.deepEqual(csp['connect-src'], ["'none'"]);
+  assert.deepEqual(csp['script-src'], ["'wasm-unsafe-eval'"]);
+  assert.equal(caddyfile.match(/wasm-unsafe-eval/g)?.length, 1);
+  assert.match(caddyfile, /handle \/speech\/\* \{\s*import app_csp/);
+});

@@ -1,3 +1,4 @@
+import { SpeechSettings } from '../../features/speech';
 import { AccessRow } from '../../features/access';
 import { ImportRow } from '../../features/import';
 import { LookSettings } from '../../features/look';
@@ -19,6 +20,7 @@ export function SettingsPanels() {
       <NotificationsPanel />
       <SubscriptionsList />
       <PrivacyRow />
+      <SpeechSettings />
       <AccessRow />
       <AccountRow />
     </>

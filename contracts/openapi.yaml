@@ -7468,6 +7468,89 @@ paths:
       security:
       - on_behalf_of: []
         service_token: []
+  /v1/me/speech:
+    get:
+      tags:
+      - speech
+      operationId: get_speech_status
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpeechStatus'
+        '404':
+          description: Серверное распознавание выключено
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Сервис недоступен
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
+    post:
+      tags:
+      - speech
+      summary: Распознать запись без сохранения. Тело — PCM signed 16-bit little-endian, моно 16 кГц, без заголовка.
+      operationId: transcribe_speech
+      parameters:
+      - name: lang
+        in: query
+        description: Один код языка из ответа GET /v1/me/speech.
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/octet-stream:
+            schema:
+              type: array
+              items:
+                type: integer
+                format: int32
+                minimum: 0
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Transcript'
+        '400':
+          description: Неверный язык или формат записи
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: Серверное распознавание выключено
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '413':
+          description: Слишком длинная запись
+        '429':
+          description: Превышен лимит или занята очередь
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '503':
+          description: Сервис недоступен
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+      security:
+      - on_behalf_of: []
+        service_token: []
   /v1/me/usage/{key}:
     post:
       tags:
@@ -12165,16 +12248,20 @@ components:
           type: string
     Features:
       type: object
-      description: 'Включённые функции, от которых зависят пункты меню. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.'
+      description: 'Включённые функции, от которых зависят пункты меню и настройки. Приходят вместе с профилем: его клиент запрашивает первым, и меню рисуется сразу целиком.'
       required:
       - recommendations
       - identify
+      - speech_device
       properties:
         identify:
           type: boolean
           description: '«Что за аниме»: поиск по кадру.'
         recommendations:
           type: boolean
+        speech_device:
+          type: boolean
+          description: 'Распознавание речи в браузере: можно ли установить модель и диктовать без сервера.'
     FeaturesList:
       type: object
       description: Переключаемые функции (замена флагов `.env`).
@@ -16994,6 +17081,30 @@ components:
           description: 'Где искали: код источника или `catalog`. С ним запрашивают следующие страницы.'
         status:
           $ref: '#/components/schemas/SearchStatus'
+    SpeechStatus:
+      type: object
+      required:
+      - languages
+      - sample_rate_hz
+      - max_seconds
+      - requests_per_minute
+      properties:
+        languages:
+          type: array
+          items:
+            type: string
+        max_seconds:
+          type: integer
+          format: int32
+          minimum: 0
+        requests_per_minute:
+          type: integer
+          format: int32
+          minimum: 0
+        sample_rate_hz:
+          type: integer
+          format: int32
+          minimum: 0
     Start:
       type: object
       description: То, что сайт спрашивал при каждом открытии отдельными запросами. Каждая часть совпадает с ответом своей ручки.
@@ -18590,6 +18701,14 @@ components:
           format: int64
         url:
           type: string
+    Transcript:
+      type: object
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          description: Черновик. Пустая строка, если распознать речь не удалось.
     UnlinkBody:
       type: object
       required:
@@ -19397,6 +19516,8 @@ tags:
   description: Персональные рекомендации (за флагом `recommendations`)
 - name: profile
   description: 'Профиль человека: свой и друга по выданному им уровню видимости'
+- name: speech
+  description: Серверное распознавание речи
 - name: identify
   description: Поиск тайтла по кадру «Что за аниме» (за флагом `identify`)
 - name: site

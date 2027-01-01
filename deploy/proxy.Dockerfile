@@ -2,6 +2,14 @@
 # Контекст сборки — корень репозитория. Админские файлы лежат отдельно (/srv/admin) и отдаются под /admin/ только после шлюза
 # Caddy (`admin_gate`, проверка админской сессии): обычный пользователь код админки не получает (docs/web-design.md, §6.3).
 
+FROM node:22-alpine AS speech
+WORKDIR /repo/web
+COPY asr/licenses /repo/asr/licenses
+COPY asr/models /repo/asr/models
+COPY web/scripts/speech-assets.mjs scripts/
+COPY web/apps/site/src/features/speech/package-manifest.json apps/site/src/features/speech/
+RUN node scripts/speech-assets.mjs /out
+
 FROM node:22-alpine AS web
 RUN corepack enable
 # Раскладка как в репозитории (/repo/web, /repo/libs): сайт берёт контуры маскотов из общей библиотеки по относительному пути.
@@ -30,4 +38,5 @@ RUN node scripts/precompress.mjs apps/site/dist apps/admin/dist
 FROM caddy:2-alpine
 COPY --from=web /repo/web/apps/site/dist /srv/site
 COPY --from=web /repo/web/apps/admin/dist /srv/admin
+COPY --from=speech /out/speech /srv/site/speech
 COPY deploy/Caddyfile /etc/caddy/Caddyfile

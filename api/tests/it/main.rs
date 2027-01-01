@@ -85,6 +85,7 @@ mod source_add;
 mod source_search;
 mod source_search_japanese;
 mod source_search_yummyanime;
+mod speech;
 mod start;
 mod support;
 mod tags;

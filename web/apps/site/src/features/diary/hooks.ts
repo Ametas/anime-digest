@@ -168,7 +168,7 @@ export function useSaveDiarySettings() {
 }
 
 const PATCH_ENTRY = [...KEY, 'patch-entry'] as const;
-type EntryChange = { titleId: number; body: { progress?: number; progress_volumes?: number; rating?: number; status?: Status } };
+type EntryChange = { titleId: number; body: { progress?: number; progress_volumes?: number; rating?: number; status?: Status; note?: string | null } };
 /** Что считаем кнопками ±1: серии (у манги — главы) или тома. */
 export type Counter = 'progress' | 'progress_volumes';
 

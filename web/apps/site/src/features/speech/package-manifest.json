@@ -1,0 +1,12 @@
+{
+  "version": "v1",
+  "revision": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+  "languages": ["ru", "en", "uk"],
+  "max_seconds": 30,
+  "sample_rate_hz": 16000,
+  "files": [
+    { "path": "web/tinyasr.wasm", "size": 885977, "sha256": "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7" },
+    { "path": "models/en-ru-uk.tzf.gz", "size": 33400935, "sha256": "5215d4e6c90b9c119f1267862d83833ba5b6ea9c28c5df4ebefe4265e26f2f53" },
+    { "path": "models/silero_vad.onnx.gz", "size": 1936861, "sha256": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13" }
+  ]
+}
