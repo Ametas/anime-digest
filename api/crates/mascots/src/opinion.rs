@@ -46,6 +46,52 @@ const WORN_EN: [&str; 10] = [
     "not only",
 ];
 
+const CASTING: &str = "Редакция решает, кто из четырёх маскотов напишет мнение о тайтле. Выбери того, чьему характеру есть что сказать именно об этом \
+тайтле: кого он зацепит, рассмешит, разозлит или тронет. Смотри на тон и суть истории, а не только на жанр: медленный боевик о потерях ближе Юки, чем Каю, а \
+романтика с хитрым сюжетом может достаться Рэй. Если подходят двое, бери того, чей взгляд менее очевиден, но честен.
+Ответ одной строкой: ключ маскота, двоеточие и причина до 120 знаков. Например: «yuki: тихая история о времени, она такое замечает».";
+
+/// Запрос «кто из маскотов подходит тайтлу»: характеры всех четверых и задание. Карточка тайтла идёт репликой пользователя.
+pub fn casting() -> String {
+    let who: Vec<String> = Mascot::ALL
+        .into_iter()
+        .map(|m| {
+            let c = m.character();
+            format!(
+                "{} ({}). {}\nОткликается на: {}",
+                m.key(),
+                m.name(),
+                c.persona,
+                c.interests
+            )
+        })
+        .collect();
+    format!(
+        "Характеры маскотов, каждый описан обращением к нему самому.\n\n{}\n\n{CASTING}",
+        who.join("\n\n")
+    )
+}
+
+/// Ответ на [`casting`]: маскот и причина. Ключа в начале нет — `None`, тогда решает [`pick`].
+pub fn cast(answer: &str) -> Option<(Mascot, String)> {
+    let answer = clean(answer);
+    let answer = answer.trim_start_matches(|c: char| !c.is_alphanumeric());
+    let end = answer
+        .find(|c: char| !c.is_alphanumeric())
+        .unwrap_or(answer.len());
+    let (key, reason) = answer.split_at(end);
+    let m = Mascot::ALL
+        .into_iter()
+        .find(|m| key.eq_ignore_ascii_case(m.key()) || key == m.name())?;
+    let reason = reason
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .trim_end_matches(['»', '"', '*', '`'])
+        .chars()
+        .take(200)
+        .collect();
+    Some((m, reason))
+}
+
 /// Системная часть запроса. Одинакова для всех тайтлов маскота: поставщик берёт её из кэша.
 pub fn system(m: Mascot, english: bool) -> String {
     if english {
@@ -96,7 +142,7 @@ pub fn heading(m: Mascot, english: bool) -> &'static str {
     }
 }
 
-/// Кому говорить о тайтле: тому, чьих жанров и тегов (`marks`) в нём больше. При почти равном счёте выбирает номер тайтла, поэтому голоса
+/// Запасной выбор, когда модель не ответила ([`casting`]): тому, чьих жанров и тегов (`marks`) в нём больше. При почти равном счёте выбирает номер тайтла, поэтому голоса
 /// чередуются, а русский и английский тексты одного тайтла пишет один маскот.
 pub fn pick(marks: &[String], year: Option<i32>, title_id: i64) -> Mascot {
     let old = year.is_some_and(|y| y < OLD_BEFORE);
@@ -201,6 +247,24 @@ mod tests {
         // ничего знакомого: говорят все по очереди
         let all: Vec<Mascot> = (0..4).map(|id| pick(&[], None, id)).collect();
         assert_eq!(all, Mascot::ALL);
+    }
+
+    #[test]
+    fn the_model_names_the_voice_and_the_reason() {
+        let yuki = Some((Mascot::Yuki, "тихая история".to_string()));
+        for answer in [
+            "yuki: тихая история",
+            "«yuki: тихая история»",
+            "**Yuki** — тихая история",
+            "Юки:\nтихая история",
+        ] {
+            assert_eq!(cast(answer), yuki, "{answer}");
+        }
+        assert_eq!(cast("Думаю, подойдёт yuki"), None);
+        assert_eq!(cast(""), None);
+        for m in Mascot::ALL {
+            assert!(casting().contains(m.character().persona));
+        }
     }
 
     #[test]

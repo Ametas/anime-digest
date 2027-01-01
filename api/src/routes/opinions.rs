@@ -12,6 +12,7 @@ use crate::{
     http::extract::{ApiJson, ApiPath, ApiQuery},
     services::{
         opinions::{
+            bulk::{self, OpinionBulk, OpinionsChanged},
             review::{self, OpinionFilter, OpinionItem, OpinionList, PutOpinion},
             runs::{self, MAX_TITLES, OpinionPreview, OpinionRun, StartOpinionRun},
         },
@@ -182,5 +183,20 @@ pub async fn approve_clean(
     owner(&state, admin).await?;
     Ok(Json(ApprovedCount {
         approved: review::approve_clean(&state.db).await?,
+    }))
+}
+
+/// Одно действие над несколькими текстами: одобрить, убрать с сайта, переписать, удалить или отдать другому маскоту.
+#[utoipa::path(post, path = "/v1/admin/opinions/bulk", operation_id = "opinions_bulk", tag = "admin", security(("service_token" = [])),
+    request_body = OpinionBulk,
+    responses((status = 200, body = OpinionsChanged), (status = 400, body = Problem, content_type = "application/problem+json")))]
+pub async fn bulk(
+    State(state): State<AppState>,
+    admin: Option<Extension<AdminUser>>,
+    ApiJson(body): ApiJson<OpinionBulk>,
+) -> Result<Json<OpinionsChanged>, ApiError> {
+    owner(&state, admin).await?;
+    Ok(Json(OpinionsChanged {
+        changed: bulk::apply(&state.db, &body).await?,
     }))
 }

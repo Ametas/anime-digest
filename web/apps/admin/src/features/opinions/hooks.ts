@@ -6,6 +6,8 @@ type Schemas = components['schemas'];
 export type Order = Schemas['StartOpinionRun'];
 export type Item = Schemas['OpinionItem'];
 export type Status = Schemas['OpinionStatus'];
+export type Action = Schemas['OpinionAction'];
+export type Mascot = Item['mascot'];
 
 /** Что показать: состояние, а у черновиков ещё отдельно спорные. */
 export type Filter = Status | 'flagged';
@@ -57,6 +59,8 @@ export const useStart = () => useChange(async (body: Order) => ok(await adminApi
 export const useStop = () => useChange(async (id: number) => ok(await adminApi.POST('/v1/admin/opinions/runs/{id}/stop', { params: { path: { id } } })));
 
 export const useApproveClean = () => useChange(async () => ok(await adminApi.POST('/v1/admin/opinions/approve')));
+
+export const useBulk = () => useChange(async (body: Schemas['OpinionBulk']) => ok(await adminApi.POST('/v1/admin/opinions/bulk', { body })));
 
 export const useSaveText = ({ title_id, lang }: Item) =>
   useChange(async (body: Schemas['PutOpinion']) => ok(await adminApi.PUT('/v1/admin/opinions/texts/{title_id}/{lang}', { params: { path: { title_id, lang } }, body })));

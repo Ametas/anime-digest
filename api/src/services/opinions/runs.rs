@@ -6,14 +6,14 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
-use anime_mascots::opinion;
+use anime_mascots::{Mascot, opinion};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use tokio::{sync::Semaphore, task::JoinSet};
 use utoipa::ToSchema;
 
-use super::{LANGS, source};
+use super::{LANGS, source, voice};
 use crate::{
     error::ApiError,
     services::{
@@ -29,9 +29,9 @@ pub const MAX_TITLES: i64 = 3000;
 const MAX_TOKENS: u32 = 6000;
 /// Столько сбоев поставщика подряд — и запуск останавливается: кончились деньги, неверный ключ или модель недоступна.
 const MAX_STREAK: usize = 5;
-/// Оценка текста, пока своих запусков у модели нет: вход и выход в токенах вместе с переписыванием.
-const EST_INPUT_TOKENS: f64 = 4200.0;
-const EST_OUTPUT_TOKENS: f64 = 2100.0;
+/// Оценка текста, пока своих запусков у модели нет: вход и выход в токенах вместе с переписыванием и выбором маскота.
+const EST_INPUT_TOKENS: f64 = 5400.0;
+const EST_OUTPUT_TOKENS: f64 = 2400.0;
 
 /// Что запустить.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
@@ -90,11 +90,11 @@ macro_rules! run_cols {
     };
 }
 
-/// Один текст запуска.
-#[derive(Debug, Clone, sqlx::FromRow)]
+/// Один тайтл запуска: тексты на его языках пишутся друг за другом одним маскотом.
+#[derive(Debug, Clone)]
 struct Job {
     title_id: i64,
-    lang: String,
+    langs: Vec<String>,
 }
 
 fn check(req: &StartOpinionRun) -> Result<(), ApiError> {
@@ -105,6 +105,10 @@ fn check(req: &StartOpinionRun) -> Result<(), ApiError> {
         return Err(ApiError::invalid("langs must be ru, en or both"));
     }
     Ok(())
+}
+
+fn texts(jobs: &[Job]) -> usize {
+    jobs.iter().map(|j| j.langs.len()).sum()
 }
 
 fn model_of<'a>(llm: &'a Llm, id: &str) -> Result<&'a ModelSpec, ApiError> {
@@ -133,10 +137,16 @@ async fn pending(db: &PgPool, req: &StartOpinionRun) -> Result<(Vec<Job>, i64), 
     .fetch_all(db)
     .await?;
     let total = rows.first().map_or(0, |r| r.3);
-    let jobs = rows
-        .into_iter()
-        .map(|(title_id, lang, ..)| Job { title_id, lang })
-        .collect();
+    let mut jobs: Vec<Job> = Vec::new();
+    for (title_id, lang, ..) in rows {
+        match jobs.last_mut().filter(|j| j.title_id == title_id) {
+            Some(job) => job.langs.push(lang),
+            None => jobs.push(Job {
+                title_id,
+                langs: vec![lang],
+            }),
+        }
+    }
     Ok((jobs, total))
 }
 
@@ -164,7 +174,7 @@ pub async fn preview(
     check(req)?;
     let model = model_of(llm, &req.model)?;
     let (jobs, pending_titles) = pending(db, req).await?;
-    let texts = i64::try_from(jobs.len()).map_err(ApiError::internal)?;
+    let texts = i64::try_from(texts(&jobs)).map_err(ApiError::internal)?;
     Ok(OpinionPreview {
         titles: pending_titles.min(req.limit),
         texts,
@@ -191,7 +201,7 @@ pub async fn start(
         run_cols!()
     ))
     .bind(&model.id)
-    .bind(i32::try_from(jobs.len()).map_err(ApiError::internal)?)
+    .bind(i32::try_from(texts(&jobs)).map_err(ApiError::internal)?)
     .bind(owner)
     .fetch_one(db)
     .await
@@ -308,16 +318,59 @@ impl Worker {
     }
 
     async fn one(&self, job: &Job) -> Result<(), ApiError> {
-        if !self.running().await? {
-            return Ok(());
+        let mut mascot = None;
+        for lang in &job.langs {
+            if !self.running().await? {
+                return Ok(());
+            }
+            let Some(source) = source::load(&self.db, job.title_id, lang).await? else {
+                self.failed("the title is hidden now").await?;
+                continue;
+            };
+            let m = match mascot {
+                Some(m) => m,
+                None => *mascot.insert(self.voice(job.title_id, &source).await?),
+            };
+            self.text(job.title_id, lang, m, &source).await?;
         }
-        let Some(source) = source::load(&self.db, job.title_id, &job.lang).await? else {
-            return self.failed("the title is hidden now").await;
+        Ok(())
+    }
+
+    /// Кто говорит о тайтле: уже выбранный, а если его нет — кого назовёт модель. Не назвала — запасное правило по жанрам.
+    async fn voice(&self, title_id: i64, source: &source::Source) -> Result<Mascot, ApiError> {
+        if let Some(known) = voice::of(&self.db, title_id).await? {
+            return Ok(known);
+        }
+        let req = ChatRequest {
+            system: vec![opinion::casting()],
+            turns: vec![Turn {
+                role: Role::User,
+                text: source.card.clone(),
+            }],
+            pictures: Vec::new(),
+            max_tokens: MAX_TOKENS,
+            effort: self.effort.clone(),
         };
-        match self.write(&source, job.lang != "ru").await {
+        let named = match self.ask(&req).await {
+            Ok(answer) => opinion::cast(&answer),
+            // сбой поставщика посчитает запрос самого текста; выбор не запоминаем, в следующий раз спросим снова
+            Err(_) => return Ok(source.likely),
+        };
+        let (m, reason) = named.unwrap_or((source.likely, String::new()));
+        voice::chosen(&self.db, title_id, m, &reason).await
+    }
+
+    async fn text(
+        &self,
+        title_id: i64,
+        lang: &str,
+        m: Mascot,
+        source: &source::Source,
+    ) -> Result<(), ApiError> {
+        match self.write(m, &source.card, lang != "ru").await {
             Ok(written) => {
                 self.streak.store(0, Ordering::Relaxed);
-                self.store(job, source.mascot.key(), &written).await
+                self.store(title_id, lang, m, &written).await
             }
             Err(e) => {
                 self.failed(&e).await?;
@@ -333,21 +386,20 @@ impl Worker {
     }
 
     /// Текст и одна попытка исправить замечания; из двух остаётся тот, к которому их меньше.
-    async fn write(&self, source: &source::Source, english: bool) -> Result<Written, String> {
-        let m = source.mascot;
+    async fn write(&self, m: Mascot, card: &str, english: bool) -> Result<Written, String> {
         let user = |text: String| Turn {
             role: Role::User,
             text,
         };
         let mut req = ChatRequest {
             system: vec![opinion::system(m, english)],
-            turns: vec![user(source.card.clone())],
+            turns: vec![user(card.to_owned())],
             pictures: Vec::new(),
             max_tokens: MAX_TOKENS,
             effort: self.effort.clone(),
         };
         let first = self.ask(&req).await?;
-        let notes = opinion::notes(m, english, &first, &source.card);
+        let notes = opinion::notes(m, english, &first, card);
         let first = Written { text: first, notes };
         if first.notes.is_empty() {
             return Ok(first);
@@ -361,7 +413,7 @@ impl Worker {
         let Ok(text) = self.ask(&req).await else {
             return Ok(first);
         };
-        let notes = opinion::notes(m, english, &text, &source.card);
+        let notes = opinion::notes(m, english, &text, card);
         let better = notes.len() <= first.notes.len();
         Ok(if better {
             Written { text, notes }
@@ -397,7 +449,13 @@ impl Worker {
         Ok(text)
     }
 
-    async fn store(&self, job: &Job, mascot: &str, w: &Written) -> Result<(), ApiError> {
+    async fn store(
+        &self,
+        title_id: i64,
+        lang: &str,
+        m: Mascot,
+        w: &Written,
+    ) -> Result<(), ApiError> {
         let mut tx = self.db.begin().await?;
         // одобренное и правленое владельцем, пока шёл запрос, не трогаем
         sqlx::query(
@@ -406,9 +464,9 @@ impl Worker {
                  run_id = excluded.run_id, status = 'draft', updated_at = now()
              where o.status = 'rejected'",
         )
-        .bind(job.title_id)
-        .bind(&job.lang)
-        .bind(mascot)
+        .bind(title_id)
+        .bind(lang)
+        .bind(m.key())
         .bind(&w.text)
         .bind(&w.notes)
         .bind(self.run)

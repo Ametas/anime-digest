@@ -17,9 +17,9 @@ const DESCRIPTION_CHARS: usize = 1200;
 /// Сколько тайтлов франшизы перечисляем.
 const FRANCHISE_LIMIT: i64 = 12;
 
-/// Карточка и маскот, которому о ней говорить.
+/// Карточка и маскот, которому о ней говорить, если модель не выберет сама.
 pub struct Source {
-    pub mascot: Mascot,
+    pub likely: Mascot,
     pub card: String,
 }
 
@@ -82,7 +82,7 @@ pub async fn load(db: &PgPool, title_id: i64, lang: &str) -> Result<Option<Sourc
         fields.retain(|_, v| !v.is_null() && *v != json!([]) && *v != json!({}));
     }
     Ok(Some(Source {
-        mascot: opinion::pick(&marks, r.year, title_id),
+        likely: opinion::pick(&marks, r.year, title_id),
         card: serde_json::to_string_pretty(&card).map_err(ApiError::internal)?,
     }))
 }

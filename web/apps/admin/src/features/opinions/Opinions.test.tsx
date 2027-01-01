@@ -10,14 +10,15 @@ const OVERVIEW = { models: ['deepseek:chat'], max_titles: 3000, drafts: 3, flagg
 const RUN = { id: 4, model: 'deepseek:chat', status: 'done', planned: 10, done: 9, failed: 1, cost: 0.12, error: 'timeout', created_at: '2027-01-01T10:00:00Z', finished_at: null };
 const ITEM = { title_id: 11, lang: 'ru', name: 'Дракон-горничная', slug: 'maid', media_type: 'anime', year: 2017, description: 'Дракон живёт дома.', mascot: 'aya', text: 'Бери, если устал.', status: 'draft', notes: ['длина 17 знаков'], updated_at: '2027-01-01T10:00:00Z' };
 
-function api(over: { run?: object; item?: object } = {}) {
+function api(over: { run?: object; item?: object; items?: object[] } = {}) {
   return stubApi((c) => {
     if (c.path === '/v1/admin/opinions') return { body: OVERVIEW };
     if (c.path === '/v1/admin/opinions/preview') return { body: { titles: 5, texts: 9, pending_titles: 800, estimated_cost: 0.5 } };
     if (c.path === '/v1/admin/opinions/runs') return c.method === 'POST' ? { status: 201, body: RUN } : { body: [{ ...RUN, ...over.run }] };
     if (c.path === '/v1/admin/opinions/runs/4/stop') return { body: { ...RUN, status: 'stopped' } };
+    if (c.path === '/v1/admin/opinions/bulk') return { body: { changed: 1 } };
     if (c.path === '/v1/admin/opinions/approve') return { body: { approved: 2 } };
-    if (c.path === '/v1/admin/opinions/texts') return { body: { items: [{ ...ITEM, ...over.item }], total: 1 } };
+    if (c.path === '/v1/admin/opinions/texts') return { body: { items: over.items ?? [{ ...ITEM, ...over.item }], total: over.items?.length ?? 1 } };
     if (c.path === '/v1/admin/opinions/texts/11/ru') return { body: ITEM };
     return undefined;
   });
@@ -78,5 +79,67 @@ describe('мнения маскотов в админке', () => {
     await renderApp(<OpinionsScreen />);
     await userEvent.click(await screen.findByRole('button', { name: 'Убрать с сайта' }));
     await vi.waitFor(() => expect(sent(calls, 'PUT', '/v1/admin/opinions/texts/11/ru')?.body).toEqual({ text: ITEM.text, status: 'draft' }));
+  });
+
+  const MANY = [1, 2, 3, 4, 5].map((n) => ({ ...ITEM, title_id: n, name: `Тайтл ${n}` }));
+  const box = (n: number) => screen.getByRole('checkbox', { name: `Выбрать: Тайтл ${n}, русский` });
+  const picked = () => screen.getAllByRole('checkbox').flatMap((b, i) => ((b as HTMLInputElement).checked ? [i + 1] : []));
+
+  it('Shift выбирает диапазон, Ctrl по одному, Ctrl+A все, Esc снимает', async () => {
+    api({ items: MANY });
+    await renderApp(<OpinionsScreen />);
+    await screen.findByRole('article', { name: 'Тайтл 1, русский' });
+    const user = userEvent.setup();
+    const title = (n: number) => screen.getByRole('heading', { name: `Тайтл ${n}, 2017` });
+    await user.click(title(2));
+    expect(picked()).toEqual([]);
+    await user.keyboard('{Control>}');
+    await user.click(title(2));
+    await user.keyboard('{/Control}{Shift>}');
+    await user.click(box(4));
+    await user.keyboard('{/Shift}{Control>}');
+    await user.click(title(3));
+    await user.keyboard('{/Control}');
+    expect(picked()).toEqual([2, 4]);
+    await user.keyboard('{Control>}[KeyA]{/Control}');
+    expect(picked()).toEqual([1, 2, 3, 4, 5]);
+    await user.keyboard('{Escape}');
+    expect(picked()).toEqual([]);
+  });
+
+  it('выбранные удаляются одним запросом после подтверждения', async () => {
+    const calls = api({ items: MANY });
+    await renderApp(<OpinionsScreen />);
+    await screen.findByRole('article', { name: 'Тайтл 1, русский' });
+    await userEvent.click(box(1));
+    await userEvent.click(box(3));
+    expect(screen.getByText('Выбрано: 2')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Удалить' }));
+    expect(sent(calls, 'POST', '/v1/admin/opinions/bulk')).toBeUndefined();
+    await userEvent.click(screen.getByRole('button', { name: 'Точно удалить 2?' }));
+    await vi.waitFor(() => expect(sent(calls, 'POST', '/v1/admin/opinions/bulk')?.body).toEqual({ action: 'delete', items: [{ title_id: 1, lang: 'ru' }, { title_id: 3, lang: 'ru' }] }));
+    await vi.waitFor(() => expect(picked()).toEqual([]));
+  });
+
+  it('маскота меняют у выбранных, причина его выбора видна в карточке', async () => {
+    const calls = api({ item: { voice: { mascot: 'aya', reason: 'уютная история', manual: false } } });
+    await renderApp(<OpinionsScreen />);
+    expect(await screen.findByText('Почему Ая: уютная история')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('combobox', { name: /Сменить маскота/ }));
+    await userEvent.click(await screen.findByRole('option', { name: 'Кай' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Отдать и переписать: Кай' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Точно? Тексты уйдут на переписывание' }));
+    await vi.waitFor(() => expect(sent(calls, 'POST', '/v1/admin/opinions/bulk')?.body).toEqual({ action: 'voice', mascot: 'kai', items: [{ title_id: 11, lang: 'ru' }] }));
+  });
+
+  it('текст с несохранённой правкой не выбирается: общее действие её бы потеряло', async () => {
+    api({ items: MANY });
+    await renderApp(<OpinionsScreen />);
+    await screen.findByRole('article', { name: 'Тайтл 1, русский' });
+    await userEvent.click(box(1));
+    await userEvent.type(screen.getByRole('textbox', { name: 'Текст: Тайтл 1, русский' }), '!');
+    expect(box(1)).toBeDisabled();
+    expect(picked()).toEqual([]);
   });
 });

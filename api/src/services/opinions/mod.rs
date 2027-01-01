@@ -1,10 +1,12 @@
 //! «Мнение маскота» на странице тайтла (`docs/mascots.md`): тексты пишет модель по запуску из админки ([`runs`]), владелец их читает, правит и
-//! одобряет ([`review`]). Кто говорит, задание и проверка — `anime_mascots::opinion`, карточка тайтла для модели — [`source`].
+//! одобряет ([`review`], сразу несколько — [`bulk`]). Кто из маскотов говорит — [`voice`]. Задания и проверка — `anime_mascots::opinion`, карточка тайтла для модели — [`source`].
 //! Сам по себе сервер ничего не генерирует: деньги тратятся только по нажатию в админке.
 
+pub mod bulk;
 pub mod review;
 pub mod runs;
 mod source;
+pub mod voice;
 
 use anime_mascots::Mascot;
 use serde::{Deserialize, Serialize};
