@@ -4755,7 +4755,9 @@ type PasskeyView struct {
 
 // PatchEntry Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.
 type PatchEntry struct {
-	Note *string `json:"note"`
+	// ExpectedUpdatedAt Версия записи (`updated_at`), которую видел человек. Запись с тех пор изменилась — `409`, ничего не сохранено. Без поля версия не проверяется.
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at"`
+	Note              *string    `json:"note"`
 
 	// Progress На какой серии (у манги — главе) пользователь остановился (целевое значение, а не «+1»).
 	Progress *int32 `json:"progress"`
@@ -39660,6 +39662,8 @@ type PatchDiaryEntryResponse struct {
 	ApplicationproblemJSON400 *Problem
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *Problem
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *Problem
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -39675,6 +39679,11 @@ func (r PatchDiaryEntryResponse) GetApplicationproblemJSON400() *Problem {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r PatchDiaryEntryResponse) GetApplicationproblemJSON404() *Problem {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r PatchDiaryEntryResponse) GetApplicationproblemJSON409() *Problem {
+	return r.ApplicationproblemJSON409
 }
 
 // GetBody returns the raw response body bytes
@@ -56769,6 +56778,13 @@ func ParsePatchDiaryEntryResponse(rsp *http.Response) (*PatchDiaryEntryResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	}
 

@@ -4963,6 +4963,12 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '409':
+          description: Запись изменилась после `expected_updated_at`
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
       security:
       - on_behalf_of: []
         service_token: []
@@ -14937,6 +14943,12 @@ components:
       type: object
       description: 'Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает.'
       properties:
+        expected_updated_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+          description: Версия записи (`updated_at`), которую видел человек. Запись с тех пор изменилась — `409`, ничего не сохранено. Без поля версия не проверяется.
         note:
           type:
           - string

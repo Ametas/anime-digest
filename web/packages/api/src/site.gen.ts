@@ -4482,6 +4482,11 @@ export interface components {
         };
         /** @description Изменение записи: абсолютные значения. Отсутствующее поле не меняется; `null` у `rating` и `note` очищает. */
         PatchEntry: {
+            /**
+             * Format: date-time
+             * @description Версия записи (`updated_at`), которую видел человек. Запись с тех пор изменилась — `409`, ничего не сохранено. Без поля версия не проверяется.
+             */
+            expected_updated_at?: string | null;
             note?: string | null;
             /**
              * Format: int32
@@ -7871,6 +7876,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Запись изменилась после `expected_updated_at` */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

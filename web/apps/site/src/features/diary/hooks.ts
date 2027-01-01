@@ -1,6 +1,6 @@
 import type { components } from '@anime-hub/api/site';
 import { ApiError, createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, type InfiniteData, type QueryClient, type QueryFilters, useMutationState, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, type InfiniteData, mutationOptions, type QueryClient, type QueryFilters, useMutationState, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type DiarySettings, type Entry, type GroupedItem, type ListView, maxProgress, maxVolumes, type Status } from './model';
 import { type Media, mediaQuery } from '../media/model';
 import { haptic } from '../telegram';
@@ -168,7 +168,7 @@ export function useSaveDiarySettings() {
 }
 
 const PATCH_ENTRY = [...KEY, 'patch-entry'] as const;
-type EntryChange = { titleId: number; body: { progress?: number; progress_volumes?: number; rating?: number; status?: Status; note?: string | null } };
+type EntryChange = { titleId: number; body: { progress?: number; progress_volumes?: number; rating?: number | null; status?: Status; note?: string | null; expected_updated_at?: string } };
 /** Что считаем кнопками ±1: серии (у манги — главы) или тома. */
 export type Counter = 'progress' | 'progress_volumes';
 
@@ -188,13 +188,13 @@ export function useEntryPreview() {
   };
 }
 
-// Общая очередь для карточки, шторки и «Продолжить». Разные тайтлы сохраняются независимо.
-export function usePatchEntry(id: number | undefined) {
-  const client = useQueryClient();
-  const mutationKey = [...PATCH_ENTRY, id];
-  const pending = () => client.getMutationCache().findAll({ mutationKey, status: 'pending' });
-  const patch = useMutation({
-    mutationKey,
+const pendingPatches = (client: QueryClient, id: number | undefined) => client.getMutationCache().findAll({ mutationKey: [...PATCH_ENTRY, id], status: 'pending' });
+
+/** Общая очередь записи для карточки, шторки, «Продолжить» и команд дневника. Разные тайтлы сохраняются независимо. */
+export function patchEntryOptions(client: QueryClient, id: number | undefined) {
+  const pending = () => pendingPatches(client, id);
+  return mutationOptions({
+    mutationKey: [...PATCH_ENTRY, id],
     scope: { id: `diary-entry-${id}` },
     mutationFn: async ({ titleId, body }: EntryChange) =>
       (await createSiteClient().PATCH('/v1/me/diary/entries/{title_id}', { params: { path: { title_id: titleId } }, body })).data!,
@@ -216,11 +216,16 @@ export function usePatchEntry(id: number | undefined) {
     // При отказе последнего PATCH предыдущие шаги могли уже сохраниться.
     onError: () => pending().length === 1 ? refreshEntries(client, { genres: true }) : undefined,
   });
+}
+
+export function usePatchEntry(id: number | undefined) {
+  const client = useQueryClient();
+  const patch = useMutation(patchEntryOptions(client, id));
 
   // Два клика могут попасть в один кадр до следующего рендера.
   function step(entry: Entry, delta: 1 | -1, counter: Counter = 'progress') {
     haptic('tap');
-    const changes = pending().map((m) => m.state.variables as EntryChange);
+    const changes = pendingPatches(client, id).map((m) => m.state.variables as EntryChange);
     const current = changes.findLast((c) => c.body[counter] != null)?.body[counter] ?? entry[counter] ?? 0;
     const next = current + delta;
     if (next >= 0 && next <= (counter === 'progress' ? maxProgress(entry) : maxVolumes(entry))) {

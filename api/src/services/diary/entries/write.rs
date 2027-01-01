@@ -169,6 +169,15 @@ pub async fn patch(
         .await?
         .ok_or_else(|| ApiError::NotFound("entry not found".into()))?;
     let facts: TitleFacts = visibility::require_visible_any(&mut tx, title_id).await?;
+    // под той же блокировкой: отдельное чтение перед записью гонку бы не закрыло
+    if req
+        .expected_updated_at
+        .is_some_and(|at| at != row.updated_at)
+    {
+        return Err(ApiError::Conflict(
+            "the entry has changed since it was read".into(),
+        ));
+    }
     let entry_id = row.id;
     let prev = row.state();
     let patch = Patch {

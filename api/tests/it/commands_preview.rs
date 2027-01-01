@@ -731,3 +731,53 @@ async fn a_title_of_a_source_goes_only_to_the_plan(pool: PgPool) {
         "сопоставлен",
     );
 }
+
+/// Версия из черновика закрывает гонку: между предпросмотром и сохранением запись изменили.
+#[sqlx::test]
+async fn an_old_version_saves_nothing(pool: PgPool) {
+    let stand = Stand::documented(pool, false).await;
+    let mut talk = Talk::new(&stand).await;
+    talk.say("Ещё две серии Фрирен").await;
+    let version = talk.last["rows"][0]["updated_at"].clone();
+    let save = async |body: Value| {
+        let path = "/v1/me/diary/entries/101";
+        talk.app
+            .call(
+                Method::PATCH,
+                path,
+                Some(TOK_DIARY),
+                Some(SPEAKER),
+                Some(body),
+            )
+            .await
+    };
+    let first = save(json!({"progress": 14, "expected_updated_at": version})).await;
+    assert_eq!(
+        (first.status.as_u16(), &first.body["progress"]),
+        (200, &json!(14))
+    );
+    let events = talk.app.events("diary.entry_updated").await;
+    let late = save(json!({"progress": 15, "expected_updated_at": version})).await;
+    assert_eq!((late.status.as_u16(), late.code()), (409, "conflict"));
+    // и тот же запрос повторно: ответ могли потерять, решает сверка
+    let again = save(json!({"progress": 14, "expected_updated_at": version})).await;
+    assert_eq!(again.status, 409);
+    assert_eq!(talk.app.events("diary.entry_updated").await, events);
+    let kept: i32 = sqlx::query_scalar("select progress from diary.entries where title_id = 101")
+        .fetch_one(&stand.db)
+        .await
+        .unwrap();
+    assert_eq!(kept, 14);
+    let next = &first.body["updated_at"];
+    assert_eq!(
+        save(json!({"progress": 15, "expected_updated_at": next}))
+            .await
+            .status,
+        200
+    );
+    assert_eq!(
+        save(json!({"progress": 16})).await.status,
+        200,
+        "прежние клиенты версию не шлют"
+    );
+}

@@ -1,5 +1,5 @@
 import { type components, createSiteClient } from '@anime-hub/api/site';
-import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, mutationOptions, type QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type Media, mediaQuery } from '../media/model';
 import { type AddTarget, fromSourceHit, type Group, type Hit, MIN_QUERY, toGroups } from './model';
 
@@ -56,26 +56,32 @@ export function useSearch(source: string, q: string, group: boolean, media: Medi
 }
 
 /** Что обновить после добавления в дневник: результаты поиска и карточки источника (метка «В дневнике»), записи дневника; источники и настройки — нет. */
-function refreshAfterAdd(queryClient: ReturnType<typeof useQueryClient>) {
+function refreshAfterAdd(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: KEY, predicate: (q) => q.queryKey[1] !== 'sources' }),
     queryClient.invalidateQueries({ queryKey: ['diary'], predicate: (q) => !['settings', 'list-view'].includes(String(q.queryKey[1])) }),
   ]);
 }
 
-/** Добавление в дневник; по умолчанию «в планах». Для тайтла каталога можно сразу задать статус и оценку («Уже смотрел»). */
-export function useAddToDiary() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (target: AddTarget & { status?: components['schemas']['Status']; rating?: number }) => {
+export type NewEntry = AddTarget & { status?: components['schemas']['Status']; progress?: number; rating?: number };
+
+/**
+ * Добавление в дневник; по умолчанию «в планах». Для тайтла каталога можно сразу задать статус, серию и оценку («Уже смотрел»). С серией без
+ * статуса статус выбирает API: «в планах» вместе с прогрессом он отвергает.
+ */
+export function addToDiaryOptions(queryClient: QueryClient) {
+  return mutationOptions({
+    mutationFn: async (target: NewEntry) => {
       const client = createSiteClient();
-      const body = { status: target.status ?? ('planned' as const) };
+      const body = { status: target.status ?? (target.progress == null ? ('planned' as const) : undefined), progress: target.progress };
       if (target.kind === 'title') return (await client.POST('/v1/me/diary/entries', { body: { ...body, rating: target.rating, title_id: target.id } })).data!;
       return (await client.POST('/v1/me/diary/entries/from-source', { body: { ...body, source: target.source, external_id: target.externalId, media: target.media } })).data!;
     },
     onSuccess: () => refreshAfterAdd(queryClient),
   });
 }
+
+export const useAddToDiary = () => useMutation(addToDiaryOptions(useQueryClient()));
 
 /** Карточка тайтла источника (для тайтла, которого в каталоге может ещё не быть): в нём же описание, жанры и признак «уже в дневнике». */
 export function useSourceCard(source: string, externalId: string, media: Media) {
