@@ -15,6 +15,17 @@ describe('Sheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('окно по центру: шапка с кнопками, низ на месте', async () => {
+    const onOpenChange = vi.fn();
+    render(<Sheet open onOpenChange={onOpenChange} title="Окно" closeLabel="Закрыть" variant="center" actions={<button>РУ</button>} footer="низ">тело</Sheet>);
+    expect(screen.getByRole('heading', { name: 'Окно' })).toBeVisible();
+    expect(screen.getByText('низ')).toBeInTheDocument();
+    await userEvent.tab();
+    expect(screen.getByRole('button', { name: 'Закрыть' })).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'РУ' }));
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
   it('закрытая шторка ничего не рисует', () => {
     render(<Sheet open={false} onOpenChange={() => {}} title="Карточка" closeLabel="Закрыть">тело</Sheet>);
     expect(screen.queryByRole('dialog')).toBeNull();

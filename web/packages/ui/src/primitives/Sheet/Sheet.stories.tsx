@@ -81,4 +81,19 @@ function DockDemo() {
 /** Панель, выросшая из нижнего меню; закрывается и свайпом вниз. */
 export const Dock: StoryObj = { render: () => <DockDemo /> };
 
+function CenterDemo() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>Открыть окно</Button>
+      <Sheet open={open} onOpenChange={setOpen} title="Окно" closeLabel="Закрыть" variant="center" actions={<Button size="sm">РУ</Button>} footer={<Button variant="fill" onClick={() => setOpen(false)}>Готово</Button>}>
+        <p>На телефоне прижато к низу, на широком экране по центру</p>
+      </Sheet>
+    </>
+  );
+}
+
+/** Окно-диалог по содержимому, с кнопками в шапке. */
+export const Center: StoryObj = { render: () => <CenterDemo /> };
+
 export const Narrow: StoryObj = { render: () => <NarrowDemo /> };

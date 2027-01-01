@@ -15,6 +15,12 @@ describe('Highlight', () => {
     expect(container).toHaveTextContent('Данданн');
   });
 
+  it('готовые куски считает в символах Unicode', () => {
+    const { container } = render(<Highlight text="😀а бвг де" ranges={[{ start: 3, end: 6 }, { start: 7, end: 9 }]} />);
+    expect([...container.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['бвг', 'де']);
+    expect(container).toHaveTextContent('😀а бвг де');
+  });
+
   it('разметку в тексте не исполняет', () => {
     const { container } = render(<Highlight text="<b>x</b>" query="x" />);
     expect(container.querySelector('b')).toBeNull();

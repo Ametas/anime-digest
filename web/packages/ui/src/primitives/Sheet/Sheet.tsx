@@ -20,9 +20,12 @@ export interface SheetProps {
   backLabel?: string;
   /** `hero`: без шапки, заголовок читает скринридер, а вид задаёт содержимое (обложка с названием поверх); кнопка закрытия плавает над ним. */
   /** `dock`: панель снизу, выросшая из нижнего меню; `footer` — ряд самого меню на прежнем месте, кнопка закрытия стоит в нём последней. */
-  variant?: 'plain' | 'hero' | 'popup' | 'dock';
+  /** `center`: окно-диалог по содержимому: на телефоне прижато к низу, на широком экране стоит по центру; шапка и `footer` на месте, жестом не закрывается. */
+  variant?: 'plain' | 'hero' | 'popup' | 'dock' | 'center';
   /** `narrow`: узкая шторка для форм и настроек (до 40rem), а не широкая под карточку тайтла. */
   size?: 'default' | 'narrow' | 'cinema' | 'viewport';
+  /** Кнопки шапки слева от «закрыть» (только там, где шапка есть). */
+  actions?: ReactNode;
   /** Полоса внизу, которая не прокручивается: итог и главное действие. */
   footer?: ReactNode;
   /** Подсказка о жесте закрытия; видна только на сенсорном экране. Скринридеру не нужна: у него есть кнопка. */
@@ -52,11 +55,12 @@ function lower(el: HTMLElement, shift: number | null) {
  * по ней самой или двумя по тачпаду над любым местом экрана (панель `dock` — пальцем вниз). Обратный свайп по тачпаду раскрывает её в страницу, если
  * содержимое это умеет (`useSheetExpand`).
  */
-export function Sheet({ open, onOpenChange, title, description, closeLabel, onBack, backLabel, variant = 'plain', size = 'default', footer, hint, onSwipe, children }: SheetProps) {
+export function Sheet({ open, onOpenChange, title, description, closeLabel, onBack, backLabel, variant = 'plain', size = 'default', actions, footer, hint, onSwipe, children }: SheetProps) {
   useDecorHold(open);
   const popup = variant === 'popup';
   const dock = variant === 'dock';
-  const hero = variant !== 'plain';
+  const center = variant === 'center';
+  const hero = variant !== 'plain' && !center;
   const back = (look: string | undefined, size: number) => onBack && backLabel && (
     <button type="button" className={look} aria-label={backLabel} onClick={onBack}><ChevronLeft aria-hidden="true" size={size} /></button>
   );
@@ -70,7 +74,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
   const swipe = useSwipe({
     direction: dock ? 'down' : 'right',
     ...(dock ? { distance: 48, follow: lower } : {}),
-    when: () => !popup,
+    when: () => !popup && !center,
     // тачпадом боковая шторка закрывается из любого места экрана
     wheel: () => document.body,
     reverse: () => expand.current,
@@ -85,7 +89,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
     <Dialog.Content
       ref={attach}
       data-back={onBack ? '' : undefined}
-      className={clsx(styles.content, hero && styles.hero, popup && styles.popup, dock && styles.dock, hint && styles.hinted, size === 'narrow' && styles.narrow, size === 'cinema' && styles.cinema, size === 'viewport' && styles.viewport)}
+      className={clsx(styles.content, hero && styles.hero, popup && styles.popup, dock && styles.dock, center && styles.center, hint && styles.hinted, size === 'narrow' && styles.narrow, size === 'cinema' && styles.cinema, size === 'viewport' && styles.viewport)}
       // в hero первой кнопкой была бы «закрыть»: кольцо фокуса на ней при каждом открытии лишнее, фокус берёт сама шторка (Tab идёт дальше по порядку)
       onOpenAutoFocus={hero ? (e) => {
         e.preventDefault();
@@ -107,6 +111,7 @@ export function Sheet({ open, onOpenChange, title, description, closeLabel, onBa
         <header className={styles.head}>
           {back(styles.close, 20)}
           <Dialog.Title className={styles.title}>{title}</Dialog.Title>
+          {actions}
           <Dialog.Close className={styles.close} aria-label={closeLabel}><X aria-hidden="true" size={20} /></Dialog.Close>
         </header>
       )}
