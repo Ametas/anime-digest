@@ -15,6 +15,7 @@ mod marks;
 mod numbers;
 mod resolve;
 mod ru;
+pub mod titles;
 mod tokens;
 
 use anime_core::diary::Status;

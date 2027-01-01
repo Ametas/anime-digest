@@ -36,6 +36,7 @@ dependencies = [
 name = "anime-api"
 version = "0.1.0"
 dependencies = [
+ "anime-commands",
  "anime-core",
  "anime-llm",
  "anime-mascots",

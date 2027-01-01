@@ -3,6 +3,7 @@
 pub mod achievements;
 pub mod activity;
 pub mod chips;
+pub mod commands;
 pub mod cursor;
 pub mod dub;
 pub mod entries;

@@ -253,12 +253,14 @@ pub async fn has_later_season(
 
 /// Начавшиеся сериалы по этой манге в порядке выхода. Фильмы, спешлы и короткие ролики сезонов не считают.
 async fn seasons_of(conn: &mut PgConnection, manga: &[i64]) -> Result<Vec<SeasonRow>, sqlx::Error> {
-    sqlx::query_as(
+    sqlx::query_as(concat!(
         "select v.manga_id, a.id, a.name_orig, a.aired_on
          from catalog.v_anime_sources v join catalog.titles a on a.id = v.anime_id
-         where v.manga_id = any($1) and a.kind in ('tv', 'ona') and coalesce(a.duration_min, 24) >= 15 and a.release_status <> 'anons'
-         order by a.aired_on nulls last, a.id",
-    )
+         where v.manga_id = any($1) and ",
+        full_series!("a"),
+        " and a.release_status <> 'anons'
+         order by a.aired_on nulls last, a.id"
+    ))
     .bind(manga)
     .fetch_all(conn)
     .await
