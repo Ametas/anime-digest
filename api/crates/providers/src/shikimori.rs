@@ -11,11 +11,14 @@ use serde_json::{Value, json};
 use super::{
     BadRecord, Call, Capabilities, CrossId, Franchise, FranchiseMember, Gate, GenreEntry,
     ListEntry, ListStatus, MangaCatalog, MediaType, NameEntry, NameKind, NewsItem, Page, Provider,
-    ProviderError, ProviderSettings, ReleaseStatus, Screenshot, SourceTitle, read_json, story,
+    ProviderError, ProviderSettings, ReleaseStatus, Screenshot, SourceTitle,
+    characters::{Character, CharacterDetails, Person},
+    read_json, story,
     text::clean_description,
     types::{MANGA_KINDS, canonical_kind},
 };
 
+mod characters;
 mod client;
 mod rates;
 mod related;
@@ -246,6 +249,22 @@ impl Provider for ShikimoriProvider {
             )
             .await?;
         parse_similar(&json).map_err(ProviderError::BadResponse)
+    }
+
+    async fn main_characters(
+        &self,
+        call: Call,
+        ids: &[String],
+    ) -> Result<HashMap<String, Vec<Character>>, ProviderError> {
+        self.main_characters_of(call, ids).await
+    }
+
+    async fn character(&self, call: Call, id: &str) -> Result<CharacterDetails, ProviderError> {
+        self.character_of(call, id).await
+    }
+
+    async fn people(&self, call: Call, ids: &[String]) -> Result<Vec<Person>, ProviderError> {
+        self.people_of(call, ids).await
     }
 
     async fn screenshots(

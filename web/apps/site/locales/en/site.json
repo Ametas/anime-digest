@@ -1535,6 +1535,16 @@
     "less": "Show less",
     "genres": "Genres and themes",
     "levels": "How much of it",
+    "characters": {
+      "title": "Main characters",
+      "sheet": "Character",
+      "loading": "Loading the character",
+      "error": "Couldn't load the character. Please try again later.",
+      "about": "Description, may contain spoilers",
+      "voice": "Japanese voice",
+      "roles": "Other leading roles",
+      "role": "{{name}}, {{title}}"
+    },
     "franchise": "The franchise in order",
     "mainOnly": "Main story only",
     "similar": "People also watch",

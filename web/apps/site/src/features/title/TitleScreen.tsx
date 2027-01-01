@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from 'react-router';
 import { titlePath, useTitleCard } from '../diary';
 import { mediaOf } from '../media';
 import { useViewer } from '../session';
+import { CharactersRail } from './CharactersRail';
 import { TitleAbout } from './TitleAbout';
 import { TitleHero } from './TitleHero';
 import { TitleSkeleton } from './TitleSkeleton';
@@ -41,6 +42,7 @@ function TitleView({ id, guest }: { id: number; guest: boolean }) {
     <article className={styles.page}>
       <TitleHero card={card.data} guest={guest} />
       <TitleAbout card={card.data} guest={guest} />
+      {mediaOf(card.data.title) === 'anime' && <CharactersRail titleId={id} />}
       {card.data.title.franchise_id != null && <FranchiseRail franchiseId={card.data.title.franchise_id} currentId={id} guest={guest} />}
       <SimilarRail id={id} guest={guest} media={mediaOf(card.data.title)} />
     </article>

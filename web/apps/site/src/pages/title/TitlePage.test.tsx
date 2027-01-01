@@ -26,6 +26,15 @@ const franchise = (mainOnly: boolean) => ({
   ],
 });
 
+const heroes = [
+  { id: 71, name: 'Ринтаро Окабэ', image_url: null, voices: [{ id: 1, name: 'Мамору Мияно' }] },
+  { id: 72, name: 'Курису Макисэ', image_url: null, voices: [] },
+];
+const okabe = {
+  id: 71, name: 'Ринтаро Окабэ', name_orig: 'Rintarou Okabe', name_ja: '岡部 倫太郎', image_url: null, description: 'Безумный учёный.',
+  voices: [{ id: 1, name: 'Мамору Мияно', name_ja: '宮野 真守', image_url: null, roles: [{ character_id: 80, name: 'Лайт Ягами', image_url: null, title: brief(12, 'Тетрадь смерти', 'death-note') }] }],
+};
+
 function fakeApi(inDiary: boolean, guest = false, extra: object = {}) {
   const calls: { method: string; path: string; query: string }[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
@@ -37,6 +46,8 @@ function fakeApi(inDiary: boolean, guest = false, extra: object = {}) {
     const missing = () => new Response('{}', { status: 404, headers: { 'content-type': 'application/problem+json' } });
     const unauthorized = () => new Response(JSON.stringify({ status: 401, title: 'Unauthorized', type: 'x', code: 'unauthorized' }), { status: 401, headers: { 'content-type': 'application/problem+json' } });
     if (path === '/v1/public/titles/5/answers') return ok({ items: [{ question: 'С чего начать смотреть «Врата Штейна»?', answer: 'С него и начинать.' }] });
+    if (path === '/v1/public/titles/5/characters') return ok({ items: heroes });
+    if (path === '/v1/public/characters/71') return ok(okabe);
     if (guest) {
       if (path === '/v1/me') return unauthorized();
       if (path === '/v1/public/titles/5') return ok(card);
@@ -160,6 +171,28 @@ describe('страница тайтла', () => {
     const similar = await screen.findByRole('group', { name: 'С этим смотрят' });
     expect(within(similar).getByRole('link', { name: 'Монстр' })).toHaveAttribute('href', '/anime/11-monster');
     expect(screen.getByRole('link', { name: 'Все похожие' })).toHaveAttribute('href', '/anime/like/5-steins-gate');
+  });
+
+  it('главные герои: нажатие открывает персонажа, описание закрыто до нажатия, роль сэйю ведёт на аниме', async () => {
+    fakeApi(false, true);
+    await renderAt('/anime/5-steins-gate');
+    const rail = await screen.findByRole('group', { name: 'Главные герои' });
+    expect(within(rail).getByText('Мамору Мияно')).toBeInTheDocument();
+    await userEvent.click(within(rail).getByRole('button', { name: 'Ринтаро Окабэ' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Ринтаро Окабэ' });
+    expect(await within(sheet).findByText('岡部 倫太郎')).toBeInTheDocument();
+    expect(within(sheet).queryByText('Безумный учёный.')).not.toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Описание, возможны спойлеры' }));
+    expect(within(sheet).getByText('Безумный учёный.')).toBeInTheDocument();
+    expect(within(sheet).getByRole('link', { name: 'Лайт Ягами, Тетрадь смерти' })).toHaveAttribute('href', '/anime/12-death-note');
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Закрыть' }));
+    await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('ссылка на персонажа сразу открывает шторку', async () => {
+    fakeApi(false);
+    await renderAt('/anime/5-steins-gate?character=71');
+    expect(await screen.findByRole('dialog', { name: 'Ринтаро Окабэ' })).toBeInTheDocument();
   });
 
   it('не число вместо id — «Такого тайтла нет»', async () => {

@@ -16,6 +16,7 @@ pub mod adult;
 pub mod anilibria;
 pub mod anilist;
 pub mod annict;
+pub mod characters;
 pub mod config;
 pub mod gate;
 pub mod kitsu;
@@ -260,6 +261,33 @@ pub trait Provider: Send + Sync {
         _ids: &[String],
     ) -> Result<HashMap<String, Vec<Screenshot>>, ProviderError> {
         Err(ProviderError::Unsupported("screenshots"))
+    }
+
+    /// Главные герои тайтлов: внешний id тайтла → персонажи в порядке источника. Тайтла нет в ответе — источник его не знает.
+    async fn main_characters(
+        &self,
+        _call: Call,
+        _ids: &[String],
+    ) -> Result<HashMap<String, Vec<characters::Character>>, ProviderError> {
+        Err(ProviderError::Unsupported("characters"))
+    }
+
+    /// Описание персонажа и номера всех, кто его озвучивал.
+    async fn character(
+        &self,
+        _call: Call,
+        _id: &str,
+    ) -> Result<characters::CharacterDetails, ProviderError> {
+        Err(ProviderError::Unsupported("characters"))
+    }
+
+    /// Имена людей по номерам, в порядке номеров.
+    async fn people(
+        &self,
+        _call: Call,
+        _ids: &[String],
+    ) -> Result<Vec<characters::Person>, ProviderError> {
+        Err(ProviderError::Unsupported("characters"))
     }
 
     /// «С этим смотрят»: внешние id тайтлов, похожих на `external_id`, в порядке источника (самые похожие первыми). Пустой список — похожих нет.
