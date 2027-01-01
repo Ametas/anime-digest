@@ -69,6 +69,8 @@ pub struct WebConfig {
     /// Вход-заглушка для разработки (`WEB_DEV_LOGIN_TELEGRAM_ID`): Telegram id, под которым входит `POST /v1/auth/dev-login`.
     /// Работает только для запросов на loopback-адрес; пусто — выключен.
     pub dev_login_telegram_id: Option<i64>,
+    /// Вход через сторонние сервисы (`OAUTH_*`): включены те, у которых заданы оба ключа. Нужен и `site_url`: на него сервис возвращает человека.
+    pub oauth: crate::auth::oauth::OauthConfig,
     /// Публичный адрес сайта (`https://host`) для ссылок в постах канала: `SITE_PUBLIC_URL`, а без него — домен из `SITE_ADDRESS`.
     /// Нет домена — посты выходят без ссылок.
     pub site_url: Option<String>,
@@ -276,6 +278,7 @@ impl Config {
                     .map(|v| v.parse::<i64>())
                     .transpose()
                     .context("WEB_DEV_LOGIN_TELEGRAM_ID must be a Telegram id")?,
+                oauth: crate::auth::oauth::OauthConfig::from_lookup(&get),
                 site_url: site_url(get("SITE_PUBLIC_URL"), get("SITE_ADDRESS")),
             },
             llm: LlmConfig::from_vars(&get)?,

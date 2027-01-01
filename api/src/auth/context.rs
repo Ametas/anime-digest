@@ -15,7 +15,8 @@ pub enum Origin {
 #[derive(Debug, Clone)]
 pub struct AuthContext {
     pub user_id: i64,
-    pub telegram_id: i64,
+    /// Нет — человек вошёл на сайт через другой сервис и Telegram не привязал.
+    pub telegram_id: Option<i64>,
     /// Код бота (совпадает с именем токена): нужен для связи «пользователь × бот» и платежей.
     pub bot_code: String,
     pub scopes: Vec<Scope>,
@@ -47,7 +48,7 @@ async fn web_context(
         .limiter
         .check(
             "web",
-            &user.telegram_id.to_string(),
+            &user.user_id.to_string(),
             state.config.rate.web_per_min,
         )
         .await?;
@@ -111,7 +112,7 @@ impl FromRequestParts<AppState> for AuthContext {
 
         Ok(AuthContext {
             user_id,
-            telegram_id,
+            telegram_id: Some(telegram_id),
             bot_code: principal.name.clone(),
             scopes: principal.scopes,
             created,

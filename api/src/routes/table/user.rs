@@ -232,6 +232,8 @@ fn account_routes() -> Router<AppState> {
         .route("/me/features/{key}", get(me::get_feature))
         .route("/me/usage/{key}", post(me::post_usage))
         .route("/me/referrals", get(me::get_referrals))
+        .route("/me/logins", get(me::list_logins))
+        .route("/me/logins/{provider}", delete(me::remove_login))
         .route("/plans", get(catalog::list_plans))
         .route("/bots", get(catalog::list_bots))
         .route("/me/achievements", get(achievements::my_achievements))

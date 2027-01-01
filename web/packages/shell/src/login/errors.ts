@@ -1,5 +1,5 @@
 /** Коды причин отказа входа (`extra.reason` ответа `login_rejected`) и сбоев вокруг него. */
-const KNOWN = ['state', 'signature', 'expired', 'replay', 'malformed', 'rate', 'disabled', 'internal'] as const;
+const KNOWN = ['state', 'signature', 'expired', 'replay', 'malformed', 'rate', 'disabled', 'denied', 'provider', 'session', 'taken', 'another', 'internal'] as const;
 export type LoginErrorCode = (typeof KNOWN)[number];
 
 /** Причина отказа из ответа API: `login_rejected` несёт её в `extra.reason`, лимит — `rate`, остальное — `internal`. */

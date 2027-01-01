@@ -11,6 +11,7 @@ use crate::{
     services::{
         diary, dubs,
         entitlements::{self, Entitlements, FeatureState, UsageRequest, UsageResult},
+        logins::{self, Login},
         referrals::{self, ReferralInfo},
         site,
         users::{
@@ -271,5 +272,51 @@ pub async fn get_referrals(
 ) -> Result<Json<ReferralInfo>, ApiError> {
     Ok(Json(
         referrals::info(&state.db, &state.config.referral, ctx.user_id).await?,
+    ))
+}
+
+/// Мои способы входа на сайт.
+#[utoipa::path(
+    get,
+    path = "/v1/me/logins",
+    operation_id = "list_logins",
+    tag = "me",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    responses(
+        (status = 200, body = Vec<Login>),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn list_logins(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+) -> Result<Json<Vec<Login>>, ApiError> {
+    Ok(Json(logins::list(&state.db, ctx.user_id).await?))
+}
+
+/// Отвязать способ входа. Telegram и единственный оставшийся способ не отвязываются. В ответе — что осталось.
+#[utoipa::path(
+    delete,
+    path = "/v1/me/logins/{provider}",
+    operation_id = "remove_login",
+    tag = "me",
+    security(("service_token" = [], "on_behalf_of" = [])),
+    params(("provider" = String, Path, description = "`google` или `discord`")),
+    responses(
+        (status = 200, body = Vec<Login>),
+        (status = 401, body = Problem, content_type = "application/problem+json"),
+        (status = 403, body = Problem, content_type = "application/problem+json"),
+        (status = 404, description = "Такой способ не привязан", body = Problem, content_type = "application/problem+json"),
+        (status = 409, description = "Telegram или единственный способ входа", body = Problem, content_type = "application/problem+json"),
+    )
+)]
+pub async fn remove_login(
+    State(state): State<AppState>,
+    ctx: AuthContext,
+    ApiPath(provider): ApiPath<String>,
+) -> Result<Json<Vec<Login>>, ApiError> {
+    Ok(Json(
+        logins::detach(&state.db, ctx.user_id, &provider).await?,
     ))
 }

@@ -25,8 +25,9 @@ const SEEN_LOGIN_TTL_SECS: i64 = 600;
 pub struct Session {
     #[serde(rename = "u")]
     pub user_id: i64,
+    /// Нет — человек вошёл через другой сервис и Telegram не привязал.
     #[serde(rename = "t")]
-    pub telegram_id: i64,
+    pub telegram_id: Option<i64>,
     /// Момент входа (unix-секунды): от него считается абсолютный срок.
     #[serde(rename = "c")]
     pub created_at: i64,
@@ -110,7 +111,7 @@ impl SessionStore {
     }
 
     /// Создаёт сессию и возвращает токен для cookie.
-    pub async fn create(&self, user_id: i64, telegram_id: i64) -> Result<String, ApiError> {
+    pub async fn create(&self, user_id: i64, telegram_id: Option<i64>) -> Result<String, ApiError> {
         let token = new_token()?;
         let hash = token_hash(&token);
         let session = Session {

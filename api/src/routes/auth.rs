@@ -149,57 +149,71 @@ pub async fn login_config(
 }
 
 /// Две строки равны, сравнение за постоянное время.
-fn same_secret(a: &str, b: &str) -> bool {
+pub(super) fn same_secret(a: &str, b: &str) -> bool {
     !a.is_empty() && a.len() == b.len() && bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
 
-/// Разбор возврата из Telegram. `Err` — причина отказа для страницы входа.
-async fn sign_in(
+/// Проверка возврата из Telegram: метка, подпись, свежесть. `Err` — причина отказа для страницы входа.
+fn confirmed(
     state: &AppState,
     headers: &HeaderMap,
     body: TelegramLoginBody,
-) -> Result<(String, bool), ApiError> {
+) -> Result<telegram_login::TelegramLogin, ApiError> {
     let rejected = |reason| ApiError::LoginRejected { reason };
     let token = hub_token(state).map_err(|_| rejected("disabled"))?;
-    state
-        .limiter
-        .check("login", &web::client_ip(headers), LOGIN_PER_MIN)
-        .await?;
-
     let from_cookie = web::cookie_value(headers, LOGIN_STATE_COOKIE).unwrap_or_default();
     if !same_secret(&body.state, from_cookie) {
         return Err(rejected("state"));
     }
     let fields = login_fields(body.fields).ok_or_else(|| rejected("malformed"))?;
     let now = chrono::Utc::now().timestamp();
-    let login = telegram_login::verify(token, &fields, now).map_err(|e| rejected(e.code()))?;
-
-    open_session(state, &login, body.language).await
+    telegram_login::verify(token, &fields, now).map_err(|e| rejected(e.code()))
 }
 
-/// Подпись проверена: заводит пользователя, если его ещё нет, и сессию. Второе значение — аккаунт только что создан.
+/// Возврат из Telegram проверен и больше не сработает: одна подпись — одно действие (в том числе при повторе из истории браузера).
+pub(super) async fn redeem(
+    state: &AppState,
+    headers: &HeaderMap,
+    body: TelegramLoginBody,
+) -> Result<telegram_login::TelegramLogin, ApiError> {
+    state
+        .limiter
+        .check("login", &web::client_ip(headers), LOGIN_PER_MIN)
+        .await?;
+    let login = confirmed(state, headers, body)?;
+    spend(state, &login).await?;
+    Ok(login)
+}
+
+async fn spend(state: &AppState, login: &telegram_login::TelegramLogin) -> Result<(), ApiError> {
+    if state.sessions().mark_login_seen(&login.hash).await? {
+        Ok(())
+    } else {
+        Err(ApiError::LoginRejected { reason: "replay" })
+    }
+}
+
+/// Заблокированному вход закрыт: страница покажет «вход отключён для этого аккаунта».
+pub(super) fn blocked_to_rejected(err: ApiError) -> ApiError {
+    match err {
+        ApiError::AccountBlocked => ApiError::LoginRejected { reason: "disabled" },
+        err => err,
+    }
+}
+
+/// Сессия подтверждённого человека. Второе значение — аккаунт только что создан.
 async fn open_session(
     state: &AppState,
-    login: &telegram_login::TelegramLogin,
+    telegram_id: i64,
     language: Lang,
 ) -> Result<(String, bool), ApiError> {
-    let rejected = |reason| ApiError::LoginRejected { reason };
-    let sessions = state.sessions();
-    // Одна подпись — один вход: повтор (в том числе из истории браузера) отклоняется.
-    if !sessions.mark_login_seen(&login.hash).await? {
-        return Err(rejected("replay"));
-    }
-    let (user_id, created) = users::ensure(&state.db, login.telegram_id, None)
+    let (user_id, created) = users::ensure(&state.db, telegram_id, None)
         .await
-        .map_err(|err| match err {
-            // заблокированному вход закрыт: страница покажет «вход отключён для этого аккаунта»
-            ApiError::AccountBlocked => rejected("disabled"),
-            err => err,
-        })?;
+        .map_err(blocked_to_rejected)?;
     if created {
         users::greet_in(&state.db, user_id, language).await?;
     }
-    let token = sessions.create(user_id, login.telegram_id).await?;
+    let token = state.sessions().create(user_id, Some(telegram_id)).await?;
     Ok((token, created))
 }
 
@@ -224,7 +238,11 @@ pub async fn login(
     Json(body): Json<TelegramLoginBody>,
 ) -> Result<Response, ApiError> {
     web::check_csrf(&Method::POST, &headers)?;
-    let result = sign_in(&state, &headers, body).await;
+    let language = body.language;
+    let result = match redeem(&state, &headers, body).await {
+        Ok(login) => open_session(&state, login.telegram_id, language).await,
+        Err(err) => Err(err),
+    };
     let (token, created) = match result {
         Ok(done) => done,
         Err(err) => {
@@ -245,7 +263,7 @@ pub async fn login(
 }
 
 /// Ответ удачного входа: cookie сессии, номер гостя стёрт, `extra` — что ещё стереть.
-async fn entered(
+pub(super) async fn entered(
     state: &AppState,
     headers: &HeaderMap,
     token: &str,
@@ -311,11 +329,12 @@ pub async fn miniapp(
     // обновление страницы присылает те же данные: с живой сессией того же человека повтор ничего не даёт и не мешает
     if let Some(current) = web::cookie_value(&headers, SESSION_COOKIE)
         && let Some(session) = state.sessions().resolve(current).await?
-        && session.telegram_id == login.telegram_id
+        && session.telegram_id == Some(login.telegram_id)
     {
         return Ok(no_content_cookies(vec![]));
     }
-    let (token, created) = open_session(&state, &login, Lang::default()).await?;
+    spend(&state, &login).await?;
+    let (token, created) = open_session(&state, login.telegram_id, Lang::default()).await?;
     Ok(entered(&state, &headers, &token, created, vec![]).await)
 }
 
@@ -406,7 +425,7 @@ pub async fn dev_login(
         .ok_or_else(|| ApiError::NotFound("route not found".into()))?;
     web::check_csrf(&Method::POST, &headers)?;
     let (user_id, _) = users::ensure(&state.db, telegram_id, None).await?;
-    let token = state.sessions().create(user_id, telegram_id).await?;
+    let token = state.sessions().create(user_id, Some(telegram_id)).await?;
     Ok(no_content(web::set_cookie(
         SESSION_COOKIE,
         &token,

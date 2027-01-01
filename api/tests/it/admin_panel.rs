@@ -53,7 +53,7 @@ async fn a_blocked_user_is_refused_everywhere_until_unblocked(pool: PgPool) {
     let app = TestApp::new(pool).await;
     let tg = 7001;
     let uid = app.user_id(tg).await;
-    let token = store(&app).create(uid, tg).await.unwrap();
+    let token = store(&app).create(uid, Some(tg)).await.unwrap();
     assert_eq!(as_site_user(&app, &token).await.status, StatusCode::OK);
 
     let r = admin_post(
@@ -77,7 +77,7 @@ async fn a_blocked_user_is_refused_everywhere_until_unblocked(pool: PgPool) {
         StatusCode::UNAUTHORIZED
     );
     // и даже если сессия каким-то образом осталась (создана после блокировки), статус проверяется на каждом запросе
-    let stale = store(&app).create(uid, tg).await.unwrap();
+    let stale = store(&app).create(uid, Some(tg)).await.unwrap();
     let web = as_site_user(&app, &stale).await;
     assert_eq!(
         (web.status, web.code()),

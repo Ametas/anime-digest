@@ -69,6 +69,7 @@ mod mascot_favorites;
 mod miniapp;
 mod notify;
 mod notify_worker;
+mod oauth_login;
 mod personal_sources;
 mod provider_switches;
 mod providers;

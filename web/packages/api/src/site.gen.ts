@@ -158,6 +158,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/oauth/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Завершить вход или привязку. Отказ — `401 login_rejected` с причиной в `extra.reason`: `state` (метка чужая, устарела или уже использована),
+         *     `expired` (сервис не принял код), `provider` (сервис не ответил), `disabled` (аккаунт заблокирован), `session` (вошёл уже другой человек),
+         *     `taken` (этим способом входит другой аккаунт), `another` (у человека привязан другой аккаунт сервиса).
+         */
+        post: operations["oauth_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/oauth/{provider}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Начать вход или привязку: адрес страницы подтверждения и метка в cookie `__Host-oauth`. */
+        post: operations["oauth_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Какие кнопки входа показать рядом с Telegram. */
+        get: operations["login_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/telegram/config": {
         parameters: {
             query?: never;
@@ -169,6 +224,26 @@ export interface paths {
         get: operations["login_config"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/telegram/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Привязать Telegram к аккаунту, в который вошли через другой сервис: после этого дневник в боте и на сайте один.
+         *     Поля и причины отказа — как у `/v1/auth/telegram/login`, плюс `session`, `taken` и `another`.
+         */
+        post: operations["telegram_link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1568,6 +1643,40 @@ export interface paths {
         /** Найти тайтл по кадру: тело запроса — сам файл (JPEG, PNG, WebP или GIF до 10 МБ). Кадр сторонней службе поиска отправляется и не сохраняется. */
         post: operations["identify_frame"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/logins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Мои способы входа на сайт. */
+        get: operations["list_logins"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/me/logins/{provider}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Отвязать способ входа. Telegram и единственный оставшийся способ не отвязываются. В ответе — что осталось. */
+        delete: operations["remove_login"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2978,7 +3087,7 @@ export interface components {
          * @description Можно ли боту дневника написать пользователю: уведомления приходят только тем, кто открывал бота и не блокировал его.
          * @enum {string}
          */
-        BotReach: "ok" | "never_started" | "blocked" | "left";
+        BotReach: "ok" | "not_linked" | "never_started" | "blocked" | "left";
         BotState: {
             bot_code: string;
             /** @description Язык профиля: на нём бот и говорит. */
@@ -4365,6 +4474,21 @@ export interface components {
             /** @description Только отслеживаемые тайтлы (есть подписка на выход серий или озвучки); по умолчанию — все. */
             tracked?: boolean;
         };
+        /** @description Привязанный способ входа. */
+        Login: {
+            /** Format: date-time */
+            linked_at: string;
+            /** @description `telegram`, `google` или `discord`. */
+            provider: string;
+            /** @description Можно ли отвязать: не Telegram и не единственный способ входа. */
+            removable: boolean;
+            /** @description Имя в этом сервисе, если известно. */
+            username?: string | null;
+        };
+        /** @description Сервисы, через которые сейчас можно войти, кроме Telegram. */
+        LoginProviders: {
+            items: components["schemas"]["Provider"][];
+        };
         /** @description Что есть только у манги. */
         MangaBrief: {
             /**
@@ -4451,6 +4575,23 @@ export interface components {
              * @description Наибольшее допустимое значение (минуты).
              */
             max_lead_minutes: number;
+        };
+        /** @description Что сервис вернул в адресе. */
+        OauthFinishBody: {
+            /** @description Одноразовый код сервиса. */
+            code: string;
+            /** @description Метка из адреса возврата: должна совпасть с cookie `__Host-oauth`. */
+            state: string;
+        };
+        OauthStart: {
+            /** @description Страница подтверждения сервиса: браузер уходит на неё в этой же вкладке. */
+            url: string;
+        };
+        OauthStartBody: {
+            /** @description Язык страницы: достаётся новому аккаунту. */
+            language?: components["schemas"]["Lang"];
+            /** @description Привязать к аккаунту, в который уже вошли, а не войти. */
+            link?: boolean;
         };
         /** @description Отложенный тайтл. */
         OnHoldItem: {
@@ -4753,6 +4894,11 @@ export interface components {
             progress: number;
             title: components["schemas"]["TitleBrief"];
         };
+        /**
+         * @description Сервис, через который можно войти. Код совпадает с `hub.identities.provider`.
+         * @enum {string}
+         */
+        Provider: "google" | "discord";
         PublicSource: {
             code: string;
             name: string;
@@ -6333,6 +6479,134 @@ export interface operations {
             };
         };
     };
+    oauth_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OauthFinishBody"];
+            };
+        };
+        responses: {
+            /** @description Готово. При входе — cookie `__Host-session` */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Отказ; `code = login_rejected`, причина в `extra.reason` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    oauth_start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Сервис входа */
+                provider: components["schemas"]["Provider"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OauthStartBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OauthStart"];
+                };
+            };
+            /** @description Привязка без входа на сайт */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub`, чужой Origin или аккаунт заблокирован */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Вход через этот сервис не настроен */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    login_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoginProviders"];
+                };
+            };
+        };
+    };
     login_config: {
         parameters: {
             query?: never;
@@ -6352,6 +6626,54 @@ export interface operations {
             };
             /** @description Вход с сайта не настроен (нет токена бота хаба) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    telegram_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TelegramLoginBody"];
+            };
+        };
+        responses: {
+            /** @description Telegram привязан, сессия этого браузера обновлена */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Отказ; `code = login_rejected`, причина в `extra.reason` */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Нет заголовка `X-Requested-With: anime-hub` или чужой Origin */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9762,6 +10084,97 @@ export interface operations {
             };
             /** @description Поисковый сервис не отвечает */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_logins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Login"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `google` или `discord` */
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Login"][];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Такой способ не привязан */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Telegram или единственный способ входа */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

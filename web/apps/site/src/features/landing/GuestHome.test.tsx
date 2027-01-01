@@ -48,7 +48,7 @@ describe('гостевая главная', () => {
       expect(screen.getByRole('heading', { level: 2, name })).toBeInTheDocument();
     }
     expect(await screen.findByRole('button', { name: 'Начать бесплатно' })).toBeInTheDocument();
-    await userEvent.click(screen.getAllByRole('button', { name: 'Войти через Telegram' })[0]!);
+    await userEvent.click(screen.getAllByRole('button', { name: 'Войти' })[0]!);
     expect(assign).toHaveBeenCalledWith('/login.html');
     expect(paths.every((p) => p.startsWith('/v1/public/'))).toBe(true);
   });

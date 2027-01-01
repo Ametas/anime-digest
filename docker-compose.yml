@@ -280,6 +280,11 @@ services:
       # Вход на сайт: подпись виджета Telegram Login проверяется токеном бота хаба (в браузер он не попадает, имя бота API берёт из getMe).
       # Пусто — вход с сайта выключен. TELEGRAM_API_URL нужен только за прокси или в тестах; пусто — api.telegram.org.
       BOT_HUB_TOKEN: ${BOT_HUB_TOKEN:-}
+      # Вход через Google и Discord (docs/logins.md): сервис включён, когда заданы оба его ключа и известен адрес сайта.
+      OAUTH_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_CLIENT_ID:-}
+      OAUTH_GOOGLE_CLIENT_SECRET: ${OAUTH_GOOGLE_CLIENT_SECRET:-}
+      OAUTH_DISCORD_CLIENT_ID: ${OAUTH_DISCORD_CLIENT_ID:-}
+      OAUTH_DISCORD_CLIENT_SECRET: ${OAUTH_DISCORD_CLIENT_SECRET:-}
       # Вход в админку: подпись виджета проверяется токеном бота модерации, администратор — создатель или админ чата MODERATION_CHAT_ID.
       # Пусто — вход в админку выключен.
       BOT_MODERATION_TOKEN: ${BOT_MODERATION_TOKEN:-}

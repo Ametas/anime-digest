@@ -1,6 +1,7 @@
 import { SpeechSettings } from '../../features/speech';
 import { AccessRow } from '../../features/access';
 import { ImportRow } from '../../features/import';
+import { LoginsPanel } from '../../features/login';
 import { LookSettings } from '../../features/look';
 import { NotificationsPanel, ProfilePanel, SubscriptionsList } from '../../features/notifications';
 import { ShortcutRow } from '../../features/telegram';
@@ -22,6 +23,7 @@ export function SettingsPanels() {
       <PrivacyRow />
       <SpeechSettings />
       <AccessRow />
+      <LoginsPanel />
       <AccountRow />
     </>
   );
