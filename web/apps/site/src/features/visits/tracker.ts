@@ -39,17 +39,23 @@ export function createTracker(send: (events: VisitEvent[]) => void, now: () => n
     if (events.length > 0) send(events);
   };
 
+  const enter = (next: string) => {
+    path = next;
+    spent = 0;
+    since = now();
+    touched = now();
+  };
+
   return {
+    /** Страница уже посчитана прошлой загрузкой: считаем только время на ней. */
+    resume: enter,
     open(next: string) {
       if (path !== null && pageOf(next) === pageOf(path)) {
         path = next;
         return;
       }
       const events = time();
-      path = next;
-      spent = 0;
-      since = now();
-      touched = now();
+      enter(next);
       send([...events, { kind: 'view', path: next }]);
     },
     /** Человек что-то сделал: после простоя отсчёт продолжается с этого места, сам простой в счёт не идёт. */

@@ -60,6 +60,16 @@ describe('время на странице', () => {
     expect(sent.flat().filter((e) => e.kind === 'view').map((e) => e.path)).toEqual(['/anime/7', '/anime/70-other', '/manga/70-other']);
   });
 
+  it('страницу, посчитанную до смены языка, второй раз не считает, а время на ней идёт', () => {
+    const { tracker, sent, wait } = setup();
+    tracker.resume('/anime/7');
+    tracker.open('/anime/7');
+    expect(sent).toEqual([]);
+    wait(4);
+    tracker.open('/');
+    expect(sent).toEqual([[{ kind: 'time', path: '/anime/7', seconds: 4 }, { kind: 'view', path: '/' }]]);
+  });
+
   it('пустых отчётов нет', () => {
     const { tracker, sent } = setup();
     tracker.report();
