@@ -205,7 +205,11 @@
         "Leafing through your diary, there's plenty to discuss",
         "Deciding how to make you blush",
         "Nearly there, be patient"
-      ]
+      ],
+      "diaryCommands": {
+        "silence": "Gone quiet on me? Now I'm curious. Come closer to the mic and confess.",
+        "high_finish": "A score like that, and not one complaint? Somebody's in love. Do tell."
+      }
     },
     "rei": {
       "name": "Rei",
@@ -217,7 +221,11 @@
         "Checking against your ratings",
         "Crossing out the unnecessary",
         "Verifying once more"
-      ]
+      ],
+      "diaryCommands": {
+        "silence": "An empty recording leaves me nothing to edit. Once more, a little louder, please.",
+        "high_finish": "Finished, and rated highly. I won't argue, though I'm tempted."
+      }
     },
     "yuki": {
       "name": "Yuki",
@@ -229,7 +237,11 @@
         "Remembering, that was some forty years ago",
         "Looking for the right shelf",
         "No rush, almost there"
-      ]
+      ],
+      "diaryCommands": {
+        "silence": "Even silence comes to an end. Try a little closer to the microphone.",
+        "high_finish": "A good ending is remembered for years. I think this one will stay with you."
+      }
     },
     "kai": {
       "name": "Kai",
@@ -241,7 +253,11 @@
         "Hang on, it's on the tip of my tongue!",
         "There's this one show, let me find it!",
         "Don't go, you'll love this!"
-      ]
+      ],
+      "diaryCommands": {
+        "silence": "Hey, I can't hear a thing! One more time, and louder!",
+        "high_finish": "What a finale! Quick, play the coolest scene again!"
+      }
     }
   }
 }

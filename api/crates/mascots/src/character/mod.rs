@@ -291,15 +291,17 @@ mod tests {
         );
     }
 
+    /// Словарь сайта: путь от `web/`.
+    fn site_json(path: &str) -> serde_json::Value {
+        let path = format!("{}/../../../web/{path}", env!("CARGO_MANIFEST_DIR"));
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
     /// Реплики маскотов на сайте лежат в переводах, но говорит их тот же маскот: проверяем их теми же правилами.
     #[test]
     fn mascot_lines_on_the_site_follow_the_same_speech() {
-        let read = |path: &str| -> serde_json::Value {
-            let path = format!("{}/../../../web/{path}", env!("CARGO_MANIFEST_DIR"));
-            serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
-        };
-        let common = read("packages/i18n/locales/ru/common.json");
-        let site = read("apps/site/locales/ru/site.json");
+        let common = site_json("packages/i18n/locales/ru/common.json");
+        let site = site_json("apps/site/locales/ru/site.json");
         for m in Mascot::ALL {
             let id = m.key();
             let hello = &common["mascots"][id]["hello"];
@@ -309,6 +311,33 @@ mod tests {
             for line in awards.values().chain(thinking).chain([hello, answer]) {
                 let line = line.as_str().unwrap();
                 assert_eq!(tells(line), Tells::default(), "{id}: {line}");
+            }
+        }
+    }
+
+    /// Реакции окна команд: два повода у каждого маскота на обоих языках, правила речи у языков свои.
+    #[test]
+    fn diary_command_reactions_follow_the_speech_of_both_languages() {
+        for lang in ["ru", "en"] {
+            let common = site_json(&format!("packages/i18n/locales/{lang}/common.json"));
+            let mut seen = std::collections::HashSet::new();
+            for m in Mascot::ALL {
+                let lines = common["mascots"][m.key()]["diaryCommands"]
+                    .as_object()
+                    .unwrap();
+                assert_eq!(lines.len(), 2, "{lang} {m:?}");
+                for reason in ["silence", "high_finish"] {
+                    let line = lines[reason].as_str().unwrap();
+                    assert!((20..=100).contains(&line.chars().count()), "{line}");
+                    assert!(seen.insert(line.to_owned()), "{line}");
+                    assert_eq!(line.contains('!'), m.character().loud, "{line}");
+                    if lang == "ru" {
+                        assert_eq!(tells(line), Tells::default(), "{line}");
+                    } else {
+                        assert!(line.is_ascii(), "{line}");
+                        assert_eq!(crate::chat::english::machine_word(line), None, "{line}");
+                    }
+                }
             }
         }
     }
