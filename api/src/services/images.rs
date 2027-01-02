@@ -19,7 +19,7 @@ fn known(url: &reqwest::Url) -> bool {
         && url.port().is_none()
         && url.username().is_empty()
         && url.password().is_none()
-        && (["shikimori.one", "shikimori.io"].iter().any(|h| {
+        && (["shikimori.one", "shikimori.io", "shikiimg.com"].iter().any(|h| {
             host.strip_suffix(h)
                 .is_some_and(|p| p.is_empty() || p.ends_with('.'))
         }) || matches!(host, "s4.anilist.co" | "anilibria.top"))
@@ -63,6 +63,8 @@ mod tests {
         let ok = |s: &str| known(&reqwest::Url::parse(s).unwrap());
         assert!(ok("https://shikimori.one/uploads/poster/1.jpg"));
         assert!(ok("https://desu.shikimori.io/a.webp"));
+        // постеры и кадры Shikimori отдаёт с отдельного домена
+        assert!(ok("https://img.shikiimg.com/uploads/poster/1.webp"));
         assert!(ok("https://anilibria.top/a.jpg"));
         for bad in [
             "http://shikimori.one/a.jpg",
@@ -70,6 +72,7 @@ mod tests {
             "https://shikimori.one:8443/a.jpg",
             "https://user:pw@shikimori.one/a.jpg",
             "https://shikimori.one.example/a.jpg",
+            "https://evilshikiimg.com/a.jpg",
             "https://127.0.0.1/a.jpg",
         ] {
             assert!(!ok(bad), "{bad}");
